@@ -44,6 +44,8 @@ const INTERACT_RANGE = 2.5;
 const EXPLORE_RADIUS = 40;
 const RAID_EVERY_NIGHTS = 3;
 const MOUSE_SCALE = 0.0025;
+/** Far enough from the pod that the chase camera behind you never ends up inside the hull. */
+const SPAWN_Z = 8;
 
 const BOSS_NAMES: Record<BossId, string> = { brood_mother: 'Brood Mother', queen: 'Hive Queen' };
 
@@ -51,7 +53,7 @@ function newSave(): SaveData {
   return {
     version: SAVE_VERSION,
     seed: Math.floor(Math.random() * 1e9),
-    player: { x: 0, y: null, z: 5 },
+    player: { x: 0, y: null, z: SPAWN_Z },
     progress: newProgress(),
     pieces: [],
     time: DAY_LENGTH * 0.3,
@@ -99,9 +101,9 @@ class Game {
   private readonly pos = new THREE.Vector3();
   private velY = 0;
   private grounded = true;
-  private facing = 0;
-  /** Camera starts behind the player, looking away from the pod. */
-  private camYaw = Math.PI;
+  private facing = Math.PI;
+  /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
+  private camYaw = 0;
   private camPitch = 0.35;
   private readonly model: THREE.Group;
   private readonly toolHolder: THREE.Group;
@@ -607,7 +609,7 @@ class Game {
   private respawn(): void {
     this.deadFor = null;
     this.enemies.clear();
-    let spawn = { x: 0, z: 5 };
+    let spawn = { x: 0, z: SPAWN_Z };
     let best = Math.hypot(this.pos.x, this.pos.z);
     for (const g of this.base.generators()) {
       const d = Math.hypot(this.pos.x - g.data.x, this.pos.z - g.data.z);

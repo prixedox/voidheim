@@ -1,6 +1,7 @@
 // Low-poly mesh factories. Everything is built from primitives — no asset files.
 import * as THREE from 'three';
 import { GRID, WALL_HEIGHT, type PieceKind } from '../sim/build';
+import { METAL, ROCK } from './textures';
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
@@ -70,8 +71,8 @@ export type NodeKind = 'shroom' | 'rock' | 'ferrite' | 'crystal';
 const nodeMats = {
   stalk: std(0xcfb8e8),
   cap: glow(0xff4fd8, 0.6),
-  rock: std(0x6b6578),
-  ferrite: std(0x5b4a44),
+  rock: std(0x8a8494, { ...ROCK }),
+  ferrite: std(0x6b5048, { ...ROCK }),
   ferriteVein: glow(0xff8a3d, 1.2),
   crystal: new THREE.MeshStandardMaterial({
     color: 0x7af0ff,
@@ -143,10 +144,10 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
 }
 
 const pieceMats = {
-  floor: std(0x8b93a1, { roughness: 0.6, metalness: 0.3 }),
-  wall: std(0xa7b0bd, { roughness: 0.5, metalness: 0.4 }),
+  floor: std(0x8b93a1, { roughness: 0.6, metalness: 0.3, ...METAL }),
+  wall: std(0xa7b0bd, { roughness: 0.5, metalness: 0.4, ...METAL }),
   stripe: glow(0xff9a3c, 0.8),
-  dark: std(0x2b313b, { metalness: 0.5 }),
+  dark: std(0x3a414d, { metalness: 0.5, ...METAL }),
   o2: glow(0x40d8ff, 1.5),
   screen: glow(0x52f2c6, 1.2),
 };
@@ -224,7 +225,7 @@ function makeBeam(color: number): THREE.Mesh {
 
 export function makeNest(): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
-  const bone = std(0xd8c8a8);
+  const bone = std(0xd8c8a8, { ...ROCK });
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const rib = mesh(new THREE.ConeGeometry(0.35, 4 + (i % 3), 5), bone, Math.cos(a) * 7, 1.5, Math.sin(a) * 7);
@@ -265,7 +266,7 @@ export function makeWarningRing(radius: number): THREE.Mesh {
 
 export function makeHive(): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
-  const shell = std(0x3a1f48);
+  const shell = std(0x4a2a5c, { ...ROCK });
   g.add(mesh(new THREE.SphereGeometry(6, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), shell, 0, 0, 0));
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;

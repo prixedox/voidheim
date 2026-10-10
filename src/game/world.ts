@@ -4,6 +4,7 @@ import { terrainHeight, WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
+import { GROUND } from './textures';
 import { makeCrashPod, makeHive, makeNest, makeNode, type NodeKind } from './models';
 
 export const DAY_LENGTH = 360;
@@ -185,7 +186,7 @@ export class World {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...GROUND, normalScale: new THREE.Vector2(0.8, 0.8) }));
     m.receiveShadow = true;
     return m;
   }
