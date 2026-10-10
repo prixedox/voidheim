@@ -60,10 +60,3 @@ export function terrainHeight(seed: number, x: number, z: number): number {
   const flatten = smoothstep(CRASH_FLAT_RADIUS, CRASH_FLAT_RADIUS * 2.5, r);
   return raw * flatten;
 }
-
-/** Hive location: deterministic per seed, deep in the wastes. */
-export function hivePosition(seed: number): { x: number; z: number } {
-  const angle = hash2(17, 31, seed) * Math.PI * 2;
-  const dist = WASTES_RADIUS + 75;
-  return { x: Math.cos(angle) * dist, z: Math.sin(angle) * dist };
-}

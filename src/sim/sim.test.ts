@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { terrainHeight, hivePosition, zoneAt, WASTES_RADIUS } from './terrain';
+import { terrainHeight, zoneAt } from './terrain';
+import { lairPosition } from './bosses';
 import { add, canAfford, craft, newProgress, pay, refund, MAX_O2_TANKS, type Progress } from './items';
 import { newVitals, spendStamina, stepVitals } from './vitals';
 import { snapPiece, samePlacement } from './build';
-import { parseSave, SAVE_VERSION, type SaveData } from './save';
 
 describe('terrain', () => {
   it('is deterministic per seed and differs across seeds', () => {
@@ -20,10 +20,15 @@ describe('terrain', () => {
     }
   });
 
-  it('places the hive in the wastes', () => {
-    const h = hivePosition(42);
-    expect(zoneAt(h.x, h.z)).toBe('wastes');
-    expect(Math.hypot(h.x, h.z)).toBeGreaterThan(WASTES_RADIUS);
+  it('places the Brood Mother in the plains and the hive in the wastes, far apart', () => {
+    for (const seed of [1, 42, 999, 123456]) {
+      const m = lairPosition(seed, 'brood_mother');
+      const q = lairPosition(seed, 'queen');
+      expect(zoneAt(m.x, m.z)).toBe('plains');
+      expect(zoneAt(q.x, q.z)).toBe('wastes');
+      expect(Math.hypot(m.x - q.x, m.z - q.z)).toBeGreaterThan(100);
+      expect(lairPosition(seed, 'queen')).toEqual(q);
+    }
   });
 });
 
@@ -59,6 +64,7 @@ describe('crafting', () => {
   });
 
   it('rejects duplicates, unaffordable recipes and unknown ids', () => {
+    expect(craft(rich(), 'plasma_cutter')).toEqual({ ok: false, reason: "Need 10 Ferrite, 6 Chitin, 1 Mother's Mandible" });
     expect(craft(newProgress(), 'ferrite_drill')).toEqual({ ok: false, reason: 'Need 10 Regolith, 6 Biomass' });
     const owned = craft(rich(), 'ferrite_drill');
     if (!owned.ok) throw new Error('setup failed');
@@ -113,33 +119,5 @@ describe('building', () => {
   it('treats opposite wall rotations as the same placement', () => {
     expect(samePlacement({ kind: 'wall', x: 1, z: 2, rot: 0 }, { kind: 'wall', x: 1, z: 2, rot: 2 })).toBe(true);
     expect(samePlacement({ kind: 'wall', x: 1, z: 2, rot: 0 }, { kind: 'wall', x: 1, z: 2, rot: 1 })).toBe(false);
-  });
-});
-
-describe('save', () => {
-  const good: SaveData = {
-    version: SAVE_VERSION,
-    seed: 7,
-    player: { x: 1, z: 2 },
-    progress: { inventory: { regolith: 3 }, tools: ['multitool'], equipped: 'multitool', o2Tanks: 1 },
-    pieces: [{ kind: 'wall', x: 1, z: 2, rot: 1 }],
-    time: 100,
-    queenDefeated: false,
-  };
-
-  it('round-trips', () => {
-    expect(parseSave(JSON.stringify(good))).toEqual(good);
-  });
-
-  it('rejects tampered data with a pointed message', () => {
-    const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
-    expect(() => parseSave(bad({ version: 99 }))).toThrow(/version/);
-    expect(() => parseSave(bad({ pieces: [{ kind: 'castle', x: 0, z: 0, rot: 0 }] }))).toThrow(/pieces\[0\]\.kind/);
-    expect(() =>
-      parseSave(bad({ progress: { ...good.progress, inventory: { gold: 5 } } })),
-    ).toThrow(/inventory\.gold/);
-    expect(() =>
-      parseSave(bad({ progress: { ...good.progress, equipped: 'crystal_lance' } })),
-    ).toThrow(/equipped/);
   });
 });

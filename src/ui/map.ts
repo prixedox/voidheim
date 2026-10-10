@@ -1,0 +1,112 @@
+// Full-screen map (M) and the compass strip. Reads state, draws to canvas/DOM.
+import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
+import { WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
+
+export interface Marker {
+  x: number;
+  z: number;
+  color: string;
+  label: string;
+}
+
+const MAP_PX = 480;
+const TERRAIN_RES = 240;
+
+function el<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Map element #${id} missing from index.html`);
+  return node as T;
+}
+
+export class MapView {
+  private readonly panel = el('map');
+  private readonly canvas = el<HTMLCanvasElement>('map-canvas');
+  private readonly compass = el('compass');
+  private readonly terrain: HTMLCanvasElement;
+
+  constructor(height: (x: number, z: number) => number) {
+    this.canvas.width = this.canvas.height = MAP_PX;
+    this.terrain = document.createElement('canvas');
+    this.terrain.width = this.terrain.height = TERRAIN_RES;
+    const ctx = this.terrain.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
+    const img = ctx.createImageData(TERRAIN_RES, TERRAIN_RES);
+    const scale = (WORLD_HALF * 2) / TERRAIN_RES;
+    for (let j = 0; j < TERRAIN_RES; j++) {
+      for (let i = 0; i < TERRAIN_RES; i++) {
+        const x = (i + 0.5) * scale - WORLD_HALF;
+        const z = (j + 0.5) * scale - WORLD_HALF;
+        const shade = 0.55 + Math.max(-0.35, Math.min(0.45, height(x, z) / 25));
+        const wastes = Math.hypot(x, z) >= WASTES_RADIUS;
+        const [r, g, b] = wastes ? [150, 75, 60] : [70, 120, 125];
+        const k = (j * TERRAIN_RES + i) * 4;
+        img.data.set([r * shade, g * shade, b * shade, 255], k);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  get open(): boolean {
+    return !this.panel.hidden;
+  }
+
+  toggle(): void {
+    this.panel.hidden = !this.panel.hidden;
+  }
+
+  draw(explored: Uint8Array, markers: Marker[], player: { x: number; z: number; facing: number }): void {
+    if (!this.open) return;
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
+    const px = (v: number) => ((v + WORLD_HALF) / (WORLD_HALF * 2)) * MAP_PX;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.terrain, 0, 0, MAP_PX, MAP_PX);
+    const cell = (EXPLORE_CELL / (WORLD_HALF * 2)) * MAP_PX;
+    ctx.fillStyle = '#0a0a16';
+    for (let j = 0; j < EXPLORE_SIZE; j++) {
+      for (let i = 0; i < EXPLORE_SIZE; i++) if (!isExplored(explored, i, j)) ctx.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    for (const m of markers) {
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      ctx.arc(px(m.x), px(m.z), 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText(m.label, px(m.x) + 8, px(m.z) + 4);
+    }
+    const x = px(player.x);
+    const z = px(player.z);
+    ctx.save();
+    ctx.translate(x, z);
+    // Map: +x right, +z down. facing is the angle from +z toward +x.
+    ctx.rotate(-player.facing);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, 9);
+    ctx.lineTo(-5, -5);
+    ctx.lineTo(5, -5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** `yaw` is the camera heading: forward = (-sin yaw, -cos yaw). */
+  drawCompass(yaw: number, from: { x: number; z: number }, markers: Marker[]): void {
+    const heading = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+    const span = Math.PI / 2;
+    const items: string[] = [];
+    const put = (angle: number, html: string) => {
+      const d = Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading));
+      if (Math.abs(d) > span) return;
+      // Facing north (angle π), east has angle π/2 (d < 0) yet sits on your right: negate d for screen x.
+      items.push(`<span style="left:${50 - (d / span) * 50}%">${html}</span>`);
+    };
+    // World north is -z.
+    const dirs: [string, number][] = [['N', Math.atan2(0, -1)], ['E', Math.atan2(1, 0)], ['S', Math.atan2(0, 1)], ['W', Math.atan2(-1, 0)]];
+    for (const [label, a] of dirs) put(a, `<b>${label}</b>`);
+    for (const m of markers) {
+      const dist = Math.hypot(m.x - from.x, m.z - from.z);
+      put(Math.atan2(m.x - from.x, m.z - from.z), `<i style="color:${m.color}">◆</i><small>${Math.round(dist)}m</small>`);
+    }
+    this.compass.innerHTML = items.join('');
+  }
+}

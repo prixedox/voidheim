@@ -1,6 +1,7 @@
 // DOM HUD. Thin: takes state, writes DOM. No game rules here.
 import { canAfford, formatCost, ITEMS, RECIPES, TOOL_ORDER, TOOLS, type Inventory, type Item, type Progress } from '../sim/items';
 import { PIECE_ORDER, PIECES, type PieceKind } from '../sim/build';
+import { FOODS, isFood, type ActiveFood } from '../sim/food';
 import type { Vitals } from '../sim/vitals';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -10,6 +11,7 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 const pct = (v: number, max: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class Hud {
   private readonly root = el('hud');
@@ -24,12 +26,20 @@ export class Hud {
   private readonly status = el('status');
   private readonly objective = el('objective');
   private readonly boss = el('boss');
+  private readonly bossName = el('boss-name');
   private readonly bossFill = el('boss-fill');
   private readonly vignette = el('vignette');
   private readonly craft = el('craft');
   private readonly recipes = el('recipes');
+  private readonly invPanel = el('inventory-panel');
+  private readonly invItems = el('inventory-items');
+  private readonly foods = el('foods');
+  private readonly prompt = el('prompt');
+  private readonly banner = el('banner');
+  private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private lastInventoryKey = '';
   private lastHotbarKey = '';
+  private lastBuildKey = '';
 
   show(): void {
     this.root.hidden = false;
@@ -40,7 +50,7 @@ export class Hud {
     this.st.style.width = pct(v.stamina, v.maxStamina);
     this.o2.style.width = pct(v.oxygen, v.maxOxygen);
     this.o2Label.textContent = breathable ? 'Oxygen — refilling' : `Oxygen ${Math.ceil(v.oxygen)}`;
-    const danger = v.oxygen <= 0 ? 0.8 : v.health < 30 ? 0.5 : 0;
+    const danger = v.oxygen <= 0 ? 0.8 : v.health < v.maxHealth * 0.3 ? 0.5 : 0;
     this.vignette.style.opacity = String(danger);
   }
 
@@ -58,6 +68,12 @@ export class Hud {
     this.inventory.innerHTML = rows.length ? rows.join('') : '<div class="empty">Inventory empty</div>';
   }
 
+  setFoods(foods: ActiveFood[]): void {
+    this.foods.innerHTML = foods
+      .map((f) => `<div class="food">${ITEMS[f.item]} <small>${mmss(f.remaining)}</small></div>`)
+      .join('');
+  }
+
   setHotbar(p: Progress): void {
     const key = `${p.tools.join()}|${p.equipped}`;
     if (key === this.lastHotbarKey) return;
@@ -72,6 +88,9 @@ export class Hud {
   setBuildBar(visible: boolean, selected: PieceKind, inv: Inventory): void {
     this.buildbar.hidden = !visible;
     if (!visible) return;
+    const key = `${selected}|${JSON.stringify(inv)}`;
+    if (key === this.lastBuildKey) return;
+    this.lastBuildKey = key;
     this.buildbar.innerHTML = PIECE_ORDER.map((kind, i) => {
       const piece = PIECES[kind];
       const cls = `slot${kind === selected ? ' active' : ''}${canAfford(inv, piece.cost) ? '' : ' locked'}`;
@@ -87,21 +106,51 @@ export class Hud {
     while (this.log.children.length > 6) this.log.firstElementChild?.remove();
   }
 
+  showBanner(text: string, seconds = 3.5): void {
+    this.banner.textContent = text;
+    this.banner.hidden = false;
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => (this.banner.hidden = true), seconds * 1000);
+  }
+
+  setPrompt(text: string | null): void {
+    this.prompt.hidden = text === null;
+    if (text !== null && this.prompt.textContent !== text) this.prompt.textContent = text;
+  }
+
   setStatus(text: string, objective: string): void {
     if (this.status.textContent !== text) this.status.textContent = text;
     if (this.objective.textContent !== objective) this.objective.textContent = objective;
   }
 
-  setBoss(hp: number | null, max: number): void {
-    this.boss.hidden = hp === null;
-    if (hp !== null) this.bossFill.style.width = pct(hp, max);
+  setBoss(boss: { name: string; hp: number; max: number } | null): void {
+    this.boss.hidden = boss === null;
+    if (!boss) return;
+    if (this.bossName.textContent !== boss.name) this.bossName.textContent = boss.name.toUpperCase();
+    this.bossFill.style.width = pct(boss.hp, boss.max);
+  }
+
+  // ---------- panels ----------
+
+  get panelOpen(): boolean {
+    return !this.craft.hidden || !this.invPanel.hidden;
   }
 
   get craftOpen(): boolean {
     return !this.craft.hidden;
   }
 
+  get inventoryOpen(): boolean {
+    return !this.invPanel.hidden;
+  }
+
+  closePanels(): void {
+    this.craft.hidden = true;
+    this.invPanel.hidden = true;
+  }
+
   openCraft(p: Progress, onCraft: (recipeId: string) => void): void {
+    this.closePanels();
     this.craft.hidden = false;
     this.renderRecipes(p, onCraft);
   }
@@ -120,7 +169,33 @@ export class Hud {
     );
   }
 
-  closeCraft(): void {
-    this.craft.hidden = true;
+  openInventory(inv: Inventory, onUse: (item: Item) => void): void {
+    this.closePanels();
+    this.invPanel.hidden = false;
+    this.renderInventory(inv, onUse);
+  }
+
+  renderInventory(inv: Inventory, onUse: (item: Item) => void): void {
+    const items = (Object.keys(ITEMS) as Item[]).filter((i) => (inv[i] ?? 0) > 0);
+    if (items.length === 0) {
+      this.invItems.innerHTML = '<p class="hint">Nothing carried.</p>';
+      return;
+    }
+    this.invItems.replaceChildren(
+      ...items.map((item) => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        const usable = item === 'medkit' || isFood(item);
+        const info = isFood(item) ? ` <small class="hint">+${FOODS[item].health} hp / +${FOODS[item].stamina} st</small>` : '';
+        row.innerHTML = `<span>${ITEMS[item]}${info}</span><span>×${inv[item]}</span>`;
+        const btn = document.createElement('button');
+        btn.textContent = isFood(item) ? 'Eat' : 'Use';
+        btn.disabled = !usable;
+        if (!usable) btn.style.visibility = 'hidden';
+        btn.addEventListener('click', () => onUse(item));
+        row.append(btn);
+        return row;
+      }),
+    );
   }
 }

@@ -12,9 +12,13 @@
       <div id="status"></div>
       <div id="objective"></div>
       <div id="boss" hidden>
-        <div class="boss-name">HIVE QUEEN</div>
+        <div class="boss-name" id="boss-name"></div>
         <div class="bar"><div id="boss-fill"></div></div>
       </div>
+      <div id="compass"></div>
+      <div id="banner" hidden></div>
+      <div id="prompt" hidden></div>
+      <div id="foods"></div>
       <div id="vitals">
         <div class="bar hp"><div id="hp-fill"></div><span>Health</span></div>
         <div class="bar st"><div id="st-fill"></div><span>Stamina</span></div>
@@ -34,6 +38,34 @@
       <p class="hint">E or Esc to close</p>
     </div>
 
+    <div id="inventory-panel" class="panel" hidden>
+      <h2>Inventory</h2>
+      <div id="inventory-items"></div>
+      <p class="hint">Tab or Esc to close · eat up to two foods at once</p>
+    </div>
+
+    <div id="map" class="panel map-panel" hidden>
+      <h2>Survey Map</h2>
+      <canvas id="map-canvas"></canvas>
+      <p class="hint">M to close · ◆ pod · ◆ lairs · ◆ death caches · ◆ O2 generators</p>
+    </div>
+
+    <div id="settings" class="panel" hidden>
+      <h2>Settings</h2>
+      <label>Mouse sensitivity <input id="set-sensitivity" type="range" min="0.2" max="3" step="0.1" /></label>
+      <label>Field of view <input id="set-fov" type="range" min="50" max="90" step="1" /></label>
+      <label>Volume <input id="set-volume" type="range" min="0" max="1" step="0.05" /></label>
+      <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse Y</label>
+      <button id="settings-close" class="wide">Back</button>
+    </div>
+
+    <div id="victory" class="overlay" hidden>
+      <h1>VICTORY</h1>
+      <p class="tag">The Hive Queen is dead. The skitters scatter into the wastes. This world is yours.</p>
+      <div id="victory-stats"></div>
+      <div class="menu-row"><button id="victory-continue">KEEP PLAYING</button></div>
+    </div>
+
     <div id="menu" class="overlay">
       <h1>VOIDHEIM</h1>
       <p class="tag">Your pod is down. The air is poison. Something is nesting out there.</p>
@@ -41,9 +73,10 @@
       <p id="menu-error" class="error" hidden></p>
       <div class="controls">
         <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Mouse</b> look<br />
-        <b>LMB</b> strike / harvest · <b>1–4</b> equip tool · <b>Q</b> medkit<br />
-        <b>E</b> fabricator (near pod or fabricator) · <b>B</b> build mode<br />
-        Build mode: <b>1–4</b> piece · <b>R</b> rotate · <b>LMB</b> place · <b>X</b> dismantle
+        <b>LMB</b> strike / harvest · <b>RMB</b> block · <b>F</b> dodge · <b>1–4</b> equip tool<br />
+        <b>E</b> interact / fabricator · <b>Tab</b> inventory &amp; food · <b>Q</b> medkit · <b>M</b> map<br />
+        <b>B</b> build: <b>1–6</b> piece · <b>R</b> rotate · <b>LMB</b> place · <b>X</b> dismantle · <b>V</b> repair<br />
+        <b>Esc</b> pause
       </div>
     </div>
 

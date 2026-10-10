@@ -1,9 +1,10 @@
 // Scene, terrain, sky, day/night and harvestable resource nodes.
 import * as THREE from 'three';
-import { hivePosition, terrainHeight, WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
+import { terrainHeight, WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
+import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
-import { makeCrashPod, makeHive, makeNode, type NodeKind } from './models';
+import { makeCrashPod, makeHive, makeNest, makeNode, type NodeKind } from './models';
 
 export const DAY_LENGTH = 360;
 const NODE_RESPAWN_SECONDS = 300;
@@ -41,7 +42,8 @@ function pickNodeKind(r: number, roll: number): NodeKind {
 export class World {
   readonly scene = new THREE.Scene();
   readonly nodes: ResourceNode[] = [];
-  readonly hive: { x: number; z: number };
+  readonly lairs: Record<BossId, { x: number; z: number }>;
+  private readonly beacons: Record<BossId, THREE.Mesh>;
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly stars: THREE.Points;
@@ -50,7 +52,7 @@ export class World {
   private readonly fog: THREE.Fog;
 
   constructor(readonly seed: number) {
-    this.hive = hivePosition(seed);
+    this.lairs = { brood_mother: lairPosition(seed, 'brood_mother'), queen: lairPosition(seed, 'queen') };
     this.fog = new THREE.Fog(this.skyDay.clone(), 60, 230);
     this.scene.fog = this.fog;
     this.scene.background = this.skyDay.clone();
@@ -74,14 +76,24 @@ export class World {
     const pod = makeCrashPod();
     this.scene.add(pod);
     const hive = makeHive();
-    hive.position.set(this.hive.x, this.height(this.hive.x, this.hive.z) - 1, this.hive.z);
-    this.scene.add(hive);
+    const nest = makeNest();
+    this.beacons = { brood_mother: nest.beam, queen: hive.beam };
+    const q = this.lairs.queen;
+    hive.root.position.set(q.x, this.height(q.x, q.z) - 1, q.z);
+    const m = this.lairs.brood_mother;
+    nest.root.position.set(m.x, this.height(m.x, m.z), m.z);
+    this.scene.add(hive.root, nest.root);
 
     this.spawnNodes();
   }
 
   height(x: number, z: number): number {
     return terrainHeight(this.seed, x, z);
+  }
+
+  /** Show a boss's sky beacon only while it is the next boss to hunt. */
+  setBeacon(boss: BossId, visible: boolean): void {
+    this.beacons[boss].visible = visible;
   }
 
   isNight(time: number): boolean {
@@ -136,7 +148,7 @@ export class World {
       const roll = rand();
       const scale = rand();
       const r = Math.hypot(x, z);
-      if (r < 10 || Math.hypot(x - this.hive.x, z - this.hive.z) < 14) continue;
+      if (r < 10 || BOSS_IDS.some((b) => Math.hypot(x - this.lairs[b].x, z - this.lairs[b].z) < 14)) continue;
       const kind = pickNodeKind(r, roll);
       const obj = makeNode(kind, scale);
       obj.position.set(x, this.height(x, z), z);
