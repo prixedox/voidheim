@@ -50,4 +50,4 @@ Progress autosaves to localStorage; prototype (v0.1) saves are migrated automati
 `src/sim/` is pure, unit-tested game logic (terrain, items/crafting, vitals, food, combat, death caches,
 building rules, bosses, fog-of-war, settings, save validation and migration). `src/game/` is the
 Three.js world, base, creatures and synthesized audio; `src/ui/` is the DOM HUD and map.
-Surface textures (terrain, rock, metal plating) are CC0 from Poly Haven — see `public/textures/CREDITS.md`.
+Surface textures (terrain per biome, rock, base panels and plating, suit, fungus, creature hide) are CC0 from Poly Haven — see `public/textures/CREDITS.md`.

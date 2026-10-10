@@ -1,7 +1,7 @@
 // Low-poly mesh factories. Everything is built from primitives — no asset files.
 import * as THREE from 'three';
 import { GRID, WALL_HEIGHT, type PieceKind } from '../sim/build';
-import { METAL, ROCK } from './textures';
+import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, STALK, SUIT } from './textures';
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
@@ -34,7 +34,7 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
 
 export function makeAstronaut(): { root: THREE.Group; tool: THREE.Group } {
   const root = new THREE.Group();
-  const suit = std(0xe8e6df);
+  const suit = std(0xf2f0ea, { ...SUIT });
   const trim = std(0xff7a1a);
   root.add(mesh(new THREE.CapsuleGeometry(0.38, 0.7, 4, 8), suit, 0, 0.9, 0));
   root.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), suit, 0, 1.65, 0));
@@ -69,7 +69,7 @@ export function makeToolMesh(toolId: string): THREE.Object3D {
 export type NodeKind = 'shroom' | 'rock' | 'ferrite' | 'crystal';
 
 const nodeMats = {
-  stalk: std(0xcfb8e8),
+  stalk: std(0xcfb8e8, { ...STALK }),
   cap: glow(0xff4fd8, 0.6),
   rock: std(0x8a8494, { ...ROCK }),
   ferrite: std(0x6b5048, { ...ROCK }),
@@ -116,7 +116,7 @@ export type CreatureKind = 'skitter' | 'brute' | 'mother' | 'queen';
 
 export function makeCreature(kind: CreatureKind): THREE.Group {
   const g = new THREE.Group();
-  const body = std({ skitter: 0x3d6b2f, brute: 0x5a2a4a, mother: 0x7a4a1e, queen: 0x2b1838 }[kind]);
+  const body = std({ skitter: 0x4d8a3a, brute: 0x7a3a64, mother: 0x9a5e28, queen: 0x3e2452 }[kind], { ...HIDE });
   const eye = glow(kind === 'queen' ? 0xff2244 : kind === 'mother' ? 0xff8a3d : 0xfff04a, 2);
   const s = { skitter: 0.6, brute: 1.3, mother: 2.2, queen: 3 }[kind];
   g.add(mesh(new THREE.SphereGeometry(0.7 * s, 8, 6), body, 0, 0.8 * s, 0));
@@ -144,10 +144,10 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
 }
 
 const pieceMats = {
-  floor: std(0x8b93a1, { roughness: 0.6, metalness: 0.3, ...METAL }),
-  wall: std(0xa7b0bd, { roughness: 0.5, metalness: 0.4, ...METAL }),
+  floor: std(0x9aa2b0, { roughness: 0.6, ...FLOOR_PLATE }),
+  wall: std(0xb4bcc8, { roughness: 0.6, ...PANEL }),
   stripe: glow(0xff9a3c, 0.8),
-  dark: std(0x3a414d, { metalness: 0.5, ...METAL }),
+  dark: std(0x5a6270, { roughness: 0.6, ...FLOOR_PLATE }),
   o2: glow(0x40d8ff, 1.5),
   screen: glow(0x52f2c6, 1.2),
 };
@@ -201,7 +201,7 @@ export function makePiece(kind: PieceKind): THREE.Group {
 
 export function makeCrashPod(): THREE.Group {
   const g = new THREE.Group();
-  const hull = std(0xc9ccd4, { metalness: 0.5, roughness: 0.4 });
+  const hull = std(0xd4d7de, { roughness: 0.5, ...HULL });
   const pod = mesh(new THREE.CapsuleGeometry(1.6, 3, 6, 12), hull, 0, 1.4, 0);
   pod.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
   g.add(pod);
