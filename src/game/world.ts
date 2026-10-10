@@ -4,7 +4,7 @@ import { terrainHeight, WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
-import { GROUND } from './textures';
+import { GROUND, WASTES_GROUND } from './textures';
 import { makeCrashPod, makeHive, makeNest, makeNode, type NodeKind } from './models';
 
 export const DAY_LENGTH = 360;
@@ -166,6 +166,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
+    const wastes = new Float32Array(pos.count);
     const plainsLow = new THREE.Color(0x3c5a5e);
     const plainsHigh = new THREE.Color(0x6a5f8a);
     const wastesLow = new THREE.Color(0x5a2c2a);
@@ -183,10 +184,41 @@ export class World {
       const w = THREE.MathUtils.smoothstep(Math.hypot(x, z), WASTES_RADIUS - 15, WASTES_RADIUS + 15);
       c.lerp(c2, w);
       colors.set([c.r, c.g, c.b], i * 3);
+      wastes[i] = w;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('wastes', new THREE.BufferAttribute(wastes, 1));
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...GROUND, normalScale: new THREE.Vector2(0.8, 0.8) }));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...GROUND });
+    // Cross-fade to the cracked wastes texture by the per-vertex zone weight; both maps share the terrain UVs.
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.wastesMap = { value: WASTES_GROUND.map };
+      shader.uniforms.wastesNormalMap = { value: WASTES_GROUND.normalMap };
+      shader.uniforms.wastesUvScale = { value: WASTES_GROUND.map.repeat.x / GROUND.map.repeat.x };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float wastes;\nvarying float vWastes;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWastes = wastes;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D wastesMap;\nuniform sampler2D wastesNormalMap;\nuniform float wastesUvScale;\nvarying float vWastes;')
+        .replace(
+          '#include <map_fragment>',
+          THREE.ShaderChunk.map_fragment.replace(
+            'texture2D( map, vMapUv )',
+            'mix( texture2D( map, vMapUv ), texture2D( wastesMap, vMapUv * wastesUvScale ), vWastes )',
+          ),
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          THREE.ShaderChunk.normal_fragment_maps.replace(
+            'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz',
+            'vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( wastesNormalMap, vNormalMapUv * wastesUvScale ).xyz, vWastes )',
+          ),
+        );
+      if (!shader.fragmentShader.includes('wastesMap, vMapUv') || !shader.fragmentShader.includes('wastesNormalMap, vNormalMapUv')) {
+        throw new Error('Terrain shader patch failed: three.js map/normal chunks changed; update makeTerrain');
+      }
+    };
+    const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
     return m;
   }
