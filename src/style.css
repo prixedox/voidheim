@@ -1,0 +1,101 @@
+:root {
+  --fg: #e8e6f5;
+  --muted: #a49fc0;
+  --panel: rgba(14, 12, 28, 0.78);
+  --edge: rgba(199, 125, 255, 0.35);
+  --accent: #c77dff;
+  --hp: #e5484d;
+  --st: #f2c94c;
+  --o2: #40d8ff;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05060f;
+  color: var(--fg);
+  font: 14px/1.4 ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+  user-select: none;
+}
+
+#view { display: block; width: 100vw; height: 100vh; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+
+#status { position: absolute; top: 12px; left: 16px; color: var(--muted); }
+#objective {
+  position: absolute; top: 34px; left: 16px; max-width: 420px;
+  color: var(--fg); background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 10px;
+}
+
+#boss { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(520px, 70vw); text-align: center; }
+.boss-name { letter-spacing: 0.3em; color: var(--accent); margin-bottom: 4px; }
+#boss .bar { height: 12px; }
+#boss-fill { background: var(--accent); }
+
+#vitals { position: absolute; left: 16px; bottom: 16px; width: 240px; display: grid; gap: 6px; }
+.bar { position: relative; height: 16px; background: rgba(0, 0, 0, 0.55); border: 1px solid var(--edge); }
+.bar > div { height: 100%; width: 100%; transition: width 0.1s linear; }
+.bar > span { position: absolute; left: 6px; top: -1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
+.hp > div { background: var(--hp); }
+.st > div { background: var(--st); }
+.o2 > div { background: var(--o2); }
+
+#inventory {
+  position: absolute; top: 12px; right: 16px; min-width: 170px;
+  background: var(--panel); border: 1px solid var(--edge); padding: 8px 10px;
+}
+#inventory .row { display: flex; justify-content: space-between; gap: 16px; }
+#inventory .empty { color: var(--muted); }
+
+#hotbar, #buildbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+#buildbar { bottom: 86px; }
+.slot {
+  min-width: 96px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--edge);
+  font-size: 12px; text-align: center;
+}
+.slot.active { border-color: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.slot.locked { opacity: 0.35; }
+.slot .key { color: var(--muted); }
+.slot .cost { color: var(--muted); font-size: 11px; }
+
+#log { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#log div { background: var(--panel); padding: 3px 8px; animation: fade 4s forwards; }
+@keyframes fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+#crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: rgba(255, 255, 255, 0.6); }
+#vignette { position: absolute; inset: 0; box-shadow: inset 0 0 160px rgba(229, 72, 77, 0.9); opacity: 0; transition: opacity 0.15s; }
+
+.panel {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw);
+  background: var(--panel); border: 1px solid var(--edge); padding: 16px 20px; backdrop-filter: blur(4px);
+}
+.panel h2 { margin: 0 0 12px; color: var(--accent); letter-spacing: 0.2em; font-size: 16px; }
+.recipe {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 10px; margin-bottom: 6px;
+  border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.03); cursor: pointer; color: inherit; font: inherit; text-align: left; width: 100%;
+}
+.recipe:hover:not(:disabled) { border-color: var(--accent); }
+.recipe:disabled { opacity: 0.45; cursor: not-allowed; }
+.recipe .desc, .recipe .cost { color: var(--muted); font-size: 12px; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+
+.overlay {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(40, 20, 70, 0.75), rgba(5, 6, 15, 0.95)); text-align: center; padding: 16px;
+}
+.overlay[hidden], .panel[hidden], #hud[hidden], #boss[hidden], #buildbar[hidden] { display: none; }
+.overlay h1 { font-size: clamp(36px, 8vw, 72px); letter-spacing: 0.3em; margin: 0 0 8px; color: var(--accent); text-shadow: 0 0 30px var(--accent); }
+.tag { color: var(--muted); max-width: 520px; }
+#menu-buttons { display: flex; gap: 12px; margin: 20px 0; }
+#menu button {
+  font: inherit; font-size: 16px; padding: 10px 24px; background: transparent; color: var(--fg);
+  border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em;
+}
+#menu button:hover { background: rgba(199, 125, 255, 0.2); }
+.controls { color: var(--muted); font-size: 13px; line-height: 1.9; }
+.controls b { color: var(--fg); }
+.error { color: var(--hp); max-width: 520px; }

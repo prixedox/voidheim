@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voidheim</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" hidden>
+      <div id="status"></div>
+      <div id="objective"></div>
+      <div id="boss" hidden>
+        <div class="boss-name">HIVE QUEEN</div>
+        <div class="bar"><div id="boss-fill"></div></div>
+      </div>
+      <div id="vitals">
+        <div class="bar hp"><div id="hp-fill"></div><span>Health</span></div>
+        <div class="bar st"><div id="st-fill"></div><span>Stamina</span></div>
+        <div class="bar o2"><div id="o2-fill"></div><span id="o2-label">Oxygen</span></div>
+      </div>
+      <div id="inventory"></div>
+      <div id="hotbar"></div>
+      <div id="buildbar" hidden></div>
+      <div id="log"></div>
+      <div id="crosshair">+</div>
+      <div id="vignette"></div>
+    </div>
+
+    <div id="craft" class="panel" hidden>
+      <h2>Fabricator</h2>
+      <div id="recipes"></div>
+      <p class="hint">E or Esc to close</p>
+    </div>
+
+    <div id="menu" class="overlay">
+      <h1>VOIDHEIM</h1>
+      <p class="tag">Your pod is down. The air is poison. Something is nesting out there.</p>
+      <div id="menu-buttons"></div>
+      <p id="menu-error" class="error" hidden></p>
+      <div class="controls">
+        <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Mouse</b> look<br />
+        <b>LMB</b> strike / harvest · <b>1–4</b> equip tool · <b>Q</b> medkit<br />
+        <b>E</b> fabricator (near pod or fabricator) · <b>B</b> build mode<br />
+        Build mode: <b>1–4</b> piece · <b>R</b> rotate · <b>LMB</b> place · <b>X</b> dismantle
+      </div>
+    </div>
+
+    <div id="dead" class="overlay" hidden>
+      <h1>SIGNAL LOST</h1>
+      <p id="dead-reason"></p>
+      <p class="tag">Re-printing body at nearest O2 source…</p>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
