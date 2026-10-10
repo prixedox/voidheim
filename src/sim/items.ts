@@ -6,7 +6,12 @@ export const ITEMS = {
   ferrite: 'Ferrite',
   crystal: 'Void Crystal',
   chitin: 'Chitin',
+  protein: 'Raw Protein',
   medkit: 'Medkit',
+  ration: 'Protein Ration',
+  stim_gel: 'Stim Gel',
+  spore_cake: 'Spore Cake',
+  mandible: "Mother's Mandible",
   hive_core: 'Hive Core',
 } as const;
 
@@ -101,8 +106,8 @@ export const RECIPES: Recipe[] = [
   {
     id: 'plasma_cutter',
     name: 'Plasma Cutter',
-    description: 'Tier 2. Cuts void crystal; hits hard.',
-    cost: { ferrite: 10, chitin: 6 },
+    description: "Tier 2. Cuts void crystal. Needs the Brood Mother's mandible.",
+    cost: { ferrite: 10, chitin: 6, mandible: 1 },
     output: { kind: 'tool', tool: 'plasma_cutter' },
   },
   {
@@ -118,6 +123,27 @@ export const RECIPES: Recipe[] = [
     description: `Heals ${MEDKIT_HEAL} health (Q).`,
     cost: { biomass: 4, chitin: 1 },
     output: { kind: 'item', item: 'medkit', qty: 1 },
+  },
+  {
+    id: 'ration',
+    name: 'Protein Ration',
+    description: 'Food: +25 max health, +10 max stamina for 5 min.',
+    cost: { protein: 2, biomass: 2 },
+    output: { kind: 'item', item: 'ration', qty: 2 },
+  },
+  {
+    id: 'stim_gel',
+    name: 'Stim Gel',
+    description: 'Food: +5 max health, +35 max stamina for 5 min.',
+    cost: { biomass: 3, regolith: 1 },
+    output: { kind: 'item', item: 'stim_gel', qty: 2 },
+  },
+  {
+    id: 'spore_cake',
+    name: 'Spore Cake',
+    description: 'Food: +45 max health, +25 max stamina for 8 min.',
+    cost: { protein: 2, biomass: 4, crystal: 1 },
+    output: { kind: 'item', item: 'spore_cake', qty: 2 },
   },
   {
     id: 'o2tank',

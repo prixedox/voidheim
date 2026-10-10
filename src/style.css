@@ -87,7 +87,7 @@ html, body {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: radial-gradient(ellipse at center, rgba(40, 20, 70, 0.75), rgba(5, 6, 15, 0.95)); text-align: center; padding: 16px;
 }
-.overlay[hidden], .panel[hidden], #hud[hidden], #boss[hidden], #buildbar[hidden] { display: none; }
+.overlay[hidden], .panel[hidden], #hud[hidden], #boss[hidden], #buildbar[hidden], #banner[hidden], #prompt[hidden] { display: none; }
 .overlay h1 { font-size: clamp(36px, 8vw, 72px); letter-spacing: 0.3em; margin: 0 0 8px; color: var(--accent); text-shadow: 0 0 30px var(--accent); }
 .tag { color: var(--muted); max-width: 520px; }
 #menu-buttons { display: flex; gap: 12px; margin: 20px 0; }
@@ -99,3 +99,42 @@ html, body {
 .controls { color: var(--muted); font-size: 13px; line-height: 1.9; }
 .controls b { color: var(--fg); }
 .error { color: var(--hp); max-width: 520px; }
+
+#compass {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, 50vw); height: 26px;
+  background: var(--panel); border: 1px solid var(--edge); overflow: hidden;
+}
+#compass span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; }
+#compass small { color: var(--muted); margin-left: 3px; font-size: 10px; }
+#compass i { font-style: normal; }
+#boss { top: 48px; }
+
+#banner {
+  position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: clamp(20px, 3.5vw, 34px);
+  letter-spacing: 0.25em; color: var(--accent); text-shadow: 0 0 20px var(--accent); text-align: center;
+}
+#prompt {
+  position: absolute; top: 60%; left: 50%; transform: translateX(-50%);
+  background: var(--panel); border: 1px solid var(--edge); padding: 4px 10px;
+}
+#foods { position: absolute; left: 16px; bottom: 90px; display: flex; gap: 6px; }
+.food { background: var(--panel); border: 1px solid var(--edge); padding: 3px 8px; font-size: 11px; }
+.food small { color: var(--muted); }
+
+.item-row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.item-row button, .panel button.wide {
+  font: inherit; font-size: 12px; padding: 3px 12px; background: transparent; color: var(--fg); border: 1px solid var(--accent); cursor: pointer;
+}
+.item-row button:disabled { opacity: 0.4; cursor: not-allowed; }
+.panel button.wide { width: 100%; margin-top: 12px; padding: 8px; }
+.panel label { display: grid; grid-template-columns: 1fr 180px; gap: 12px; align-items: center; margin: 10px 0; }
+.panel label.check { grid-template-columns: auto 1fr; }
+
+.map-panel { width: auto; }
+#map-canvas { display: block; width: min(480px, 80vh, 86vw); height: min(480px, 80vh, 86vw); image-rendering: pixelated; }
+
+#victory-stats { display: grid; grid-template-columns: auto auto; gap: 4px 24px; margin: 16px 0; text-align: left; }
+.menu-row { display: flex; gap: 12px; }
+#victory button {
+  font: inherit; font-size: 16px; padding: 10px 24px; background: transparent; color: var(--fg); border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em;
+}

@@ -1,11 +1,27 @@
 // Low-poly mesh factories. Everything is built from primitives — no asset files.
 import * as THREE from 'three';
-import { GRID, type PieceKind } from '../sim/build';
+import { GRID, WALL_HEIGHT, type PieceKind } from '../sim/build';
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 const glow = (color: number, intensity = 1.5) =>
   new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, flatShading: true });
+
+/** Free GPU buffers of an object built here whose materials are shared module-wide (pieces). */
+export function disposeGeometry(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+  });
+}
+
+/** Free geometry and materials of an object that owns its materials (creatures, caches, rings). */
+export function disposeAll(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
+  });
+}
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -95,13 +111,13 @@ export function makeNode(kind: NodeKind, scale: number): THREE.Group {
   return g;
 }
 
-export type CreatureKind = 'skitter' | 'brute' | 'queen';
+export type CreatureKind = 'skitter' | 'brute' | 'mother' | 'queen';
 
 export function makeCreature(kind: CreatureKind): THREE.Group {
   const g = new THREE.Group();
-  const body = kind === 'skitter' ? std(0x3d6b2f) : kind === 'brute' ? std(0x5a2a4a) : std(0x2b1838);
-  const eye = glow(kind === 'queen' ? 0xff2244 : 0xfff04a, 2);
-  const s = kind === 'skitter' ? 0.6 : kind === 'brute' ? 1.3 : 3;
+  const body = std({ skitter: 0x3d6b2f, brute: 0x5a2a4a, mother: 0x7a4a1e, queen: 0x2b1838 }[kind]);
+  const eye = glow(kind === 'queen' ? 0xff2244 : kind === 'mother' ? 0xff8a3d : 0xfff04a, 2);
+  const s = { skitter: 0.6, brute: 1.3, mother: 2.2, queen: 3 }[kind];
   g.add(mesh(new THREE.SphereGeometry(0.7 * s, 8, 6), body, 0, 0.8 * s, 0));
   g.add(mesh(new THREE.SphereGeometry(0.45 * s, 8, 6), body, 0, 0.95 * s, 0.75 * s));
   g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eye, -0.18 * s, 1.1 * s, 1.12 * s));
@@ -111,6 +127,10 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
     const leg = mesh(new THREE.CylinderGeometry(0.05 * s, 0.03 * s, 1.1 * s, 4), body, side * 0.7 * s, 0.4 * s, ((i % 3) - 1) * 0.45 * s);
     leg.rotation.z = side * 0.9;
     g.add(leg);
+  }
+  if (kind === 'mother') {
+    const sac = glow(0xffb347, 0.6);
+    for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.28 * s, 6, 5), sac, ((i % 2) - 0.5) * 0.7 * s, 0.9 * s, -0.6 * s - (i >> 1) * 0.35 * s));
   }
   if (kind === 'queen') {
     for (let i = 0; i < 5; i++) {
@@ -141,6 +161,29 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(GRID, 2.6, 0.3), pieceMats.wall, 0, 1.3, 0));
       g.add(mesh(new THREE.BoxGeometry(GRID, 0.12, 0.32), pieceMats.stripe, 0, 2.1, 0));
       break;
+    case 'door': {
+      const frame = pieceMats.dark;
+      g.add(mesh(new THREE.BoxGeometry(0.2, WALL_HEIGHT, 0.34), frame, -GRID / 2 + 0.1, WALL_HEIGHT / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, WALL_HEIGHT, 0.34), frame, GRID / 2 - 0.1, WALL_HEIGHT / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.3, 0.34), frame, 0, WALL_HEIGHT - 0.15, 0));
+      // Hinged on the left post; Base rotates this group to open the door.
+      const panel = new THREE.Group();
+      panel.name = 'panel';
+      panel.position.set(-GRID / 2 + 0.2, 0, 0);
+      panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, WALL_HEIGHT - 0.3, 0.12), pieceMats.wall, (GRID - 0.4) / 2, (WALL_HEIGHT - 0.3) / 2, 0));
+      panel.add(mesh(new THREE.BoxGeometry(0.5, 0.1, 0.14), pieceMats.stripe, (GRID - 0.4) / 2, 1.3, 0));
+      g.add(panel);
+      break;
+    }
+    case 'ramp': {
+      const length = Math.hypot(GRID, WALL_HEIGHT);
+      const slab = mesh(new THREE.BoxGeometry(GRID, 0.2, length), pieceMats.floor, 0, WALL_HEIGHT / 2, 0);
+      // Climbs toward +z: tilt the +z end up.
+      slab.rotation.x = -Math.atan2(WALL_HEIGHT, GRID);
+      g.add(slab);
+      for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), pieceMats.stripe, 0, 0.2 + (i + 0.5) * (WALL_HEIGHT / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
+      break;
+    }
     case 'generator':
       g.add(mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.5, 8), pieceMats.dark, 0, 0.25, 0));
       g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), pieceMats.o2, 0, 1.2, 0));
@@ -170,7 +213,57 @@ export function makeCrashPod(): THREE.Group {
   return g;
 }
 
-export function makeHive(): THREE.Group {
+function makeBeam(color: number): THREE.Mesh {
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6, 0.6, 220, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }),
+  );
+  beam.position.y = 110;
+  return beam;
+}
+
+export function makeNest(): { root: THREE.Group; beam: THREE.Mesh } {
+  const g = new THREE.Group();
+  const bone = std(0xd8c8a8);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rib = mesh(new THREE.ConeGeometry(0.35, 4 + (i % 3), 5), bone, Math.cos(a) * 7, 1.5, Math.sin(a) * 7);
+    rib.rotation.set(Math.sin(a) * -0.5, 0, Math.cos(a) * 0.5);
+    g.add(rib);
+  }
+  const floor = mesh(new THREE.CircleGeometry(7, 16), std(0x3a2a1a), 0, 0.05, 0);
+  floor.rotation.x = -Math.PI / 2;
+  g.add(floor);
+  for (let i = 0; i < 6; i++) g.add(mesh(new THREE.SphereGeometry(0.5, 6, 5), glow(0xffb347, 0.5), Math.cos(i) * 3, 0.4, Math.sin(i * 2) * 3));
+  const beam = makeBeam(0xff8a3d);
+  g.add(beam);
+  return { root: g, beam };
+}
+
+export function makeCache(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.8, 0.6, 0.6), std(0x2b313b, { metalness: 0.5 }), 0, 0.3, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.82, 0.08, 0.62), glow(0xff9a3c, 1.5), 0, 0.45, 0));
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.15, 40, 6, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.5, depthWrite: false }),
+  );
+  beam.position.y = 20;
+  g.add(beam);
+  return g;
+}
+
+/** Ground ring that grows to warn of an area attack. */
+export function makeWarningRing(radius: number): THREE.Mesh {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.3, radius, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  return ring;
+}
+
+export function makeHive(): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
   const shell = std(0x3a1f48);
   g.add(mesh(new THREE.SphereGeometry(6, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), shell, 0, 0, 0));
@@ -180,12 +273,8 @@ export function makeHive(): THREE.Group {
     spike.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
     g.add(spike);
   }
-  // Beacon so the player can find it from the crash site.
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.6, 220, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xc77dff, transparent: true, opacity: 0.35, depthWrite: false }),
-  );
-  beam.position.y = 110;
+  // Beacon so the player can find it from far away.
+  const beam = makeBeam(0xc77dff);
   g.add(beam);
-  return g;
+  return { root: g, beam };
 }
