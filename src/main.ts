@@ -3,6 +3,7 @@ import './style.css';
 import { World, NODE_DEFS, DAY_LENGTH, type ResourceNode } from './game/world';
 import { Enemies, CREATURE_DEFS, type Enemy } from './game/enemies';
 import { makeAstronaut, makePiece, makeToolMesh } from './game/models';
+import { Base, type BuiltPiece } from './game/base';
 import { Hud } from './ui/hud';
 import { WORLD_HALF, zoneAt } from './sim/terrain';
 import {
@@ -10,7 +11,7 @@ import {
   TOOL_ORDER, TOOLS, type Progress,
 } from './sim/items';
 import {
-  CRAFT_RADIUS, GENERATOR_RADIUS, GRID, PIECE_ORDER, PIECES, pieceHalfExtents, POD_O2_RADIUS, samePlacement,
+  PIECE_ORDER, PIECES, samePlacement,
   snapPiece, type PieceKind, type PlacedPiece,
 } from './sim/build';
 import { BASE_O2, newVitals, spendStamina, stepVitals, type Vitals } from './sim/vitals';
@@ -29,17 +30,6 @@ const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
 const RESPAWN_SECONDS = 3;
 const BUILD_REACH = 3.5;
-const POD_COLLIDERS = [
-  { x: 0, z: 0, r: 2.3 },
-  { x: 2.8, z: 1.5, r: 0.85 },
-  { x: -2.6, z: 1.4, r: 0.6 },
-];
-
-interface BuiltPiece {
-  data: PlacedPiece;
-  obj: THREE.Group;
-}
-
 function newSave(): SaveData {
   return {
     version: SAVE_VERSION,
@@ -64,7 +54,7 @@ class Game {
   private readonly hud = new Hud();
   private progress: Progress;
   private vitals: Vitals;
-  private readonly pieces: BuiltPiece[] = [];
+  private readonly base: Base;
   private time: number;
   private queenDefeated: boolean;
 
@@ -108,6 +98,7 @@ class Game {
 
     this.world = new World(save.seed);
     this.enemies = new Enemies(this.world);
+    this.base = new Base(this.world);
     this.progress = save.progress;
     this.time = save.time;
     this.queenDefeated = save.queenDefeated;
@@ -119,10 +110,9 @@ class Game {
     this.world.scene.add(this.model);
     this.equip(this.progress.equipped, false);
 
-    this.world.scene.add(this.makeBubble(POD_O2_RADIUS));
-    for (const p of save.pieces) this.addPiece(p);
+    for (const p of save.pieces) this.base.add(p);
     this.pos.set(save.player.x, 0, save.player.z);
-    this.pos.y = this.groundHeight(this.pos.x, this.pos.z, Infinity);
+    this.pos.y = this.base.groundHeight(this.pos.x, this.pos.z, Infinity);
 
     this.bindInput();
     this.resize();
@@ -159,7 +149,7 @@ class Game {
       this.updatePlayer(dt);
     }
 
-    const breathable = this.isBreathable(this.pos.x, this.pos.z);
+    const breathable = this.base.isBreathable(this.pos.x, this.pos.z);
     const sprinting = this.isSprinting();
     if (this.deadFor === null) {
       this.vitals = stepVitals(this.vitals, { dt, breathable, sprinting });
@@ -173,8 +163,8 @@ class Game {
       player: this.pos,
       playerAlive: this.deadFor === null,
       queenDefeated: this.queenDefeated,
-      isBreathable: (x, z) => this.isBreathable(x, z),
-      resolveCollision: (x, z, r) => this.resolveCollision(x, z, r),
+      isBreathable: (x, z) => this.base.isBreathable(x, z),
+      resolveCollision: (x, z, r) => this.base.resolveCollision(x, z, r),
       hitPlayer: (dmg, by) => this.hitPlayer(dmg, by),
     });
     this.world.update(this.time, this.pos);
@@ -209,7 +199,7 @@ class Game {
       move.normalize();
       const speed = this.isSprinting() ? SPRINT_SPEED : WALK_SPEED;
       const lim = WORLD_HALF - 2;
-      const next = this.resolveCollision(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS);
+      const next = this.base.resolveCollision(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS);
       this.pos.x = THREE.MathUtils.clamp(next.x, -lim, lim);
       this.pos.z = THREE.MathUtils.clamp(next.z, -lim, lim);
       const target = Math.atan2(move.x, move.z);
@@ -219,7 +209,7 @@ class Game {
 
     this.velY -= GRAVITY * dt;
     this.pos.y += this.velY * dt;
-    const ground = this.groundHeight(this.pos.x, this.pos.z, this.pos.y);
+    const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
     this.grounded = this.pos.y <= ground;
     if (this.grounded) {
       this.pos.y = ground;
@@ -277,86 +267,6 @@ class Game {
   }
 
   // ---------- world queries ----------
-
-  private generators(): BuiltPiece[] {
-    return this.pieces.filter((p) => p.data.kind === 'generator');
-  }
-
-  private isBreathable(x: number, z: number): boolean {
-    if (Math.hypot(x, z) < POD_O2_RADIUS) return true;
-    return this.generators().some((g) => Math.hypot(x - g.data.x, z - g.data.z) < GENERATOR_RADIUS);
-  }
-
-  private nearFabricator(): boolean {
-    const podFab = POD_COLLIDERS[1];
-    if (Math.hypot(this.pos.x - podFab.x, this.pos.z - podFab.z) < CRAFT_RADIUS) return true;
-    return this.pieces.some((p) => p.data.kind === 'fabricator' && Math.hypot(this.pos.x - p.data.x, this.pos.z - p.data.z) < CRAFT_RADIUS);
-  }
-
-  private floorTopAt(x: number, z: number, feetY: number): number {
-    let top = -Infinity;
-    for (const p of this.pieces) {
-      if (p.data.kind !== 'floor') continue;
-      if (Math.abs(x - p.data.x) > GRID / 2 || Math.abs(z - p.data.z) > GRID / 2) continue;
-      const t = p.obj.position.y + 0.2;
-      // Only step up onto a floor from slightly below; otherwise you are under it.
-      if (feetY >= t - 0.7) top = Math.max(top, t);
-    }
-    return top;
-  }
-
-  private groundHeight(x: number, z: number, feetY: number): number {
-    return Math.max(this.world.height(x, z), this.floorTopAt(x, z, feetY));
-  }
-
-  /** Height a new piece should sit at: on a floor if one is there, else on the lowest terrain under it. */
-  private supportHeight(p: PlacedPiece): number {
-    const floor = this.floorTopAt(p.x, p.z, Infinity);
-    const h = (dx: number, dz: number) => this.world.height(p.x + dx, p.z + dz);
-    const half = GRID / 2;
-    if (p.kind === 'floor') return Math.max(h(-half, -half), h(half, -half), h(-half, half), h(half, half), h(0, 0)) - 0.05;
-    if (p.kind === 'wall') {
-      const ends = p.rot % 2 === 0 ? [h(-half, 0), h(half, 0)] : [h(0, -half), h(0, half)];
-      return Math.max(floor, Math.min(...ends));
-    }
-    return Math.max(floor, h(0, 0));
-  }
-
-  private resolveCollision(x: number, z: number, radius: number): { x: number; z: number } {
-    let px = x;
-    let pz = z;
-    for (const c of POD_COLLIDERS) {
-      const dx = px - c.x;
-      const dz = pz - c.z;
-      const d = Math.hypot(dx, dz);
-      const min = c.r + radius;
-      if (d < min && d > 1e-6) {
-        px = c.x + (dx / d) * min;
-        pz = c.z + (dz / d) * min;
-      }
-    }
-    for (const p of this.pieces) {
-      const ext = pieceHalfExtents(p.data);
-      if (!ext) continue;
-      const cx = THREE.MathUtils.clamp(px, p.data.x - ext.hx, p.data.x + ext.hx);
-      const cz = THREE.MathUtils.clamp(pz, p.data.z - ext.hz, p.data.z + ext.hz);
-      const dx = px - cx;
-      const dz = pz - cz;
-      const d = Math.hypot(dx, dz);
-      if (d >= radius) continue;
-      if (d > 1e-6) {
-        px = cx + (dx / d) * radius;
-        pz = cz + (dz / d) * radius;
-      } else {
-        // Centre is inside the box: push out along the shallowest axis.
-        const ox = ext.hx - Math.abs(px - p.data.x) + radius;
-        const oz = ext.hz - Math.abs(pz - p.data.z) + radius;
-        if (ox < oz) px += Math.sign(px - p.data.x || 1) * ox;
-        else pz += Math.sign(pz - p.data.z || 1) * oz;
-      }
-    }
-    return { x: px, z: pz };
-  }
 
   // ---------- combat & harvesting ----------
 
@@ -448,16 +358,16 @@ class Game {
     this.enemies.clear();
     let spawn = { x: 0, z: 5 };
     let best = Math.hypot(this.pos.x, this.pos.z);
-    for (const g of this.generators()) {
+    for (const g of this.base.generators()) {
       const d = Math.hypot(this.pos.x - g.data.x, this.pos.z - g.data.z);
       if (d < best) {
         best = d;
         spawn = { x: g.data.x + 2, z: g.data.z + 2 };
       }
     }
-    const safe = this.resolveCollision(spawn.x, spawn.z, PLAYER_RADIUS);
+    const safe = this.base.resolveCollision(spawn.x, spawn.z, PLAYER_RADIUS);
     this.pos.set(safe.x, 0, safe.z);
-    this.pos.y = this.groundHeight(safe.x, safe.z, Infinity);
+    this.pos.y = this.base.groundHeight(safe.x, safe.z, Infinity);
     this.velY = 0;
     this.vitals = newVitals(this.maxOxygen());
     this.model.visible = true;
@@ -492,7 +402,7 @@ class Game {
       this.lockPointer();
       return;
     }
-    if (!this.nearFabricator()) {
+    if (!this.base.nearFabricator(this.pos.x, this.pos.z)) {
       this.hud.message('No fabricator in range. Return to the pod or build one [B].');
       return;
     }
@@ -517,23 +427,6 @@ class Game {
   }
 
   // ---------- building ----------
-
-  private makeBubble(radius: number): THREE.Mesh {
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x40d8ff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    return m;
-  }
-
-  private addPiece(data: PlacedPiece): void {
-    const obj = makePiece(data.kind);
-    obj.position.set(data.x, this.supportHeight(data), data.z);
-    obj.rotation.y = (data.rot * Math.PI) / 2;
-    if (data.kind === 'generator') obj.add(this.makeBubble(GENERATOR_RADIUS));
-    this.world.scene.add(obj);
-    this.pieces.push({ data, obj });
-  }
 
   private setBuildMode(on: boolean): void {
     this.buildMode = on;
@@ -561,9 +454,9 @@ class Game {
     if (!canAfford(this.progress.inventory, cost)) return `Need ${formatCost(cost)}.`;
     if (Math.hypot(p.x, p.z) < 4.5) return 'Too close to the pod.';
     if (Math.abs(p.x) > WORLD_HALF - 3 || Math.abs(p.z) > WORLD_HALF - 3) return 'Edge of the survey zone.';
-    if (this.pieces.some((b) => samePlacement(b.data, p))) return 'Something is already built there.';
+    if (this.base.pieces.some((b) => samePlacement(b.data, p))) return 'Something is already built there.';
     const solid = p.kind === 'generator' || p.kind === 'fabricator';
-    if (solid && this.pieces.some((b) => (b.data.kind === 'generator' || b.data.kind === 'fabricator') && b.data.x === p.x && b.data.z === p.z)) {
+    if (solid && this.base.pieces.some((b) => (b.data.kind === 'generator' || b.data.kind === 'fabricator') && b.data.x === p.x && b.data.z === p.z)) {
       return 'Something is already built there.';
     }
     return null;
@@ -575,7 +468,7 @@ class Game {
     const tz = this.pos.z - Math.cos(this.camYaw) * BUILD_REACH;
     const target = snapPiece(this.buildPiece, tx, tz, this.buildRot);
     this.ghostTarget = target;
-    this.ghost.position.set(target.x, this.supportHeight(target) + 0.02, target.z);
+    this.ghost.position.set(target.x, this.base.supportHeight(target) + 0.02, target.z);
     this.ghost.rotation.y = (target.rot * Math.PI) / 2;
     const mat = this.placementProblem(target) ? this.ghostBad : this.ghostOk;
     this.ghost.traverse((o) => {
@@ -589,7 +482,7 @@ class Game {
     const problem = this.placementProblem(target);
     if (problem) return this.hud.message(problem);
     this.progress = { ...this.progress, inventory: pay(this.progress.inventory, PIECES[target.kind].cost) };
-    this.addPiece(target);
+    this.base.add(target);
     this.save();
   }
 
@@ -599,7 +492,7 @@ class Game {
     const gz = this.ghost.position.z;
     let best: BuiltPiece | null = null;
     let bestD = 1.6;
-    for (const p of this.pieces) {
+    for (const p of this.base.pieces) {
       const d = Math.hypot(p.data.x - gx, p.data.z - gz);
       if (d < bestD) {
         bestD = d;
@@ -607,8 +500,7 @@ class Game {
       }
     }
     if (!best) return this.hud.message('Nothing to dismantle there.');
-    this.world.scene.remove(best.obj);
-    this.pieces.splice(this.pieces.indexOf(best), 1);
+    this.base.remove(best);
     this.progress = { ...this.progress, inventory: refund(this.progress.inventory, PIECES[best.data.kind].cost) };
     this.hud.message(`${PIECES[best.data.kind].name} dismantled. Materials refunded.`);
     this.save();
@@ -680,7 +572,7 @@ class Game {
       seed: this.world.seed,
       player: { x: this.pos.x, z: this.pos.z },
       progress: this.progress,
-      pieces: this.pieces.map((p) => p.data),
+      pieces: this.base.pieces.map((p) => p.data),
       time: this.time,
       queenDefeated: this.queenDefeated,
     };
