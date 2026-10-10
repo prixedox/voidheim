@@ -7,6 +7,22 @@ const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
 const glow = (color: number, intensity = 1.5) =>
   new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, flatShading: true });
 
+/** Free GPU buffers of an object built here whose materials are shared module-wide (pieces). */
+export function disposeGeometry(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+  });
+}
+
+/** Free geometry and materials of an object that owns its materials (creatures, caches, rings). */
+export function disposeAll(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
+  });
+}
+
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);

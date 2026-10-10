@@ -4,7 +4,7 @@ import {
   bordersCell, CRAFT_RADIUS, damagePiece, GENERATOR_RADIUS, GRID, pieceHalfExtents, PIECES, POD_O2_RADIUS,
   rampHeightAt, samePlacement, WALL_HEIGHT, type PlacedPiece,
 } from '../sim/build';
-import { makePiece } from './models';
+import { disposeGeometry, makePiece } from './models';
 import type { World } from './world';
 
 /** Crash pod body, its built-in fabricator, and its O2 tank. */
@@ -47,12 +47,18 @@ export class Base {
   }
 
   remove(p: BuiltPiece): void {
+    const i = this.pieces.indexOf(p);
+    if (i < 0) return;
+    this.pieces.splice(i, 1);
+    // Creatures may still hold a reference mid-bite; zero HP marks it gone for them.
+    p.hp = 0;
     this.world.scene.remove(p.obj);
-    this.pieces.splice(this.pieces.indexOf(p), 1);
+    disposeGeometry(p.obj);
   }
 
   /** Returns true if the piece was destroyed. */
   damage(p: BuiltPiece, amount: number): boolean {
+    if (!this.pieces.includes(p)) return false;
     p.hp = damagePiece(p.hp, amount);
     p.obj.position.x = p.data.x + (Math.random() - 0.5) * 0.08;
     if (p.hp > 0) return false;

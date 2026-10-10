@@ -20,7 +20,8 @@ export interface Stats {
 export interface SaveData {
   version: typeof SAVE_VERSION;
   seed: number;
-  player: { x: number; z: number };
+  /** `y` is feet height (which storey you stood on); null for v1 saves and new worlds. */
+  player: { x: number; y: number | null; z: number };
   progress: Progress;
   pieces: SavedPiece[];
   /** Seconds since the world began; drives the day/night cycle. */
@@ -95,13 +96,18 @@ function point(v: unknown, path: string): { x: number; z: number } {
   return { x: num(o.x, `${path}.x`), z: num(o.z, `${path}.z`) };
 }
 
+function playerY(v: unknown): number | null {
+  const y = obj(v, 'player').y;
+  return y === null ? null : num(y, 'player.y');
+}
+
 /** v1 (prototype) saves: no HP on pieces, a single queen flag, no caches/food/map/stats. */
 function migrateV1(root: Record<string, unknown>): SaveData {
   if (typeof root.queenDefeated !== 'boolean') fail('queenDefeated', 'a boolean');
   return {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
-    player: point(root.player, 'player'),
+    player: { ...point(root.player, 'player'), y: null },
     progress: progress(root.progress),
     pieces: arr(root.pieces, 'pieces').map((p, i) => {
       const piece = placed(p, `pieces[${i}]`);
@@ -162,7 +168,7 @@ export function parseSave(json: string): SaveData {
   return {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
-    player: point(root.player, 'player'),
+    player: { ...point(root.player, 'player'), y: playerY(root.player) },
     progress: progress(root.progress),
     pieces,
     time: num(root.time, 'time'),

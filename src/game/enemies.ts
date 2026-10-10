@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { zoneAt } from '../sim/terrain';
 import type { Item } from '../sim/items';
 import type { BossId } from '../sim/bosses';
-import { makeCreature, makeWarningRing, type CreatureKind } from './models';
+import { disposeAll, makeCreature, makeWarningRing, type CreatureKind } from './models';
 import type { World } from './world';
 import type { BuiltPiece } from './base';
 
@@ -89,6 +89,8 @@ export interface EnemyContext {
 export class Enemies {
   readonly list: Enemy[] = [];
   private spawnTimer = 0;
+  /** Boss HP survives leashing and player deaths, so a fight can't be reset by walking away. */
+  private readonly bossHp = new Map<BossId, number>();
 
   constructor(private readonly world: World) {}
 
@@ -138,16 +140,26 @@ export class Enemies {
   }
 
   private remove(e: Enemy): void {
-    if (e.special?.kind === 'slam') this.world.scene.remove(e.special.ring);
+    const i = this.list.indexOf(e);
+    if (i < 0) return;
+    this.list.splice(i, 1);
+    if (e.boss) {
+      if (e.hp > 0) this.bossHp.set(e.boss, e.hp);
+      else this.bossHp.delete(e.boss);
+    }
+    if (e.special?.kind === 'slam') {
+      this.world.scene.remove(e.special.ring);
+      disposeAll(e.special.ring);
+    }
     this.world.scene.remove(e.obj);
-    this.list.splice(this.list.indexOf(e), 1);
+    disposeAll(e.obj);
   }
 
   private add(kind: CreatureKind, x: number, z: number, boss: BossId | null): Enemy {
     const obj = makeCreature(kind);
     this.world.scene.add(obj);
     const e: Enemy = {
-      kind, boss, obj, hp: CREATURE_DEFS[kind].hp, x, z,
+      kind, boss, obj, hp: (boss && this.bossHp.get(boss)) || CREATURE_DEFS[kind].hp, x, z,
       attackCd: ATTACK_COOLDOWN, windup: null, windupTarget: null, hitPulse: 0, wander: Math.random() * Math.PI * 2,
       blockedFor: 0, raidTarget: null, special: null,
       specialCd: boss ? BOSSES[boss].specialEvery : 0, summonCd: boss ? BOSSES[boss].summonEvery / 2 : 0,
@@ -279,6 +291,7 @@ export class Enemies {
       sp.ring.scale.setScalar(Math.min(1, sp.t / SLAM_WINDUP));
       if (sp.t >= SLAM_WINDUP) {
         this.world.scene.remove(sp.ring);
+        disposeAll(sp.ring);
         e.special = null;
         ctx.event('slam');
         if (dist < SLAM_RADIUS) ctx.hitPlayer(SLAM_DAMAGE, `${CREATURE_DEFS[e.kind].name}'s slam`);

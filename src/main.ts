@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { World, NODE_DEFS, DAY_LENGTH, type ResourceNode } from './game/world';
 import { Enemies, CREATURE_DEFS, type Enemy, type EnemyEvent } from './game/enemies';
-import { makeAstronaut, makeCache, makePiece, makeToolMesh } from './game/models';
+import { disposeAll, disposeGeometry, makeAstronaut, makeCache, makePiece, makeToolMesh } from './game/models';
 import { Base, type BuiltPiece } from './game/base';
 import { Sfx, type SfxName } from './game/audio';
 import { Hud } from './ui/hud';
@@ -51,7 +51,7 @@ function newSave(): SaveData {
   return {
     version: SAVE_VERSION,
     seed: Math.floor(Math.random() * 1e9),
-    player: { x: 0, z: 5 },
+    player: { x: 0, y: null, z: 5 },
     progress: newProgress(),
     pieces: [],
     time: DAY_LENGTH * 0.3,
@@ -168,8 +168,9 @@ class Game {
     this.equip(this.progress.equipped, false);
 
     for (const p of save.pieces) this.base.add(p, p.hp, p.y);
-    this.pos.set(save.player.x, 0, save.player.z);
-    this.pos.y = this.base.groundHeight(this.pos.x, this.pos.z, Infinity);
+    const { x, y, z } = save.player;
+    this.pos.set(x, 0, z);
+    this.pos.y = this.base.groundHeight(x, z, y ?? this.world.height(x, z) + 0.5);
     this.updateBeacons();
     this.applySettings(settings);
 
@@ -660,7 +661,10 @@ class Game {
       this.progress = r.progress;
       this.caches = r.caches;
       const mesh = this.cacheMeshes.get(t.cache.id);
-      if (mesh) this.world.scene.remove(mesh);
+      if (mesh) {
+        this.world.scene.remove(mesh);
+        disposeAll(mesh);
+      }
       this.cacheMeshes.delete(t.cache.id);
       this.play('pickup');
       this.hud.message('Death cache recovered.');
@@ -745,6 +749,7 @@ class Game {
     this.buildMode = on;
     if (!on && this.ghost) {
       this.world.scene.remove(this.ghost);
+      disposeGeometry(this.ghost);
       this.ghost = null;
       this.ghostTarget = null;
     }
@@ -752,7 +757,10 @@ class Game {
   }
 
   private makeGhost(): void {
-    if (this.ghost) this.world.scene.remove(this.ghost);
+    if (this.ghost) {
+      this.world.scene.remove(this.ghost);
+      disposeGeometry(this.ghost);
+    }
     this.ghost = makePiece(this.buildPiece);
     this.ghost.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -843,8 +851,8 @@ class Game {
   private bindInput(): void {
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab') e.preventDefault();
-      if (e.repeat) return;
       this.keys.add(e.code);
+      if (e.repeat) return;
       if (this.paused || this.deadFor !== null) return;
       this.onKey(e.code);
     });
@@ -938,7 +946,7 @@ class Game {
     const data: SaveData = {
       version: SAVE_VERSION,
       seed: this.world.seed,
-      player: { x: this.pos.x, z: this.pos.z },
+      player: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
       progress: this.progress,
       pieces: this.base.pieces.map((p) => ({ ...p.data, hp: p.hp, y: p.obj.position.y })),
       time: this.time,

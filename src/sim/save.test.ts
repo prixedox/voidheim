@@ -5,7 +5,7 @@ import { encodeExplored, newExplored } from './explore';
 const good: SaveData = {
   version: SAVE_VERSION,
   seed: 7,
-  player: { x: 1, z: 2 },
+  player: { x: 1, y: 3.2, z: 2 },
   progress: { inventory: { regolith: 3 }, tools: ['multitool'], equipped: 'multitool', o2Tanks: 1 },
   pieces: [{ kind: 'wall', x: 1, z: 2, rot: 1, hp: 150, y: 2.8 }],
   time: 100,
@@ -29,6 +29,7 @@ describe('save v2', () => {
     expect(() => parseSave(bad({ pieces: [{ kind: 'wall', x: 0, z: 0, rot: 0, hp: -5 }] }))).toThrow(/pieces\[0\]\.hp/);
     expect(() => parseSave(bad({ pieces: [{ kind: 'wall', x: 0, z: 0, rot: 0, hp: 9999 }] }))).toThrow(/pieces\[0\]\.hp/);
     expect(() => parseSave(bad({ pieces: [{ kind: 'wall', x: 0, z: 0, rot: 0, hp: 5, y: 'high' }] }))).toThrow(/pieces\[0\]\.y/);
+    expect(() => parseSave(bad({ player: { x: 1, z: 2 } }))).toThrow(/player\.y/);
     expect(() => parseSave(bad({ bossesDefeated: ['dragon'] }))).toThrow(/bossesDefeated\[0\]/);
     expect(() => parseSave(bad({ caches: [{ id: 1, x: 0, z: 0, inventory: { gold: 1 } }] }))).toThrow(/caches\[0\]\.inventory\.gold/);
     expect(() => parseSave(bad({ foods: [{ item: 'pizza', remaining: 5 }] }))).toThrow(/foods\[0\]\.item/);
@@ -57,6 +58,7 @@ describe('save v1 migration', () => {
     expect(s.bossesDefeated).toEqual(['brood_mother', 'queen']);
     expect(s.caches).toEqual([]);
     expect(s.explored).toBe('');
+    expect(s.player).toEqual({ x: 1, y: null, z: 2 });
   });
 
   it('an unfinished v1 save has no bosses defeated', () => {
