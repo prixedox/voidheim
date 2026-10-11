@@ -58,6 +58,7 @@ export function isEdited(e: TerrainEdits, x: number, z: number): boolean {
   if (e.delta.size === 0) return false;
   const ix = Math.floor((x + WORLD_HALF) / EDIT_STEP);
   const iz = Math.floor((z + WORLD_HALF) / EDIT_STEP);
+  if (ix < 0 || iz < 0 || ix >= EDIT_CELLS || iz >= EDIT_CELLS) return false;
   return [0, 1].some((dx) => [0, 1].some((dz) => e.delta.has(vertexKey(ix + dx, iz + dz))));
 }
 

@@ -34,6 +34,8 @@ import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
 import { Building } from './building';
+import { Dungeons } from './dungeon';
+import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
 export const SAVE_KEY = 'voidheim.save.v1';
@@ -51,6 +53,7 @@ const ATTACK_COOLDOWN = 0.5;
 const TERRAFORM_REACH = 2.4;
 /** Keep the crash pod's pad intact. */
 const POD_PAD_RADIUS = 7;
+const MINIBOSS_BAR_RANGE = 16;
 const HEAVY_COOLDOWN = 1.0;
 const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
@@ -115,6 +118,7 @@ export class Game {
   readonly map: MapView;
   readonly interactions: Interactions;
   readonly building: Building;
+  readonly dungeons: Dungeons;
   progress: Progress;
   vitals: Vitals;
   skills: Skills;
@@ -150,6 +154,7 @@ export class Game {
   readonly dodgeDir = new THREE.Vector3();
   riding: BuiltPiece | null = null;
   terraformMode: TerraformMode = 'dig';
+  private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
   private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
   private restTimer = 0;
@@ -220,6 +225,9 @@ export class Game {
 
     this.avatar = makeAstronaut();
     this.world.scene.add(this.avatar.root);
+    // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
+    this.headLamp.position.set(0, 2.8, 1.4);
+    this.avatar.root.add(this.headLamp);
     this.refreshGearVisuals();
 
     for (const p of save.pieces) {
@@ -243,6 +251,9 @@ export class Game {
 
     this.interactions = new Interactions(this);
     this.building = new Building(this);
+    this.dungeons = new Dungeons(this);
+    const underground = this.world.siteAt(this.pos.x, this.pos.z);
+    if (underground) this.dungeons.resume(underground);
     this.bindInput();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -325,7 +336,9 @@ export class Game {
 
     this.base.step(dt);
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
-    this.world.fogDensity = this.weather.update(dt, biome, this.pos, this.time);
+    this.dungeons.update(dt);
+    // No weather underground; the surface's keeps its state for when you come back up.
+    this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.world.update(this.time, this.pos, dt);
     this.updateNight();
     this.building.update();
@@ -334,8 +347,10 @@ export class Game {
     this.exploreTimer -= dt;
     if (this.exploreTimer <= 0) {
       this.exploreTimer = 0.5;
-      markExplored(this.explored, this.pos.x, this.pos.z, EXPLORE_RADIUS);
-      this.discoveryHints(biome);
+      if (!inPocket(this.pos.x)) {
+        markExplored(this.explored, this.pos.x, this.pos.z, EXPLORE_RADIUS);
+        this.discoveryHints(biome);
+      }
     }
     this.updateHud(breathable, biome);
 
@@ -401,8 +416,10 @@ export class Game {
     if (moving) {
       move.normalize();
       const next = this.collide(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS, this.pos.y);
-      const nx = THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
-      const nz = THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      // Dungeon interiors live outside the map (pocket space); their walls keep you in instead.
+      const underground = inPocket(this.pos.x);
+      const nx = underground ? next.x : THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
+      const nz = underground ? next.z : THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
       // Dug and raised walls can't be walked up; a jump that already carries your feet over the lip can.
       const toGround = this.world.height(nx, nz);
       const wall = blocksClimb(this.world.height(this.pos.x, this.pos.z), toGround, Math.hypot(nx - this.pos.x, nz - this.pos.z),
@@ -421,7 +438,7 @@ export class Game {
     }
     // The void storm shoves you back toward the world.
     const r = Math.hypot(this.pos.x, this.pos.z);
-    if (r > WORLD_RADIUS) {
+    if (r > WORLD_RADIUS && !inPocket(this.pos.x)) {
       const push = Math.min(12, (r - WORLD_RADIUS) * 0.8 + 3) * dt;
       this.pos.x -= (this.pos.x / r) * push;
       this.pos.z -= (this.pos.z / r) * push;
@@ -442,6 +459,7 @@ export class Game {
 
     const bob = moving && this.grounded ? Math.abs(Math.sin(this.walkCycle)) * 0.06 : 0;
     this.placeAvatar(bob);
+    this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 0;
     this.updateBrushRing();
   }
 
@@ -525,7 +543,8 @@ export class Game {
     // Hazards from where you stand.
     const wading = this.world.inAcid(this.pos.x, this.pos.z) && !this.riding;
     const filter = hasEffect(this.progress, 'filter');
-    if (wading || this.weather.wetting) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
+    const outdoors = !inPocket(this.pos.x);
+    if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
     if (wading && !filter) this.poison(2, false);
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
     const warm = hasEffect(this.progress, 'thermal') || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
@@ -533,8 +552,8 @@ export class Game {
     const sheltered = covered && this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
     const night = this.world.isNight(this.time);
     this.activeStatuses = derived({
-      frost: biome === 'frost', night, blizzard: this.weather.freezing && biome === 'frost', warm, sheltered,
-      encumbered: isEncumbered(this.progress), inVoid: Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+      frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, sheltered,
+      encumbered: isEncumbered(this.progress), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
       this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, or stand by a lit heater.');
@@ -606,6 +625,21 @@ export class Game {
       target.z + Math.cos(this.camYaw) * cp * dist,
     );
     cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
+    // Underground the camera stays inside the rooms: pull it toward the player until it clears walls and ceiling.
+    if (this.world.siteAt(this.pos.x, this.pos.z)) {
+      const free = (p: THREE.Vector3) => !this.world.wallAt(p.x, p.z, 0.35);
+      const step = new THREE.Vector3().subVectors(cam, target).divideScalar(20);
+      const probe = target.clone();
+      for (let i = 0; i < 20; i++) {
+        probe.add(step);
+        if (!free(probe)) {
+          probe.sub(step);
+          break;
+        }
+      }
+      cam.copy(probe);
+      cam.y = Math.min(cam.y, WALL_HEIGHT_DUNGEON - 0.4);
+    }
     this.camera.position.copy(cam);
     this.camera.lookAt(target);
   }
@@ -657,7 +691,9 @@ export class Game {
     const hotbar = this.hotbarItems();
     this.hud.setHotbar(hotbar, Object.values(this.progress.equipped));
     const boss = this.enemies.boss();
-    this.hud.setBoss(boss ? { name: boss.def.name, hp: boss.hp, max: boss.maxHp } : null);
+    // A miniboss's bar shows only once you are in its room, not from the other end of the dungeon.
+    const shown = boss && (boss.boss !== null || Math.hypot(boss.x - this.pos.x, boss.z - this.pos.z) < MINIBOSS_BAR_RANGE) ? boss : null;
+    this.hud.setBoss(shown ? { name: shown.def.name, hp: shown.hp, max: shown.maxHp } : null);
 
     const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
     const hours = Math.floor(phase * 24);
@@ -665,15 +701,18 @@ export class Game {
     const day = Math.floor(this.time / DAY_LENGTH) + 1;
     const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
     const clock = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-    const weather = this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
-    this.hud.setStatus(`${BIOME_NAMES[biome]} · Day ${day} · ${clock}${night}${weather}`, this.objective());
+    const site = this.world.siteAt(this.pos.x, this.pos.z);
+    const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
+    const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
+    this.hud.setStatus(`${where} · Day ${day} · ${clock}${night}${weather}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
 
     const markers = this.markers();
-    this.map.drawCompass(this.camYaw, this.pos, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
-    this.map.draw(this.explored, markers, { x: this.pos.x, z: this.pos.z, facing: this.facing });
+    const at = this.surfacePos();
+    this.map.drawCompass(this.camYaw, at, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
+    this.map.draw(this.explored, markers, { ...at, facing: this.facing });
 
     // Timers on station panels tick even when nothing is clicked.
     this.panelRefresh -= 1 / 60;
@@ -693,7 +732,7 @@ export class Game {
       if (!this.worldState.revealed.includes(b) || this.bossesDefeated.includes(b)) continue;
       list.push({ ...this.world.lairs[b], color: BOSS_COLORS[b], label: BOSS_INFO[b].name });
     }
-    for (const c of this.caches) list.push({ x: c.x, z: c.z, color: css(P.sun), label: 'Cache' });
+    for (const c of this.caches) list.push({ ...this.surfacePos(c.x, c.z), color: css(P.sun), label: 'Cache' });
     for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: css(P.mint), label: 'O2' });
     for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Portal' });
     for (const p of this.pins) list.push({ x: p.x, z: p.z, color: css(P.peach), label: p.label });
@@ -918,6 +957,7 @@ export class Game {
   onKill(e: Enemy, drops: [Item, number][]): void {
     this.stats.kills++;
     for (const [item, qty] of drops) this.gain(item, qty);
+    this.dungeons.onKill(e);
     if (!e.boss) return;
     const boss = e.boss;
     this.bossesDefeated = [...this.bossesDefeated, boss];
@@ -927,7 +967,7 @@ export class Game {
     this.hud.showBanner(`${BOSS_INFO[boss].name.toUpperCase()} SLAIN`, 5);
     const next: Record<BossId, string> = {
       brood_mother: "Mother's Mandible: craft the Mandible Pick and head for the Spore Forest.",
-      elder: 'Spore Key: Sunken Vaults in the Acid Marsh will open for you.',
+      elder: 'Spore Key: the Drowned Vaults in the Acid Marsh will open for you.',
       leviathan: 'Leviathan Gland: craft the Resonator to find argentite in the Frost Peaks.',
       wyrm: 'Wyrm Scale: build a Crystal Forge to work void crystal.',
       queen: '',
@@ -1294,6 +1334,23 @@ export class Game {
     if (digit < 0) return;
     const g = this.hotbarItems()[digit];
     if (g) this.toggleEquip(g.uid);
+  }
+
+  /** A point as the surface map sees it: anything underground shows at its dungeon's entrance. */
+  surfacePos(x = this.pos.x, z = this.pos.z): { x: number; z: number } {
+    const site = this.world.siteAt(x, z);
+    if (!site) return { x, z };
+    const e = this.dungeons.entranceOf(site).entrance as { x: number; z: number };
+    return { x: e.x, z: e.z };
+  }
+
+  /** Move the player somewhere else entirely (dungeon stairs), standing, facing `yaw`. */
+  teleport(x: number, z: number, yaw: number): void {
+    this.pos.set(x, this.world.height(x, z), z);
+    this.velY = 0;
+    this.camYaw = yaw;
+    this.facing = yaw + Math.PI;
+    this.placeAvatar(0);
   }
 
   private dodge(): void {

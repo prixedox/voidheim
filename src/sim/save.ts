@@ -39,6 +39,10 @@ export interface WorldState {
   summoned: BossId[];
   /** Depleted resource nodes as [node index, world time it regrows]. */
   depleted: [number, number][];
+  /** Dungeon chests already opened, as "poiId:room". */
+  dungeonChests: string[];
+  /** Dungeon entrances whose miniboss is dead. */
+  cleared: number[];
 }
 
 export interface TamedAnimal {
@@ -292,7 +296,7 @@ function idList(v: unknown, path: string): number[] {
   return arr(v, path).map((x, i) => count(x, `${path}[${i}]`));
 }
 
-function worldState(v: unknown): WorldState {
+function worldState(v: unknown, v3: boolean): WorldState {
   const o = obj(v, 'world');
   const revealed = arr(o.revealed, 'world.revealed').map((b, i) => {
     if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
@@ -307,9 +311,14 @@ function worldState(v: unknown): WorldState {
     if (pair.length !== 2) fail(`world.depleted[${i}]`, '[node index, regrow time]');
     return [count(pair[0], `world.depleted[${i}][0]`), num(pair[1], `world.depleted[${i}][1]`)];
   });
-  return {
-    revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned, depleted,
-  };
+  const base = { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned };
+  // v3 worlds had vault salvage on the surface: node indices moved underground, so depletion restarts.
+  if (v3) return { ...base, depleted: [], dungeonChests: [], cleared: [] };
+  const dungeonChests = arr(o.dungeonChests, 'world.dungeonChests').map((k, i) => {
+    if (typeof k !== 'string' || !/^\d+:\d+$/.test(k)) fail(`world.dungeonChests[${i}]`, '"poiId:room"');
+    return k;
+  });
+  return { ...base, depleted, dungeonChests, cleared: idList(o.cleared, 'world.cleared') };
 }
 
 function tamedList(v: unknown): TamedAnimal[] {
@@ -344,7 +353,7 @@ function timedStatuses(v: unknown): Timed {
   return out;
 }
 
-const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [] };
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [], dungeonChests: [], cleared: [] };
 
 /** Fresh-world defaults for everything v4 tracks that older saves don't. */
 export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {
@@ -466,7 +475,7 @@ export function parseSave(json: string): SaveData {
     foods: foodList(root.foods),
     explored: explored(root.explored),
     stats: statsOf(root.stats),
-    world: worldState(root.world),
+    world: worldState(root.world, root.version === 3),
     tamed: tamedList(root.tamed),
     pins: pinList(root.pins),
     hints: arr(root.hints, 'hints').map((h, i) => {

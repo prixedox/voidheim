@@ -1,10 +1,14 @@
-// Points of interest: data spires, ruins, sunken vaults, spore nests, scavenger camps. Deterministic. Pure.
+// Points of interest: data spires, ruins, dungeon entrances, spore nests, scavenger camps. Deterministic. Pure.
 import { BOSS_IDS, BOSS_INFO, type BossId } from './bosses';
+import type { DungeonKind } from './dungeon';
 import type { Inventory, Item } from './items';
 import { mulberry32 } from './rng';
 import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terrain';
 
-export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp';
+export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive';
+
+/** Entrances and the dungeon each leads into. The vault's door needs the Spore Key first. */
+export const POI_DUNGEON: Partial<Record<PoiKind, DungeonKind>> = { crypt: 'crypt', vault: 'drowned', icecave: 'icecave', hive: 'hive' };
 
 export interface Poi {
   id: number;
@@ -21,7 +25,7 @@ export interface Poi {
 /** Half-size of a vault's square footprint. */
 export const VAULT_HALF = 5;
 export const NEST_HP = 150;
-export const POI_CLEAR_RADIUS: Record<PoiKind, number> = { spire: 4, ruin: 8, vault: 8, nest: 4, camp: 10 };
+export const POI_CLEAR_RADIUS: Record<PoiKind, number> = { spire: 4, ruin: 8, vault: 8, nest: 4, camp: 10, crypt: 6, icecave: 6, hive: 6 };
 
 const COUNTS: { kind: PoiKind; biome: Biome; n: number }[] = [
   { kind: 'ruin', biome: 'plains', n: 3 },
@@ -31,6 +35,10 @@ const COUNTS: { kind: PoiKind; biome: Biome; n: number }[] = [
   { kind: 'ruin', biome: 'frost', n: 2 },
   { kind: 'camp', biome: 'wastes', n: 6 },
   { kind: 'ruin', biome: 'wastes', n: 3 },
+  // Appended last so older POIs keep their places for a given seed.
+  { kind: 'crypt', biome: 'forest', n: 4 },
+  { kind: 'icecave', biome: 'frost', n: 3 },
+  { kind: 'hive', biome: 'wastes', n: 3 },
 ];
 const SPIRES_PER_BOSS = 2;
 
@@ -75,7 +83,6 @@ export const RUIN_LOOT: Partial<Record<Biome, [Item, number, number][]>> = {
 export function crateLoot(seed: number, poi: Poi): Inventory {
   const rand = mulberry32(seed * 31 + poi.id * 7777);
   const roll = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
-  if (poi.kind === 'vault') return { fossil_bone: roll(2, 3), salvage: roll(2, 4), ironite_bolt: roll(5, 10) };
   if (poi.kind === 'camp') return { shard_totem: 1, crystal: roll(1, 2), shardback_plate: roll(1, 2) };
   const table = RUIN_LOOT[poi.biome];
   if (!table) throw new Error(`No ruin loot for the ${poi.biome}`);
@@ -85,11 +92,4 @@ export function crateLoot(seed: number, poi: Poi): Inventory {
     inv[item] = (inv[item] ?? 0) + roll(lo, hi);
   }
   return inv;
-}
-
-/** Salvage heaps inside a vault, in world coordinates. */
-export function vaultSalvage(poi: Poi): { x: number; z: number }[] {
-  const c = Math.cos(poi.rot);
-  const s = Math.sin(poi.rot);
-  return [[-2.5, -2.5], [2.5, -2.5], [-2.5, 1.5]].map(([lx, lz]) => ({ x: poi.x + lx * c - lz * s, z: poi.z + lx * s + lz * c }));
 }

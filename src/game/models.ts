@@ -5,7 +5,8 @@ import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, TOON_STEPS } from './textures';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, TOON_STEPS, type Surface } from './textures';
 
 const toon = (params: THREE.MeshToonMaterialParameters) => new THREE.MeshToonMaterial({ gradientMap: TOON_STEPS, ...params });
 const std = (color: number, extra: THREE.MeshToonMaterialParameters = {}) => toon({ color, ...extra });
@@ -99,15 +100,18 @@ const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 
   argentite_pick: { color: P.ice, shape: 'pick' },
   crystal_lance: { color: P.crystal, glow: true, shape: 'spear' },
   void_blade: { color: P.violet, glow: true, shape: 'blade' },
+  mycelial_maul: { color: P.magenta, glow: true, shape: 'club' },
+  sentinel_harpoon: { color: P.acid, glow: true, shape: 'spear' },
+  fang_blade: { color: P.ice, glow: true, shape: 'blade' },
 };
 
 export function makeGearMesh(id: GearId): THREE.Object3D {
   const g = new THREE.Group();
-  if (id === 'duralloy_buckler' || id === 'tower_shield') {
-    const tower = id === 'tower_shield';
+  if (id === 'duralloy_buckler' || id === 'tower_shield' || id === 'tyrant_aegis') {
+    const tower = id !== 'duralloy_buckler';
     const shield = mesh(
       tower ? new THREE.BoxGeometry(0.8, 1.3, 0.08) : new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10),
-      std(tower ? P.slate : P.ochre, { ...FLOOR_PLATE }),
+      std(id === 'tyrant_aegis' ? P.crystal : tower ? P.slate : P.ochre, { ...FLOOR_PLATE }),
     );
     if (!tower) shield.rotation.x = Math.PI / 2;
     g.add(shield);
@@ -361,6 +365,35 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
         g.add(t);
       }
       for (const x of [-1, 0, 1]) g.add(mesh(new THREE.SphereGeometry(0.4, 6, 5), glow(P.sun, 2), x * 0.9, 4.3, 2.8));
+      break;
+    }
+    case 'warden': {
+      humanoid(g, 1.6, std(P.violet, { ...STALK }), glow(P.acid, 2));
+      g.add(mesh(new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.magenta, 0.5), 0, 3.3, 0));
+      break;
+    }
+    case 'sentinel': {
+      const plate = std(P.teal, { ...RUST });
+      humanoid(g, 1.7, plate, glow(P.acid, 2.5));
+      for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.8, 0.4, 0.9), std(P.rust, { ...RUST }), side * 0.75, 2.6, 0));
+      break;
+    }
+    case 'matriarch': {
+      quadruped(g, 1.5, hide(P.ice), glow(P.glacier, 2.5), 0.2);
+      for (const side of [-1, 1]) {
+        const fang = mesh(new THREE.ConeGeometry(0.12, 0.7, 4), std(P.bone), side * 0.18, 1.55, 1.75);
+        fang.rotation.x = Math.PI;
+        g.add(fang);
+      }
+      break;
+    }
+    case 'tyrant': {
+      bug(g, 2, hide(P.plum), glow(P.alarm, 2));
+      for (let i = 0; i < 6; i++) {
+        const spike = mesh(new THREE.ConeGeometry(0.25, 1.6, 5), nodeMats.crystal, (i - 2.5) * 0.55, 2.8, -0.4);
+        spike.rotation.x = -0.3;
+        g.add(spike);
+      }
       break;
     }
     case 'wyrm': {
@@ -716,4 +749,132 @@ export function makeCloud(radius: number): THREE.Mesh {
     new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: P.acid, transparent: true, opacity: 0.22, depthWrite: false }),
   );
+}
+
+/** Hatch in a vault floor: a dark shaft with a glowing rim. */
+export function makeHatch(ink: number): THREE.Group {
+  const g = new THREE.Group();
+  const shaft = mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.1, 16), std(P.night), 0, 0.05, 0);
+  shaft.castShadow = false;
+  g.add(shaft, mesh(new THREE.TorusGeometry(1.25, 0.1, 5, 20), glow(ink, 1.2), 0, 0.1, 0));
+  g.children[1].rotation.x = Math.PI / 2;
+  return g;
+}
+
+/** Surface entrance to a dungeon. Local +z is the open front; the solid body sits behind it. */
+export function makeEntrance(kind: 'crypt' | 'icecave' | 'hive', ink: number): THREE.Group {
+  const g = new THREE.Group();
+  // Each body's front face sits at a different depth; the doorway goes just in front of it.
+  const front = { crypt: 0.3, icecave: 0.8, hive: 1.4 }[kind];
+  switch (kind) {
+    case 'crypt': {
+      const stone = std(P.plum, { ...ROCK });
+      g.add(mesh(new THREE.BoxGeometry(4.8, 3.2, 2.8), stone, 0, 1.6, -1.2));
+      g.add(mesh(new THREE.BoxGeometry(5.4, 0.5, 3.4), stone, 0, 3.4, -1.2));
+      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.35 + (i % 2) * 0.15, 7, 5), glow(ink, 0.8), -1.8 + i * 1.2, 3.75, -1 + (i % 2) * 0.6));
+      break;
+    }
+    case 'icecave': {
+      const ice = std(P.glacier, { ...ROCK });
+      const rock = mesh(new THREE.DodecahedronGeometry(2.6, 0), ice, 0, 1.6, -1.4);
+      rock.scale.set(1.1, 0.9, 0.8);
+      g.add(rock);
+      for (let i = 0; i < 3; i++) g.add(mesh(new THREE.ConeGeometry(0.3, 1.6 + i * 0.4, 5), glow(ink, 0.6), -1.2 + i * 1.2, 3.2, -1.2));
+      break;
+    }
+    case 'hive': {
+      const shell = std(P.rust, { ...HIDE });
+      g.add(mesh(new THREE.SphereGeometry(2.8, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), shell, 0, 0, -1.2));
+      for (let i = 0; i < 4; i++) {
+        const spike = mesh(new THREE.ConeGeometry(0.25, 1.4, 5), glow(ink, 0.7), Math.cos(i * 1.6) * 1.6, 2.6, -1.2 + Math.sin(i * 1.6) * 1.2);
+        spike.rotation.z = Math.cos(i * 1.6) * 0.4;
+        g.add(spike);
+      }
+      break;
+    }
+  }
+  g.add(mesh(new THREE.BoxGeometry(1.8, 2.4, 0.2), std(P.night), 0, 1.2, front));
+  g.add(mesh(new THREE.TorusGeometry(1.1, 0.08, 5, 16, Math.PI), glow(ink, 1.4), 0, 2.2, front + 0.1));
+  return g;
+}
+
+// ---------- dungeon interiors ----------
+
+export interface InteriorInks {
+  wall: number;
+  floor: number;
+  ceiling: number;
+  glow: number;
+  wallSurface: Surface;
+  floorSurface: Surface;
+}
+
+/** Copies of shared surfaces with their own repeat: one texture tile per 4 m of world space. */
+function tiled(s: Surface): Surface {
+  const map = s.map.clone();
+  const normalMap = s.normalMap.clone();
+  map.repeat.set(1, 1);
+  normalMap.repeat.set(1, 1);
+  return { map, normalMap };
+}
+
+/** UVs from world position along the face's dominant axis, so patterns tile evenly whatever a box's size. */
+function worldUvs(geo: THREE.BufferGeometry, tile: number): void {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const [nx, ny, nz] = [Math.abs(nor.getX(i)), Math.abs(nor.getY(i)), Math.abs(nor.getZ(i))];
+    const [u, v] = ny >= nx && ny >= nz ? [x, z] : nx >= nz ? [z, y] : [x, y];
+    uv.set([u / tile, v / tile], i * 2);
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/**
+ * One dungeon's static interior: floors, walls, ceilings and glowing fixtures, merged into one mesh per
+ * material so a whole dungeon costs a handful of draw calls.
+ */
+export function makeInterior(
+  boxes: { x: number; z: number; hx: number; hz: number }[],
+  rooms: { x: number; z: number }[],
+  roomSize: number,
+  wallHeight: number,
+  inks: InteriorInks,
+): THREE.Group {
+  const parts: Record<'wall' | 'floor' | 'ceiling' | 'glow', THREE.BufferGeometry[]> = { wall: [], floor: [], ceiling: [], glow: [] };
+  const box = (into: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    into.push(geo);
+  };
+  for (const b of boxes) box(parts.wall, b.hx * 2, wallHeight, b.hz * 2, b.x, wallHeight / 2, b.z);
+  for (const r of rooms) {
+    box(parts.floor, roomSize, 0.4, roomSize, r.x, -0.2, r.z);
+    box(parts.ceiling, roomSize, 0.4, roomSize, r.x, wallHeight + 0.2, r.z);
+    // Four glowing fixtures high in the corners light each room's silhouette.
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const geo = new THREE.OctahedronGeometry(0.35, 0);
+      geo.translate(r.x + sx * (roomSize / 2 - 1.1), wallHeight - 0.8, r.z + sz * (roomSize / 2 - 1.1));
+      parts.glow.push(geo);
+    }
+  }
+  const materials = {
+    wall: std(inks.wall, { ...tiled(inks.wallSurface) }),
+    floor: std(inks.floor, { ...tiled(inks.floorSurface) }),
+    ceiling: std(inks.ceiling, { ...tiled(inks.wallSurface) }),
+    glow: glow(inks.glow, 1.6),
+  };
+  const g = new THREE.Group();
+  for (const key of Object.keys(parts) as (keyof typeof parts)[]) {
+    const merged = mergeGeometries(parts[key].map((p) => (p.index ? p.toNonIndexed() : p)));
+    if (!merged) throw new Error(`Could not merge dungeon ${key} geometry`);
+    for (const p of parts[key]) p.dispose();
+    worldUvs(merged, 4);
+    const m = new THREE.Mesh(merged, materials[key]);
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
 }

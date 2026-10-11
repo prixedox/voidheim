@@ -8,6 +8,7 @@ import { GEAR, GEAR_IDS, type GearId } from './gear';
 import { ITEMS, type Cost, type Item } from './items';
 import { BIOME_NODES, NODE_DEFS } from './nodes';
 import { crateLoot, RUIN_LOOT, type Poi } from './poi';
+import { DUNGEON_KINDS, DUNGEONS } from './dungeon';
 import { RECIPES } from './recipes';
 import { COOKS, SMELTER_FUEL, SMELTS } from './stations';
 import type { Biome } from './terrain';
@@ -41,8 +42,15 @@ function reachable(biomes: Biome[], beaten: BossId[]): Reach {
       }
       for (const [kind] of [...SPAWNS[b].day, ...SPAWNS[b].night]) gain(CREATURES[kind].drops.map((d) => d.item));
       gain((RUIN_LOOT[b] ?? []).map(([i]) => i));
-      if (b === 'marsh' && items.has('spore_key') && tier('mine') >= NODE_DEFS.salvage.tier) gain(Object.keys(crateLoot(1, fakePoi('vault', b))) as Item[]);
       if (b === 'wastes') gain(Object.keys(crateLoot(1, fakePoi('camp', b))) as Item[]);
+      for (const kind of DUNGEON_KINDS) {
+        const d = DUNGEONS[kind];
+        // The Drowned Vault's door needs the Elder's Spore Key.
+        if (d.biome !== b || (kind === 'drowned' && !items.has('spore_key'))) continue;
+        gain([...d.chest.map(([i]) => i), ...(Object.keys(d.reward) as Item[])]);
+        for (const c of [...d.guards, d.miniboss]) gain(CREATURES[c].drops.map((x) => x.item));
+        if (d.salvage && tier('mine') >= NODE_DEFS.salvage.tier) gain(NODE_DEFS.salvage.drops.map((x) => x.item));
+      }
     }
     for (const boss of beaten) gain(CREATURES[BOSS_CREATURE[boss]].drops.map((d) => d.item));
     if (has(PIECES.smelter.cost) && items.has(SMELTER_FUEL)) for (const [ore, bar] of Object.entries(SMELTS)) if (items.has(ore as Item)) items.add(bar);
@@ -64,10 +72,10 @@ function reachable(biomes: Biome[], beaten: BossId[]): Reach {
 /** What a boss's biome needs before the next rung: tools to mine its key ore and gear to survive it. */
 const RUNG_NEEDS: Record<BossId, { gear: GearId[]; items: Item[] }> = {
   brood_mother: { gear: ['mandible_pick'], items: ['mandible'] },
-  elder: { gear: ['duralloy_pick', 'duralloy_axe'], items: ['spore_key', 'ferrite_bar', 'stannite_bar'] },
-  leviathan: { gear: ['ironite_pick', 'filter_mask', 'resonator'], items: ['ironite', 'leviathan_gland'] },
-  wyrm: { gear: ['argentite_pick', 'thermal_cloak'], items: ['argentite', 'wyrm_scale'] },
-  queen: { gear: ['crystal_lance', 'void_blade'], items: ['crystal', 'hive_core'] },
+  elder: { gear: ['duralloy_pick', 'duralloy_axe', 'mycelial_maul'], items: ['spore_key', 'ferrite_bar', 'stannite_bar'] },
+  leviathan: { gear: ['ironite_pick', 'filter_mask', 'resonator', 'sentinel_harpoon'], items: ['ironite', 'leviathan_gland'] },
+  wyrm: { gear: ['argentite_pick', 'thermal_cloak', 'fang_blade'], items: ['argentite', 'wyrm_scale'] },
+  queen: { gear: ['crystal_lance', 'void_blade', 'tyrant_aegis'], items: ['crystal', 'hive_core'] },
 };
 
 describe('progression ladder', () => {

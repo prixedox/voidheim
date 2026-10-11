@@ -7,17 +7,21 @@ import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
 import { generateNodes, NODE_DEFS, rollDrops, type NodeDef, type NodeKind } from '../sim/nodes';
-import { generatePois, POI_CLEAR_RADIUS, VAULT_HALF, vaultSalvage, type Poi } from '../sim/poi';
+import { generatePois, POI_CLEAR_RADIUS, POI_DUNGEON, VAULT_HALF, type Poi } from '../sim/poi';
+import {
+  DUNGEON_GRID, dungeonWalls, DUNGEONS, generateLayout, ROOM_SIZE, inPocket, pocketOrigin, salvageSpots, type DungeonKind, type Layout,
+} from '../sim/dungeon';
 import { FLOOR_PLATE, FOREST_GROUND, GROUND, MUD, SNOW, TOON_STEPS, WASTES_GROUND } from './textures';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, css, P, SKY } from './palette';
 import {
-  makeAltar, makeCrashPod, makeCrate, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
+  makeAltar, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
   NODE_ROCK_MATERIAL, nodeParts, PIECE_PART, type NodePart,
 } from './models';
 
 export const DAY_LENGTH = 360;
 const CHUNK = 160;
+const DUNGEON_SPAN = DUNGEON_GRID * ROOM_SIZE;
 const LAIR_CLEAR = 16;
 
 export interface ResourceNode {
@@ -54,12 +58,24 @@ interface CircleCollider {
   r: number;
 }
 
+/** A dungeon behind a surface entrance; its interior lives in pocket space (see sim/dungeon.ts). */
+export interface DungeonSite {
+  poi: Poi;
+  kind: DungeonKind;
+  seed: number;
+  layout: Layout;
+  origin: { x: number; z: number };
+  walls: BoxCollider[];
+}
+
 export interface PoiRuntime {
   poi: Poi;
   root: THREE.Group;
   crate: THREE.Object3D | null;
   door: THREE.Object3D | null;
   doorCollider: BoxCollider | null;
+  /** Where you stand to go down into this POI's dungeon. */
+  entrance: { x: number; z: number } | null;
   nestHp: number;
 }
 
@@ -73,11 +89,13 @@ export class World {
   readonly nodes: ResourceNode[] = [];
   readonly lairs: Record<BossId, { x: number; z: number }>;
   readonly pois: PoiRuntime[] = [];
+  readonly dungeons: DungeonSite[] = [];
   private readonly beacons: Record<BossId, THREE.Mesh>;
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly stars: THREE.Points;
   private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private readonly gasGiant: THREE.Group;
   private readonly fog: THREE.Fog;
   /** Extra fog pull-in from weather, 0..1. */
   fogDensity = 0;
@@ -117,7 +135,8 @@ export class World {
 
     this.stars = this.makeStars();
     this.scene.add(this.stars);
-    this.scene.add(this.makeGasGiant());
+    this.gasGiant = this.makeGasGiant();
+    this.scene.add(this.gasGiant);
     this.patchMask.needsUpdate = true;
     this.patchMaterial = terrainMaterial(this.patchMask, false);
     this.terrainBase = this.sampleTerrain();
@@ -138,13 +157,34 @@ export class World {
     this.beacons = beacons as Record<BossId, THREE.Mesh>;
 
     const pois = generatePois(seed, this.lairs);
+    for (const poi of pois) {
+      const kind = POI_DUNGEON[poi.kind];
+      if (!kind) continue;
+      const origin = pocketOrigin(this.dungeons.length);
+      const layout = generateLayout(kind, seed * 31 + poi.id);
+      const walls = dungeonWalls(layout, origin).map((w): BoxCollider => ({ ...w, rot: 0, enabled: true }));
+      this.dungeons.push({ poi, kind, seed: seed * 31 + poi.id, layout, origin, walls });
+    }
     for (const poi of pois) this.buildPoi(poi);
     this.spawnNodes(pois);
   }
 
-  /** Ground height, including terrain edits. */
+  /** Ground height, including terrain edits. Dungeon floors are flat at zero. */
   height(x: number, z: number): number {
+    if (inPocket(x)) return 0;
     return terrainHeight(this.seed, x, z) + deltaAt(this.edits, x, z);
+  }
+
+  /** A point within `margin` of a dungeon wall (camera clipping). */
+  wallAt(x: number, z: number, margin: number): boolean {
+    const site = this.siteAt(x, z);
+    return !!site && site.walls.some((w) => Math.abs(x - w.x) < w.hx + margin && Math.abs(z - w.z) < w.hz + margin);
+  }
+
+  /** The dungeon whose interior contains this point, if any. */
+  siteAt(x: number, z: number): DungeonSite | null {
+    if (!inPocket(x)) return null;
+    return this.dungeons.find((d) => x >= d.origin.x && z >= d.origin.z && x < d.origin.x + DUNGEON_SPAN && z < d.origin.z + DUNGEON_SPAN) ?? null;
   }
 
   /** Ground height as the world was generated, before any edits. */
@@ -158,11 +198,12 @@ export class World {
   }
 
   biome(x: number, z: number): Biome {
-    return biomeAt(this.seed, x, z);
+    const site = this.siteAt(x, z);
+    return site ? DUNGEONS[site.kind].biome : biomeAt(this.seed, x, z);
   }
 
   inAcid(x: number, z: number): boolean {
-    return inAcid(this.seed, x, z);
+    return !inPocket(x) && inAcid(this.seed, x, z);
   }
 
   /** Show a boss's sky beacon (lair revealed and boss still alive). */
@@ -197,11 +238,20 @@ export class World {
     (u.sunDir.value as THREE.Vector3).set(Math.sin(phase) * 60, elevation * 80, 30).normalize();
     this.sky.position.copy(focus);
     this.fog.color.copy(u.horizon.value as THREE.Color);
+    // Underground: no sky or sun, short dark fog, a dim violet ambient; the head lamp does the rest.
+    const inside = inPocket(focus.x);
+    this.sky.visible = !inside;
+    this.gasGiant.visible = !inside;
     this.fog.near = 60 - 45 * this.fogDensity;
     this.fog.far = 230 - 170 * this.fogDensity;
-    this.sun.intensity = (0.3 + 1.9 * daylight) * (1 - 0.5 * this.fogDensity);
-    this.hemi.intensity = 0.7 + 0.3 * daylight;
-    (this.stars.material as THREE.PointsMaterial).opacity = (1 - daylight * 0.85) * (1 - this.fogDensity);
+    this.sun.intensity = inside ? 0 : (0.3 + 1.9 * daylight) * (1 - 0.5 * this.fogDensity);
+    this.hemi.intensity = inside ? 0.35 : 0.7 + 0.3 * daylight;
+    (this.stars.material as THREE.PointsMaterial).opacity = inside ? 0 : (1 - daylight * 0.85) * (1 - this.fogDensity);
+    if (inside) {
+      this.fog.color.setHex(P.night);
+      this.fog.near = 6;
+      this.fog.far = 42;
+    }
     // Sun orbits around the focus so shadows stay crisp near the player.
     this.sun.position.set(focus.x + Math.sin(phase) * 60, focus.y + Math.max(elevation, 0.15) * 80, focus.z + 30);
     this.sun.target.position.copy(focus);
@@ -301,7 +351,7 @@ export class World {
       BOSS_IDS.some((b) => Math.hypot(x - this.lairs[b].x, z - this.lairs[b].z) < LAIR_CLEAR) ||
       pois.some((p) => Math.hypot(x - p.x, z - p.z) < POI_CLEAR_RADIUS[p.kind]);
     const spawns = generateNodes(this.seed, blocked);
-    for (const p of pois) if (p.kind === 'vault') for (const s of vaultSalvage(p)) spawns.push({ kind: 'salvage', x: s.x, z: s.z, scale: 0.5, rot: p.rot });
+    for (const d of this.dungeons) for (const room of d.layout.rooms) for (const s of salvageSpots(d.origin, room)) spawns.push({ kind: 'salvage', x: s.x, z: s.z, scale: 0.5, rot: 0 });
 
     // Bucket by chunk and kind so each bucket becomes one InstancedMesh per part (frustum-culled per chunk).
     const buckets = new Map<string, typeof spawns>();
@@ -367,7 +417,9 @@ export class World {
         pz = n.z + (dz / d) * r;
       }
     }
-    for (const c of this.circles) {
+    // Inside a dungeon only its own walls matter; the surface's circles and boxes are kilometres away.
+    const site = this.siteAt(x, z);
+    for (const c of site ? [] : this.circles) {
       const dx = px - c.x;
       const dz = pz - c.z;
       const d = Math.hypot(dx, dz);
@@ -377,7 +429,7 @@ export class World {
         pz = c.z + (dz / d) * r;
       }
     }
-    for (const b of this.boxes) {
+    for (const b of site ? site.walls : this.boxes) {
       if (!b.enabled || Math.abs(px - b.x) > b.hx + b.hz + radius + 1 || Math.abs(pz - b.z) > b.hx + b.hz + radius + 1) continue;
       const c = Math.cos(b.rot);
       const s = Math.sin(b.rot);
@@ -426,7 +478,7 @@ export class World {
     const c = Math.cos(poi.rot);
     const s = Math.sin(poi.rot);
     const world = (lx: number, lz: number) => ({ x: poi.x + lx * c - lz * s, z: poi.z + lx * s + lz * c });
-    const rt: PoiRuntime = { poi, root, crate: null, door: null, doorCollider: null, nestHp: 0 };
+    const rt: PoiRuntime = { poi, root, crate: null, door: null, doorCollider: null, entrance: null, nestHp: 0 };
     // Local +x maps to world (c, s): matches root.rotation.y = -rot.
     const wall = (lx: number, lz: number, length: number, height: number, alongX: boolean) => {
       const m = makeRuinWall(length, height);
@@ -465,9 +517,20 @@ export class World {
         root.add(rt.door);
         const w = world(0, H);
         rt.doorCollider = this.addBox(w.x, w.z, 1.3, 0.25, poi.rot);
-        rt.crate = makeCrate();
-        rt.crate.position.set(2.5, 0, 1.5);
-        root.add(rt.crate);
+        // Behind the door, a hatch leads down into the Drowned Vault.
+        root.add(makeHatch(P.acid));
+        rt.entrance = { x: poi.x, z: poi.z };
+        break;
+      }
+      case 'crypt':
+      case 'icecave':
+      case 'hive': {
+        const ink = { crypt: P.magenta, icecave: P.ice, hive: P.crystal }[poi.kind];
+        root.add(makeEntrance(poi.kind, ink));
+        // The structure is solid except for its open front, where you step in.
+        const back = world(0, -1.2);
+        this.addBox(back.x, back.z, 2.6, 2, poi.rot);
+        rt.entrance = world(0, 2.6);
         break;
       }
       case 'nest':

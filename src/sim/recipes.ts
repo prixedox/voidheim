@@ -54,6 +54,7 @@ export const RECIPES: Recipe[] = [
   gear('duralloy_pick', 'fabricator', 2, { duralloy: 6, sporewood: 3 }),
   gear('duralloy_blade', 'fabricator', 2, { duralloy: 8, sporewood: 2, hide: 2 }),
   gear('duralloy_mace', 'fabricator', 2, { duralloy: 8, sporewood: 4 }),
+  gear('mycelial_maul', 'fabricator', 2, { duralloy: 6, sporewood: 6, warden_heart: 1 }),
   gear('duralloy_buckler', 'fabricator', 2, { duralloy: 6, sporewood: 6 }),
   gear('duralloy_helm', 'fabricator', 2, { duralloy: 5, hide: 2 }),
   gear('duralloy_plate', 'fabricator', 2, { duralloy: 8, hide: 2 }),
@@ -65,6 +66,7 @@ export const RECIPES: Recipe[] = [
   gear('ironite_sword', 'fabricator', 3, { ironite: 10, sporewood: 2, hide: 2 }),
   gear('ironite_maul', 'fabricator', 3, { ironite: 16, sporewood: 6 }),
   gear('ironite_lance', 'fabricator', 3, { ironite: 12, sporewood: 6 }),
+  gear('sentinel_harpoon', 'fabricator', 3, { ironite: 8, sporewood: 4, sentinel_core: 1 }),
   gear('tower_shield', 'fabricator', 3, { ironite: 12, sporewood: 8 }),
   gear('ironite_helm', 'fabricator', 3, { ironite: 8, hide: 2 }),
   gear('ironite_plate', 'fabricator', 3, { ironite: 14, hide: 2 }),
@@ -76,6 +78,7 @@ export const RECIPES: Recipe[] = [
   tank(2, { ironite: 6, ooze: 6 }, 3),
   // Fabricator L4 — frost
   gear('argentite_blade', 'fabricator', 4, { argentite: 10, sporewood: 2, frost_pelt: 2 }),
+  gear('fang_blade', 'fabricator', 4, { argentite: 8, frost_pelt: 2, matriarch_fang: 1 }),
   gear('argentite_pick', 'fabricator', 4, { argentite: 8, ironite: 4 }),
   gear('thermal_cloak', 'fabricator', 4, { frost_pelt: 6, argentite: 2 }),
   gear('frost_helm', 'fabricator', 4, { argentite: 8, frost_pelt: 2 }),
@@ -85,6 +88,7 @@ export const RECIPES: Recipe[] = [
   // Crystal Forge — wastes
   gear('crystal_lance', 'forge', 1, { crystal: 10, argentite: 4, shardback_plate: 4 }),
   gear('void_blade', 'forge', 1, { crystal: 10, argentite: 4, obsidian: 4 }),
+  gear('tyrant_aegis', 'forge', 1, { crystal: 8, shardback_plate: 4, tyrant_carapace: 1 }),
   gear('crystal_helm', 'forge', 1, { crystal: 8, shardback_plate: 4 }),
   gear('crystal_plate', 'forge', 1, { crystal: 14, shardback_plate: 6 }),
   gear('crystal_greaves', 'forge', 1, { crystal: 10, shardback_plate: 5 }),
