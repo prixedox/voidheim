@@ -31,6 +31,13 @@ Valheim is a multi-year studio game; Voidheim is about 8,500 lines. Rough compar
 
 This plan closes most of that gap in shippable steps. Each phase ends with a playable, tagged build.
 
+## Art direction (done, applies to every phase)
+
+The "Riso Nebula" look shipped on 2026-10-11 — see `docs/art-direction.md`: a fixed palette, three-band
+toon shading, printed-pattern textures painted in code, a striped sky. Every new biome, creature,
+piece and UI panel below takes its colours from `src/game/palette.ts` and its surfaces from
+`src/game/patterns.ts`; each new biome gets its own ground pattern and ink pair in the art doc.
+
 ## Decisions to make before starting
 
 1. **Sea or no sea.** Sailing is half of Valheim's exploration loop. Voidheim's world is one ring-shaped
