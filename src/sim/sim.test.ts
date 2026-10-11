@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { terrainHeight, zoneAt } from './terrain';
+import { biomeAt, terrainHeight, WORLD_HALF } from './terrain';
 import { lairPosition } from './bosses';
-import { add, canAfford, craft, newProgress, pay, refund, MAX_O2_TANKS, type Progress } from './items';
-import { newVitals, spendStamina, stepVitals } from './vitals';
+import { add, blocksTeleport, canAfford, inventoryWeight, pay, refund } from './items';
+import { calmInput, newVitals, spendStamina, stepVitals } from './vitals';
 import { snapPiece, samePlacement } from './build';
 
 describe('terrain', () => {
@@ -14,26 +14,26 @@ describe('terrain', () => {
   it('flattens the crash site and stays in sane bounds', () => {
     expect(terrainHeight(42, 0, 0)).toBeCloseTo(0);
     expect(terrainHeight(42, 5, 5)).toBeCloseTo(0);
-    for (let i = 0; i < 2000; i++) {
-      const h = terrainHeight(42, (i * 37) % 480 - 240, (i * 91) % 480 - 240);
-      expect(Math.abs(h)).toBeLessThan(25);
+    for (let i = 0; i < 4000; i++) {
+      const h = terrainHeight(42, ((i * 37) % (2 * WORLD_HALF)) - WORLD_HALF, ((i * 91) % (2 * WORLD_HALF)) - WORLD_HALF);
+      expect(h).toBeGreaterThan(-30);
+      expect(h).toBeLessThan(90);
     }
   });
 
-  it('places the Brood Mother in the plains and the hive in the wastes, far apart', () => {
+  it('starts in the plains and puts the queen far from the mother', () => {
+    expect(biomeAt(42, 0, 0)).toBe('plains');
     for (const seed of [1, 42, 999, 123456]) {
       const m = lairPosition(seed, 'brood_mother');
       const q = lairPosition(seed, 'queen');
-      expect(zoneAt(m.x, m.z)).toBe('plains');
-      expect(zoneAt(q.x, q.z)).toBe('wastes');
-      expect(Math.hypot(m.x - q.x, m.z - q.z)).toBeGreaterThan(100);
+      expect(Math.hypot(m.x - q.x, m.z - q.z)).toBeGreaterThan(150);
       expect(lairPosition(seed, 'queen')).toEqual(q);
     }
   });
 });
 
 describe('inventory', () => {
-  it('adds, pays and refunds without mutating input', () => {
+  it('adds, pays and refunds without mutating input; paying to zero drops the line', () => {
     const inv = add({}, 'regolith', 5);
     expect(canAfford(inv, { regolith: 5 })).toBe(true);
     expect(canAfford(inv, { regolith: 6 })).toBe(false);
@@ -41,65 +41,42 @@ describe('inventory', () => {
     expect(paid.regolith).toBe(2);
     expect(inv.regolith).toBe(5);
     expect(refund(paid, { regolith: 3, biomass: 1 })).toEqual({ regolith: 5, biomass: 1 });
+    expect(pay(inv, { regolith: 5 })).toEqual({});
   });
 
   it('refuses to pay what it cannot afford', () => {
-    expect(() => pay({}, { ferrite: 1 })).toThrow(/cannot afford 1 Ferrite/);
-  });
-});
-
-describe('crafting', () => {
-  const rich = (): Progress => ({
-    ...newProgress(),
-    inventory: { regolith: 50, biomass: 50, ferrite: 50, chitin: 50, crystal: 50 },
+    expect(() => pay({}, { ferrite: 1 })).toThrow(/cannot afford 1 Ferrite Ore/);
   });
 
-  it('crafts a tool, equips it, and charges the cost', () => {
-    const r = craft(rich(), 'ferrite_drill');
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.progress.tools).toContain('ferrite_drill');
-    expect(r.progress.equipped).toBe('ferrite_drill');
-    expect(r.progress.inventory.regolith).toBe(40);
-  });
-
-  it('rejects duplicates, unaffordable recipes and unknown ids', () => {
-    expect(craft(rich(), 'plasma_cutter')).toEqual({ ok: false, reason: "Need 10 Ferrite, 6 Chitin, 1 Mother's Mandible" });
-    expect(craft(newProgress(), 'ferrite_drill')).toEqual({ ok: false, reason: 'Need 10 Regolith, 6 Biomass' });
-    const owned = craft(rich(), 'ferrite_drill');
-    if (!owned.ok) throw new Error('setup failed');
-    expect(craft(owned.progress, 'ferrite_drill').ok).toBe(false);
-    expect(craft(rich(), 'nope').ok).toBe(false);
-  });
-
-  it('caps O2 tanks', () => {
-    let p = rich();
-    for (let i = 0; i < MAX_O2_TANKS; i++) {
-      const r = craft(p, 'o2tank');
-      if (!r.ok) throw new Error(r.reason);
-      p = r.progress;
-    }
-    expect(p.o2Tanks).toBe(MAX_O2_TANKS);
-    expect(craft(p, 'o2tank').ok).toBe(false);
+  it('weighs items and knows what blocks portals', () => {
+    expect(inventoryWeight({ regolith: 10, biomass: 4 })).toBe(12);
+    expect(blocksTeleport({ regolith: 10, ferrite: 1, duralloy: 2 })).toEqual(['ferrite', 'duralloy']);
   });
 });
 
 describe('vitals', () => {
   it('drains oxygen outside, refills inside, suffocates at zero', () => {
     const v = newVitals(100);
-    const out = stepVitals(v, { dt: 10, breathable: false, sprinting: false });
+    const out = stepVitals(v, calmInput(10, false, false));
     expect(out.oxygen).toBeLessThan(100);
-    expect(stepVitals(out, { dt: 10, breathable: true, sprinting: false }).oxygen).toBe(100);
+    expect(stepVitals(out, calmInput(10, true, false)).oxygen).toBe(100);
     const empty = { ...v, oxygen: 0 };
-    expect(stepVitals(empty, { dt: 2, breathable: false, sprinting: false }).health).toBe(90);
+    expect(stepVitals(empty, calmInput(2, false, false)).health).toBe(90);
   });
 
   it('sprinting drains stamina and oxygen faster', () => {
     const v = newVitals(100);
-    const walk = stepVitals(v, { dt: 1, breathable: false, sprinting: false });
-    const run = stepVitals(v, { dt: 1, breathable: false, sprinting: true });
+    const walk = stepVitals(v, calmInput(1, false, false));
+    const run = stepVitals(v, calmInput(1, false, true));
     expect(run.oxygen).toBeLessThan(walk.oxygen);
     expect(run.stamina).toBeLessThan(walk.stamina);
+  });
+
+  it('statuses: hazards hurt, poison blocks regen, encumbrance drains stamina', () => {
+    const v = { ...newVitals(100), health: 50, stamina: 50 };
+    expect(stepVitals(v, { ...calmInput(1, false, false), dps: 5 }).health).toBe(45);
+    expect(stepVitals(v, { ...calmInput(1, true, false), healthRegenAllowed: false }).health).toBe(50);
+    expect(stepVitals(v, { ...calmInput(1, false, false), encumbered: true }).stamina).toBeLessThan(50);
   });
 
   it('spendStamina returns null when exhausted', () => {
@@ -108,7 +85,7 @@ describe('vitals', () => {
   });
 });
 
-describe('building', () => {
+describe('building snap', () => {
   it('snaps floors to cell centres and walls to cell edges', () => {
     expect(snapPiece('floor', 2.7, -0.4, 0)).toEqual({ kind: 'floor', x: 3, z: -1, rot: 0 });
     expect(snapPiece('wall', 2.7, 1.2, 0)).toEqual({ kind: 'wall', x: 3, z: 2, rot: 0 });

@@ -1,0 +1,272 @@
+// Modal panels: inventory & equipment, crafting (craft / upgrade / repair), stations, chest, skills.
+// Each render takes plain state plus callbacks; the game re-renders after every action.
+import { blocksTeleport, count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
+import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
+import { isEquipped, type Progress } from '../sim/progress';
+import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
+import { FOODS, isFood } from '../sim/food';
+import {
+  BURN_SECONDS, canCook, canPlant, canSmelt, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, HEATER_MAX_FUEL, plotRipe,
+  PORTAL_TAG_MAX, SMELT_SECONDS, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS, type PieceState,
+} from '../sim/stations';
+import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
+import { el, mmss, pct } from './hud';
+
+export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills';
+export type CraftTab = 'craft' | 'upgrade' | 'repair';
+
+export interface PanelActions {
+  toggleEquip(uid: number): void;
+  useItem(item: Item): void;
+  craft(recipeId: string): void;
+  upgrade(uid: number): void;
+  repair(uid: number): void;
+  setCraftTab(tab: CraftTab): void;
+  station(action: StationAction): void;
+}
+
+export type StationAction =
+  | { kind: 'smelt_add'; item: Item }
+  | { kind: 'smelt_fuel' }
+  | { kind: 'smelt_collect' }
+  | { kind: 'cook'; item: Item }
+  | { kind: 'cook_collect' }
+  | { kind: 'chest_put'; item: Item }
+  | { kind: 'chest_take'; item: Item }
+  | { kind: 'plant'; item: Item }
+  | { kind: 'harvest' }
+  | { kind: 'heater_fuel' }
+  | { kind: 'portal_tag'; tag: string };
+
+const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', utility: 'Utility' };
+
+function button(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.disabled = disabled;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function row(html: string, ...buttons: HTMLButtonElement[]): HTMLDivElement {
+  const d = document.createElement('div');
+  d.className = 'item-row';
+  const span = document.createElement('span');
+  span.innerHTML = html;
+  d.append(span, ...buttons);
+  return d;
+}
+
+function heading(text: string): HTMLHeadingElement {
+  const h = document.createElement('h3');
+  h.textContent = text;
+  return h;
+}
+
+function gearLine(g: GearInstance): string {
+  const def = GEAR[g.id];
+  const dmg = def.damage ? Math.round(totalDamage(scaledDamage(def, g.quality))) : 0;
+  const stats = [
+    dmg ? `${dmg} dmg` : '',
+    def.armor ? `${Math.round(scaledArmor(def, g.quality))} armor` : '',
+    def.block ? `${Math.round(scaledBlock(def, g.quality))} block` : '',
+    def.harvest?.mine ? `mines T${def.harvest.mine.tier}` : '',
+    def.harvest?.chop ? `chops T${def.harvest.chop.tier}` : '',
+  ].filter(Boolean).join(' · ');
+  const dur = `<span class="durbar"><i style="width:${pct(g.durability, maxDurability(def, g.quality))}"></i></span>`;
+  return `${def.name}${g.quality > 1 ? ` <small>★${g.quality}</small>` : ''} ${dur}<br><small class="hint">${stats || def.description}</small>`;
+}
+
+export class Panels {
+  private readonly panel = el('panel');
+  private readonly title = el('panel-title');
+  private readonly tabs = el('panel-tabs');
+  private readonly body = el('panel-body');
+  private readonly footer = el('panel-hint');
+  kind: PanelKind | null = null;
+
+  get open(): boolean {
+    return this.kind !== null;
+  }
+
+  close(): void {
+    this.kind = null;
+    this.panel.hidden = true;
+  }
+
+  private show(kind: PanelKind, title: string, hint: string): void {
+    this.kind = kind;
+    this.panel.hidden = false;
+    this.title.textContent = title;
+    this.footer.textContent = hint;
+    this.tabs.replaceChildren();
+    this.body.replaceChildren();
+  }
+
+  // ---------- inventory ----------
+
+  inventory(p: Progress, weight: number, maxWeight: number, a: PanelActions): void {
+    this.show('inventory', `Inventory — ⚖ ${Math.round(weight)} / ${maxWeight}`, 'Tab or Esc to close · click gear to equip · eat up to three foods');
+    const equip = document.createElement('div');
+    equip.className = 'equip-grid';
+    for (const slot of SLOTS) {
+      const uid = p.equipped[slot];
+      const g = uid === undefined ? null : p.gear.find((x) => x.uid === uid) ?? null;
+      const cell = document.createElement('div');
+      cell.className = `equip-slot${g ? ' filled' : ''}`;
+      cell.innerHTML = `<small>${SLOT_NAMES[slot]}</small><br>${g ? gearLine(g) : '<span class="hint">—</span>'}`;
+      if (g) cell.addEventListener('click', () => a.toggleEquip(g.uid));
+      equip.append(cell);
+    }
+    this.body.append(heading('Equipped'), equip, heading('Gear'));
+    const unequipped = p.gear.filter((g) => !isEquipped(p, g.uid));
+    if (unequipped.length === 0) this.body.append(row('<span class="hint">Nothing else carried.</span>'));
+    for (const g of unequipped) this.body.append(row(gearLine(g), button('Equip', () => a.toggleEquip(g.uid))));
+    this.body.append(heading('Items'));
+    const items = (Object.keys(p.inventory) as Item[]).filter((i) => count(p.inventory, i) > 0);
+    if (items.length === 0) this.body.append(row('<span class="hint">Nothing carried.</span>'));
+    const noTp = new Set(blocksTeleport(p.inventory));
+    for (const item of items) {
+      const def = ITEMS[item];
+      const usable = item === 'medkit' || item === 'o2_canister' || item === 'antitox' || isFood(item);
+      const food = isFood(item) ? ` <small class="hint">+${FOODS[item].health} hp / +${FOODS[item].stamina} st / ${FOODS[item].regen} regen</small>` : '';
+      const tags = noTp.has(item) ? ' <small class="warn" title="Ores and metals cannot pass through portals">⊘ portal</small>' : '';
+      this.body.append(row(`${def.name} ×${count(p.inventory, item)}${food}${tags} <small class="hint">${(def.weight * count(p.inventory, item)).toFixed(1)} kg</small>`,
+        ...(usable ? [button(isFood(item) ? 'Eat' : 'Use', () => a.useItem(item))] : [])));
+    }
+  }
+
+  // ---------- crafting ----------
+
+  craft(p: Progress, stations: StationLevels, tab: CraftTab, a: PanelActions): void {
+    const names = (Object.keys(stations) as StationKind[]).filter((k) => stations[k] > 0)
+      .map((k) => `${STATION_NAMES[k]}${k === 'fabricator' ? ` L${stations[k]}` : ''}`);
+    this.show('craft', names.join(' + ') || 'No station', 'E or Esc to close · extensions near a fabricator raise its level');
+    for (const t of ['craft', 'upgrade', 'repair'] as CraftTab[]) {
+      const b = button(t[0].toUpperCase() + t.slice(1), () => a.setCraftTab(t));
+      if (t === tab) b.className = 'active';
+      this.tabs.append(b);
+    }
+    if (tab === 'craft') {
+      for (const r of RECIPES) {
+        const have = stations[r.station];
+        if (have === 0) continue;
+        const locked = have < r.level;
+        const owned = r.output.kind === 'o2tank' && p.o2Tanks >= r.output.tank;
+        const b = document.createElement('button');
+        b.className = 'recipe';
+        b.disabled = locked || owned;
+        b.innerHTML = `<b>${r.name}${owned ? ' (fitted)' : ''}</b><span class="cost">${locked ? `needs level ${r.level}` : formatCost(r.cost)}</span><span class="desc">${r.description}</span>`;
+        b.addEventListener('click', () => a.craft(r.id));
+        this.body.append(b);
+      }
+      return;
+    }
+    if (tab === 'upgrade') {
+      const list = p.gear.filter((g) => stations[gearRecipe(g.id).station] > 0 && g.quality < GEAR[g.id].maxQuality);
+      if (list.length === 0) this.body.append(row('<span class="hint">Nothing here can be upgraded at these stations.</span>'));
+      for (const g of list) {
+        const need = upgradeLevel(g.id, g.quality + 1);
+        const station = gearRecipe(g.id).station;
+        const ok = stations[station] >= need;
+        this.body.append(row(`${gearLine(g)}<br><small class="hint">→ ★${g.quality + 1}: ${ok ? formatCost(upgradeCost(g.id)) : `needs ${STATION_NAMES[station]} level ${need}`}</small>`, button('Upgrade', () => a.upgrade(g.uid), !ok)));
+      }
+      return;
+    }
+    const worn = p.gear.filter((g) => g.durability < maxDurability(GEAR[g.id], g.quality));
+    if (worn.length === 0) this.body.append(row('<span class="hint">Everything is in good shape.</span>'));
+    for (const g of worn) {
+      const r = gearRecipe(g.id);
+      const ok = stations[r.station] >= r.level;
+      this.body.append(row(gearLine(g), button('Repair', () => a.repair(g.uid), !ok)));
+    }
+  }
+
+  // ---------- stations ----------
+
+  station(state: PieceState, inv: Inventory, a: PanelActions): void {
+    switch (state.kind) {
+      case 'smelter': {
+        this.show('station', 'Smelter', `Ore + sporewood → ingots, ${SMELT_SECONDS}s each. Keeps working while you explore (not while the game is closed).`);
+        const progress = state.queue.length && state.fuel ? ` · next in ${Math.ceil(SMELT_SECONDS - state.timer)}s` : '';
+        this.body.append(row(`Ore queued: <b>${state.queue.length}/${SMELTER_MAX_ORE}</b> · Fuel: <b>${state.fuel}/${SMELTER_MAX_FUEL}</b>${progress}`));
+        for (const item of (Object.keys(inv) as Item[]).filter(canSmelt)) {
+          this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Add', () => a.station({ kind: 'smelt_add', item }), state.queue.length >= SMELTER_MAX_ORE)));
+        }
+        this.body.append(row(`Sporewood ×${count(inv, 'sporewood')}`, button('Add fuel ×5', () => a.station({ kind: 'smelt_fuel' }), count(inv, 'sporewood') === 0 || state.fuel >= SMELTER_MAX_FUEL)));
+        const out = (Object.keys(state.output) as Item[]).map((i) => `${ITEMS[i].name} ×${state.output[i]}`).join(', ');
+        this.body.append(row(`Output: ${out || '<span class="hint">nothing yet</span>'}`, button('Collect', () => a.station({ kind: 'smelt_collect' }), !out)));
+        return;
+      }
+      case 'stove': {
+        this.show('station', 'Stove', `Raw meat cooks in ${COOK_SECONDS}s and burns ${BURN_SECONDS}s later. Meals are crafted with E at the stove.`);
+        for (const c of state.slots) {
+          const stage = cookStage(c);
+          this.body.append(row(`${ITEMS[c.item].name}: <b class="${stage}">${stage === 'raw' ? `cooking ${Math.ceil(COOK_SECONDS - c.t)}s` : stage === 'done' ? 'DONE — take it!' : 'burnt'}</b>`));
+        }
+        for (const item of (Object.keys(inv) as Item[]).filter(canCook)) {
+          this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Cook', () => a.station({ kind: 'cook', item }), state.slots.length >= STOVE_SLOTS)));
+        }
+        this.body.append(row('', button('Take finished', () => a.station({ kind: 'cook_collect' }), !state.slots.some((c) => cookStage(c) !== 'raw'))));
+        return;
+      }
+      case 'chest': {
+        this.show('station', `Storage Crate — ${Object.keys(state.inventory).length}/${CHEST_MAX_KINDS} kinds`, 'Click to move the whole stack.');
+        const cols = document.createElement('div');
+        cols.className = 'chest-cols';
+        const mine = document.createElement('div');
+        const theirs = document.createElement('div');
+        mine.append(heading('You'));
+        theirs.append(heading('Crate'));
+        for (const item of (Object.keys(inv) as Item[]).filter((i) => count(inv, i) > 0)) mine.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('→', () => a.station({ kind: 'chest_put', item }))));
+        for (const item of Object.keys(state.inventory) as Item[]) theirs.append(row(`${ITEMS[item].name} ×${count(state.inventory, item)}`, button('←', () => a.station({ kind: 'chest_take', item }))));
+        cols.append(mine, theirs);
+        this.body.append(cols);
+        return;
+      }
+      case 'plot': {
+        this.show('station', 'Grow Plot', 'Crops grow over about a day of play, even while you explore.');
+        if (state.crop) {
+          const crop = CROPS[state.crop];
+          if (!crop) throw new Error(`${state.crop} is not a crop`);
+          const ripe = plotRipe(state);
+          this.body.append(row(`${ITEMS[state.crop].name}: ${ripe ? '<b class="done">ripe</b>' : `growing, ${mmss(crop.seconds - state.t)} left`}`, button('Harvest', () => a.station({ kind: 'harvest' }), !ripe)));
+        } else {
+          const seeds = (Object.keys(inv) as Item[]).filter(canPlant);
+          if (seeds.length === 0) this.body.append(row('<span class="hint">Nothing to plant: spore seeds, tubers or glowberries.</span>'));
+          for (const item of seeds) this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Plant', () => a.station({ kind: 'plant', item }))));
+        }
+        return;
+      }
+      case 'heater': {
+        this.show('station', 'Heater', 'Burns one biomass a minute. A lit heater under a roof lets you rest.');
+        this.body.append(row(`Fuel: <b>${state.fuel}/${HEATER_MAX_FUEL}</b>${state.burn > 0 ? ` · burning ${Math.ceil(state.burn)}s` : ' · out'}`, button('Add biomass ×5', () => a.station({ kind: 'heater_fuel' }), count(inv, 'biomass') === 0 || state.fuel >= HEATER_MAX_FUEL)));
+        return;
+      }
+      case 'portal': {
+        this.show('station', 'Portal', 'Two portals with the same tag link. Ores and metal bars cannot pass.');
+        const input = document.createElement('input');
+        input.maxLength = PORTAL_TAG_MAX;
+        input.value = state.tag;
+        input.placeholder = 'tag';
+        input.addEventListener('keydown', (e) => e.stopPropagation());
+        this.body.append(row('Tag:', button('Set', () => a.station({ kind: 'portal_tag', tag: input.value.trim() }))));
+        this.body.lastElementChild?.insertBefore(input, this.body.lastElementChild.lastChild);
+        input.focus();
+        return;
+      }
+      case 'sled':
+        throw new Error('The sled has no panel; mount it with E');
+    }
+  }
+
+  // ---------- skills ----------
+
+  skills(skills: Skills): void {
+    this.show('skills', 'Skills', 'K or Esc to close · skills rise with use; dying costs 5 %');
+    for (const id of SKILL_IDS) {
+      const l = skills[id];
+      this.body.append(row(`${SKILLS[id]} <b>${Math.floor(l)}</b><span class="durbar wide"><i style="width:${(l - Math.floor(l)) * 100}%"></i></span>`));
+    }
+  }
+}

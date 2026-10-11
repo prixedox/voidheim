@@ -19,12 +19,14 @@
       <div id="banner" hidden></div>
       <div id="prompt" hidden></div>
       <div id="foods"></div>
+      <div id="statuses"></div>
+      <div id="weight"></div>
+      <div id="hint" hidden><b>HUGIN-7</b> <span id="hint-text"></span></div>
       <div id="vitals">
         <div class="bar hp"><div id="hp-fill"></div><span>Health</span></div>
         <div class="bar st"><div id="st-fill"></div><span>Stamina</span></div>
         <div class="bar o2"><div id="o2-fill"></div><span id="o2-label">Oxygen</span></div>
       </div>
-      <div id="inventory"></div>
       <div id="hotbar"></div>
       <div id="buildbar" hidden></div>
       <div id="log"></div>
@@ -32,22 +34,17 @@
       <div id="vignette"></div>
     </div>
 
-    <div id="craft" class="panel" hidden>
-      <h2>Fabricator</h2>
-      <div id="recipes"></div>
-      <p class="hint">E or Esc to close</p>
-    </div>
-
-    <div id="inventory-panel" class="panel" hidden>
-      <h2>Inventory</h2>
-      <div id="inventory-items"></div>
-      <p class="hint">Tab or Esc to close · eat up to two foods at once</p>
+    <div id="panel" class="panel" hidden>
+      <h2 id="panel-title"></h2>
+      <div id="panel-tabs" class="tabs"></div>
+      <div id="panel-body"></div>
+      <p id="panel-hint" class="hint"></p>
     </div>
 
     <div id="map" class="panel map-panel" hidden>
       <h2>Survey Map</h2>
       <canvas id="map-canvas"></canvas>
-      <p class="hint">M to close · ◆ pod · ◆ lairs · ◆ death caches · ◆ O2 generators</p>
+      <p class="hint">M to close · click to drop a pin, right-click to remove · ◆ pod · ◆ revealed lairs · ◆ caches · ◆ O2 · ◆ portals · ◆ pins</p>
     </div>
 
     <div id="settings" class="panel" hidden>
@@ -61,7 +58,7 @@
 
     <div id="victory" class="overlay" hidden>
       <h1>VICTORY</h1>
-      <p class="tag">The Hive Queen is dead. The skitters scatter into the wastes. This world is yours.</p>
+      <p class="tag">Five apex hunters lie dead. The Hive Queen's brood scatters into the wastes. This world is yours.</p>
       <div id="victory-stats"></div>
       <div class="menu-row"><button id="victory-continue">KEEP PLAYING</button></div>
     </div>
@@ -73,9 +70,9 @@
       <p id="menu-error" class="error" hidden></p>
       <div class="controls">
         <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Mouse</b> look<br />
-        <b>LMB</b> strike / harvest · <b>RMB</b> block · <b>F</b> dodge · <b>1–4</b> equip tool<br />
-        <b>E</b> interact / fabricator · <b>Tab</b> inventory &amp; food · <b>Q</b> medkit · <b>M</b> map<br />
-        <b>B</b> build: <b>1–6</b> piece · <b>R</b> rotate · <b>LMB</b> place · <b>X</b> dismantle · <b>V</b> repair<br />
+        <b>LMB</b> attack / harvest · <b>MMB</b> or <b>G</b> heavy attack · <b>RMB</b> block (time it to parry) · <b>F</b> dodge<br />
+        <b>1–8</b> hotbar gear · <b>E</b> interact / pick up / craft · <b>Tab</b> inventory · <b>K</b> skills · <b>M</b> map · <b>Q</b> medkit<br />
+        <b>B</b> build: <b>wheel</b> piece · <b>Z/C</b> category · <b>R</b> rotate · <b>LMB</b> place · <b>X</b> dismantle · <b>V</b> repair<br />
         <b>Esc</b> pause
       </div>
     </div>

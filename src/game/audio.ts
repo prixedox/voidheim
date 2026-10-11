@@ -2,7 +2,8 @@
 
 export type SfxName =
   | 'swing' | 'hit' | 'harvest' | 'break' | 'hurt' | 'craft' | 'place' | 'enemy'
-  | 'block' | 'dodge' | 'boss' | 'death' | 'pickup' | 'slam' | 'alarm' | 'door';
+  | 'block' | 'dodge' | 'boss' | 'death' | 'pickup' | 'slam' | 'alarm' | 'door'
+  | 'parry' | 'shoot' | 'burst' | 'roar' | 'levelup' | 'portal' | 'sleep' | 'tame' | 'eat' | 'heavy' | 'stagger';
 
 interface Tone {
   type: OscillatorType | 'noise';
@@ -37,6 +38,21 @@ const SOUNDS: Record<SfxName, Tone[]> = {
     { type: 'square', from: 700, to: 700, dur: 0.18, gain: 0.1, delay: 0.44 },
   ],
   door: [{ type: 'triangle', from: 200, to: 320, dur: 0.18, gain: 0.12 }],
+  parry: [{ type: 'square', from: 1800, to: 2400, dur: 0.12, gain: 0.15 }, { type: 'sine', from: 1200, to: 1200, dur: 0.25, gain: 0.12, delay: 0.05 }],
+  shoot: [{ type: 'noise', from: 3000, to: 1200, dur: 0.1, gain: 0.12 }, { type: 'triangle', from: 600, to: 200, dur: 0.12, gain: 0.08 }],
+  burst: [{ type: 'noise', from: 600, to: 120, dur: 0.5, gain: 0.25 }],
+  roar: [{ type: 'sawtooth', from: 120, to: 60, dur: 1.0, gain: 0.22 }, { type: 'noise', from: 500, to: 150, dur: 1.0, gain: 0.12 }],
+  levelup: [
+    { type: 'sine', from: 523, to: 523, dur: 0.1, gain: 0.12 },
+    { type: 'sine', from: 659, to: 659, dur: 0.1, gain: 0.12, delay: 0.1 },
+    { type: 'sine', from: 784, to: 784, dur: 0.2, gain: 0.12, delay: 0.2 },
+  ],
+  portal: [{ type: 'sine', from: 200, to: 1600, dur: 0.6, gain: 0.15 }, { type: 'noise', from: 800, to: 3000, dur: 0.6, gain: 0.08 }],
+  sleep: [{ type: 'sine', from: 440, to: 330, dur: 0.8, gain: 0.1 }],
+  tame: [{ type: 'sine', from: 660, to: 990, dur: 0.15, gain: 0.12 }, { type: 'sine', from: 990, to: 1320, dur: 0.2, gain: 0.12, delay: 0.15 }],
+  eat: [{ type: 'noise', from: 900, to: 500, dur: 0.12, gain: 0.12 }, { type: 'noise', from: 900, to: 500, dur: 0.12, gain: 0.12, delay: 0.18 }],
+  heavy: [{ type: 'noise', from: 1400, to: 300, dur: 0.3, gain: 0.18 }],
+  stagger: [{ type: 'triangle', from: 300, to: 120, dur: 0.3, gain: 0.18 }],
 };
 
 export class Sfx {

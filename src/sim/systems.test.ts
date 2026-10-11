@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { eat, foodBonus, stepFoods, FOODS } from './food';
-import { incomingDamage } from './combat';
+import { eat, foodBonus, stepFoods, FOODS, type ActiveFood } from './food';
+import { applyArmor, incomingDamage, resistedDamage, staggerAmount } from './combat';
 import { dropOnDeath, recoverCache } from './death';
-import { bordersCell, damagePiece, pieceHalfExtents, rampHeightAt, samePlacement, snapPiece, WALL_HEIGHT } from './build';
+import {
+  bordersCell, comfortLevel, computeSupport, damagePiece, MIN_SUPPORT, pieceHalfExtents, ROOF_RISE, samePlacement, slopeHeightAt,
+  snapPiece, WALL_HEIGHT,
+} from './build';
 import { decodeExplored, encodeExplored, EXPLORE_SIZE, isExplored, markExplored, newExplored } from './explore';
 import { DEFAULT_SETTINGS, parseSettings } from './settings';
-import { newProgress } from './items';
+import { WORLD_HALF } from './terrain';
+import { addGear, equippedIn, newProgress, type Progress } from './progress';
 
 describe('food', () => {
-  it('holds two distinct foods and refuses a third', () => {
-    let r = eat([], 'ration');
-    if (!r.ok) throw new Error(r.reason);
-    r = eat(r.foods, 'stim_gel');
-    if (!r.ok) throw new Error(r.reason);
-    expect(r.foods.map((f) => f.item)).toEqual(['ration', 'stim_gel']);
-    expect(eat(r.foods, 'spore_cake')).toEqual({ ok: false, reason: 'Stomach full. Wait for a meal to digest.' });
+  it('holds three distinct foods and refuses a fourth', () => {
+    let foods: ActiveFood[] = [];
+    for (const f of ['ration', 'stim_gel', 'tuber_mash'] as const) {
+      const r = eat(foods, f);
+      if (!r.ok) throw new Error(r.reason);
+      foods = r.foods;
+    }
+    expect(foods.map((f) => f.item)).toEqual(['ration', 'stim_gel', 'tuber_mash']);
+    expect(eat(foods, 'spore_cake')).toEqual({ ok: false, reason: 'Stomach full. Wait for a meal to digest.' });
   });
 
   it('refreshes the same food only when nearly digested', () => {
@@ -25,89 +31,133 @@ describe('food', () => {
     expect(r.ok && r.foods[0].remaining).toBe(FOODS.ration.duration);
   });
 
-  it('bonus fades linearly and expired food is removed', () => {
+  it('bonus fades linearly, regen stays, and expired food is removed', () => {
     const full = [{ item: 'spore_cake' as const, remaining: FOODS.spore_cake.duration }];
-    expect(foodBonus(full)).toEqual({ health: 45, stamina: 25 });
+    expect(foodBonus(full)).toEqual({ health: 20, stamina: 60, regen: 2 });
     const half = stepFoods(full, FOODS.spore_cake.duration / 2);
-    expect(foodBonus(half).health).toBeCloseTo(22.5);
+    expect(foodBonus(half).stamina).toBeCloseTo(30);
+    expect(foodBonus(half).regen).toBe(2);
     expect(stepFoods(full, FOODS.spore_cake.duration + 1)).toEqual([]);
   });
 });
 
 describe('combat', () => {
-  it('dodge negates, block reduces, empty-stamina block breaks guard', () => {
-    expect(incomingDamage(20, { blocking: true, dodging: true, stamina: 0 })).toEqual({ damage: 0, staminaCost: 0, outcome: 'dodged' });
-    expect(incomingDamage(20, { blocking: false, dodging: false, stamina: 100 })).toEqual({ damage: 20, staminaCost: 0, outcome: 'hit' });
-    expect(incomingDamage(20, { blocking: true, dodging: false, stamina: 100 })).toEqual({ damage: 5, staminaCost: 16, outcome: 'blocked' });
-    expect(incomingDamage(20, { blocking: true, dodging: false, stamina: 10 })).toEqual({ damage: 20, staminaCost: 10, outcome: 'guard_break' });
+  const base = { blocking: false, parrying: false, dodging: false, stamina: 100, blockPower: 20, parryBonus: 2, armor: 0, blockStaminaMult: 1 };
+
+  it('applies the Valheim armor curve', () => {
+    expect(applyArmor(40, 10)).toBe(30);
+    expect(applyArmor(10, 10)).toBeCloseTo(2.5);
+    expect(applyArmor(10, 0)).toBe(10);
+  });
+
+  it('dodge negates, block reduces, parry negates, empty-stamina block breaks guard', () => {
+    expect(incomingDamage({ slash: 20 }, { ...base, blocking: true, dodging: true })).toEqual({ damage: 0, staminaCost: 0, outcome: 'dodged' });
+    expect(incomingDamage({ slash: 20 }, base)).toEqual({ damage: 20, staminaCost: 0, outcome: 'hit' });
+    const blocked = incomingDamage({ slash: 20 }, { ...base, blocking: true });
+    expect(blocked.outcome).toBe('blocked');
+    expect(blocked.damage).toBeCloseTo(5);
+    expect(blocked.staminaCost).toBe(20);
+    expect(incomingDamage({ slash: 20 }, { ...base, blocking: true, parrying: true }).outcome).toBe('parried');
+    expect(incomingDamage({ slash: 60 }, { ...base, blocking: true, parrying: true }).outcome).toBe('blocked');
+    expect(incomingDamage({ slash: 20 }, { ...base, blocking: true, stamina: 5 })).toEqual({ damage: 20, staminaCost: 5, outcome: 'guard_break' });
+  });
+
+  it('resistances scale each damage type; blunt staggers more than pierce', () => {
+    expect(resistedDamage({ slash: 10, blunt: 10 }, { slash: 0.5, blunt: 1.5 })).toBe(20);
+    expect(resistedDamage({ toxin: 10 }, { toxin: 0 })).toBe(0);
+    expect(staggerAmount({ blunt: 10 })).toBeGreaterThan(staggerAmount({ pierce: 10 }));
   });
 });
 
 describe('death caches', () => {
-  const carrying = { ...newProgress(), inventory: { ferrite: 3, biomass: 2 } };
+  const carrying = (): Progress => ({ ...newProgress(), inventory: { ferrite: 3, biomass: 2 } });
 
-  it('drops all items but keeps tools', () => {
-    const r = dropOnDeath(carrying, [], { x: 10, z: 20 }, 1);
+  it('drops everything, gear included, and recovery re-equips it', () => {
+    const r = dropOnDeath(carrying(), [], { x: 10, z: 20 }, 1);
     expect(r.progress.inventory).toEqual({});
-    expect(r.progress.tools).toEqual(carrying.tools);
-    expect(r.caches).toEqual([{ id: 1, x: 10, z: 20, inventory: { ferrite: 3, biomass: 2 } }]);
+    expect(r.progress.gear).toEqual([]);
+    expect(r.caches[0].gear.map((g) => g.id)).toEqual(['multitool']);
+    const back = recoverCache(r.progress, r.caches, 1);
+    expect(back.progress.inventory).toEqual({ ferrite: 3, biomass: 2 });
+    expect(equippedIn(back.progress, 'hand')?.id).toBe('multitool');
   });
 
   it('dying empty-handed makes no cache', () => {
-    expect(dropOnDeath({ ...newProgress(), inventory: { ferrite: 0 } }, [], { x: 0, z: 0 }, 1).caches).toEqual([]);
+    expect(dropOnDeath({ ...newProgress(), gear: [], equipped: {} }, [], { x: 0, z: 0 }, 1).caches).toEqual([]);
   });
 
-  it('a second death keeps the first cache; recovering merges only that one', () => {
-    const first = dropOnDeath(carrying, [], { x: 10, z: 20 }, 1);
-    const regathered = { ...first.progress, inventory: { ferrite: 1 } };
-    const second = dropOnDeath(regathered, first.caches, { x: 50, z: 50 }, 2);
-    expect(second.caches.map((c) => c.id)).toEqual([1, 2]);
-    const back = recoverCache({ ...second.progress, inventory: { regolith: 1 } }, second.caches, 1);
-    expect(back.progress.inventory).toEqual({ regolith: 1, ferrite: 3, biomass: 2 });
-    expect(back.caches.map((c) => c.id)).toEqual([2]);
+  it('renumbers recovered gear so it never clashes with gear made since', () => {
+    const first = dropOnDeath(carrying(), [], { x: 10, z: 20 }, 1);
+    const crafted = addGear(first.progress, 'shard_club');
+    const back = recoverCache(crafted, first.caches, 1);
+    expect(new Set(back.progress.gear.map((g) => g.uid)).size).toBe(back.progress.gear.length);
     expect(() => recoverCache(back.progress, back.caches, 1)).toThrow(/no cache with id 1/);
   });
 });
 
-describe('building v2', () => {
-  it('doors snap like walls; ramps like floors', () => {
+describe('building', () => {
+  it('doors snap like walls; ramps and roofs like floors', () => {
     expect(snapPiece('door', 2.7, 1.2, 1)).toEqual({ kind: 'door', x: 2, z: 1, rot: 1 });
     expect(snapPiece('ramp', 2.7, -0.4, 3)).toEqual({ kind: 'ramp', x: 3, z: -1, rot: 3 });
+    expect(snapPiece('roof', 2.7, -0.4, 3)).toEqual({ kind: 'roof', x: 3, z: -1, rot: 3 });
   });
 
-  it('a door and a wall cannot share an edge; a floor and a ramp cannot share a cell; a machine may sit on a floor', () => {
+  it('slots: door/wall share an edge, floor/ramp a cell, machines one per cell, roofs and pillars their own', () => {
     expect(samePlacement({ kind: 'wall', x: 1, z: 2, rot: 0 }, { kind: 'door', x: 1, z: 2, rot: 2 })).toBe(true);
     expect(samePlacement({ kind: 'floor', x: 1, z: 1, rot: 0 }, { kind: 'ramp', x: 1, z: 1, rot: 3 })).toBe(true);
     expect(samePlacement({ kind: 'floor', x: 1, z: 1, rot: 0 }, { kind: 'generator', x: 1, z: 1, rot: 0 })).toBe(false);
     expect(samePlacement({ kind: 'generator', x: 1, z: 1, rot: 0 }, { kind: 'fabricator', x: 1, z: 1, rot: 0 })).toBe(true);
+    expect(samePlacement({ kind: 'floor', x: 1, z: 1, rot: 0 }, { kind: 'roof', x: 1, z: 1, rot: 0 })).toBe(false);
   });
 
-  it('ramps climb one wall height across the cell in their facing direction', () => {
-    const at = (rot: number, x: number, z: number) => rampHeightAt({ kind: 'ramp', x: 1, z: 1, rot }, 0, x, z);
-    // rot 0 climbs toward +z
+  it('slopes climb across the cell in their facing direction', () => {
+    const at = (rot: number, x: number, z: number) => slopeHeightAt({ kind: 'ramp', x: 1, z: 1, rot }, 0, x, z);
     expect(at(0, 1, 0)).toBeCloseTo(0);
     expect(at(0, 1, 1)).toBeCloseTo(WALL_HEIGHT / 2);
     expect(at(0, 1, 2)).toBeCloseTo(WALL_HEIGHT);
-    // rot 1 climbs toward +x, rot 2 toward -z, rot 3 toward -x
     expect(at(1, 2, 1)).toBeCloseTo(WALL_HEIGHT);
     expect(at(2, 1, 0)).toBeCloseTo(WALL_HEIGHT);
     expect(at(3, 0, 1)).toBeCloseTo(WALL_HEIGHT);
     expect(at(0, 3.5, 1)).toBeNull();
+    expect(slopeHeightAt({ kind: 'roof', x: 1, z: 1, rot: 0 }, 2, 1, 2)).toBeCloseTo(2 + ROOF_RISE);
   });
 
   it('knows which walls border a cell', () => {
     expect(bordersCell({ kind: 'wall', x: 1, z: 2, rot: 0 }, 1, 1)).toBe(true);
     expect(bordersCell({ kind: 'wall', x: 1, z: 0, rot: 2 }, 1, 1)).toBe(true);
     expect(bordersCell({ kind: 'door', x: 2, z: 1, rot: 1 }, 1, 1)).toBe(true);
+    expect(bordersCell({ kind: 'half_wall', x: 2, z: 1, rot: 1 }, 1, 1)).toBe(true);
     expect(bordersCell({ kind: 'wall', x: 3, z: 2, rot: 0 }, 1, 1)).toBe(false);
     expect(bordersCell({ kind: 'floor', x: 1, z: 1, rot: 0 }, 1, 1)).toBe(false);
   });
 
-  it('ramps are walkable; damage floors at zero', () => {
+  it('surfaces are walkable; damage floors at zero', () => {
     expect(pieceHalfExtents({ kind: 'ramp', x: 1, z: 1, rot: 0 })).toBeNull();
     expect(pieceHalfExtents({ kind: 'door', x: 1, z: 2, rot: 0 })).toEqual({ hx: 1, hz: 0.15 });
     expect(damagePiece(10, 25)).toBe(0);
     expect(damagePiece(100, 25)).toBe(75);
+  });
+
+  it('support fades away from the ground and timber carries further than composite', () => {
+    const wall = { piece: { kind: 'wall' as const, x: 1, z: 0, rot: 0 }, y: 0, grounded: true };
+    const floors = [1, 3, 5, 7, 9, 11].map((z) => ({ piece: { kind: 'floor' as const, x: 1, z, rot: 0 }, y: WALL_HEIGHT, grounded: false }));
+    const s = computeSupport([wall, ...floors]);
+    expect(s[0]).toBe(1);
+    expect(s[1]).toBeCloseTo(0.95);
+    for (let i = 2; i < s.length; i++) expect(s[i]).toBeLessThan(s[i - 1]);
+    expect(s[s.length - 1]).toBeLessThan(MIN_SUPPORT);
+    const lone = computeSupport([{ piece: { kind: 'floor', x: 1, z: 1, rot: 0 }, y: 10, grounded: false }]);
+    expect(lone[0]).toBe(0);
+  });
+
+  it('comfort counts distinct comfort pieces nearby', () => {
+    const pcs = [
+      { kind: 'heater' as const, x: 0, z: 0, rot: 0 },
+      { kind: 'heater' as const, x: 2, z: 0, rot: 0 },
+      { kind: 'bed' as const, x: 4, z: 0, rot: 0 },
+      { kind: 'table' as const, x: 40, z: 0, rot: 0 },
+    ];
+    expect(comfortLevel(pcs, 0, 0)).toBe(3);
   });
 });
 
@@ -115,12 +165,12 @@ describe('explore', () => {
   it('reveals a disc around the player and ignores the world edge', () => {
     const g = newExplored();
     expect(markExplored(g, 0, 0, 20)).toBe(true);
-    const mid = EXPLORE_SIZE / 2;
+    const mid = Math.floor(EXPLORE_SIZE / 2);
     expect(isExplored(g, mid, mid)).toBe(true);
     expect(isExplored(g, mid + 4, mid)).toBe(false);
     expect(markExplored(g, 0, 0, 20)).toBe(false);
     expect(markExplored(g, 9999, 9999, 20)).toBe(false);
-    expect(() => markExplored(g, -240, -240, 30)).not.toThrow();
+    expect(() => markExplored(g, -WORLD_HALF, -WORLD_HALF, 30)).not.toThrow();
     expect(isExplored(g, 0, 0)).toBe(true);
   });
 
@@ -143,5 +193,21 @@ describe('settings', () => {
     expect(parseSettings('[1]').error).toMatch(/not an object/);
     expect(parseSettings('{"sensitivity": 50, "fov": 10}').settings).toEqual({ ...DEFAULT_SETTINGS, sensitivity: 3, fov: 50 });
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
+  });
+});
+
+describe('statuses', () => {
+  it('times out, antitox blocks poison, environment derives cold vs freezing', async () => {
+    const { applyTimed, derived, effects, stepTimed } = await import('./status');
+    let t = applyTimed({}, 'poisoned', 5);
+    expect(effects(t, []).dps).toBe(3);
+    t = stepTimed(t, 6);
+    expect(t).toEqual({});
+    expect(applyTimed({ antitox: 10 }, 'poisoned', 5)).toEqual({ antitox: 10 });
+    const env = { frost: true, night: false, blizzard: false, warm: false, sheltered: false, encumbered: false, inVoid: false };
+    expect(derived(env)).toEqual(['cold']);
+    expect(derived({ ...env, night: true })).toEqual(['freezing']);
+    expect(derived({ ...env, night: true, warm: true })).toEqual([]);
+    expect(effects({ rested: 10 }, []).xpMult).toBe(1.5);
   });
 });

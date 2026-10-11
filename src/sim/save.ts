@@ -1,15 +1,25 @@
 // Save format + validation. The JSON comes from localStorage, so treat it as untrusted.
-import { ITEMS, MAX_O2_TANKS, TOOLS, type Inventory, type Item, type Progress, type ToolId } from './items';
+import { isItem, type Inventory, type Item } from './items';
+import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
+import { MAX_O2_TANKS, type Progress } from './progress';
 import { PIECES, type PieceKind, type PlacedPiece } from './build';
 import { BOSS_IDS, type BossId } from './bosses';
-import { FOODS, type ActiveFood, type FoodItem } from './food';
+import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
 import type { DeathCache } from './death';
 import { decodeExplored } from './explore';
+import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
+import { MAX_STARS } from './creatures';
+import type { Timed, TimedStatus } from './status';
+import {
+  canCook, canPlant, canSmelt, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS,
+  type PieceState,
+} from './stations';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** `y` is the height the piece was built at; null for v1 pieces, which the game re-derives at ground level. */
-export type SavedPiece = PlacedPiece & { hp: number; y: number | null };
+/** `open` is set only on open doors. */
+export type SavedPiece = PlacedPiece & { hp: number; y: number | null; state?: PieceState; open?: true };
 
 export interface Stats {
   deaths: number;
@@ -17,12 +27,43 @@ export interface Stats {
   crafted: number;
 }
 
+export interface WorldState {
+  /** Bosses whose lair a Data Spire has revealed. */
+  revealed: BossId[];
+  /** POI ids whose crate was looted, nest destroyed, or vault opened. */
+  looted: number[];
+  nests: number[];
+  vaults: number[];
+  /** Bosses whose offering is paid but who are still alive: their altar summons them again for free. */
+  summoned: BossId[];
+  /** Depleted resource nodes as [node index, world time it regrows]. */
+  depleted: [number, number][];
+}
+
+export interface TamedAnimal {
+  x: number;
+  z: number;
+  stars: number;
+  /** Seconds of being fed left. */
+  fed: number;
+}
+
+export interface MapPin {
+  x: number;
+  z: number;
+  label: string;
+}
+
+export const PIN_LABEL_MAX = 24;
+export const MAX_PINS = 50;
+
 export interface SaveData {
   version: typeof SAVE_VERSION;
   seed: number;
-  /** `y` is feet height (which storey you stood on); null for v1 saves and new worlds. */
+  /** `y` is feet height (which storey you stood on); null for migrated saves and new worlds. */
   player: { x: number; y: number | null; z: number };
   progress: Progress;
+  skills: Skills;
   pieces: SavedPiece[];
   /** Seconds since the world began; drives the day/night cycle. */
   time: number;
@@ -32,6 +73,14 @@ export interface SaveData {
   /** Base64 fog-of-war grid (see explore.ts); '' means nothing explored. */
   explored: string;
   stats: Stats;
+  world: WorldState;
+  tamed: TamedAnimal[];
+  pins: MapPin[];
+  /** Hint ids HUGIN-7 has already shown. */
+  hints: string[];
+  statuses: Timed;
+  /** Respawn point set by sleeping in a bed; null means the crash pod. */
+  spawn: { x: number; z: number } | null;
 }
 
 function fail(path: string, expected: string): never {
@@ -59,28 +108,68 @@ function arr(v: unknown, path: string): unknown[] {
   return v;
 }
 
-function toolId(v: unknown, path: string): ToolId {
-  if (typeof v !== 'string' || !(v in TOOLS)) fail(path, `one of ${Object.keys(TOOLS).join(', ')}`);
-  return v as ToolId;
+function item(v: unknown, path: string): Item {
+  if (typeof v !== 'string' || !isItem(v)) fail(path, 'a known item');
+  return v;
 }
 
 function inventory(v: unknown, path: string): Inventory {
   const inv: Inventory = {};
   for (const [key, val] of Object.entries(obj(v, path))) {
-    if (!(key in ITEMS)) fail(`${path}.${key}`, 'a known item');
-    inv[key as Item] = count(val, `${path}.${key}`);
+    const n = count(val, `${path}.${item(key, `${path}.${key}`)}`);
+    if (n > 0) inv[key as Item] = n;
   }
   return inv;
 }
 
+function gearInstance(v: unknown, path: string): GearInstance {
+  const o = obj(v, path);
+  if (typeof o.id !== 'string' || !isGear(o.id)) fail(`${path}.id`, 'known gear');
+  const def = GEAR[o.id];
+  const quality = count(o.quality, `${path}.quality`);
+  if (quality < 1 || quality > def.maxQuality) fail(`${path}.quality`, `1..${def.maxQuality}`);
+  const durability = num(o.durability, `${path}.durability`);
+  if (durability < 0 || durability > maxDurability(def, quality)) fail(`${path}.durability`, `0..${maxDurability(def, quality)}`);
+  return { uid: count(o.uid, `${path}.uid`), id: o.id, quality, durability };
+}
+
+function equippedMap(v: unknown, path: string, gear: GearInstance[]): Partial<Record<Slot, number>> {
+  const out: Partial<Record<Slot, number>> = {};
+  for (const [slot, uid] of Object.entries(obj(v, path))) {
+    if (!SLOTS.includes(slot as Slot)) fail(`${path}.${slot}`, `one of ${SLOTS.join(', ')}`);
+    const g = gear.find((x) => x.uid === count(uid, `${path}.${slot}`));
+    if (!g) fail(`${path}.${slot}`, 'the uid of carried gear');
+    if (GEAR[g.id].slot !== slot) fail(`${path}.${slot}`, `gear that fits the ${slot} slot`);
+    out[slot as Slot] = g.uid;
+  }
+  return out;
+}
+
+function gearList(v: unknown, path: string): GearInstance[] {
+  const gear = arr(v, path).map((g, i) => gearInstance(g, `${path}[${i}]`));
+  if (new Set(gear.map((g) => g.uid)).size !== gear.length) fail(path, 'gear with unique uids');
+  return gear;
+}
+
 function progress(v: unknown): Progress {
-  const prog = obj(v, 'progress');
-  const tools = arr(prog.tools, 'progress.tools').map((t, i) => toolId(t, `progress.tools[${i}]`));
-  const equipped = toolId(prog.equipped, 'progress.equipped');
-  if (!tools.includes(equipped)) fail('progress.equipped', 'an owned tool');
-  const o2Tanks = count(prog.o2Tanks, 'progress.o2Tanks');
+  const p = obj(v, 'progress');
+  const gear = gearList(p.gear, 'progress.gear');
+  const nextUid = count(p.nextUid, 'progress.nextUid');
+  if (gear.some((g) => g.uid >= nextUid)) fail('progress.nextUid', 'greater than every gear uid');
+  const o2Tanks = count(p.o2Tanks, 'progress.o2Tanks');
   if (o2Tanks > MAX_O2_TANKS) fail('progress.o2Tanks', `0..${MAX_O2_TANKS}`);
-  return { inventory: inventory(prog.inventory, 'progress.inventory'), tools, equipped, o2Tanks };
+  return { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: equippedMap(p.equipped, 'progress.equipped', gear), o2Tanks, nextUid };
+}
+
+function skills(v: unknown): Skills {
+  const o = obj(v, 'skills');
+  const out = newSkills();
+  for (const id of SKILL_IDS) {
+    const l = num(o[id], `skills.${id}`);
+    if (l < 0 || l > MAX_SKILL) fail(`skills.${id}`, `0..${MAX_SKILL}`);
+    out[id] = l;
+  }
+  return out;
 }
 
 function placed(v: unknown, path: string): PlacedPiece {
@@ -89,6 +178,66 @@ function placed(v: unknown, path: string): PlacedPiece {
   const rot = num(o.rot, `${path}.rot`);
   if (![0, 1, 2, 3].includes(rot)) fail(`${path}.rot`, '0..3');
   return { kind: o.kind as PieceKind, x: num(o.x, `${path}.x`), z: num(o.z, `${path}.z`), rot };
+}
+
+const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
+  smelter: 'smelter', stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled',
+};
+
+function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
+  const expected = STATE_KIND[kind] ?? null;
+  if (v === undefined) {
+    if (expected) fail(path, `${expected} state`);
+    return undefined;
+  }
+  const o = obj(v, path);
+  if (o.kind !== expected) fail(`${path}.kind`, expected ?? 'absent for this piece');
+  switch (expected) {
+    case 'smelter': {
+      const queue = arr(o.queue, `${path}.queue`).map((q, i) => {
+        const it = item(q, `${path}.queue[${i}]`);
+        if (!canSmelt(it)) fail(`${path}.queue[${i}]`, 'a smeltable ore');
+        return it;
+      });
+      if (queue.length > SMELTER_MAX_ORE) fail(`${path}.queue`, `at most ${SMELTER_MAX_ORE} ores`);
+      const fuel = count(o.fuel, `${path}.fuel`);
+      if (fuel > SMELTER_MAX_FUEL) fail(`${path}.fuel`, `0..${SMELTER_MAX_FUEL}`);
+      return { kind: 'smelter', queue, fuel, timer: num(o.timer, `${path}.timer`), output: inventory(o.output, `${path}.output`) };
+    }
+    case 'stove': {
+      const slots = arr(o.slots, `${path}.slots`).map((c, i) => {
+        const s = obj(c, `${path}.slots[${i}]`);
+        const it = item(s.item, `${path}.slots[${i}].item`);
+        if (!canCook(it)) fail(`${path}.slots[${i}].item`, 'a cookable item');
+        return { item: it, t: num(s.t, `${path}.slots[${i}].t`) };
+      });
+      if (slots.length > STOVE_SLOTS) fail(`${path}.slots`, `at most ${STOVE_SLOTS} slots`);
+      return { kind: 'stove', slots };
+    }
+    case 'chest': {
+      const inv = inventory(o.inventory, `${path}.inventory`);
+      if (Object.keys(inv).length > CHEST_MAX_KINDS) fail(`${path}.inventory`, `at most ${CHEST_MAX_KINDS} kinds of item`);
+      return { kind: 'chest', inventory: inv };
+    }
+    case 'heater': {
+      const fuel = count(o.fuel, `${path}.fuel`);
+      if (fuel > HEATER_MAX_FUEL) fail(`${path}.fuel`, `0..${HEATER_MAX_FUEL}`);
+      return { kind: 'heater', fuel, burn: num(o.burn, `${path}.burn`) };
+    }
+    case 'plot': {
+      const crop = o.crop === null ? null : item(o.crop, `${path}.crop`);
+      if (crop !== null && !canPlant(crop)) fail(`${path}.crop`, 'a plantable item or null');
+      return { kind: 'plot', crop, t: num(o.t, `${path}.t`) };
+    }
+    case 'portal': {
+      if (typeof o.tag !== 'string' || o.tag.length > PORTAL_TAG_MAX) fail(`${path}.tag`, `a string of at most ${PORTAL_TAG_MAX} characters`);
+      return { kind: 'portal', tag: o.tag };
+    }
+    case 'sled':
+      return { kind: 'sled', heading: num(o.heading, `${path}.heading`) };
+    default:
+      return fail(path, 'absent for this piece');
+  }
 }
 
 function point(v: unknown, path: string): { x: number; z: number } {
@@ -101,81 +250,218 @@ function playerY(v: unknown): number | null {
   return y === null ? null : num(y, 'player.y');
 }
 
-/** v1 (prototype) saves: no HP on pieces, a single queen flag, no caches/food/map/stats. */
-function migrateV1(root: Record<string, unknown>): SaveData {
-  if (typeof root.queenDefeated !== 'boolean') fail('queenDefeated', 'a boolean');
+function bossList(v: unknown): BossId[] {
+  return arr(v, 'bossesDefeated').map((b, i) => {
+    if (!BOSS_IDS.includes(b as BossId)) fail(`bossesDefeated[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+    return b as BossId;
+  });
+}
+
+function foodList(v: unknown): ActiveFood[] {
+  const foods = arr(v, 'foods').map((f, i): ActiveFood => {
+    const o = obj(f, `foods[${i}]`);
+    if (typeof o.item !== 'string' || !(o.item in FOODS)) fail(`foods[${i}].item`, 'a known food');
+    const it = o.item as FoodItem;
+    const remaining = num(o.remaining, `foods[${i}].remaining`);
+    if (remaining <= 0 || remaining > FOODS[it].duration) fail(`foods[${i}].remaining`, `in (0, ${FOODS[it].duration}]`);
+    return { item: it, remaining };
+  });
+  if (foods.length > MAX_FOODS) fail('foods', `at most ${MAX_FOODS} meals`);
+  return foods;
+}
+
+function explored(v: unknown): string {
+  if (typeof v !== 'string') fail('explored', 'a string');
+  try {
+    decodeExplored(v);
+  } catch (err) {
+    fail('explored', `a valid map (${(err as Error).message})`);
+  }
+  return v;
+}
+
+function statsOf(v: unknown): Stats {
+  const s = obj(v, 'stats');
+  return { deaths: count(s.deaths, 'stats.deaths'), kills: count(s.kills, 'stats.kills'), crafted: count(s.crafted, 'stats.crafted') };
+}
+
+function idList(v: unknown, path: string): number[] {
+  return arr(v, path).map((x, i) => count(x, `${path}[${i}]`));
+}
+
+function worldState(v: unknown): WorldState {
+  const o = obj(v, 'world');
+  const revealed = arr(o.revealed, 'world.revealed').map((b, i) => {
+    if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+    return b as BossId;
+  });
+  const summoned = arr(o.summoned, 'world.summoned').map((b, i) => {
+    if (!BOSS_IDS.includes(b as BossId)) fail(`world.summoned[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+    return b as BossId;
+  });
+  const depleted = arr(o.depleted, 'world.depleted').map((d, i): [number, number] => {
+    const pair = arr(d, `world.depleted[${i}]`);
+    if (pair.length !== 2) fail(`world.depleted[${i}]`, '[node index, regrow time]');
+    return [count(pair[0], `world.depleted[${i}][0]`), num(pair[1], `world.depleted[${i}][1]`)];
+  });
+  return {
+    revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned, depleted,
+  };
+}
+
+function tamedList(v: unknown): TamedAnimal[] {
+  return arr(v, 'tamed').map((t, i) => {
+    const o = obj(t, `tamed[${i}]`);
+    const stars = count(o.stars, `tamed[${i}].stars`);
+    if (stars > MAX_STARS) fail(`tamed[${i}].stars`, `0..${MAX_STARS}`);
+    return { ...point(o, `tamed[${i}]`), stars, fed: num(o.fed, `tamed[${i}].fed`) };
+  });
+}
+
+function pinList(v: unknown): MapPin[] {
+  const pins = arr(v, 'pins').map((p, i) => {
+    const o = obj(p, `pins[${i}]`);
+    if (typeof o.label !== 'string' || o.label.length > PIN_LABEL_MAX) fail(`pins[${i}].label`, `a string of at most ${PIN_LABEL_MAX} characters`);
+    return { ...point(o, `pins[${i}]`), label: o.label };
+  });
+  if (pins.length > MAX_PINS) fail('pins', `at most ${MAX_PINS} pins`);
+  return pins;
+}
+
+const TIMED_IDS: TimedStatus[] = ['rested', 'poisoned', 'wet', 'antitox'];
+
+function timedStatuses(v: unknown): Timed {
+  const out: Timed = {};
+  for (const [k, val] of Object.entries(obj(v, 'statuses'))) {
+    if (!TIMED_IDS.includes(k as TimedStatus)) fail(`statuses.${k}`, `one of ${TIMED_IDS.join(', ')}`);
+    const n = num(val, `statuses.${k}`);
+    if (n < 0) fail(`statuses.${k}`, 'non-negative');
+    out[k as TimedStatus] = n;
+  }
+  return out;
+}
+
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [] };
+
+/** Fresh-world defaults for everything v3 tracks that older saves don't. */
+export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn'> {
+  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null };
+}
+
+// ---------- migration from v1 / v2 ----------
+
+/** v1/v2 tools, mapped to the closest v3 gear. */
+const OLD_TOOLS: Record<string, GearInstance['id']> = {
+  multitool: 'multitool',
+  ferrite_drill: 'mandible_pick',
+  plasma_cutter: 'duralloy_axe',
+  crystal_lance: 'crystal_lance',
+};
+
+function oldProgress(v: unknown): Progress {
+  const p = obj(v, 'progress');
+  const tools = arr(p.tools, 'progress.tools').map((t, i) => {
+    if (typeof t !== 'string' || !(t in OLD_TOOLS)) fail(`progress.tools[${i}]`, `one of ${Object.keys(OLD_TOOLS).join(', ')}`);
+    return t;
+  });
+  if (typeof p.equipped !== 'string' || !tools.includes(p.equipped)) fail('progress.equipped', 'an owned tool');
+  const gear = tools.map((t, i): GearInstance => ({ uid: i + 1, id: OLD_TOOLS[t], quality: 1, durability: maxDurability(GEAR[OLD_TOOLS[t]], 1) }));
+  const o2Tanks = count(p.o2Tanks, 'progress.o2Tanks');
+  if (o2Tanks > MAX_O2_TANKS) fail('progress.o2Tanks', `0..${MAX_O2_TANKS}`);
+  return { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: { hand: tools.indexOf(p.equipped) + 1 }, o2Tanks, nextUid: gear.length + 1 };
+}
+
+/** Old bases were laid out for the old terrain: rebuild them at ground level with full HP. */
+function oldPieces(v: unknown): SavedPiece[] {
+  return arr(v, 'pieces').map((p, i) => {
+    const piece = placed(p, `pieces[${i}]`);
+    return { ...piece, hp: PIECES[piece.kind].maxHp, y: null };
+  });
+}
+
+function migrate(root: Record<string, unknown>): SaveData {
+  // v1 had a single queen flag; v2 a list of two bosses. Beating the old final boss finishes the new ladder too.
+  const queenDone = root.version === 1 ? root.queenDefeated === true : arr(root.bossesDefeated, 'bossesDefeated').includes('queen');
+  const motherDone = root.version === 2 && arr(root.bossesDefeated, 'bossesDefeated').includes('brood_mother');
+  const caches = root.version === 2
+    ? arr(root.caches, 'caches').map((c, i): DeathCache => {
+        const o = obj(c, `caches[${i}]`);
+        return { id: count(o.id, `caches[${i}].id`), ...point(o, `caches[${i}]`), inventory: inventory(o.inventory, `caches[${i}].inventory`), gear: [], equipped: {} };
+      })
+    : [];
   return {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
     player: { ...point(root.player, 'player'), y: null },
-    progress: progress(root.progress),
-    pieces: arr(root.pieces, 'pieces').map((p, i) => {
-      const piece = placed(p, `pieces[${i}]`);
-      return { ...piece, hp: PIECES[piece.kind].maxHp, y: null };
-    }),
+    progress: oldProgress(root.progress),
+    skills: newSkills(),
+    pieces: oldPieces(root.pieces),
     time: num(root.time, 'time'),
-    // The prototype had no Brood Mother; a v1 player who beat the queen has finished the game.
-    bossesDefeated: root.queenDefeated ? ['brood_mother', 'queen'] : [],
-    caches: [],
-    foods: [],
+    bossesDefeated: queenDone ? [...BOSS_IDS] : motherDone ? ['brood_mother'] : [],
+    caches,
+    foods: root.version === 2 ? foodList(root.foods) : [],
+    // The world is bigger now; old fog grids no longer line up.
     explored: '',
-    stats: { deaths: 0, kills: 0, crafted: 0 },
+    stats: root.version === 2 ? statsOf(root.stats) : { deaths: 0, kills: 0, crafted: 0 },
+    // A finished old game has seen every lair.
+    ...emptyExtras(),
+    world: { ...NEW_WORLD, revealed: queenDone ? [...BOSS_IDS] : [] },
   };
 }
 
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
-  if (root.version === 1) return migrateV1(root);
-  if (root.version !== SAVE_VERSION) fail('version', `1 or ${SAVE_VERSION}`);
+  if (root.version === 1) {
+    if (typeof root.queenDefeated !== 'boolean') fail('queenDefeated', 'a boolean');
+    return migrate(root);
+  }
+  if (root.version === 2) return migrate(root);
+  if (root.version !== SAVE_VERSION) fail('version', `1, 2 or ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
-    const hp = num((p as Record<string, unknown>).hp, `pieces[${i}].hp`);
+    const o = p as Record<string, unknown>;
+    const hp = num(o.hp, `pieces[${i}].hp`);
     if (hp <= 0 || hp > PIECES[piece.kind].maxHp) fail(`pieces[${i}].hp`, `in 1..${PIECES[piece.kind].maxHp}`);
-    const rawY = (p as Record<string, unknown>).y;
-    const y = rawY === null ? null : num(rawY, `pieces[${i}].y`);
-    return { ...piece, hp, y };
-  });
-
-  const bossesDefeated = arr(root.bossesDefeated, 'bossesDefeated').map((b, i) => {
-    if (!BOSS_IDS.includes(b as BossId)) fail(`bossesDefeated[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
-    return b as BossId;
+    const y = o.y === null ? null : num(o.y, `pieces[${i}].y`);
+    const state = pieceState(o.state, `pieces[${i}].state`, piece.kind);
+    if (o.open !== undefined && (o.open !== true || piece.kind !== 'door')) fail(`pieces[${i}].open`, 'true on a door, or absent');
+    return { ...piece, hp, y, ...(state ? { state } : {}), ...(o.open === true ? { open: true as const } : {}) };
   });
 
   const caches = arr(root.caches, 'caches').map((c, i): DeathCache => {
     const o = obj(c, `caches[${i}]`);
-    return { id: count(o.id, `caches[${i}].id`), ...point(o, `caches[${i}]`), inventory: inventory(o.inventory, `caches[${i}].inventory`) };
+    const gear = gearList(o.gear, `caches[${i}].gear`);
+    return {
+      id: count(o.id, `caches[${i}].id`),
+      ...point(o, `caches[${i}]`),
+      inventory: inventory(o.inventory, `caches[${i}].inventory`),
+      gear,
+      equipped: equippedMap(o.equipped, `caches[${i}].equipped`, gear),
+    };
   });
-
-  const foods = arr(root.foods, 'foods').map((f, i): ActiveFood => {
-    const o = obj(f, `foods[${i}]`);
-    if (typeof o.item !== 'string' || !(o.item in FOODS)) fail(`foods[${i}].item`, 'a known food');
-    const item = o.item as FoodItem;
-    const remaining = num(o.remaining, `foods[${i}].remaining`);
-    if (remaining <= 0 || remaining > FOODS[item].duration) fail(`foods[${i}].remaining`, `in (0, ${FOODS[item].duration}]`);
-    return { item, remaining };
-  });
-
-  if (typeof root.explored !== 'string') fail('explored', 'a string');
-  try {
-    decodeExplored(root.explored);
-  } catch (err) {
-    fail('explored', `a valid map (${(err as Error).message})`);
-  }
-
-  const stats = obj(root.stats, 'stats');
 
   return {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
     player: { ...point(root.player, 'player'), y: playerY(root.player) },
     progress: progress(root.progress),
+    skills: skills(root.skills),
     pieces,
     time: num(root.time, 'time'),
-    bossesDefeated,
+    bossesDefeated: bossList(root.bossesDefeated),
     caches,
-    foods,
-    explored: root.explored,
-    stats: { deaths: count(stats.deaths, 'stats.deaths'), kills: count(stats.kills, 'stats.kills'), crafted: count(stats.crafted, 'stats.crafted') },
+    foods: foodList(root.foods),
+    explored: explored(root.explored),
+    stats: statsOf(root.stats),
+    world: worldState(root.world),
+    tamed: tamedList(root.tamed),
+    pins: pinList(root.pins),
+    hints: arr(root.hints, 'hints').map((h, i) => {
+      if (typeof h !== 'string') fail(`hints[${i}]`, 'a string');
+      return h;
+    }),
+    statuses: timedStatuses(root.statuses),
+    spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
   };
 }
