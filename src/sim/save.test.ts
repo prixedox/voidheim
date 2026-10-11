@@ -28,20 +28,32 @@ const good: SaveData = {
   foods: [{ item: 'ration', remaining: 120 }],
   explored: encodeExplored(newExplored()),
   stats: { deaths: 1, kills: 4, crafted: 2 },
-  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], summoned: ['elder'], depleted: [[12, 900]] },
+  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], summoned: ['elder'], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40] },
   tamed: [{ x: 3, z: 4, stars: 1, fed: 100 }],
   pins: [{ x: 10, z: 20, label: 'iron' }],
   hints: ['start'],
   statuses: { rested: 300 },
   spawn: { x: 4, z: 5 },
+  terrain: { d: [1000, -20, 1001, 7], p: [1000] },
 };
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
 const badProgress = (patch: object) => bad({ progress: { ...good.progress, ...patch } });
 
-describe('save v3', () => {
+describe('save v4', () => {
   it('round-trips', () => {
     expect(parseSave(JSON.stringify(good))).toEqual(good);
+  });
+
+  it('reads v3 saves as having untouched terrain; rejects bad terrain edits', () => {
+    const { terrain: _, ...v3 } = good;
+    const old = parseSave(JSON.stringify({ ...v3, version: 3 }));
+    expect(old.terrain).toEqual({ d: [], p: [] });
+    expect(old.world.depleted).toEqual([]);
+    expect(old.world.dungeonChests).toEqual([]);
+    expect(() => parseSave(bad({ world: { ...good.world, dungeonChests: ['x'] } }))).toThrow(/dungeonChests/);
+    expect(() => parseSave(bad({ terrain: { d: [1, 2, 3], p: [] } }))).toThrow(/pairs/);
+    expect(() => parseSave(bad({ terrain: { d: [], p: [-1] } }))).toThrow(/paved key/);
   });
 
   it('rejects tampered data with a pointed message', () => {

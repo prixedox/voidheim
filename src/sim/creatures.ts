@@ -9,13 +9,25 @@ import type { Item } from './items';
 export type CreatureKind =
   | 'skitter' | 'drifter' | 'sporeling' | 'brute' | 'stalker' | 'leech' | 'blob' | 'husk'
   | 'ice_stalker' | 'golem' | 'shardback' | 'scavenger'
-  | 'mother' | 'elder' | 'leviathan' | 'wyrm' | 'queen';
+  | 'mother' | 'elder' | 'leviathan' | 'wyrm' | 'queen'
+  | 'warden' | 'sentinel' | 'matriarch' | 'tyrant';
 
 /**
  * melee: chase and bite. ranged: keep distance and shoot, bite if cornered. passive: graze, flee when hurt.
- * exploder: rush in and burst into a toxic cloud. boss: scripted in enemies.ts.
+ * exploder: rush in and burst into a toxic cloud. boss: scripted in enemies.ts. miniboss: melee plus its `slam`.
  */
-export type Behaviour = 'melee' | 'ranged' | 'passive' | 'exploder' | 'boss';
+export type Behaviour = 'melee' | 'ranged' | 'passive' | 'exploder' | 'boss' | 'miniboss';
+
+/** A miniboss's telegraphed area attack: a ring fills, then everything inside is hit. */
+export interface Slam {
+  radius: number;
+  damage: Damage;
+  every: number;
+  /** Ring lands on the player instead of around the miniboss. */
+  atTarget?: true;
+  /** Calls two of these in with every slam. */
+  summon?: CreatureKind;
+}
 
 export interface CreatureDef {
   name: string;
@@ -35,6 +47,7 @@ export interface CreatureDef {
   pack?: number;
   /** Height of the star badge. */
   height: number;
+  slam?: Slam;
 }
 
 const trophy = (item: Item): Drop => ({ item, qty: 1, chance: 0.1 });
@@ -76,6 +89,19 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     drops: [{ item: 'wyrm_scale', qty: 2 }, { item: 'frost_pelt', qty: 4 }] },
   queen: { name: 'Hive Queen', hp: 6000, damage: { pierce: 60 }, speed: 4.3, radius: 2.6, reach: 4.5, behaviour: 'boss', resist: { slash: 0.75, plasma: 1.5 }, height: 5.5,
     drops: [{ item: 'hive_core', qty: 1 }, { item: 'chitin', qty: 10 }] },
+  // Dungeon minibosses guard each dungeon's reward room.
+  warden: { name: 'Spore Warden', hp: 900, damage: { blunt: 24 }, speed: 3.2, radius: 1.2, reach: 2.8, behaviour: 'miniboss', height: 3.6,
+    resist: { toxin: 0, plasma: 1.5, slash: 0.75 }, slam: { radius: 5, damage: { toxin: 20, blunt: 15 }, every: 7 },
+    drops: [{ item: 'warden_heart', qty: 1 }, { item: 'sporewood', qty: 8 }, { item: 'resin', qty: 4 }] },
+  sentinel: { name: 'Drowned Sentinel', hp: 1500, damage: { slash: 32 }, speed: 3, radius: 1.2, reach: 3, behaviour: 'miniboss', height: 3.8,
+    resist: { pierce: 0.5, blunt: 1.5, toxin: 0 }, slam: { radius: 6, damage: { blunt: 40 }, every: 8 },
+    drops: [{ item: 'sentinel_core', qty: 1 }, { item: 'salvage', qty: 6 }, { item: 'ooze', qty: 4 }] },
+  matriarch: { name: 'Ice Matriarch', hp: 2200, damage: { slash: 40, frost: 15 }, speed: 6, radius: 1.1, reach: 2.4, behaviour: 'miniboss', height: 2.8,
+    resist: { frost: 0, plasma: 1.5 }, slam: { radius: 3.5, damage: { pierce: 30, frost: 25 }, every: 6, atTarget: true },
+    drops: [{ item: 'matriarch_fang', qty: 1 }, { item: 'frost_pelt', qty: 4 }, { item: 'frost_meat', qty: 4 }] },
+  tyrant: { name: 'Hive Tyrant', hp: 3000, damage: { pierce: 50 }, speed: 3.8, radius: 1.6, reach: 3.2, behaviour: 'miniboss', height: 3.4,
+    resist: { pierce: 0.5, slash: 0.75, blunt: 1.25 }, slam: { radius: 6, damage: { pierce: 45 }, every: 8, summon: 'skitter' },
+    drops: [{ item: 'tyrant_carapace', qty: 1 }, { item: 'chitin', qty: 10 }, { item: 'crystal', qty: 3 }] },
 };
 
 export const BOSS_CREATURE: Record<BossId, CreatureKind> = {

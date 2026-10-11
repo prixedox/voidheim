@@ -31,6 +31,7 @@ npm run build   # static build in dist/
 | Map (click to pin, right-click to unpin) | M |
 | Medkit | Q |
 | Build mode | B, then wheel piece, Z/C category, R rotate, LMB place, X dismantle, V repair |
+| Terraformer mode (dig / raise / level / pave) | T, with the Terraformer in hand |
 | Pause / settings | Esc |
 
 ## The ladder
@@ -38,12 +39,26 @@ npm run build   # static build in dist/
 | Biome | You find | Keeper (offering) | Its drop unlocks |
 |---|---|---|---|
 | Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother (2 Drifter Trophies) | Mandible Pick: mines ferrite + stannite |
-| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder (3 Ancient Spores from nests) | Spore Key: opens Sunken Vaults |
-| Acid Marsh | vault salvage → ironite, fossil bones, acid pools | Bloated Leviathan (6 Fossil Bones) | Resonator: reveals buried argentite |
+| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder (3 Ancient Spores from nests) | Spore Key: opens the Drowned Vaults |
+| Acid Marsh | Drowned Vault salvage → ironite, fossil bones, acid pools | Bloated Leviathan (6 Fossil Bones) | Resonator: reveals buried argentite |
 | Frost Peaks | argentite, obsidian, frost pelts, wyrm eggs | Frost Wyrm (3 Wyrm Eggs) — flies, so bring bolts | Wyrm Scale: builds the Crystal Forge |
 | Shard Wastes | void crystal, scavenger camps | Hive Queen (5 Shard Totems) | victory |
 
 Beyond the wastes the void storm tears at anything that wanders in.
+
+## Dungeons
+
+Each biome past the plains hides dungeon entrances. Inside: a seeded maze of rooms, guards, traps, chests, and
+a miniboss in the deepest room whose trophy makes one signature weapon.
+
+| Dungeon | Where | Trap | Miniboss → trophy → weapon |
+|---|---|---|---|
+| Spore Crypt | Spore Forest | spore vents | Spore Warden → Warden Heart → Mycelial Maul |
+| Drowned Vault (Spore Key) | Acid Marsh | acid pools | Drowned Sentinel → Sentinel Core → Sentinel Harpoon |
+| Ice Cave | Frost Peaks | ice spikes (rings) | Ice Matriarch → Matriarch Fang → Fang Blade |
+| Hive Tunnel | Shard Wastes | spore vents | Hive Tyrant → Tyrant Carapace → Tyrant Aegis |
+
+Chests and minibosses stay looted and dead; ordinary guards come back after a reload.
 
 ## Systems
 
@@ -63,11 +78,14 @@ Beyond the wastes the void storm tears at anything that wanders in.
   pieces that lose support collapse. Roofs and a lit heater make you Sheltered; staying sheltered makes you
   Rested (longer with more comfort pieces). Sleep through the night in a Bunk, which also sets your respawn.
   Storage Crates, Grow Plots, Portals (ores can't pass), Spike Barricades and a rideable Hover Sled.
-- **World**: Data Spires reveal lairs; ruins, camps and vaults hold crates; spore nests breed sporelings.
+- **World**: Data Spires reveal lairs; ruins and camps hold crates; dungeon entrances lead underground;
+  spore nests breed sporelings.
   Weather per biome (dust, spore haze, acid rain, blizzard, shard storm). Cold, freezing, wet, poison and
   encumbrance are shown as statuses. Drifters can be tamed with glowberries; fed pairs breed.
 - **Death**: everything you carry drops in a cache where you fell (yellow marker); you respawn at your bunk.
 - **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
+- **Terrain**: the Terraformer digs (yields regolith), raises, levels and paves the ground. Creatures can't
+  climb the steep walls you dig or raise, so a moat about 2 m deep keeps raids out.
 - HUGIN-7, the pod's AI, gives one-time tips as you meet new things.
 
 Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebuilt at ground level).

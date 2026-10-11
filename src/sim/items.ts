@@ -37,6 +37,7 @@ export const ITEMS = {
   trophy_sporeling: def('Sporeling Trophy', 1),
   trophy_brute: def('Brute Trophy', 1),
   trophy_stalker: def('Stalker Trophy', 1),
+  warden_heart: def('Warden Heart', 2),
   // Acid Marsh
   salvage: def('Salvage', 2, true),
   ironite: def('Ironite Bar', 2, true),
@@ -48,6 +49,7 @@ export const ITEMS = {
   trophy_leech: def('Leech Trophy', 1),
   trophy_blob: def('Blob Trophy', 1),
   trophy_husk: def('Husk Trophy', 1),
+  sentinel_core: def('Sentinel Core', 3),
   // Frost Peaks
   argentite_ore: def('Argentite Ore', 2, true),
   argentite: def('Argentite Bar', 2, true),
@@ -58,6 +60,7 @@ export const ITEMS = {
   wyrm_scale: def('Wyrm Scale', 3),
   trophy_ice_stalker: def('Ice Stalker Trophy', 1),
   trophy_golem: def('Golem Trophy', 2),
+  matriarch_fang: def('Matriarch Fang', 1),
   // Shard Wastes
   crystal: def('Void Crystal', 1, true),
   shardback_plate: def('Shardback Plate', 1),
@@ -65,6 +68,7 @@ export const ITEMS = {
   trophy_shardback: def('Shardback Trophy', 1),
   trophy_scavenger: def('Scavenger Trophy', 1),
   hive_core: def('Hive Core', 3),
+  tyrant_carapace: def('Tyrant Carapace', 4),
   // Food and consumables
   medkit: def('Medkit', 0.5),
   seared_protein: def('Seared Protein', 0.5),

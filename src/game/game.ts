@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, type AstronautParts } from './models';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -29,10 +29,13 @@ import type { Settings } from '../sim/settings';
 import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { pieceFootprint, PIECES } from '../sim/build';
+import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
 import { Building } from './building';
+import { Dungeons } from './dungeon';
+import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
 export const SAVE_KEY = 'voidheim.save.v1';
@@ -46,6 +49,11 @@ const DODGE_STAMINA = 20;
 const DODGE_TIME = 0.4;
 const DODGE_SPEED = 9;
 const ATTACK_COOLDOWN = 0.5;
+/** The Terraformer works on the ground this far in front of you. */
+const TERRAFORM_REACH = 2.4;
+/** Keep the crash pod's pad intact. */
+const POD_PAD_RADIUS = 7;
+const MINIBOSS_BAR_RANGE = 16;
 const HEAVY_COOLDOWN = 1.0;
 const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
@@ -110,6 +118,7 @@ export class Game {
   readonly map: MapView;
   readonly interactions: Interactions;
   readonly building: Building;
+  readonly dungeons: Dungeons;
   progress: Progress;
   vitals: Vitals;
   skills: Skills;
@@ -144,6 +153,9 @@ export class Game {
   dodgeT = 0;
   readonly dodgeDir = new THREE.Vector3();
   riding: BuiltPiece | null = null;
+  terraformMode: TerraformMode = 'dig';
+  private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
+  private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
   private restTimer = 0;
   /** Stamina regen pauses briefly after any spend (Valheim), so you can't swing forever. */
@@ -182,6 +194,13 @@ export class Game {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
 
     this.world = new World(save.seed);
+    const edits = decodeEdits(save.terrain);
+    this.world.setEdits(edits, editedChunks(edits));
+    this.brushRing.visible = false;
+    // Drawn over the ground it marks, so bumps and pits never hide it.
+    (this.brushRing.material as THREE.Material).depthTest = false;
+    this.brushRing.renderOrder = 2;
+    this.world.scene.add(this.brushRing);
     this.enemies = new Enemies(this.world);
     this.base = new Base(this.world);
     this.weather = new Weather(this.world.scene);
@@ -206,6 +225,9 @@ export class Game {
 
     this.avatar = makeAstronaut();
     this.world.scene.add(this.avatar.root);
+    // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
+    this.headLamp.position.set(0, 2.8, 1.4);
+    this.avatar.root.add(this.headLamp);
     this.refreshGearVisuals();
 
     for (const p of save.pieces) {
@@ -229,6 +251,9 @@ export class Game {
 
     this.interactions = new Interactions(this);
     this.building = new Building(this);
+    this.dungeons = new Dungeons(this);
+    const underground = this.world.siteAt(this.pos.x, this.pos.z);
+    if (underground) this.dungeons.resume(underground);
     this.bindInput();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -306,12 +331,15 @@ export class Game {
     }
 
     const biome = this.world.biome(this.pos.x, this.pos.z);
-    const breathable = this.base.isBreathable(this.pos.x, this.pos.z);
+    // Dungeons still have air: their old scrubbers run (a plan deviation; see the phase 1 notes).
+    const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
 
     this.base.step(dt);
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
-    this.world.fogDensity = this.weather.update(dt, biome, this.pos, this.time);
+    this.dungeons.update(dt);
+    // No weather underground; the surface's keeps its state for when you come back up.
+    this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.world.update(this.time, this.pos, dt);
     this.updateNight();
     this.building.update();
@@ -320,8 +348,10 @@ export class Game {
     this.exploreTimer -= dt;
     if (this.exploreTimer <= 0) {
       this.exploreTimer = 0.5;
-      markExplored(this.explored, this.pos.x, this.pos.z, EXPLORE_RADIUS);
-      this.discoveryHints(biome);
+      if (!inPocket(this.pos.x)) {
+        markExplored(this.explored, this.pos.x, this.pos.z, EXPLORE_RADIUS);
+        this.discoveryHints(biome);
+      }
     }
     this.updateHud(breathable, biome);
 
@@ -387,8 +417,18 @@ export class Game {
     if (moving) {
       move.normalize();
       const next = this.collide(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS, this.pos.y);
-      this.pos.x = THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
-      this.pos.z = THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      // Dungeon interiors live outside the map (pocket space); their walls keep you in instead.
+      const underground = inPocket(this.pos.x);
+      const nx = underground ? next.x : THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
+      const nz = underground ? next.z : THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      // Dug and raised walls can't be walked up; a jump that already carries your feet over the lip can.
+      const toGround = this.world.height(nx, nz);
+      const wall = blocksClimb(this.world.height(this.pos.x, this.pos.z), toGround, Math.hypot(nx - this.pos.x, nz - this.pos.z),
+        this.world.edited(this.pos.x, this.pos.z) || this.world.edited(nx, nz));
+      if (!wall || this.pos.y >= toGround - 0.05) {
+        this.pos.x = nx;
+        this.pos.z = nz;
+      }
       if (this.dodgeT <= 0) {
         const target = this.blocking ? this.camYaw + Math.PI : Math.atan2(move.x, move.z);
         this.facing += Math.atan2(Math.sin(target - this.facing), Math.cos(target - this.facing)) * Math.min(1, dt * 12);
@@ -399,7 +439,7 @@ export class Game {
     }
     // The void storm shoves you back toward the world.
     const r = Math.hypot(this.pos.x, this.pos.z);
-    if (r > WORLD_RADIUS) {
+    if (r > WORLD_RADIUS && !inPocket(this.pos.x)) {
       const push = Math.min(12, (r - WORLD_RADIUS) * 0.8 + 3) * dt;
       this.pos.x -= (this.pos.x / r) * push;
       this.pos.z -= (this.pos.z / r) * push;
@@ -420,6 +460,51 @@ export class Game {
 
     const bob = moving && this.grounded ? Math.abs(Math.sin(this.walkCycle)) * 0.06 : 0;
     this.placeAvatar(bob);
+    this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 0;
+    this.updateBrushRing();
+  }
+
+  private terraformerInHand(): boolean {
+    return this.weapon()?.id === 'terraformer' && !this.building.active;
+  }
+
+  private brushPoint(): { x: number; z: number } {
+    const f = this.camYaw + Math.PI;
+    return { x: this.pos.x + Math.sin(f) * TERRAFORM_REACH, z: this.pos.z + Math.cos(f) * TERRAFORM_REACH };
+  }
+
+  private updateBrushRing(): void {
+    this.brushRing.visible = this.terraformerInHand() && !this.panels.open;
+    if (!this.brushRing.visible) return;
+    this.hint('terraform', 'Terraformer: LMB shapes the ground inside the ring, T switches dig / raise / level / pave. Creatures can\'t climb walls you dig: a moat 2 m deep keeps raids out.');
+    const p = this.brushPoint();
+    this.brushRing.position.set(p.x, this.world.height(p.x, p.z) + 0.08, p.z);
+  }
+
+  private terraform(g: GearInstance): void {
+    const mode = this.terraformMode;
+    const costs = mode === 'raise' || mode === 'pave';
+    if (costs && count(this.progress.inventory, 'regolith') < 1) return this.hud.message(`${mode === 'raise' ? 'Raising' : 'Paving'} needs regolith.`);
+    const spent = spendStamina(this.vitals, (GEAR.terraformer.stamina ?? 5) * staminaMultiplier(this.skills, 'mining'));
+    if (!spent) return this.hud.message('Too exhausted to dig.');
+    const p = this.brushPoint();
+    const result = applyBrush(this.world.edits, {
+      mode, x: p.x, z: p.z,
+      target: this.world.height(this.pos.x, this.pos.z),
+      base: (x, z) => this.world.baseHeight(x, z),
+      blocked: (x, z) => this.world.inAcid(x, z) || Math.hypot(x, z) < POD_PAD_RADIUS,
+    });
+    this.attackCd = ATTACK_COOLDOWN;
+    if (result.changed === 0) return this.hud.message(this.world.inAcid(p.x, p.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
+    this.vitals = spent;
+    this.swing = 0.3;
+    this.facing = this.camYaw + Math.PI;
+    this.world.setEdits(result.edits, result.chunks);
+    if (mode === 'dig') this.gain('regolith', 1);
+    if (costs) this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
+    this.wearGear(g.uid, 1);
+    this.train('mining', 0.2);
+    this.play('harvest');
   }
 
   private placeAvatar(bob: number): void {
@@ -459,7 +544,8 @@ export class Game {
     // Hazards from where you stand.
     const wading = this.world.inAcid(this.pos.x, this.pos.z) && !this.riding;
     const filter = hasEffect(this.progress, 'filter');
-    if (wading || this.weather.wetting) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
+    const outdoors = !inPocket(this.pos.x);
+    if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
     if (wading && !filter) this.poison(2, false);
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
     const warm = hasEffect(this.progress, 'thermal') || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
@@ -467,8 +553,8 @@ export class Game {
     const sheltered = covered && this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
     const night = this.world.isNight(this.time);
     this.activeStatuses = derived({
-      frost: biome === 'frost', night, blizzard: this.weather.freezing && biome === 'frost', warm, sheltered,
-      encumbered: isEncumbered(this.progress), inVoid: Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+      frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, sheltered,
+      encumbered: isEncumbered(this.progress), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
       this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, or stand by a lit heater.');
@@ -540,6 +626,21 @@ export class Game {
       target.z + Math.cos(this.camYaw) * cp * dist,
     );
     cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
+    // Underground the camera stays inside the rooms: pull it toward the player until it clears walls and ceiling.
+    if (this.world.siteAt(this.pos.x, this.pos.z)) {
+      const free = (p: THREE.Vector3) => !this.world.wallAt(p.x, p.z, 0.35);
+      const step = new THREE.Vector3().subVectors(cam, target).divideScalar(20);
+      const probe = target.clone();
+      for (let i = 0; i < 20; i++) {
+        probe.add(step);
+        if (!free(probe)) {
+          probe.sub(step);
+          break;
+        }
+      }
+      cam.copy(probe);
+      cam.y = Math.min(cam.y, WALL_HEIGHT_DUNGEON - 0.4);
+    }
     this.camera.position.copy(cam);
     this.camera.lookAt(target);
   }
@@ -591,7 +692,9 @@ export class Game {
     const hotbar = this.hotbarItems();
     this.hud.setHotbar(hotbar, Object.values(this.progress.equipped));
     const boss = this.enemies.boss();
-    this.hud.setBoss(boss ? { name: boss.def.name, hp: boss.hp, max: boss.maxHp } : null);
+    // A miniboss's bar shows only once you are in its room, not from the other end of the dungeon.
+    const shown = boss && (boss.boss !== null || Math.hypot(boss.x - this.pos.x, boss.z - this.pos.z) < MINIBOSS_BAR_RANGE) ? boss : null;
+    this.hud.setBoss(shown ? { name: shown.def.name, hp: shown.hp, max: shown.maxHp } : null);
 
     const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
     const hours = Math.floor(phase * 24);
@@ -599,15 +702,18 @@ export class Game {
     const day = Math.floor(this.time / DAY_LENGTH) + 1;
     const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
     const clock = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-    const weather = this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
-    this.hud.setStatus(`${BIOME_NAMES[biome]} · Day ${day} · ${clock}${night}${weather}`, this.objective());
+    const site = this.world.siteAt(this.pos.x, this.pos.z);
+    const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
+    const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
+    this.hud.setStatus(`${where} · Day ${day} · ${clock}${night}${weather}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
 
     const markers = this.markers();
-    this.map.drawCompass(this.camYaw, this.pos, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
-    this.map.draw(this.explored, markers, { x: this.pos.x, z: this.pos.z, facing: this.facing });
+    const at = this.surfacePos();
+    this.map.drawCompass(this.camYaw, at, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
+    this.map.draw(this.explored, markers, { ...at, facing: this.facing });
 
     // Timers on station panels tick even when nothing is clicked.
     this.panelRefresh -= 1 / 60;
@@ -627,7 +733,7 @@ export class Game {
       if (!this.worldState.revealed.includes(b) || this.bossesDefeated.includes(b)) continue;
       list.push({ ...this.world.lairs[b], color: BOSS_COLORS[b], label: BOSS_INFO[b].name });
     }
-    for (const c of this.caches) list.push({ x: c.x, z: c.z, color: css(P.sun), label: 'Cache' });
+    for (const c of this.caches) list.push({ ...this.surfacePos(c.x, c.z), color: css(P.sun), label: 'Cache' });
     for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: css(P.mint), label: 'O2' });
     for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Portal' });
     for (const p of this.pins) list.push({ x: p.x, z: p.z, color: css(P.peach), label: p.label });
@@ -702,6 +808,7 @@ export class Game {
 
   attack(heavy: boolean): void {
     const g = this.weapon();
+    if (g?.id === 'terraformer' && !heavy) return this.terraform(g);
     const def = g ? GEAR[g.id] : null;
     if (def?.ammo) return this.shoot(g as GearInstance);
     const heavyDef = heavy ? def?.heavy : undefined;
@@ -851,6 +958,7 @@ export class Game {
   onKill(e: Enemy, drops: [Item, number][]): void {
     this.stats.kills++;
     for (const [item, qty] of drops) this.gain(item, qty);
+    this.dungeons.onKill(e);
     if (!e.boss) return;
     const boss = e.boss;
     this.bossesDefeated = [...this.bossesDefeated, boss];
@@ -860,7 +968,7 @@ export class Game {
     this.hud.showBanner(`${BOSS_INFO[boss].name.toUpperCase()} SLAIN`, 5);
     const next: Record<BossId, string> = {
       brood_mother: "Mother's Mandible: craft the Mandible Pick and head for the Spore Forest.",
-      elder: 'Spore Key: Sunken Vaults in the Acid Marsh will open for you.',
+      elder: 'Spore Key: the Drowned Vaults in the Acid Marsh will open for you.',
       leviathan: 'Leviathan Gland: craft the Resonator to find argentite in the Frost Peaks.',
       wyrm: 'Wyrm Scale: build a Crystal Forge to work void crystal.',
       queen: '',
@@ -1218,11 +1326,32 @@ export class Game {
     if (code === 'KeyQ') this.useMedkit();
     if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
     if (code === 'KeyB') this.building.setActive(!this.building.active);
+    if (code === 'KeyT' && this.terraformerInHand()) {
+      this.terraformMode = TERRAFORM_MODES[(TERRAFORM_MODES.indexOf(this.terraformMode) + 1) % TERRAFORM_MODES.length];
+      this.hud.message(`Terraformer: ${this.terraformMode}`);
+    }
     if (this.building.active) return this.building.onKey(code);
     const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
     if (digit < 0) return;
     const g = this.hotbarItems()[digit];
     if (g) this.toggleEquip(g.uid);
+  }
+
+  /** A point as the surface map sees it: anything underground shows at its dungeon's entrance. */
+  surfacePos(x = this.pos.x, z = this.pos.z): { x: number; z: number } {
+    const site = this.world.siteAt(x, z);
+    if (!site) return { x, z };
+    const e = this.dungeons.entranceOf(site).entrance as { x: number; z: number };
+    return { x: e.x, z: e.z };
+  }
+
+  /** Move the player somewhere else entirely (dungeon stairs), standing, facing `yaw`. */
+  teleport(x: number, z: number, yaw: number): void {
+    this.pos.set(x, this.world.height(x, z), z);
+    this.velY = 0;
+    this.camYaw = yaw;
+    this.facing = yaw + Math.PI;
+    this.placeAvatar(0);
   }
 
   private dodge(): void {
@@ -1265,6 +1394,7 @@ export class Game {
       hints: [...this.hints],
       statuses: this.timed,
       spawn: this.spawn,
+      terrain: encodeEdits(this.world.edits),
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));

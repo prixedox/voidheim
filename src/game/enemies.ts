@@ -1,6 +1,8 @@
 // Fauna: per-biome rosters with behaviours and star levels, projectiles, toxic clouds, POI guards,
 // spore nests, taming, raids, and the five scripted bosses.
 import * as THREE from 'three';
+import { blocksClimb } from '../sim/terraform';
+import { inPocket } from '../sim/dungeon';
 import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
 import type { Item } from '../sim/items';
@@ -21,6 +23,9 @@ const ATTACK_COOLDOWN = 1.4;
 /** Visible lunge before a normal bite lands — the dodge/block window. */
 const WINDUP = 0.45;
 const AGGRO_RANGE = 28;
+/** A miniboss stops calling help once this many of its summons are around it. */
+const MAX_SUMMONED = 6;
+const SLAM_INK: Partial<Record<CreatureKind, number>> = { warden: P.magenta, sentinel: P.acid, matriarch: P.ice, tyrant: P.crystal };
 const DESPAWN_RANGE = 90;
 const BOSS_LEASH_RANGE = 80;
 /** Seconds of being walled off before a creature starts tearing at the wall. */
@@ -77,6 +82,8 @@ export interface Enemy {
   fed: number;
   breedCd: number;
   nestId: number | null;
+  /** Dungeon guards carry "poiId:room:index"; they stay put while you are underground. */
+  dungeonGuard: string | null;
 }
 
 export type EnemyEvent = 'bite' | 'slam' | 'charge' | 'boss_spawn' | 'shoot' | 'burst' | 'roar' | 'tamed' | 'born';
@@ -134,8 +141,21 @@ export class Enemies {
 
   constructor(private readonly world: World) {}
 
+  /** The boss or dungeon miniboss whose health bar the HUD shows. */
   boss(): Enemy | undefined {
-    return this.list.find((e) => e.boss !== null);
+    return this.list.find((e) => e.boss !== null || e.def.behaviour === 'miniboss');
+  }
+
+  /** A dungeon guard: spawned when you enter, never wanders off or despawns while you are inside. */
+  spawnGuard(kind: CreatureKind, x: number, z: number, stars: number, key: string): Enemy {
+    const e = this.add(kind, x, z, null, stars);
+    e.dungeonGuard = key;
+    return e;
+  }
+
+  /** Remove every dungeon guard (you left, died, or the dungeon is being rebuilt). */
+  clearGuards(): void {
+    for (const e of this.list.filter((x) => x.dungeonGuard !== null)) this.remove(e);
   }
 
   tamed(): Enemy[] {
@@ -146,8 +166,9 @@ export class Enemies {
     this.spawn(ctx);
     this.spawnAtPois(ctx, pois);
     for (const e of [...this.list]) this.step(e, ctx);
+    const underground = inPocket(ctx.player.x);
     for (const e of [...this.list]) {
-      if (e.tamed) continue;
+      if (e.tamed || (e.dungeonGuard !== null && underground)) continue;
       const d = Math.hypot(e.x - ctx.player.x, e.z - ctx.player.z);
       if (d > (e.boss ? BOSS_LEASH_RANGE : DESPAWN_RANGE)) this.remove(e);
     }
@@ -288,7 +309,7 @@ export class Enemies {
       kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
-      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null,
+      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null, dungeonGuard: null,
     };
     this.list.push(e);
     this.place(e, 0);
@@ -304,7 +325,7 @@ export class Enemies {
     const night = this.world.isNight(ctx.time);
     const table = SPAWNS[biome];
     const cap = table.cap[night ? 1 : 0];
-    const wild = this.list.filter((e) => !e.boss && !e.tamed && e.nestId === null).length;
+    const wild = this.list.filter((e) => !e.boss && !e.tamed && e.nestId === null && e.dungeonGuard === null).length;
     if (wild >= cap || Math.random() < 0.35) return;
     const a = Math.random() * Math.PI * 2;
     const d = 28 + Math.random() * 14;
@@ -369,7 +390,7 @@ export class Enemies {
       this.place(e, ctx.time);
       return;
     }
-    if (e.boss && ctx.playerAlive && this.bossBehaviour(e, ctx, dist)) {
+    if ((e.boss || def.slam) && ctx.playerAlive && this.bossBehaviour(e, ctx, dist)) {
       this.place(e, ctx.time);
       return;
     }
@@ -432,7 +453,10 @@ export class Enemies {
     // Leeches stay in the acid.
     if (def.aquatic === undefined || this.world.inAcid(wantX, wantZ)) {
       const feet = this.world.height(e.x, e.z);
-      const moved = ctx.resolveCollision(wantX, wantZ, def.radius, feet);
+      let moved = ctx.resolveCollision(wantX, wantZ, def.radius, feet);
+      // Creatures can't climb walls dug or raised into the terrain: moats work.
+      const run = Math.hypot(moved.x - e.x, moved.z - e.z);
+      if (!e.flying && blocksClimb(feet, this.world.height(moved.x, moved.z), run, this.world.edited(e.x, e.z) || this.world.edited(moved.x, moved.z))) moved = { x: e.x, z: e.z };
       const intended = speed * ctx.dt;
       const progress = Math.hypot(moved.x - e.x, moved.z - e.z);
       e.blockedFor = intended > 0 && progress < intended * 0.3 && (chasing || e.raidTarget) ? e.blockedFor + ctx.dt : 0;
@@ -559,7 +583,7 @@ export class Enemies {
     }
   }
 
-  private addCloud(x: number, z: number, r: number, seconds: number): void {
+  addCloud(x: number, z: number, r: number, seconds: number): void {
     const mesh = makeCloud(r);
     mesh.position.set(x, this.world.height(x, z), z);
     this.world.scene.add(mesh);
@@ -592,6 +616,20 @@ export class Enemies {
 
   private summonAround(e: Enemy, kind: CreatureKind, n: number): void {
     for (let i = 0; i < n; i++) this.add(kind, e.x + (Math.random() - 0.5) * 8, e.z + (Math.random() - 0.5) * 8, null, 0);
+  }
+
+  /** Minibosses fight like melee creatures, plus a telegraphed slam every few seconds. */
+  private minibossSlam(e: Enemy, ctx: EnemyContext, dist: number): boolean {
+    const slam = e.def.slam;
+    if (!slam) throw new Error(`${e.def.name} has no slam`);
+    e.specialCd -= ctx.dt;
+    if (e.specialCd > 0 || e.windup !== null || dist > AGGRO_RANGE) return false;
+    e.specialCd = slam.every;
+    const at = slam.atTarget ? ctx.player : e;
+    this.startRings(e, [{ x: at.x, z: at.z, r: slam.radius }], 1.2, slam.damage, `${e.def.name}'s slam`, SLAM_INK[e.kind] ?? P.alarm);
+    const crowd = this.list.filter((x) => x.kind === slam.summon && Math.hypot(x.x - e.x, x.z - e.z) < 20).length;
+    if (slam.summon && crowd < MAX_SUMMONED) this.summonAround(e, slam.summon, 2);
+    return false;
   }
 
   /** Runs specials; returns true when the special owns this frame (no normal movement). */
@@ -640,6 +678,7 @@ export class Enemies {
       return false;
     }
 
+    if (!e.boss) return this.minibossSlam(e, ctx, dist);
     if (e.kind === 'wyrm') this.wyrmPhase(e, ctx);
     e.summonCd -= ctx.dt;
     e.specialCd -= ctx.dt;

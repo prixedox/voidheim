@@ -4,6 +4,7 @@ import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
 import { recoverCache, type DeathCache } from '../sim/death';
 import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { crateLoot, type Poi } from '../sim/poi';
+import { DUNGEONS } from '../sim/dungeon';
 import {
   canCook, canPlant, canSmelt, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, plotRipe, SMELTER_FUEL,
   SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS, transfer,
@@ -28,6 +29,9 @@ export type Target =
   | { kind: 'pick'; node: ResourceNode }
   | { kind: 'crate'; rt: PoiRuntime }
   | { kind: 'vault'; rt: PoiRuntime }
+  | { kind: 'enter'; rt: PoiRuntime }
+  | { kind: 'exit' }
+  | { kind: 'chest'; room: number }
   | { kind: 'spire'; rt: PoiRuntime }
   | { kind: 'altar'; boss: BossId }
   | { kind: 'drifter'; e: Enemy }
@@ -56,7 +60,10 @@ export class Interactions {
       const door = g.world.doorAt(rt);
       if (door && !g.worldState.vaults.includes(rt.poi.id)) consider(door.x, door.z, { kind: 'vault', rt }, 3.2);
       if (rt.poi.kind === 'spire') consider(rt.poi.x, rt.poi.z, { kind: 'spire', rt }, 3.2);
+      // A vault's hatch is reachable only once its door is open.
+      if (rt.entrance && (rt.poi.kind !== 'vault' || g.worldState.vaults.includes(rt.poi.id))) consider(rt.entrance.x, rt.entrance.z, { kind: 'enter', rt }, 2.8);
     }
+    for (const t of g.dungeons.targets()) consider(t.x, t.z, t.kind === 'exit' ? { kind: 'exit' } : { kind: 'chest', room: t.room }, t.kind === 'exit' ? 3 : INTERACT_RANGE);
     for (const b of BOSS_IDS) consider(g.world.lairs[b].x, g.world.lairs[b].z, { kind: 'altar', boss: b }, 3.2);
     for (const e of g.enemies.list) if (e.kind === 'drifter') consider(e.x, e.z, { kind: 'drifter', e }, INTERACT_RANGE + 0.8);
     for (const p of g.base.pieces) {
@@ -76,6 +83,12 @@ export class Interactions {
       case 'pick': return `Pick ${t.node.def.label}`;
       case 'crate': return 'Search crate';
       case 'vault': return 'Open vault door';
+      case 'enter': {
+        const site = this.g.dungeons.siteOf(t.rt);
+        return `Enter the ${DUNGEONS[site.kind].name}${this.g.worldState.cleared.includes(t.rt.poi.id) ? ' (cleared)' : ''}`;
+      }
+      case 'exit': return 'Climb out';
+      case 'chest': return 'Open chest';
       case 'spire': return 'Read Data Spire';
       case 'altar':
         if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
@@ -108,6 +121,9 @@ export class Interactions {
       }
       case 'crate': return this.loot(t.rt);
       case 'vault': return this.openVault(t.rt);
+      case 'enter': return g.dungeons.enter(t.rt);
+      case 'exit': return g.dungeons.leave();
+      case 'chest': return g.dungeons.openChest(t.room);
       case 'spire': return this.readSpire(t.rt.poi);
       case 'altar': return this.offer(t.boss);
       case 'drifter': return this.feed(t.e);
@@ -144,7 +160,7 @@ export class Interactions {
     g.world.setVaultOpen(rt);
     g.worldState = { ...g.worldState, vaults: [...g.worldState.vaults, rt.poi.id] };
     g.play('door');
-    g.hud.message('The vault door grinds open. Something shuffles inside.');
+    g.hud.message('The vault door grinds open. A hatch in the floor leads down into the Drowned Vault.');
     g.save();
   }
 

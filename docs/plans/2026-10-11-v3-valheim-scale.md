@@ -49,19 +49,19 @@ piece and UI panel below takes its colours from `src/game/palette.ts` and its su
    Recommendation: keep it last (phase 8) and treat it as its own project; every phase before it stays
    single-player but keeps the simulation pure so the server can run it later.
 
-## Phase 1 — Underground and terrain (v3.0)
+## Phase 1 — Underground and terrain (v3.0) — shipped, see `2026-10-11-v3-phase1-underground.md`
 
-- [ ] **1.1 Terrain modification.** A Terraformer tool: dig, raise, level and pave. Height deltas stored
+- [x] **1.1 Terrain modification.** A Terraformer tool: dig, raise, level and pave. Height deltas stored
   per 32 m chunk in the save; collisions, nodes and building support read the modified height.
   Acceptance: dig a moat round a base, reload, moat is still there; raids path around it.
-- [ ] **1.2 Instanced dungeons.** A dungeon is a separate interior scene entered through a door POI.
+- [x] **1.2 Instanced dungeons.** A dungeon is a separate interior scene entered through a door POI.
   Rooms are generated from a hand-made room kit with a seed (corridors, halls, dead ends, a reward room).
   Four kinds: Spore Crypts (forest), Drowned Vaults (marsh, replaces the surface vaults), Ice Caves
   (frost), Hive Tunnels (wastes). Darkness, traps (spore vents, collapsing floors), guard creatures,
   loot chests. Acceptance: each kind generates for 50 seeds with every room reachable (sim test).
-- [ ] **1.3 Minibosses.** One per dungeon kind guarding the reward room; each drops a unique crafting part
+- [x] **1.3 Minibosses.** One per dungeon kind guarding the reward room; each drops a unique crafting part
   used by one top-tier recipe of its biome.
-- [ ] **1.4 Ladder test update.** Dungeon loot and the new gates feed `ladder.test.ts`.
+- [x] **1.4 Ladder test update.** Dungeon loot and the new gates feed `ladder.test.ts`.
 
 ## Phase 2 — Seas and travel (v3.1)
 

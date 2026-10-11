@@ -5,6 +5,8 @@
 
 /** Half the side of the square the terrain mesh and map cover. */
 export const WORLD_HALF = 460;
+/** Quads per side of the base terrain mesh; terrain edits align to this grid. */
+export const TERRAIN_SEGMENTS = 288;
 /** Beyond this radius the void storm tears at you and pushes you back. */
 export const WORLD_RADIUS = 420;
 export const PLAINS_RADIUS = 130;
