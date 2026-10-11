@@ -1,5 +1,6 @@
 // Per-biome weather: fog pull-in, particles, and the hazards some of it brings (acid rain wets, blizzards freeze).
 import * as THREE from 'three';
+import { P } from './palette';
 import type { Biome } from '../sim/terrain';
 
 export type WeatherKind = 'clear' | 'dust' | 'spores' | 'acid_rain' | 'blizzard' | 'shard_storm';
@@ -19,11 +20,11 @@ const TABLE: Record<Biome, [WeatherKind, number][]> = {
 
 const LOOK: Record<WeatherKind, { fog: number; color: number; fall: number; size: number; drift: number }> = {
   clear: { fog: 0, color: 0xffffff, fall: 0, size: 0, drift: 0 },
-  dust: { fog: 0.45, color: 0xc8b090, fall: 0.5, size: 0.06, drift: 6 },
-  spores: { fog: 0.35, color: 0xa0ff4f, fall: -0.4, size: 0.07, drift: 1 },
-  acid_rain: { fog: 0.4, color: 0x8aff5a, fall: 22, size: 0.04, drift: 1 },
+  dust: { fog: 0.45, color: P.ochre, fall: 0.5, size: 0.06, drift: 6 },
+  spores: { fog: 0.35, color: P.acid, fall: -0.4, size: 0.07, drift: 1 },
+  acid_rain: { fog: 0.4, color: P.acid, fall: 22, size: 0.04, drift: 1 },
   blizzard: { fog: 0.75, color: 0xffffff, fall: 6, size: 0.09, drift: 9 },
-  shard_storm: { fog: 0.55, color: 0xd08aff, fall: 2, size: 0.06, drift: 12 },
+  shard_storm: { fog: 0.55, color: P.crystal, fall: 2, size: 0.06, drift: 12 },
 };
 
 const COUNT = 1800;

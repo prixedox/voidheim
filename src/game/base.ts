@@ -1,5 +1,6 @@
 // The player's built structures: placement heights, stacking, support, collision, stations, comfort, O2 bubbles.
 import * as THREE from 'three';
+import { P } from './palette';
 import {
   bordersCell, comfortLevel, computeSupport, CRAFT_RADIUS, damagePiece, EXTENSION_RADIUS, GENERATOR_RADIUS, GRID,
   MIN_SUPPORT, pieceFootprint, pieceHeight, PIECES, POD_O2_RADIUS, samePlacement, slopeHeightAt, WALL_HEIGHT,
@@ -55,7 +56,7 @@ export class Base {
     if (data.kind === 'generator') obj.add(makeBubble(GENERATOR_RADIUS));
     let light: THREE.PointLight | null = null;
     if (data.kind === 'heater' || data.kind === 'lamp') {
-      light = new THREE.PointLight(data.kind === 'heater' ? 0xff9a4a : 0x7cf5ff, data.kind === 'heater' ? 6 : 3, 14, 1.6);
+      light = new THREE.PointLight(data.kind === 'heater' ? P.signal : P.mint, data.kind === 'heater' ? 6 : 3, 14, 1.6);
       light.position.y = data.kind === 'heater' ? 1.2 : 1.9;
       obj.add(light);
     }
@@ -347,6 +348,6 @@ export class Base {
 function makeBubble(radius: number): THREE.Mesh {
   return new THREE.Mesh(
     new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x40d8ff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: P.mint, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }),
   );
 }
