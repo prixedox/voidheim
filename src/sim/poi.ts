@@ -64,7 +64,7 @@ export function generatePois(seed: number, lairs: Record<BossId, { x: number; z:
   return pois;
 }
 
-const RUIN_LOOT: Partial<Record<Biome, [Item, number, number][]>> = {
+export const RUIN_LOOT: Partial<Record<Biome, [Item, number, number][]>> = {
   plains: [['flint', 3, 6], ['chitin', 2, 4], ['hide', 1, 3], ['medkit', 1, 1], ['flint_bolt', 10, 20]],
   forest: [['resin', 2, 4], ['stannite', 2, 4], ['oxyfern', 2, 4], ['ancient_spore', 1, 1], ['medkit', 1, 2]],
   frost: [['obsidian', 2, 4], ['frost_pelt', 1, 3], ['ironite_bolt', 10, 20], ['o2_canister', 1, 1]],
