@@ -1,29 +1,43 @@
-// Death caches (Valheim's tombstone). Pure.
-import { add, type Inventory, type Item, type Progress } from './items';
+// Death caches (Valheim's tombstone): everything you carry drops where you fell. Pure.
+import { merge, type Inventory } from './items';
+import type { GearInstance, Slot } from './gear';
+import { toggleEquip, type Progress } from './progress';
 
 export interface DeathCache {
   id: number;
   x: number;
   z: number;
   inventory: Inventory;
+  gear: GearInstance[];
+  /** What was worn, re-equipped on recovery where the slot is free. */
+  equipped: Partial<Record<Slot, number>>;
 }
 
-/** Tools stay with the player: losing them in a two-zone world could soft-lock progress. Items drop. */
 export function dropOnDeath(
   p: Progress,
   caches: DeathCache[],
   at: { x: number; z: number },
   id: number,
 ): { progress: Progress; caches: DeathCache[] } {
-  const items = Object.fromEntries(Object.entries(p.inventory).filter(([, qty]) => (qty ?? 0) > 0)) as Inventory;
-  if (Object.keys(items).length === 0) return { progress: p, caches };
-  return { progress: { ...p, inventory: {} }, caches: [...caches, { id, x: at.x, z: at.z, inventory: items }] };
+  if (Object.keys(p.inventory).length === 0 && p.gear.length === 0) return { progress: p, caches };
+  const cache: DeathCache = { id, x: at.x, z: at.z, inventory: p.inventory, gear: p.gear, equipped: p.equipped };
+  return { progress: { ...p, inventory: {}, gear: [], equipped: {} }, caches: [...caches, cache] };
 }
 
 export function recoverCache(p: Progress, caches: DeathCache[], id: number): { progress: Progress; caches: DeathCache[] } {
   const cache = caches.find((c) => c.id === id);
   if (!cache) throw new Error(`recoverCache: no cache with id ${id}`);
-  let inventory = p.inventory;
-  for (const [item, qty] of Object.entries(cache.inventory) as [Item, number][]) inventory = add(inventory, item, qty);
-  return { progress: { ...p, inventory }, caches: caches.filter((c) => c.id !== id) };
+  // Uids from the cache may collide with gear crafted since death: renumber them.
+  let nextUid = p.nextUid;
+  const renumber = new Map<number, number>();
+  const gear = cache.gear.map((g) => {
+    renumber.set(g.uid, nextUid);
+    return { ...g, uid: nextUid++ };
+  });
+  let progress: Progress = { ...p, inventory: merge(p.inventory, cache.inventory), gear: [...p.gear, ...gear], nextUid };
+  for (const [slot, uid] of Object.entries(cache.equipped) as [Slot, number][]) {
+    const fresh = renumber.get(uid);
+    if (fresh !== undefined && progress.equipped[slot] === undefined) progress = toggleEquip(progress, fresh);
+  }
+  return { progress, caches: caches.filter((c) => c.id !== id) };
 }

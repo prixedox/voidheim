@@ -1,0 +1,104 @@
+// The player's belongings: stackable inventory, gear instances, what is equipped, suit O2 tanks. Pure.
+import { inventoryWeight, type Inventory } from './items';
+import {
+  GEAR, isBroken, maxDurability, newGear, scaledArmor, SLOTS, type GearEffect, type GearId, type GearInstance, type Slot,
+} from './gear';
+
+export const MAX_O2_TANKS = 3;
+export const O2_PER_TANK = 50;
+export const BASE_CARRY = 300;
+
+export interface Progress {
+  inventory: Inventory;
+  gear: GearInstance[];
+  /** Slot → uid of the equipped gear instance. */
+  equipped: Partial<Record<Slot, number>>;
+  o2Tanks: number;
+  nextUid: number;
+}
+
+export function newProgress(): Progress {
+  return { inventory: {}, gear: [newGear(1, 'multitool')], equipped: { hand: 1 }, o2Tanks: 0, nextUid: 2 };
+}
+
+export function addGear(p: Progress, id: GearId, quality = 1): Progress {
+  return { ...p, gear: [...p.gear, newGear(p.nextUid, id, quality)], nextUid: p.nextUid + 1 };
+}
+
+export function findGear(p: Progress, uid: number): GearInstance {
+  const g = p.gear.find((x) => x.uid === uid);
+  if (!g) throw new Error(`No gear with uid ${uid}`);
+  return g;
+}
+
+export function equippedIn(p: Progress, slot: Slot): GearInstance | null {
+  const uid = p.equipped[slot];
+  return uid === undefined ? null : (p.gear.find((g) => g.uid === uid) ?? null);
+}
+
+export function isEquipped(p: Progress, uid: number): boolean {
+  return Object.values(p.equipped).includes(uid);
+}
+
+/** Equip, or unequip if already worn. A two-handed weapon and a shield exclude each other. */
+export function toggleEquip(p: Progress, uid: number): Progress {
+  const g = findGear(p, uid);
+  const def = GEAR[g.id];
+  const equipped = { ...p.equipped };
+  if (equipped[def.slot] === uid) {
+    delete equipped[def.slot];
+    return { ...p, equipped };
+  }
+  equipped[def.slot] = uid;
+  if (def.slot === 'hand' && def.twoHanded) delete equipped.offhand;
+  if (def.slot === 'offhand') {
+    const handItem = equippedIn(p, 'hand');
+    if (handItem && GEAR[handItem.id].twoHanded) delete equipped.hand;
+  }
+  return { ...p, equipped };
+}
+
+export function removeGear(p: Progress, uid: number): Progress {
+  const equipped = Object.fromEntries(Object.entries(p.equipped).filter(([, u]) => u !== uid)) as Progress['equipped'];
+  return { ...p, gear: p.gear.filter((g) => g.uid !== uid), equipped };
+}
+
+export function replaceGear(p: Progress, next: GearInstance): Progress {
+  return { ...p, gear: p.gear.map((g) => (g.uid === next.uid ? next : g)) };
+}
+
+/** Wear down a gear instance; never below zero. */
+export function wear(p: Progress, uid: number, amount: number): Progress {
+  const g = findGear(p, uid);
+  return replaceGear(p, { ...g, durability: Math.max(0, g.durability - amount) });
+}
+
+export function repairGear(p: Progress, uid: number): Progress {
+  const g = findGear(p, uid);
+  return replaceGear(p, { ...g, durability: maxDurability(GEAR[g.id], g.quality) });
+}
+
+export function carryWeight(p: Progress): number {
+  return inventoryWeight(p.inventory) + p.gear.reduce((w, g) => w + GEAR[g.id].weight, 0);
+}
+
+export function isEncumbered(p: Progress): boolean {
+  return carryWeight(p) > BASE_CARRY;
+}
+
+/** Working (unbroken) equipped gear. */
+export function activeGear(p: Progress): GearInstance[] {
+  return SLOTS.map((s) => equippedIn(p, s)).filter((g): g is GearInstance => g !== null && !isBroken(g));
+}
+
+export function totalArmor(p: Progress): number {
+  return activeGear(p).reduce((a, g) => a + scaledArmor(GEAR[g.id], g.quality), 0);
+}
+
+export function hasEffect(p: Progress, effect: GearEffect): boolean {
+  return activeGear(p).some((g) => GEAR[g.id].effect === effect);
+}
+
+export function speedModifier(p: Progress): number {
+  return activeGear(p).reduce((s, g) => s + (GEAR[g.id].speed ?? 0), 0);
+}
