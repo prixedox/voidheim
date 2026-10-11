@@ -77,7 +77,9 @@ export class Interactions {
       case 'crate': return 'Search crate';
       case 'vault': return 'Open vault door';
       case 'spire': return 'Read Data Spire';
-      case 'altar': return this.g.bossesDefeated.includes(t.boss) ? `${BOSS_INFO[t.boss].name}'s altar (cold)` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
+      case 'altar':
+        if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
+        return this.g.worldState.summoned.includes(t.boss) ? `Summon the ${BOSS_INFO[t.boss].name} again` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
       case 'drifter': return t.e.tamed ? 'Feed tame drifter (glowberries)' : `Feed drifter (${t.e.tameness}/4 glowberries)`;
       case 'pod': return 'Pod fabricator';
       case 'piece': {
@@ -164,8 +166,11 @@ export class Interactions {
     const info = BOSS_INFO[boss];
     if (g.bossesDefeated.includes(boss)) return g.hud.message(`The ${info.name} is dead. The altar is cold.`);
     if (g.enemies.boss()) return g.hud.message('Something is already awake. Deal with it first.');
-    if (!canAfford(g.progress.inventory, info.offering)) return g.hud.message(`The altar wants ${formatCost(info.offering)}.`);
-    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, info.offering) };
+    if (!g.worldState.summoned.includes(boss)) {
+      if (!canAfford(g.progress.inventory, info.offering)) return g.hud.message(`The altar wants ${formatCost(info.offering)}.`);
+      g.progress = { ...g.progress, inventory: pay(g.progress.inventory, info.offering) };
+      g.worldState = { ...g.worldState, summoned: [...g.worldState.summoned, boss] };
+    }
     if (!g.worldState.revealed.includes(boss)) {
       g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
       g.updateBeacons();
@@ -307,7 +312,8 @@ export class Interactions {
   stationAction(a: StationAction): void {
     const g = this.g;
     const p = g.openStation;
-    if (!p || !p.state) throw new Error('Station action with no station open');
+    // It may have collapsed or been destroyed since the panel was drawn.
+    if (!p || !p.state || !g.base.pieces.includes(p)) return g.closePanels();
     const s = p.state;
     const inv = g.progress.inventory;
     const take = (item: Item, n: number) => {

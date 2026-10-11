@@ -239,6 +239,20 @@ export class World {
     return rollDrops(node.def, this.rand);
   }
 
+  depletedNodes(): [number, number][] {
+    return [...this.depleted].map((n) => [this.nodes.indexOf(n), n.respawnAt as number]);
+  }
+
+  restoreDepleted(list: [number, number][]): void {
+    for (const [i, at] of list) {
+      const node = this.nodes[i];
+      if (!node) throw new Error(`Saved depleted node ${i} doesn't exist in this world (${this.nodes.length} nodes)`);
+      node.respawnAt = at;
+      this.depleted.add(node);
+      this.writeNode(node, 0);
+    }
+  }
+
   private writeNode(node: ResourceNode, wobble: number): void {
     const gone = node.respawnAt !== null;
     const s = gone ? 0 : 0.7 + node.size * 0.6;
@@ -481,7 +495,9 @@ export class World {
   setNestDestroyed(rt: PoiRuntime): void {
     rt.nestHp = 0;
     rt.root.visible = false;
-    this.circles.splice(this.circles.findIndex((c) => c.x === rt.poi.x && c.z === rt.poi.z), 1);
+    const i = this.circles.findIndex((c) => c.x === rt.poi.x && c.z === rt.poi.z);
+    if (i < 0) throw new Error(`Nest ${rt.poi.id} has no collider to remove`);
+    this.circles.splice(i, 1);
   }
 
   // ---------- scenery ----------

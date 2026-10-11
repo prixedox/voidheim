@@ -18,7 +18,8 @@ import {
 export const SAVE_VERSION = 3;
 
 /** `y` is the height the piece was built at; null for v1 pieces, which the game re-derives at ground level. */
-export type SavedPiece = PlacedPiece & { hp: number; y: number | null; state?: PieceState };
+/** `open` is set only on open doors. */
+export type SavedPiece = PlacedPiece & { hp: number; y: number | null; state?: PieceState; open?: true };
 
 export interface Stats {
   deaths: number;
@@ -33,6 +34,10 @@ export interface WorldState {
   looted: number[];
   nests: number[];
   vaults: number[];
+  /** Bosses whose offering is paid but who are still alive: their altar summons them again for free. */
+  summoned: BossId[];
+  /** Depleted resource nodes as [node index, world time it regrows]. */
+  depleted: [number, number][];
 }
 
 export interface TamedAnimal {
@@ -290,7 +295,18 @@ function worldState(v: unknown): WorldState {
     if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
     return b as BossId;
   });
-  return { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults') };
+  const summoned = arr(o.summoned, 'world.summoned').map((b, i) => {
+    if (!BOSS_IDS.includes(b as BossId)) fail(`world.summoned[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+    return b as BossId;
+  });
+  const depleted = arr(o.depleted, 'world.depleted').map((d, i): [number, number] => {
+    const pair = arr(d, `world.depleted[${i}]`);
+    if (pair.length !== 2) fail(`world.depleted[${i}]`, '[node index, regrow time]');
+    return [count(pair[0], `world.depleted[${i}][0]`), num(pair[1], `world.depleted[${i}][1]`)];
+  });
+  return {
+    revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned, depleted,
+  };
 }
 
 function tamedList(v: unknown): TamedAnimal[] {
@@ -325,7 +341,7 @@ function timedStatuses(v: unknown): Timed {
   return out;
 }
 
-const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [] };
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [] };
 
 /** Fresh-world defaults for everything v3 tracks that older saves don't. */
 export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn'> {
@@ -409,7 +425,8 @@ export function parseSave(json: string): SaveData {
     if (hp <= 0 || hp > PIECES[piece.kind].maxHp) fail(`pieces[${i}].hp`, `in 1..${PIECES[piece.kind].maxHp}`);
     const y = o.y === null ? null : num(o.y, `pieces[${i}].y`);
     const state = pieceState(o.state, `pieces[${i}].state`, piece.kind);
-    return state ? { ...piece, hp, y, state } : { ...piece, hp, y };
+    if (o.open !== undefined && (o.open !== true || piece.kind !== 'door')) fail(`pieces[${i}].open`, 'true on a door, or absent');
+    return { ...piece, hp, y, ...(state ? { state } : {}), ...(o.open === true ? { open: true as const } : {}) };
   });
 
   const caches = arr(root.caches, 'caches').map((c, i): DeathCache => {

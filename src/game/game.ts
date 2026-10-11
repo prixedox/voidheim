@@ -207,7 +207,11 @@ export class Game {
     this.world.scene.add(this.avatar.root);
     this.refreshGearVisuals();
 
-    for (const p of save.pieces) this.base.add(p, p.hp, p.y, p.state);
+    for (const p of save.pieces) {
+      const built = this.base.add({ kind: p.kind, x: p.x, z: p.z, rot: p.rot }, p.hp, p.y, p.state);
+      if (p.open) this.base.toggleDoor(built);
+    }
+    this.world.restoreDepleted(save.world.depleted);
     this.base.settle();
     for (const rt of this.world.pois) {
       if (this.worldState.looted.includes(rt.poi.id)) this.world.setCrateLooted(rt);
@@ -652,12 +656,12 @@ export class Game {
       return summon('elder', 'Destroy spore nests for 3 Ancient Spores.');
     }
     if (!has('leviathan')) {
-      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open Sunken Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler (L3).';
+      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open Sunken Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
       return summon('leviathan', 'Collect 6 Fossil Bones from vault crates and the marsh.');
     }
     if (!has('wyrm')) {
       if (!owns('resonator')) return 'Craft the Resonator from the Leviathan Gland and wear it in the Frost Peaks.';
-      if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), smelt it, add a Precision Lathe (L4). A Thermal Cloak keeps you alive.';
+      if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), smelt it, add a Precision Lathe (all three extensions: L4). A Thermal Cloak keeps you alive.';
       return summon('wyrm', 'Find 3 Wyrm Eggs on the peaks (bolts reach it in the air).');
     }
     if (!has('queen')) {
@@ -861,6 +865,7 @@ export class Game {
       queen: '',
     };
     if (next[boss]) this.hud.message(next[boss]);
+    this.worldState = { ...this.worldState, summoned: this.worldState.summoned.filter((b) => b !== boss) };
     if (boss === 'queen') this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1);
     this.save();
   }
@@ -1246,14 +1251,14 @@ export class Game {
       player: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
       progress: this.progress,
       skills: this.skills,
-      pieces: this.base.pieces.map((p) => ({ ...p.data, hp: p.hp, y: p.obj.position.y, ...(p.state ? { state: p.state } : {}) })),
+      pieces: this.base.pieces.map((p) => ({ ...p.data, hp: p.hp, y: p.obj.position.y, ...(p.state ? { state: p.state } : {}), ...(p.open ? { open: true as const } : {}) })),
       time: this.time,
       bossesDefeated: this.bossesDefeated,
       caches: this.caches,
       foods: this.foods,
       explored: encodeExplored(this.explored),
       stats: this.stats,
-      world: this.worldState,
+      world: { ...this.worldState, depleted: this.world.depletedNodes() },
       tamed: this.enemies.saveTamed(),
       pins: this.pins,
       hints: [...this.hints],

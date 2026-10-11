@@ -17,6 +17,7 @@ const good: SaveData = {
   skills: { ...newSkills(), blades: 12.5 },
   pieces: [
     { kind: 'wall', x: 1, z: 2, rot: 1, hp: 150, y: 2.8 },
+    { kind: 'door', x: 3, z: 2, rot: 1, hp: 150, y: 0, open: true },
     { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['ferrite'], fuel: 3, timer: 2, output: { ferrite_bar: 1 } } },
     { kind: 'chest', x: 7, z: 5, rot: 0, hp: 100, y: 0, state: { kind: 'chest', inventory: { biomass: 9 } } },
     { kind: 'portal', x: 9, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'portal', tag: 'home' } },
@@ -27,7 +28,7 @@ const good: SaveData = {
   foods: [{ item: 'ration', remaining: 120 }],
   explored: encodeExplored(newExplored()),
   stats: { deaths: 1, kills: 4, crafted: 2 },
-  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [] },
+  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], summoned: ['elder'], depleted: [[12, 900]] },
   tamed: [{ x: 3, z: 4, stars: 1, fed: 100 }],
   pins: [{ x: 10, z: 20, label: 'iron' }],
   hints: ['start'],
@@ -61,6 +62,8 @@ describe('save v3', () => {
     expect(() => parseSave(badProgress({ gear: [{ uid: 1, id: 'multitool', quality: 1, durability: 99999 }] }))).toThrow(/durability/);
     expect(() => parseSave(badProgress({ gear: [{ uid: 1, id: 'laser', quality: 1, durability: 1 }] }))).toThrow(/gear\[0\]\.id/);
     expect(() => parseSave(bad({ world: { ...good.world, revealed: ['god'] } }))).toThrow(/world\.revealed\[0\]/);
+    expect(() => parseSave(bad({ pieces: [{ kind: 'wall', x: 0, z: 0, rot: 0, hp: 5, y: 0, open: true }] }))).toThrow(/pieces\[0\]\.open/);
+    expect(() => parseSave(bad({ world: { ...good.world, depleted: [[1]] } }))).toThrow(/world\.depleted\[0\]/);
     expect(() => parseSave(bad({ tamed: [{ x: 0, z: 0, stars: 9, fed: 0 }] }))).toThrow(/tamed\[0\]\.stars/);
     expect(() => parseSave(bad({ pins: [{ x: 0, z: 0, label: 'x'.repeat(99) }] }))).toThrow(/pins\[0\]\.label/);
     expect(() => parseSave(bad({ statuses: { godmode: 5 } }))).toThrow(/statuses\.godmode/);

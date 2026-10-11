@@ -187,7 +187,7 @@ export class Panels {
   station(state: PieceState, inv: Inventory, a: PanelActions): void {
     switch (state.kind) {
       case 'smelter': {
-        this.show('station', 'Smelter', `Ore + sporewood → ingots, ${SMELT_SECONDS}s each. Keeps running while you're away.`);
+        this.show('station', 'Smelter', `Ore + sporewood → ingots, ${SMELT_SECONDS}s each. Keeps working while you explore (not while the game is closed).`);
         const progress = state.queue.length && state.fuel ? ` · next in ${Math.ceil(SMELT_SECONDS - state.timer)}s` : '';
         this.body.append(row(`Ore queued: <b>${state.queue.length}/${SMELTER_MAX_ORE}</b> · Fuel: <b>${state.fuel}/${SMELTER_MAX_FUEL}</b>${progress}`));
         for (const item of (Object.keys(inv) as Item[]).filter(canSmelt)) {
@@ -225,7 +225,7 @@ export class Panels {
         return;
       }
       case 'plot': {
-        this.show('station', 'Grow Plot', 'Crops grow over about a day, even while you are away.');
+        this.show('station', 'Grow Plot', 'Crops grow over about a day of play, even while you explore.');
         if (state.crop) {
           const crop = CROPS[state.crop];
           if (!crop) throw new Error(`${state.crop} is not a crop`);
