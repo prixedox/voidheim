@@ -1,0 +1,1269 @@
+// The running game: player controller, combat, harvesting, statuses, bosses, raids, HUD, persistence.
+// Interactions live in interact.ts and build mode in building.ts; both drive this class.
+import * as THREE from 'three';
+import { World, DAY_LENGTH, type ResourceNode } from './world';
+import { Enemies, type Enemy, type EnemyEvent } from './enemies';
+import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, type AstronautParts } from './models';
+import { Base, type BuiltPiece } from './base';
+import { Sfx, type SfxName } from './audio';
+import { Weather, WEATHER_NAMES } from './weather';
+import { Hud } from '../ui/hud';
+import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
+import { MapView, type Marker } from '../ui/map';
+import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
+import { add, count, itemName, pay, type Item } from '../sim/items';
+import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearInstance, type Slot } from '../sim/gear';
+import {
+  activeGear, BASE_CARRY, carryWeight, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
+  type Progress, addGear,
+} from '../sim/progress';
+import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
+import { emptyExtras, SAVE_VERSION, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
+import { eat, foodBonus, isFood, stepFoods, type ActiveFood } from '../sim/food';
+import { incomingDamage, PARRY_WINDOW, scaleDamage } from '../sim/combat';
+import { dropOnDeath, type DeathCache } from '../sim/death';
+import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
+import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
+import type { Settings } from '../sim/settings';
+import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
+import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
+import { pieceFootprint, PIECES } from '../sim/build';
+import type { CreatureKind } from '../sim/creatures';
+import { NEST_HP } from '../sim/poi';
+import { Interactions } from './interact';
+import { Building } from './building';
+
+/** Key kept from v0.1 so prototype saves are migrated in place. */
+export const SAVE_KEY = 'voidheim.save.v1';
+const WALK_SPEED = 5;
+const SPRINT_SPEED = 8.5;
+const JUMP_VELOCITY = 6.5;
+const GRAVITY = 18;
+export const PLAYER_RADIUS = 0.45;
+const JUMP_STAMINA = 10;
+const DODGE_STAMINA = 20;
+const DODGE_TIME = 0.4;
+const DODGE_SPEED = 9;
+const ATTACK_COOLDOWN = 0.5;
+const HEAVY_COOLDOWN = 1.0;
+const ATTACK_ARC = 1.1;
+const AUTOSAVE_SECONDS = 15;
+const RESPAWN_SECONDS = 3;
+const EXPLORE_RADIUS = 40;
+const RAID_EVERY_NIGHTS = 3;
+const MOUSE_SCALE = 0.0025;
+const UNARMED: Damage = { blunt: 4 };
+const SLED_SPEED = 14;
+const HEATER_WARMTH = 8;
+/** Far enough from the pod that the chase camera behind you never ends up inside the hull. */
+export const SPAWN_Z = 8;
+
+export function newSave(): SaveData {
+  return {
+    version: SAVE_VERSION,
+    seed: Math.floor(Math.random() * 1e9),
+    player: { x: 0, y: null, z: SPAWN_Z },
+    progress: {
+      inventory: {}, gear: [{ uid: 1, id: 'multitool', quality: 1, durability: GEAR.multitool.durability }], equipped: { hand: 1 }, o2Tanks: 0, nextUid: 2,
+    },
+    skills: Object.fromEntries(Object.keys(SKILLS).map((s) => [s, 0])) as Skills,
+    pieces: [],
+    time: DAY_LENGTH * 0.3,
+    bossesDefeated: [],
+    caches: [],
+    foods: [],
+    explored: '',
+    stats: { deaths: 0, kills: 0, crafted: 0 },
+    ...emptyExtras(),
+  };
+}
+
+function angleDiff(a: number, b: number): number {
+  return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
+
+export function el<T extends HTMLElement = HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Element #${id} missing from index.html`);
+  return node as T;
+}
+
+const RAID_ROSTERS: [BossId | null, CreatureKind[]][] = [
+  ['wyrm', ['shardback', 'scavenger', 'brute']],
+  ['leviathan', ['ice_stalker', 'ice_stalker', 'husk']],
+  ['elder', ['husk', 'blob', 'stalker']],
+  ['brood_mother', ['sporeling', 'stalker', 'brute', 'skitter']],
+  [null, ['skitter']],
+];
+
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2500);
+  readonly world: World;
+  readonly enemies: Enemies;
+  readonly base: Base;
+  readonly weather: Weather;
+  readonly hud = new Hud();
+  readonly panels = new Panels();
+  readonly map: MapView;
+  readonly interactions: Interactions;
+  readonly building: Building;
+  progress: Progress;
+  vitals: Vitals;
+  skills: Skills;
+  foods: ActiveFood[];
+  caches: DeathCache[];
+  readonly cacheMeshes = new Map<number, THREE.Group>();
+  bossesDefeated: BossId[];
+  stats: Stats;
+  readonly explored: Uint8Array;
+  time: number;
+  timed: Timed;
+  activeStatuses: DerivedStatus[] = [];
+  worldState: WorldState;
+  pins: MapPin[];
+  readonly hints: Set<string>;
+  spawn: { x: number; z: number } | null;
+
+  readonly pos = new THREE.Vector3();
+  velY = 0;
+  grounded = true;
+  facing = Math.PI;
+  /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
+  camYaw = 0;
+  camPitch = 0.35;
+  readonly avatar: AstronautParts;
+  attackCd = 0;
+  swing = 0;
+  walkCycle = 0;
+  blocking = false;
+  /** World time the block was raised, for parry timing. */
+  blockStart = -10;
+  dodgeT = 0;
+  readonly dodgeDir = new THREE.Vector3();
+  riding: BuiltPiece | null = null;
+  sledSpeed = 0;
+  private restTimer = 0;
+
+  readonly keys = new Set<string>();
+  mouseDown = false;
+  deadFor: number | null = null;
+  lastHitBy = 'suffocation';
+  private saveTimer = AUTOSAVE_SECONDS;
+  private exploreTimer = 0;
+  private resonatorTimer = 0;
+  private exhaustedMsgAt = -10;
+  private wasNight: boolean;
+  private panelRefresh = 0;
+  craftTab: CraftTab = 'craft';
+  /** Station piece whose panel is open (smelter, chest…). */
+  openStation: BuiltPiece | null = null;
+  paused = false;
+  /** Set when we release pointer lock ourselves (panels), so the async unlock event doesn't pause. */
+  intentionalUnlock = false;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    save: SaveData,
+    private settings: Settings,
+    private readonly sfx: Sfx,
+    private readonly onVictory: (stats: Stats, days: number) => void,
+    private readonly onPause: () => void,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+    this.world = new World(save.seed);
+    this.enemies = new Enemies(this.world);
+    this.base = new Base(this.world);
+    this.weather = new Weather(this.world.scene);
+    this.map = new MapView((x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
+    this.map.onPin = (x, z, remove) => this.pin(x, z, remove);
+    this.progress = save.progress;
+    this.skills = save.skills;
+    this.time = save.time;
+    this.bossesDefeated = [...save.bossesDefeated];
+    this.stats = { ...save.stats };
+    this.foods = save.foods;
+    this.timed = save.statuses;
+    this.worldState = { ...save.world };
+    this.pins = [...save.pins];
+    this.hints = new Set(save.hints);
+    this.spawn = save.spawn;
+    this.caches = [];
+    for (const c of save.caches) this.addCache(c);
+    this.explored = decodeExplored(save.explored);
+    this.vitals = newVitals(this.maxOxygen());
+    this.wasNight = this.world.isNight(this.time);
+
+    this.avatar = makeAstronaut();
+    this.world.scene.add(this.avatar.root);
+    this.refreshGearVisuals();
+
+    for (const p of save.pieces) this.base.add(p, p.hp, p.y, p.state);
+    this.base.settle();
+    for (const rt of this.world.pois) {
+      if (this.worldState.looted.includes(rt.poi.id)) this.world.setCrateLooted(rt);
+      if (this.worldState.nests.includes(rt.poi.id)) this.world.setNestDestroyed(rt);
+      else if (rt.poi.kind === 'nest') rt.nestHp = NEST_HP;
+      if (this.worldState.vaults.includes(rt.poi.id)) this.world.setVaultOpen(rt);
+    }
+    this.enemies.restoreTamed(save.tamed);
+    const { x, y, z } = save.player;
+    this.pos.set(x, 0, z);
+    this.pos.y = this.base.groundHeight(x, z, y ?? this.world.height(x, z) + 0.5);
+    this.updateBeacons();
+    this.applySettings(settings);
+
+    this.interactions = new Interactions(this);
+    this.building = new Building(this);
+    this.bindInput();
+    this.resize();
+    addEventListener('resize', () => this.resize());
+    addEventListener('beforeunload', () => this.save());
+    this.hud.show();
+    this.hud.message('Pod systems online. Oxygen bubble active.');
+    this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]. The pod fabricator [E] turns them into weapons and armor.');
+  }
+
+  start(): void {
+    const clock = new THREE.Clock();
+    const frame = () => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (!this.paused) this.update(dt);
+      this.renderer.render(this.world.scene, this.camera);
+      requestAnimationFrame(frame);
+    };
+    frame();
+  }
+
+  lockPointer(): void {
+    // Pointer lock can be refused (no user gesture, headless); the game still runs without it.
+    this.canvas.requestPointerLock()?.catch?.(() => undefined);
+  }
+
+  releasePointer(): void {
+    if (document.pointerLockElement !== this.canvas) return;
+    this.intentionalUnlock = true;
+    document.exitPointerLock();
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.keys.clear();
+    this.mouseDown = false;
+    this.blocking = false;
+    this.save();
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.keys.clear();
+    this.mouseDown = false;
+    this.blocking = false;
+    this.lockPointer();
+  }
+
+  applySettings(s: Settings): void {
+    this.settings = s;
+    this.camera.fov = s.fov;
+    this.camera.updateProjectionMatrix();
+    this.sfx.setVolume(s.volume);
+  }
+
+  play(name: SfxName): void {
+    this.sfx.play(name);
+  }
+
+  /** HUGIN-7 says each tip once per world. */
+  hint(id: string, text: string): void {
+    if (this.hints.has(id)) return;
+    this.hints.add(id);
+    this.hud.showHint(text);
+  }
+
+  // ---------- frame update ----------
+
+  private update(dt: number): void {
+    this.time += dt;
+    if (this.deadFor !== null) {
+      this.deadFor -= dt;
+      if (this.deadFor <= 0) this.respawn();
+    } else {
+      this.updatePlayer(dt);
+    }
+
+    const biome = this.world.biome(this.pos.x, this.pos.z);
+    const breathable = this.base.isBreathable(this.pos.x, this.pos.z);
+    if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
+
+    this.base.step(dt);
+    this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
+    this.world.fogDensity = this.weather.update(dt, biome, this.pos, this.time);
+    this.world.update(this.time, this.pos, dt);
+    this.updateNight();
+    this.building.update();
+    this.updateCamera();
+
+    this.exploreTimer -= dt;
+    if (this.exploreTimer <= 0) {
+      this.exploreTimer = 0.5;
+      markExplored(this.explored, this.pos.x, this.pos.z, EXPLORE_RADIUS);
+      this.discoveryHints(biome);
+    }
+    this.updateHud(breathable, biome);
+
+    this.saveTimer -= dt;
+    if (this.saveTimer <= 0) {
+      this.saveTimer = AUTOSAVE_SECONDS;
+      this.save();
+    }
+  }
+
+  private enemyContext(dt: number) {
+    return {
+      dt,
+      time: this.time,
+      player: this.pos,
+      playerAlive: this.deadFor === null,
+      playerCalm: !this.isSprinting() && this.swing <= 0,
+      isBreathable: (x: number, z: number) => this.base.isBreathable(x, z),
+      resolveCollision: (x: number, z: number, r: number, feet: number) => this.collide(x, z, r, feet),
+      pieceNear: (x: number, z: number, range: number) => this.base.nearest(x, z, range, (p) => !p.open && pieceFootprint(p.data).solid),
+      hitPiece: (p: BuiltPiece, dmg: number, attacker: Enemy) => this.hitPiece(p, dmg, attacker),
+      hitPlayer: (dmg: Damage, by: string, attacker: Enemy | null) => this.hitPlayer(dmg, by, attacker),
+      poisonPlayer: (s: number) => this.poison(s, true),
+      event: (e: EnemyEvent) => this.onEnemyEvent(e),
+    };
+  }
+
+  collide(x: number, z: number, r: number, feet: number): { x: number; z: number } {
+    const a = this.base.resolveCollision(x, z, r, feet);
+    return this.world.resolveCollision(a.x, a.z, r);
+  }
+
+  isSprinting(): boolean {
+    const moving = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => this.keys.has(k));
+    return this.deadFor === null && !this.riding && !this.panels.open && !this.blocking && moving && this.keys.has('ShiftLeft') &&
+      this.vitals.stamina > 1 && !isEncumbered(this.progress);
+  }
+
+  private updatePlayer(dt: number): void {
+    if (this.riding) return this.updateSled(dt);
+    const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
+    const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+    const move = new THREE.Vector3();
+    if (!this.panels.open) {
+      if (this.keys.has('KeyW')) move.add(fwd);
+      if (this.keys.has('KeyS')) move.sub(fwd);
+      if (this.keys.has('KeyD')) move.add(right);
+      if (this.keys.has('KeyA')) move.sub(right);
+    }
+    let moving = move.lengthSq() > 0;
+    const sprinting = this.isSprinting();
+    let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking ? WALK_SPEED * 0.5 : WALK_SPEED;
+    speed *= 1 + speedModifier(this.progress);
+    if (isEncumbered(this.progress)) speed *= 0.6;
+    if (this.world.inAcid(this.pos.x, this.pos.z)) speed *= 0.6;
+    if (sprinting && moving) this.train('running', dt * 0.2);
+    if (this.dodgeT > 0) {
+      this.dodgeT -= dt;
+      move.copy(this.dodgeDir);
+      speed = DODGE_SPEED;
+      moving = true;
+    }
+    if (moving) {
+      move.normalize();
+      const next = this.collide(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS, this.pos.y);
+      this.pos.x = THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
+      this.pos.z = THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      if (this.dodgeT <= 0) {
+        const target = this.blocking ? this.camYaw + Math.PI : Math.atan2(move.x, move.z);
+        this.facing += Math.atan2(Math.sin(target - this.facing), Math.cos(target - this.facing)) * Math.min(1, dt * 12);
+      }
+      this.walkCycle += dt * speed * 1.6;
+    } else if (this.blocking) {
+      this.facing = this.camYaw + Math.PI;
+    }
+    // The void storm shoves you back toward the world.
+    const r = Math.hypot(this.pos.x, this.pos.z);
+    if (r > WORLD_RADIUS) {
+      const push = Math.min(12, (r - WORLD_RADIUS) * 0.8 + 3) * dt;
+      this.pos.x -= (this.pos.x / r) * push;
+      this.pos.z -= (this.pos.z / r) * push;
+    }
+
+    this.velY -= GRAVITY * dt;
+    this.pos.y += this.velY * dt;
+    const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
+    this.grounded = this.pos.y <= ground;
+    if (this.grounded) {
+      this.pos.y = ground;
+      this.velY = 0;
+    }
+
+    this.attackCd -= dt;
+    this.swing = Math.max(0, this.swing - dt);
+    if (this.mouseDown && !this.building.active && !this.panels.open && !this.blocking && this.attackCd <= 0) this.attack(false);
+
+    const bob = moving && this.grounded ? Math.abs(Math.sin(this.walkCycle)) * 0.06 : 0;
+    this.placeAvatar(bob);
+  }
+
+  private placeAvatar(bob: number): void {
+    this.avatar.root.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
+    this.avatar.root.rotation.y = this.facing;
+    this.avatar.root.scale.y = this.dodgeT > 0 ? 0.65 : 1;
+    this.avatar.tool.rotation.x = this.blocking && !equippedIn(this.progress, 'offhand') ? -1.2 : -Math.sin((this.swing / 0.3) * Math.PI) * 1.8;
+    this.avatar.tool.rotation.z = this.blocking && !equippedIn(this.progress, 'offhand') ? 1.2 : 0;
+    this.avatar.offhand.rotation.y = this.blocking ? -0.9 : 0;
+  }
+
+  private updateSled(dt: number): void {
+    const sled = this.riding;
+    if (!sled || sled.state?.kind !== 'sled') throw new Error('Riding something that is not a sled');
+    if (!this.panels.open) {
+      if (this.keys.has('KeyA')) sled.state = { ...sled.state, heading: sled.state.heading + dt * 1.8 };
+      if (this.keys.has('KeyD')) sled.state = { ...sled.state, heading: sled.state.heading - dt * 1.8 };
+      const want = this.keys.has('KeyW') ? SLED_SPEED : this.keys.has('KeyS') ? -SLED_SPEED * 0.4 : 0;
+      this.sledSpeed += (want - this.sledSpeed) * Math.min(1, dt * 1.5);
+    }
+    const h = sled.state.heading;
+    const next = this.collide(sled.data.x + Math.sin(h) * this.sledSpeed * dt, sled.data.z + Math.cos(h) * this.sledSpeed * dt, 1.1, sled.obj.position.y);
+    const r = Math.hypot(next.x, next.z);
+    const k = r > WORLD_RADIUS - 2 ? (WORLD_RADIUS - 2) / r : 1;
+    sled.data = { ...sled.data, x: next.x * k, z: next.z * k };
+    const ground = Math.max(this.world.height(sled.data.x, sled.data.z), -1.2) + 0.35;
+    sled.obj.position.set(sled.data.x, ground, sled.data.z);
+    sled.obj.rotation.y = h;
+    this.pos.set(sled.data.x, ground + 0.7, sled.data.z);
+    this.facing = h;
+    this.velY = 0;
+    this.grounded = true;
+    this.placeAvatar(0);
+  }
+
+  private updateSurvival(dt: number, biome: Biome, breathable: boolean): void {
+    // Hazards from where you stand.
+    const wading = this.world.inAcid(this.pos.x, this.pos.z) && !this.riding;
+    const filter = hasEffect(this.progress, 'filter');
+    if (wading || this.weather.wetting) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
+    if (wading && !filter) this.poison(2, false);
+    if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
+    const warm = hasEffect(this.progress, 'thermal') || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
+    const covered = this.base.covered(this.pos.x, this.pos.y, this.pos.z);
+    const sheltered = covered && this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
+    const night = this.world.isNight(this.time);
+    this.activeStatuses = derived({
+      frost: biome === 'frost', night, blizzard: this.weather.freezing && biome === 'frost', warm, sheltered,
+      encumbered: isEncumbered(this.progress), inVoid: Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+    });
+    if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
+      this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, or stand by a lit heater.');
+    }
+    if (this.activeStatuses.includes('encumbered')) this.hint('encumbered', 'Overloaded: no sprinting and stamina drains. Stash materials in a Storage Crate.');
+    // Resting: stay sheltered by a lit heater to become Rested.
+    this.restTimer = sheltered ? this.restTimer + dt : 0;
+    if (this.restTimer >= REST_DELAY) {
+      const fresh = (this.timed.rested ?? 0) < 30;
+      this.timed = applyTimed(this.timed, 'rested', restedDuration(this.base.comfort(this.pos.x, this.pos.z)));
+      this.restTimer = 0;
+      if (fresh) {
+        this.hud.message(`Rested (comfort ${this.base.comfort(this.pos.x, this.pos.z)}). Stamina regen and learning boosted.`);
+        this.hint('rested', 'Rested! Comfort pieces nearby (bed, table, lamp, banner, heater) make it last longer.');
+      }
+    }
+    this.timed = stepTimed(this.timed, dt);
+    const fx = effects(this.timed, this.activeStatuses);
+
+    this.foods = stepFoods(this.foods, dt);
+    const bonus = foodBonus(this.foods);
+    const maxHealth = 100 + bonus.health;
+    const maxStamina = 100 + bonus.stamina;
+    this.vitals = { ...this.vitals, maxHealth, maxStamina, health: Math.min(this.vitals.health, maxHealth), stamina: Math.min(this.vitals.stamina, maxStamina) };
+    this.vitals = stepVitals(this.vitals, {
+      ...calmInput(dt, breathable, this.isSprinting()),
+      healthRegen: bonus.regen,
+      healthRegenAllowed: fx.healthRegenAllowed,
+      staminaRegenMult: fx.staminaRegenMult,
+      sprintDrainMult: staminaMultiplier(this.skills, 'running'),
+      dps: fx.dps,
+      encumbered: isEncumbered(this.progress),
+    });
+    if (fx.dps > 0) {
+      this.lastHitBy = this.activeStatuses.includes('void') ? 'the void storm' : this.activeStatuses.includes('freezing') ? 'the cold' : 'poison';
+    }
+    if (this.vitals.oxygen <= 0) this.lastHitBy = 'suffocation';
+    if (this.vitals.health <= 0) this.die();
+
+    const resonator = hasEffect(this.progress, 'resonator');
+    this.world.setResonator(resonator);
+    this.resonatorTimer -= dt;
+    if (resonator && this.resonatorTimer <= 0) {
+      this.resonatorTimer = 2;
+      const vein = this.world.nodesNear(this.pos.x, this.pos.z, 40).find((n) => n.def.hidden);
+      if (vein) this.play('pickup');
+    }
+  }
+
+  poison(seconds: number, fromCreature: boolean): void {
+    if (!fromCreature && hasEffect(this.progress, 'filter')) return;
+    const before = this.timed.poisoned ?? 0;
+    this.timed = applyTimed(this.timed, 'poisoned', seconds);
+    if (before === 0 && (this.timed.poisoned ?? 0) > 0) this.hud.message('Poisoned!');
+  }
+
+  private updateCamera(): void {
+    const dist = this.riding ? 8 : 6.5;
+    const target = new THREE.Vector3(this.pos.x, this.pos.y + 1.6, this.pos.z);
+    const cp = Math.cos(this.camPitch);
+    const cam = new THREE.Vector3(
+      target.x + Math.sin(this.camYaw) * cp * dist,
+      target.y + Math.sin(this.camPitch) * dist,
+      target.z + Math.cos(this.camYaw) * cp * dist,
+    );
+    cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
+    this.camera.position.copy(cam);
+    this.camera.lookAt(target);
+  }
+
+  private updateNight(): void {
+    const night = this.world.isNight(this.time);
+    this.sfx.ambient(night);
+    if (night === this.wasNight) return;
+    this.wasNight = night;
+    if (!night) {
+      this.hud.message('Dawn. The creatures retreat.');
+      return;
+    }
+    this.hint('night', 'Night: more creatures, and nastier ones. Sleep through it in a Bunk under a roof with a lit heater.');
+    const nightNo = Math.floor(this.time / DAY_LENGTH) + 1;
+    const gen = this.base.nearest(this.pos.x, this.pos.z, Infinity, (p) => p.data.kind === 'generator');
+    const atBase = this.deadFor === null && this.base.inGeneratorBubble(this.pos.x, this.pos.z);
+    if (nightNo % RAID_EVERY_NIGHTS === 0 && atBase && gen) {
+      const size = Math.min(12, 4 + Math.floor(nightNo / RAID_EVERY_NIGHTS));
+      const roster = RAID_ROSTERS.find(([b]) => b === null || this.bossesDefeated.includes(b))?.[1] ?? ['skitter'];
+      this.enemies.spawnRaid({ x: gen.data.x, z: gen.data.z }, size, roster);
+      this.hud.showBanner('RAID INCOMING');
+      this.hud.message(`A swarm of ${size} is heading for your base. Hold the walls.`);
+      this.hint('raid', 'Raids come every third night while you sleep at a base with an O2 generator. Spike Barricades hurt anything that chews them.');
+      this.play('alarm');
+    } else {
+      this.hud.message('Night falls. Stay near your O2 bubble.');
+    }
+  }
+
+  private discoveryHints(biome: Biome): void {
+    if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
+    if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Sunken Vaults hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
+    if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems drop argentite too, if you dare.');
+    if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
+    const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
+    if (spire) this.hint('spire', 'A Data Spire. Read it [E] to mark a boss lair on your map.');
+    const altar = BOSS_IDS.find((b) => Math.hypot(this.world.lairs[b].x - this.pos.x, this.world.lairs[b].z - this.pos.z) < 25);
+    if (altar) this.hint('altar', `An altar. Offerings summon its keeper: the ${BOSS_INFO[altar].name} wants ${Object.entries(BOSS_INFO[altar].offering).map(([i, n]) => `${n} ${itemName(i as Item)}`).join(', ')}.`);
+    const drifter = this.enemies.list.find((e) => e.kind === 'drifter' && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 20);
+    if (drifter) this.hint('drifter', 'Drifters graze the plains: hide, meat and trophies. Or feed one glowberries [E] four times without spooking it to tame it; fed pairs breed.');
+  }
+
+  updateHud(breathable: boolean, biome: Biome): void {
+    this.hud.vitals(this.vitals, breathable);
+    this.hud.setWeight(carryWeight(this.progress), BASE_CARRY);
+    this.hud.setStatuses(this.timed, this.activeStatuses);
+    this.hud.setFoods(this.foods);
+    const hotbar = this.hotbarItems();
+    this.hud.setHotbar(hotbar, Object.values(this.progress.equipped));
+    const boss = this.enemies.boss();
+    this.hud.setBoss(boss ? { name: boss.def.name, hp: boss.hp, max: boss.maxHp } : null);
+
+    const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
+    const hours = Math.floor(phase * 24);
+    const mins = Math.floor((phase * 24 * 60) % 60);
+    const day = Math.floor(this.time / DAY_LENGTH) + 1;
+    const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
+    const clock = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+    const weather = this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
+    this.hud.setStatus(`${BIOME_NAMES[biome]} · Day ${day} · ${clock}${night}${weather}`, this.objective());
+
+    const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
+    this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
+
+    const markers = this.markers();
+    this.map.drawCompass(this.camYaw, this.pos, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
+    this.map.draw(this.explored, markers, { x: this.pos.x, z: this.pos.z, facing: this.facing });
+
+    // Timers on station panels tick even when nothing is clicked.
+    this.panelRefresh -= 1 / 60;
+    if (this.panels.kind === 'station' && this.panelRefresh <= 0) {
+      this.panelRefresh = 0.5;
+      this.interactions.renderStation();
+    }
+  }
+
+  hotbarItems(): GearInstance[] {
+    return this.progress.gear.filter((g) => GEAR[g.id].slot === 'hand' || GEAR[g.id].slot === 'offhand').slice(0, 8);
+  }
+
+  markers(): Marker[] {
+    const list: Marker[] = [{ x: 0, z: 0, color: '#ffffff', label: 'Pod' }];
+    for (const b of BOSS_IDS) {
+      if (!this.worldState.revealed.includes(b) || this.bossesDefeated.includes(b)) continue;
+      list.push({ ...this.world.lairs[b], color: BOSS_COLORS[b], label: BOSS_INFO[b].name });
+    }
+    for (const c of this.caches) list.push({ x: c.x, z: c.z, color: '#ffcc33', label: 'Cache' });
+    for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: '#40d8ff', label: 'O2' });
+    for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: '#c77dff', label: 'Portal' });
+    for (const p of this.pins) list.push({ x: p.x, z: p.z, color: '#e8e6f5', label: p.label });
+    return list;
+  }
+
+  objective(): string {
+    const has = (b: BossId) => this.bossesDefeated.includes(b);
+    const revealed = (b: BossId) => this.worldState.revealed.includes(b);
+    const owns = (id: GearInstance['id']) => this.progress.gear.some((g) => g.id === id);
+    const offering = (b: BossId) => Object.entries(BOSS_INFO[b].offering).every(([i, n]) => count(this.progress.inventory, i as Item) >= (n as number));
+    const summon = (b: BossId, gather: string): string => {
+      if (!revealed(b)) return `${gather} Read a Data Spire in the ${BIOME_NAMES[BOSS_INFO[b].biome]} to find the ${BOSS_INFO[b].name}.`;
+      if (!offering(b)) return `${gather} Then offer them at the ${BOSS_INFO[b].name}'s altar.`;
+      return `Offer at the ${BOSS_INFO[b].name}'s altar [E] and kill it.`;
+    };
+    if (this.caches.length) return 'Recover your gear from the death cache (yellow marker on the compass).';
+    if (!has('brood_mother')) {
+      if (!owns('shard_club') && !owns('flint_spear')) return 'Gather biomass, regolith and shard flint. Craft a Shard Club or Flint Spear at the pod fabricator [E].';
+      return summon('brood_mother', 'Hunt Drifters for 2 Drifter Trophies (hide armor helps).');
+    }
+    if (!has('elder')) {
+      if (!owns('mandible_pick')) return 'Craft the Mandible Pick from the Brood Mother\'s mandible.';
+      if (!this.progress.gear.some((g) => g.id.startsWith('duralloy'))) {
+        return 'Spore Forest: mine ferrite + stannite, chop sporewood (fuel, resin), build a Smelter, add a Tool Rack by a fabricator and alloy Duralloy gear.';
+      }
+      return summon('elder', 'Destroy spore nests for 3 Ancient Spores.');
+    }
+    if (!has('leviathan')) {
+      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open Sunken Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler (L3).';
+      return summon('leviathan', 'Collect 6 Fossil Bones from vault crates and the marsh.');
+    }
+    if (!has('wyrm')) {
+      if (!owns('resonator')) return 'Craft the Resonator from the Leviathan Gland and wear it in the Frost Peaks.';
+      if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), smelt it, add a Precision Lathe (L4). A Thermal Cloak keeps you alive.';
+      return summon('wyrm', 'Find 3 Wyrm Eggs on the peaks (bolts reach it in the air).');
+    }
+    if (!has('queen')) {
+      if (!this.base.ofKind('forge').length) return 'Build a Crystal Forge with the Wyrm Scale. Mine void crystal in the Shard Wastes with an Argentite Pick.';
+      return summon('queen', 'Raid scavenger camps for 5 Shard Totems.');
+    }
+    return 'The hive is silent. The planet is yours — keep building.';
+  }
+
+  // ---------- bosses ----------
+
+  updateBeacons(): void {
+    for (const b of BOSS_IDS) this.world.setBeacon(b, this.worldState.revealed.includes(b) && !this.bossesDefeated.includes(b));
+  }
+
+  private onEnemyEvent(e: EnemyEvent): void {
+    const sounds: Record<EnemyEvent, SfxName> = {
+      bite: 'enemy', slam: 'slam', charge: 'boss', boss_spawn: 'boss', shoot: 'shoot', burst: 'burst', roar: 'roar', tamed: 'tame', born: 'tame',
+    };
+    this.play(sounds[e]);
+    if (e === 'boss_spawn') {
+      const boss = this.enemies.boss();
+      if (boss) this.hud.showBanner(boss.def.name.toUpperCase());
+    }
+    if (e === 'slam') this.hint('slam', 'Red rings mark where a blow will land. Dodge [F] out before they fill.');
+    if (e === 'tamed') this.hud.message('The drifter is tame. Keep pairs fed and they will breed.');
+    if (e === 'born') this.hud.message('A drifter calf was born at your base.');
+  }
+
+  // ---------- combat & harvesting ----------
+
+  /** Hand gear that still works, or null for bare hands. */
+  weapon(): GearInstance | null {
+    const g = equippedIn(this.progress, 'hand');
+    return g && !isBroken(g) ? g : null;
+  }
+
+  attack(heavy: boolean): void {
+    const g = this.weapon();
+    const def = g ? GEAR[g.id] : null;
+    if (def?.ammo) return this.shoot(g as GearInstance);
+    const heavyDef = heavy ? def?.heavy : undefined;
+    if (heavy && !heavyDef) return this.hud.message(def ? `${def.name} has no heavy attack.` : 'Bare hands have no heavy attack.');
+    const skill: SkillId | null = def?.skill ?? null;
+    const baseCost = heavyDef ? heavyDef.stamina : (def?.stamina ?? 4);
+    const cost = baseCost * (skill ? staminaMultiplier(this.skills, skill) : 1);
+    const spent = spendStamina(this.vitals, cost);
+    if (!spent) {
+      if (this.time - this.exhaustedMsgAt > 2) {
+        this.exhaustedMsgAt = this.time;
+        this.hud.message('Too exhausted to swing.');
+      }
+      return;
+    }
+    this.vitals = spent;
+    this.attackCd = heavyDef ? HEAVY_COOLDOWN : ATTACK_COOLDOWN;
+    this.swing = 0.3;
+    this.facing = this.camYaw + Math.PI;
+    this.play(heavyDef ? 'heavy' : 'swing');
+    const range = def?.range ?? 2.2;
+    const skillMult = skill ? damageMultiplier(this.skills, skill) : 1;
+    let dmg = scaleDamage(g ? scaledDamage(GEAR[g.id], g.quality) : UNARMED, skillMult);
+    if (heavyDef) dmg = scaleDamage(dmg, heavyDef.mult);
+    const stagger = heavyDef ? 2 : 1;
+
+    const inReach = (x: number, z: number, radius: number) => {
+      const dx = x - this.pos.x;
+      const dz = z - this.pos.z;
+      const d = Math.hypot(dx, dz) - radius;
+      const arcOk = heavyDef?.aoe !== undefined || d < 0.6 || angleDiff(Math.atan2(dx, dz), this.facing) < ATTACK_ARC;
+      return d <= (heavyDef?.aoe ?? range) && arcOk ? d : null;
+    };
+
+    const targets = this.enemies.list.filter((e) => inReach(e.x, e.z, e.def.radius) !== null)
+      .sort((a, b) => (inReach(a.x, a.z, a.def.radius) as number) - (inReach(b.x, b.z, b.def.radius) as number));
+    const hits = heavyDef?.aoe !== undefined ? targets : targets.slice(0, 1);
+    if (hits.length) {
+      for (const e of hits) this.strike(e, dmg, stagger, g, skill);
+      return;
+    }
+
+    const nest = this.world.pois.find((rt) => rt.poi.kind === 'nest' && rt.nestHp > 0 && inReach(rt.poi.x, rt.poi.z, 1.4) !== null);
+    if (nest) {
+      this.play('hit');
+      nest.nestHp -= Object.values(dmg).reduce((a, b) => a + (b ?? 0), 0);
+      if (g) this.wearGear(g.uid, 1);
+      if (nest.nestHp <= 0) {
+        this.world.setNestDestroyed(nest);
+        this.worldState = { ...this.worldState, nests: [...this.worldState.nests, nest.poi.id] };
+        this.play('break');
+        this.gain('ancient_spore', 1);
+        this.gain('resin', 2);
+        this.hud.message('Spore nest destroyed.');
+        this.save();
+      }
+      return;
+    }
+
+    const node = this.world.nodesNear(this.pos.x, this.pos.z, range + 2)
+      .filter((n) => n.def.method !== 'pick' && (!n.def.hidden || hasEffect(this.progress, 'resonator')))
+      .map((n) => ({ n, d: inReach(n.x, n.z, n.def.radius * (0.7 + n.size * 0.6)) }))
+      .filter((x): x is { n: ResourceNode; d: number } => x.d !== null)
+      .sort((a, b) => a.d - b.d)[0]?.n;
+    if (node) this.harvest(node, g);
+  }
+
+  private strike(e: Enemy, dmg: Damage, stagger: number, g: GearInstance | null, skill: SkillId | null): void {
+    const wasStaggered = e.staggered > 0;
+    const r = this.enemies.damage(e, dmg, this.pos, stagger);
+    this.play(r.dealt <= 0 ? 'block' : 'hit');
+    if (r.dealt <= 0 && e.flying) this.hud.message('Out of reach — shoot it with bolts!');
+    if (!wasStaggered && e.staggered > 0) this.play('stagger');
+    if (g) this.wearGear(g.uid, 1);
+    if (skill && r.dealt > 0) this.train(skill, 1);
+    if (r.drops) this.onKill(e, r.drops);
+  }
+
+  private shoot(g: GearInstance): void {
+    const def = GEAR[g.id];
+    const ammo = def.ammo?.find((a) => count(this.progress.inventory, a) > 0);
+    if (!ammo) {
+      this.attackCd = 0.5;
+      return this.hud.message('No bolts. Craft Flint Bolts at the fabricator.');
+    }
+    const spent = spendStamina(this.vitals, (def.stamina ?? 5) * staminaMultiplier(this.skills, 'ranged'));
+    if (!spent) return;
+    this.vitals = spent;
+    this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [ammo]: 1 }) };
+    this.attackCd = 0.9;
+    this.swing = 0.15;
+    this.facing = this.camYaw + Math.PI;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const from = new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z).addScaledVector(dir, 0.8);
+    const bonus = ammo === 'ironite_bolt' ? 14 : 0;
+    const dmg = scaleDamage({ ...scaledDamage(def, g.quality), pierce: (scaledDamage(def, g.quality).pierce ?? 0) + bonus }, damageMultiplier(this.skills, 'ranged'));
+    this.enemies.fire('bolt', from, dir, 55, dmg, (e) => {
+      const r = this.enemies.damage(e, dmg, from, 0);
+      this.play('hit');
+      if (r.dealt > 0) this.train('ranged', 1);
+      if (r.drops) this.onKill(e, r.drops);
+    });
+    this.wearGear(g.uid, 1);
+    this.play('shoot');
+  }
+
+  private harvest(node: ResourceNode, g: GearInstance | null): void {
+    const method = node.def.method as 'chop' | 'mine';
+    const tool = g ? scaledHarvest(GEAR[g.id], method, g.quality) : null;
+    if (!tool || tool.tier < node.def.tier) {
+      this.hud.message(`${node.def.label} needs a ${method === 'mine' ? 'pick' : 'chopping tool'} of tier ${node.def.tier}${tool ? ` (yours is tier ${tool.tier})` : ''}.`);
+      this.play('block');
+      return;
+    }
+    const skill: SkillId = method === 'mine' ? 'mining' : 'chopping';
+    this.play('harvest');
+    if (g) this.wearGear(g.uid, 1);
+    this.train(skill, 1);
+    const drops = this.world.damageNode(node, tool.power * damageMultiplier(this.skills, skill), this.time);
+    if (!drops) return;
+    this.play('break');
+    for (const [item, qty] of drops) this.gain(item, qty);
+  }
+
+  wearGear(uid: number, amount: number): void {
+    const before = this.progress.gear.find((x) => x.uid === uid);
+    if (!before) return;
+    this.progress = wear(this.progress, uid, amount);
+    const after = this.progress.gear.find((x) => x.uid === uid);
+    if (after && before.durability > 0 && after.durability <= 0) {
+      this.hud.message(`${GEAR[after.id].name} broke! Repair it at its station.`);
+      this.refreshGearVisuals();
+    }
+  }
+
+  train(skill: SkillId, xp: number): void {
+    const before = Math.floor(this.skills[skill]);
+    this.skills = raiseSkill(this.skills, skill, xp * effects(this.timed, this.activeStatuses).xpMult);
+    const after = Math.floor(this.skills[skill]);
+    if (after > before) {
+      this.hud.message(`${SKILLS[skill]} skill ${after}`);
+      if (after % 5 === 0) this.play('levelup');
+    }
+  }
+
+  onKill(e: Enemy, drops: [Item, number][]): void {
+    this.stats.kills++;
+    for (const [item, qty] of drops) this.gain(item, qty);
+    if (!e.boss) return;
+    const boss = e.boss;
+    this.bossesDefeated = [...this.bossesDefeated, boss];
+    this.updateBeacons();
+    this.hud.setBoss(null);
+    this.play('boss');
+    this.hud.showBanner(`${BOSS_INFO[boss].name.toUpperCase()} SLAIN`, 5);
+    const next: Record<BossId, string> = {
+      brood_mother: "Mother's Mandible: craft the Mandible Pick and head for the Spore Forest.",
+      elder: 'Spore Key: Sunken Vaults in the Acid Marsh will open for you.',
+      leviathan: 'Leviathan Gland: craft the Resonator to find argentite in the Frost Peaks.',
+      wyrm: 'Wyrm Scale: build a Crystal Forge to work void crystal.',
+      queen: '',
+    };
+    if (next[boss]) this.hud.message(next[boss]);
+    if (boss === 'queen') this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1);
+    this.save();
+  }
+
+  gain(item: Item, qty: number): void {
+    this.progress = { ...this.progress, inventory: add(this.progress.inventory, item, qty) };
+    this.hud.message(`+${qty} ${itemName(item)}`);
+  }
+
+  private blockStats(): { power: number; parry: number; gear: GearInstance | null } {
+    const shield = equippedIn(this.progress, 'offhand');
+    if (shield && !isBroken(shield)) return { power: scaledBlock(GEAR[shield.id], shield.quality), parry: GEAR[shield.id].parry ?? 1, gear: shield };
+    const w = this.weapon();
+    if (w && GEAR[w.id].block) return { power: scaledBlock(GEAR[w.id], w.quality), parry: GEAR[w.id].parry ?? 1, gear: w };
+    return { power: 2, parry: 1, gear: null };
+  }
+
+  hitPlayer(raw: Damage, by: string, attacker: Enemy | null): void {
+    if (this.deadFor !== null) return;
+    const block = this.blockStats();
+    const r = incomingDamage(raw, {
+      blocking: this.blocking,
+      parrying: this.blocking && this.time - this.blockStart < PARRY_WINDOW,
+      dodging: this.dodgeT > 0,
+      stamina: this.vitals.stamina,
+      blockPower: block.power,
+      parryBonus: block.parry,
+      armor: totalArmor(this.progress),
+      blockStaminaMult: staminaMultiplier(this.skills, 'blocking'),
+    });
+    if (r.outcome === 'dodged') return;
+    this.vitals = { ...this.vitals, health: Math.max(0, this.vitals.health - r.damage), stamina: Math.max(0, this.vitals.stamina - r.staminaCost) };
+    this.lastHitBy = by;
+    if (r.outcome === 'parried') {
+      this.play('parry');
+      this.train('blocking', 2);
+      if (attacker) this.enemies.staggerNow(attacker);
+      if (block.gear) this.wearGear(block.gear.uid, 1);
+      return;
+    }
+    if (r.outcome === 'blocked') {
+      this.play('block');
+      this.train('blocking', 1);
+      if (block.gear) this.wearGear(block.gear.uid, 1);
+      this.hint('parry', 'Blocked. Raise your block [RMB] just as the blow lands to PARRY: no damage, and the attacker staggers for double damage.');
+      return;
+    }
+    for (const g of activeGear(this.progress)) if (GEAR[g.id].armor) this.wearGear(g.uid, 1);
+    if (r.outcome === 'guard_break') this.hud.message('Guard broken — out of stamina!');
+    this.play('hurt');
+    this.hud.hurtFlash();
+  }
+
+  private hitPiece(p: BuiltPiece, damage: number, attacker: Enemy): void {
+    this.play('hit');
+    if (p.data.kind === 'spike_wall') {
+      const r = this.enemies.damage(attacker, { pierce: 25 }, p.obj.position, 0);
+      if (r.drops) this.onKill(attacker, r.drops);
+    }
+    if (!this.base.damage(p, damage)) return;
+    this.play('break');
+    this.hud.message(`Your ${PIECES[p.data.kind].name} was destroyed!`);
+    this.building.afterRemoval([p]);
+  }
+
+  // ---------- death ----------
+
+  private die(): void {
+    if (this.riding) this.dismount();
+    this.deadFor = RESPAWN_SECONDS;
+    this.stats.deaths++;
+    this.avatar.root.visible = false;
+    this.mouseDown = false;
+    this.blocking = false;
+    this.dodgeT = 0;
+    this.play('death');
+    const nextId = Math.max(0, ...this.caches.map((c) => c.id)) + 1;
+    const dropped = dropOnDeath(this.progress, this.caches, { x: this.pos.x, z: this.pos.z }, nextId);
+    this.progress = dropped.progress;
+    const fresh = dropped.caches.find((c) => c.id === nextId);
+    if (fresh) this.addCache(fresh);
+    this.foods = [];
+    this.timed = {};
+    this.skills = loseOnDeath(this.skills);
+    this.refreshGearVisuals();
+    el('dead-reason').textContent = this.lastHitBy === 'suffocation' ? 'You ran out of oxygen.' : `Killed by ${this.lastHitBy}.`;
+    el('dead').hidden = false;
+    this.closePanels();
+    this.building.setActive(false);
+    this.save();
+  }
+
+  private respawn(): void {
+    this.deadFor = null;
+    this.enemies.clear();
+    const bed = this.spawn ? this.base.nearest(this.spawn.x, this.spawn.z, 2, (p) => p.data.kind === 'bed') : null;
+    let spawn = bed ? { x: bed.data.x + 1.5, z: bed.data.z } : { x: 0, z: SPAWN_Z };
+    if (!bed && this.spawn) {
+      this.hud.message('Your bunk is gone. Re-printed at the pod.');
+      this.spawn = null;
+    }
+    const feet = bed ? bed.obj.position.y + 0.5 : this.world.height(spawn.x, spawn.z);
+    spawn = this.collide(spawn.x, spawn.z, PLAYER_RADIUS, feet);
+    this.pos.set(spawn.x, 0, spawn.z);
+    this.pos.y = this.base.groundHeight(spawn.x, spawn.z, feet + 0.5);
+    this.velY = 0;
+    this.vitals = newVitals(this.maxOxygen());
+    // A bare respawn kit, so a lost cache never leaves you without a way to gather.
+    if (!this.progress.gear.some((g) => GEAR[g.id].harvest)) {
+      this.progress = addGear(this.progress, 'multitool');
+      this.progress = toggleEquip(this.progress, this.progress.nextUid - 1);
+      this.refreshGearVisuals();
+    }
+    this.avatar.root.visible = true;
+    el('dead').hidden = true;
+    this.hud.message(this.caches.length ? 'Body re-printed. Your items wait in a death cache — follow the yellow marker. Skills dulled by 5 %.' : 'Body re-printed.');
+  }
+
+  addCache(c: DeathCache): void {
+    this.caches = [...this.caches.filter((x) => x.id !== c.id), c];
+    const mesh = makeCache();
+    mesh.position.set(c.x, this.world.height(c.x, c.z), c.z);
+    this.world.scene.add(mesh);
+    this.cacheMeshes.set(c.id, mesh);
+  }
+
+  removeCacheMesh(id: number): void {
+    const mesh = this.cacheMeshes.get(id);
+    if (mesh) {
+      this.world.scene.remove(mesh);
+      disposeAll(mesh);
+    }
+    this.cacheMeshes.delete(id);
+  }
+
+  // ---------- items & gear ----------
+
+  maxOxygen(): number {
+    return BASE_O2 + this.progress.o2Tanks * O2_PER_TANK;
+  }
+
+  /** Re-dress the avatar: held items, armor tints, cloak. */
+  refreshGearVisuals(): void {
+    const hand = equippedIn(this.progress, 'hand');
+    const off = equippedIn(this.progress, 'offhand');
+    this.avatar.tool.clear();
+    this.avatar.offhand.clear();
+    if (hand) this.avatar.tool.add(makeGearMesh(hand.id));
+    if (off) this.avatar.offhand.add(makeGearMesh(off.id));
+    const tint = (slot: Slot, mat: THREE.MeshStandardMaterial) => {
+      const g = equippedIn(this.progress, slot);
+      const tier = g ? g.id.split('_')[0] : null;
+      mat.color.setHex(tier && ARMOR_TINT[tier] ? ARMOR_TINT[tier] : 0xf2f0ea);
+    };
+    tint('head', this.avatar.helmet);
+    tint('chest', this.avatar.torso);
+    tint('legs', this.avatar.legs);
+    this.avatar.cloak.visible = equippedIn(this.progress, 'utility') !== null;
+  }
+
+  toggleEquip(uid: number): void {
+    this.progress = toggleEquip(this.progress, uid);
+    this.refreshGearVisuals();
+  }
+
+  useItem(item: Item): void {
+    if (count(this.progress.inventory, item) === 0) return;
+    if (item === 'medkit') return this.useMedkit();
+    if (item === 'o2_canister') {
+      this.vitals = { ...this.vitals, oxygen: Math.min(this.vitals.maxOxygen, this.vitals.oxygen + 60) };
+      this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { o2_canister: 1 }) };
+      this.play('pickup');
+      return this.hud.message('O2 canister vented into the suit. +60 oxygen.');
+    }
+    if (item === 'antitox') {
+      const { poisoned: _cured, ...rest } = this.timed;
+      this.timed = { ...rest, antitox: 120 };
+      this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { antitox: 1 }) };
+      this.play('pickup');
+      return this.hud.message('Antitox applied: poison cured, immune for 2 minutes.');
+    }
+    if (!isFood(item)) return;
+    const r = eat(this.foods, item);
+    if (!r.ok) return this.hud.message(r.reason);
+    this.foods = r.foods;
+    this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
+    this.play('eat');
+    this.hud.message(`Ate ${itemName(item)}.`);
+  }
+
+  useMedkit(): void {
+    if (count(this.progress.inventory, 'medkit') === 0) return this.hud.message('No medkits. Craft one at a fabricator.');
+    if (this.vitals.health >= this.vitals.maxHealth) return this.hud.message('Already at full health.');
+    this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { medkit: 1 }) };
+    this.vitals = { ...this.vitals, health: Math.min(this.vitals.maxHealth, this.vitals.health + 45) };
+    this.play('pickup');
+    this.hud.message('Medkit used. +45 health.');
+  }
+
+  // ---------- panels ----------
+
+  panelActions(): PanelActions {
+    return {
+      toggleEquip: (uid) => {
+        this.toggleEquip(uid);
+        this.openInventory();
+      },
+      useItem: (item) => {
+        this.useItem(item);
+        this.openInventory();
+      },
+      craft: (id) => this.interactions.craft(id),
+      upgrade: (uid) => this.interactions.upgrade(uid),
+      repair: (uid) => this.interactions.repair(uid),
+      setCraftTab: (t) => {
+        this.craftTab = t;
+        this.interactions.renderCraft();
+      },
+      station: (a) => this.interactions.stationAction(a),
+    };
+  }
+
+  openInventory(): void {
+    this.mouseDown = false;
+    this.panels.inventory(this.progress, carryWeight(this.progress), BASE_CARRY, this.panelActions());
+    this.releasePointer();
+  }
+
+  closePanels(): void {
+    this.panels.close();
+    this.openStation = null;
+    if (this.deadFor === null) this.lockPointer();
+  }
+
+  // ---------- map pins ----------
+
+  private pin(x: number, z: number, remove: boolean): void {
+    if (remove) {
+      const near = this.pins.map((p, i) => ({ i, d: Math.hypot(p.x - x, p.z - z) })).sort((a, b) => a.d - b.d)[0];
+      if (near && near.d < 15) this.pins = this.pins.filter((_, i) => i !== near.i);
+      return;
+    }
+    if (this.pins.length >= 50) return this.hud.message('Too many pins (50). Right-click one to remove it.');
+    const label = (prompt('Pin label:', 'Pin') ?? '').trim().slice(0, 24);
+    if (label) this.pins = [...this.pins, { x, z, label }];
+  }
+
+  // ---------- riding ----------
+
+  mount(sled: BuiltPiece): void {
+    this.riding = sled;
+    this.sledSpeed = 0;
+    this.hud.message('Riding the Hover Sled. W/S throttle, A/D steer, E to get off.');
+  }
+
+  dismount(): void {
+    const sled = this.riding;
+    if (!sled) return;
+    this.riding = null;
+    this.sledSpeed = 0;
+    const off = this.collide(sled.data.x + 1.6, sled.data.z, PLAYER_RADIUS, this.pos.y);
+    this.pos.set(off.x, this.world.height(off.x, off.z) + 0.5, off.z);
+  }
+
+  // ---------- input ----------
+
+  private bindInput(): void {
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Tab') e.preventDefault();
+      this.keys.add(e.code);
+      if (e.repeat) return;
+      if (this.paused || this.deadFor !== null) return;
+      this.onKey(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseDown = false;
+      this.blocking = false;
+    });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (this.paused || this.panels.open) return;
+      if (document.pointerLockElement !== this.canvas) this.lockPointer();
+      if (this.deadFor !== null) return;
+      if (e.button === 2 && !this.building.active) {
+        this.blocking = true;
+        this.blockStart = this.time;
+      }
+      if (e.button === 1) {
+        e.preventDefault();
+        if (!this.building.active && this.attackCd <= 0 && !this.riding) this.attack(true);
+      }
+      if (e.button !== 0) return;
+      if (this.building.active) this.building.place();
+      else if (!this.riding) this.mouseDown = true;
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) this.blocking = false;
+    });
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== this.canvas || this.paused) return;
+      const k = MOUSE_SCALE * this.settings.sensitivity;
+      this.camYaw -= e.movementX * k;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * k * (this.settings.invertY ? -1 : 1), -0.35, 1.15);
+    });
+    addEventListener('wheel', (e) => {
+      if (this.paused || this.panels.open || !this.building.active) return;
+      this.building.cycle(e.deltaY > 0 ? 1 : -1);
+    });
+  }
+
+  private onKey(code: string): void {
+    if (code === 'Escape') {
+      if (this.panels.open) this.closePanels();
+      else if (this.map.open) {
+        this.map.toggle();
+        this.lockPointer();
+      }
+      else if (this.building.active) this.building.setActive(false);
+      else this.onPause();
+      return;
+    }
+    if (code === 'Tab') return this.panels.kind === 'inventory' ? this.closePanels() : this.openInventory();
+    if (code === 'KeyK') {
+      if (this.panels.kind === 'skills') return this.closePanels();
+      this.panels.skills(this.skills);
+      return this.releasePointer();
+    }
+    if (code === 'KeyE') return this.interactions.interact();
+    if (code === 'KeyM') {
+      this.map.toggle();
+      // Free the cursor so pins can be clicked on the map.
+      return this.map.open ? this.releasePointer() : this.lockPointer();
+    }
+    if (this.panels.open) return;
+    if (this.riding) return;
+    if (code === 'Space' && this.grounded) {
+      const spent = spendStamina(this.vitals, JUMP_STAMINA * staminaMultiplier(this.skills, 'jumping'));
+      if (spent) {
+        this.vitals = spent;
+        this.velY = JUMP_VELOCITY * (1 + 0.15 * this.skills.jumping / 100);
+        this.train('jumping', 0.5);
+      }
+    }
+    if (code === 'KeyF') this.dodge();
+    if (code === 'KeyQ') this.useMedkit();
+    if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
+    if (code === 'KeyB') this.building.setActive(!this.building.active);
+    if (this.building.active) return this.building.onKey(code);
+    const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
+    if (digit < 0) return;
+    const g = this.hotbarItems()[digit];
+    if (g) this.toggleEquip(g.uid);
+  }
+
+  private dodge(): void {
+    if (this.dodgeT > 0 || !this.grounded) return;
+    const spent = spendStamina(this.vitals, DODGE_STAMINA);
+    if (!spent) return this.hud.message('Too exhausted to dodge.');
+    this.vitals = spent;
+    this.dodgeT = DODGE_TIME;
+    const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
+    const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+    this.dodgeDir.set(0, 0, 0);
+    if (this.keys.has('KeyW')) this.dodgeDir.add(fwd);
+    if (this.keys.has('KeyS')) this.dodgeDir.sub(fwd);
+    if (this.keys.has('KeyD')) this.dodgeDir.add(right);
+    if (this.keys.has('KeyA')) this.dodgeDir.sub(right);
+    if (this.dodgeDir.lengthSq() === 0) this.dodgeDir.copy(fwd).negate();
+    this.dodgeDir.normalize();
+    this.play('dodge');
+  }
+
+  // ---------- persistence ----------
+
+  save(): void {
+    const data: SaveData = {
+      version: SAVE_VERSION,
+      seed: this.world.seed,
+      player: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
+      progress: this.progress,
+      skills: this.skills,
+      pieces: this.base.pieces.map((p) => ({ ...p.data, hp: p.hp, y: p.obj.position.y, ...(p.state ? { state: p.state } : {}) })),
+      time: this.time,
+      bossesDefeated: this.bossesDefeated,
+      caches: this.caches,
+      foods: this.foods,
+      explored: encodeExplored(this.explored),
+      stats: this.stats,
+      world: this.worldState,
+      tamed: this.enemies.saveTamed(),
+      pins: this.pins,
+      hints: [...this.hints],
+      statuses: this.timed,
+      spawn: this.spawn,
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch (err) {
+      this.hud.message(`Save failed: ${(err as Error).message}`);
+    }
+  }
+
+  private resize(): void {
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+}
+
+export const BOSS_COLORS: Record<BossId, string> = {
+  brood_mother: '#ff8a3d', elder: '#a0ff4f', leviathan: '#6aff2a', wyrm: '#9ed8ff', queen: '#c77dff',
+};

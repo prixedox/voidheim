@@ -1,0 +1,407 @@
+// What [E] does: pick up, loot, read spires, summon bosses, feed drifters, use stations, sleep, ride, teleport.
+import { add, blocksTeleport, canAfford, count, formatCost, itemName, merge, pay, type Item } from '../sim/items';
+import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
+import { recoverCache, type DeathCache } from '../sim/death';
+import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
+import { crateLoot, type Poi } from '../sim/poi';
+import {
+  canCook, canPlant, canSmelt, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, plotRipe, SMELTER_FUEL,
+  SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS, transfer,
+} from '../sim/stations';
+import { PIECES, type PieceKind } from '../sim/build';
+import { GEAR } from '../sim/gear';
+import { applyTimed, restedDuration } from '../sim/status';
+import { DAY_LENGTH, type PoiRuntime, type ResourceNode } from './world';
+import type { BuiltPiece } from './base';
+import type { Enemy } from './enemies';
+import type { StationAction } from '../ui/panels';
+import { PLAYER_RADIUS, type Game } from './game';
+import { hasEffect } from '../sim/progress';
+
+const INTERACT_RANGE = 2.6;
+const POD_FAB = { x: 2.8, z: 1.5 };
+const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'chest', 'grow_plot', 'heater', 'portal'];
+
+export type Target =
+  | { kind: 'cache'; cache: DeathCache }
+  | { kind: 'pick'; node: ResourceNode }
+  | { kind: 'crate'; rt: PoiRuntime }
+  | { kind: 'vault'; rt: PoiRuntime }
+  | { kind: 'spire'; rt: PoiRuntime }
+  | { kind: 'altar'; boss: BossId }
+  | { kind: 'drifter'; e: Enemy }
+  | { kind: 'piece'; piece: BuiltPiece }
+  | { kind: 'pod' };
+
+export class Interactions {
+  constructor(private readonly g: Game) {}
+
+  /** The closest thing in reach worth pressing E on. */
+  target(): Target | null {
+    const g = this.g;
+    const { x, z } = g.pos;
+    const near: [number, Target][] = [];
+    const consider = (px: number, pz: number, t: Target, reach = INTERACT_RANGE) => {
+      const d = Math.hypot(px - x, pz - z);
+      if (d <= reach) near.push([d, t]);
+    };
+    for (const c of g.caches) consider(c.x, c.z, { kind: 'cache', cache: c });
+    const resonator = hasEffect(g.progress, 'resonator');
+    for (const n of g.world.nodesNear(x, z, INTERACT_RANGE)) if (n.def.method === 'pick' && (!n.def.hidden || resonator)) consider(n.x, n.z, { kind: 'pick', node: n });
+    for (const rt of g.world.pois) {
+      if (Math.hypot(rt.poi.x - x, rt.poi.z - z) > 12) continue;
+      const crate = g.world.crateAt(rt);
+      if (crate && !g.worldState.looted.includes(rt.poi.id)) consider(crate.x, crate.z, { kind: 'crate', rt });
+      const door = g.world.doorAt(rt);
+      if (door && !g.worldState.vaults.includes(rt.poi.id)) consider(door.x, door.z, { kind: 'vault', rt }, 3.2);
+      if (rt.poi.kind === 'spire') consider(rt.poi.x, rt.poi.z, { kind: 'spire', rt }, 3.2);
+    }
+    for (const b of BOSS_IDS) consider(g.world.lairs[b].x, g.world.lairs[b].z, { kind: 'altar', boss: b }, 3.2);
+    for (const e of g.enemies.list) if (e.kind === 'drifter') consider(e.x, e.z, { kind: 'drifter', e }, INTERACT_RANGE + 0.8);
+    for (const p of g.base.pieces) {
+      const k = p.data.kind;
+      if (k !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k)) continue;
+      if (Math.abs(p.obj.position.y - g.pos.y) > 1.6) continue;
+      consider(p.data.x, p.data.z, { kind: 'piece', piece: p }, k === 'sled' || k === 'bed' ? 2.8 : INTERACT_RANGE);
+    }
+    consider(POD_FAB.x, POD_FAB.z, { kind: 'pod' }, 3);
+    near.sort((a, b) => a[0] - b[0]);
+    return near[0]?.[1] ?? null;
+  }
+
+  label(t: Target): string {
+    switch (t.kind) {
+      case 'cache': return 'Recover death cache';
+      case 'pick': return `Pick ${t.node.def.label}`;
+      case 'crate': return 'Search crate';
+      case 'vault': return 'Open vault door';
+      case 'spire': return 'Read Data Spire';
+      case 'altar': return this.g.bossesDefeated.includes(t.boss) ? `${BOSS_INFO[t.boss].name}'s altar (cold)` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
+      case 'drifter': return t.e.tamed ? 'Feed tame drifter (glowberries)' : `Feed drifter (${t.e.tameness}/4 glowberries)`;
+      case 'pod': return 'Pod fabricator';
+      case 'piece': {
+        const k = t.piece.data.kind;
+        if (k === 'door') return t.piece.open ? 'Close hatch' : 'Open hatch';
+        if (k === 'bed') return 'Sleep / set respawn';
+        if (k === 'sled') return 'Ride Hover Sled';
+        if (k === 'portal') return t.piece.state?.kind === 'portal' && t.piece.state.tag ? `Portal "${t.piece.state.tag}" — E travel, hold Shift+E to retag` : 'Tag portal';
+        return PIECES[k].name;
+      }
+    }
+  }
+
+  interact(): void {
+    const g = this.g;
+    if (g.panels.open) return g.closePanels();
+    if (g.riding) return g.dismount();
+    const t = this.target();
+    if (!t) return g.hud.message('Nothing to use here.');
+    switch (t.kind) {
+      case 'cache': return this.recover(t.cache);
+      case 'pick': {
+        for (const [item, qty] of g.world.pickNode(t.node, g.time)) g.gain(item, qty);
+        g.play('pickup');
+        return;
+      }
+      case 'crate': return this.loot(t.rt);
+      case 'vault': return this.openVault(t.rt);
+      case 'spire': return this.readSpire(t.rt.poi);
+      case 'altar': return this.offer(t.boss);
+      case 'drifter': return this.feed(t.e);
+      case 'pod': return this.openCraft();
+      case 'piece': return this.usePiece(t.piece);
+    }
+  }
+
+  private recover(cache: DeathCache): void {
+    const g = this.g;
+    const r = recoverCache(g.progress, g.caches, cache.id);
+    g.progress = r.progress;
+    g.caches = r.caches;
+    g.removeCacheMesh(cache.id);
+    g.refreshGearVisuals();
+    g.play('pickup');
+    g.hud.message('Death cache recovered.');
+    g.save();
+  }
+
+  private loot(rt: PoiRuntime): void {
+    const g = this.g;
+    const loot = crateLoot(g.world.seed, rt.poi);
+    for (const [item, qty] of Object.entries(loot) as [Item, number][]) g.gain(item, qty);
+    g.worldState = { ...g.worldState, looted: [...g.worldState.looted, rt.poi.id] };
+    g.world.setCrateLooted(rt);
+    g.play('pickup');
+    g.save();
+  }
+
+  private openVault(rt: PoiRuntime): void {
+    const g = this.g;
+    if (count(g.progress.inventory, 'spore_key') === 0) return g.hud.message('Sealed by fungal growth. The Mycelial Elder\'s Spore Key would open it.');
+    g.world.setVaultOpen(rt);
+    g.worldState = { ...g.worldState, vaults: [...g.worldState.vaults, rt.poi.id] };
+    g.play('door');
+    g.hud.message('The vault door grinds open. Something shuffles inside.');
+    g.save();
+  }
+
+  private readSpire(poi: Poi): void {
+    const g = this.g;
+    const boss = poi.reveals;
+    if (!boss) throw new Error(`Spire ${poi.id} reveals nothing`);
+    if (g.worldState.revealed.includes(boss)) return g.hud.message(`The spire repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
+    g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
+    g.updateBeacons();
+    g.hud.showBanner(`LAIR REVEALED: ${BOSS_INFO[boss].name.toUpperCase()}`);
+    g.hud.message('Marked on your map and compass; look for the beacon.');
+    g.play('portal');
+    g.save();
+  }
+
+  private offer(boss: BossId): void {
+    const g = this.g;
+    const info = BOSS_INFO[boss];
+    if (g.bossesDefeated.includes(boss)) return g.hud.message(`The ${info.name} is dead. The altar is cold.`);
+    if (g.enemies.boss()) return g.hud.message('Something is already awake. Deal with it first.');
+    if (!canAfford(g.progress.inventory, info.offering)) return g.hud.message(`The altar wants ${formatCost(info.offering)}.`);
+    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, info.offering) };
+    if (!g.worldState.revealed.includes(boss)) {
+      g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
+      g.updateBeacons();
+    }
+    g.enemies.summon(boss, g.world.lairs[boss], { event: () => g.play('boss') });
+    g.hud.showBanner(info.name.toUpperCase());
+    g.save();
+  }
+
+  private feed(e: Enemy): void {
+    const g = this.g;
+    if (count(g.progress.inventory, 'glowberry') === 0) return g.hud.message('Drifters eat glowberries.');
+    const r = g.enemies.feed(e, { event: () => g.play('tame') });
+    if (r === 'scared') return g.hud.message('It is too spooked to eat. Let it calm down.');
+    if (r === 'full') return g.hud.message('It is not hungry.');
+    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { glowberry: 1 }) };
+    g.play('eat');
+    if (r === 'fed') g.hud.message(e.tamed ? 'Fed. Fed pairs breed.' : `The drifter eats. (${e.tameness}/4)`);
+    else g.hud.message('Tamed! It will stay near here.');
+  }
+
+  private usePiece(p: BuiltPiece): void {
+    const g = this.g;
+    const k = p.data.kind;
+    if (k === 'door') {
+      g.base.toggleDoor(p);
+      return g.play('door');
+    }
+    if (k === 'bed') return this.sleep(p);
+    if (k === 'sled') return g.mount(p);
+    if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.keys.has('ShiftLeft')) return this.teleport(p);
+    if (CRAFT_PIECES.includes(k)) return this.openCraft();
+    g.openStation = p;
+    g.mouseDown = false;
+    this.renderStation();
+    g.releasePointer();
+  }
+
+  private sleep(bed: BuiltPiece): void {
+    const g = this.g;
+    g.spawn = { x: bed.data.x, z: bed.data.z };
+    if (!g.world.isNight(g.time)) return g.hud.message('Respawn point set. You can only sleep at night.');
+    if (!g.base.covered(bed.data.x, bed.obj.position.y, bed.data.z)) return g.hud.message('Respawn point set. Too exposed to sleep: put a roof over the bunk.');
+    if (!g.base.litHeaterNear(bed.data.x, bed.data.z, 8)) return g.hud.message('Respawn point set. Too cold to sleep: light a heater nearby.');
+    if (g.enemies.list.some((e) => !e.tamed && e.def.behaviour !== 'passive' && Math.hypot(e.x - g.pos.x, e.z - g.pos.z) < 25)) return g.hud.message('You can\'t sleep with enemies nearby.');
+    const day = Math.floor(g.time / DAY_LENGTH);
+    const phase = (g.time % DAY_LENGTH) / DAY_LENGTH;
+    g.time = (phase > 0.5 ? day + 1 : day) * DAY_LENGTH + DAY_LENGTH * 0.27;
+    g.timed = applyTimed(g.timed, 'rested', restedDuration(g.base.comfort(bed.data.x, bed.data.z)));
+    g.play('sleep');
+    g.hud.showBanner('GOOD MORNING');
+    g.save();
+  }
+
+  private teleport(from: BuiltPiece): void {
+    const g = this.g;
+    if (from.state?.kind !== 'portal') throw new Error('Not a portal');
+    const tag = from.state.tag;
+    const to = g.base.pieces.find((p) => p !== from && p.state?.kind === 'portal' && p.state.tag === tag);
+    if (!to) return g.hud.message(`No other portal is tagged "${tag}".`);
+    const blocked = blocksTeleport(g.progress.inventory);
+    if (blocked.length) return g.hud.message(`The portal rejects ${blocked.map(itemName).join(', ')}. Ore and metal travel overland.`);
+    const a = (to.data.rot * Math.PI) / 2;
+    const dest = g.collide(to.data.x + Math.sin(a) * 2, to.data.z + Math.cos(a) * 2, PLAYER_RADIUS, to.obj.position.y);
+    g.enemies.clear();
+    g.pos.set(dest.x, 0, dest.z);
+    g.pos.y = g.base.groundHeight(dest.x, dest.z, to.obj.position.y + 0.5);
+    g.velY = 0;
+    g.play('portal');
+    g.hud.message(`Through the portal to "${tag}".`);
+  }
+
+  // ---------- crafting ----------
+
+  openCraft(): void {
+    const g = this.g;
+    g.mouseDown = false;
+    g.craftTab = 'craft';
+    this.renderCraft();
+    g.releasePointer();
+  }
+
+  renderCraft(): void {
+    const g = this.g;
+    g.panels.craft(g.progress, g.base.stationLevels(g.pos.x, g.pos.z), g.craftTab, g.panelActions());
+  }
+
+  private apply(r: CraftResult, done: string): boolean {
+    const g = this.g;
+    if (!r.ok) {
+      g.hud.message(r.reason);
+      return false;
+    }
+    g.progress = r.progress;
+    g.play('craft');
+    g.hud.message(done);
+    return true;
+  }
+
+  craft(id: string): void {
+    const g = this.g;
+    const before = g.progress;
+    const r = craft(g.progress, id, g.base.stationLevels(g.pos.x, g.pos.z));
+    if (this.apply(r, 'Fabricated.')) {
+      g.stats.crafted++;
+      const made = g.progress.gear.find((x) => !before.gear.some((b) => b.uid === x.uid));
+      // Fresh armor and tools go straight on when the slot is free.
+      if (made && g.progress.equipped[GEAR[made.id].slot] === undefined) g.toggleEquip(made.uid);
+      if (g.progress.o2Tanks !== before.o2Tanks) g.vitals = { ...g.vitals, maxOxygen: g.maxOxygen() };
+      g.save();
+    }
+    this.renderCraft();
+  }
+
+  upgrade(uid: number): void {
+    const g = this.g;
+    if (this.apply(upgrade(g.progress, uid, g.base.stationLevels(g.pos.x, g.pos.z)), 'Upgraded.')) g.save();
+    this.renderCraft();
+  }
+
+  repair(uid: number): void {
+    const g = this.g;
+    if (this.apply(repair(g.progress, uid, g.base.stationLevels(g.pos.x, g.pos.z)), 'Repaired.')) {
+      g.refreshGearVisuals();
+      g.save();
+    }
+    this.renderCraft();
+  }
+
+  // ---------- stations ----------
+
+  renderStation(): void {
+    const g = this.g;
+    const p = g.openStation;
+    if (!p || !g.base.pieces.includes(p) || !p.state) return g.closePanels();
+    g.panels.station(p.state, g.progress.inventory, g.panelActions());
+  }
+
+  stationAction(a: StationAction): void {
+    const g = this.g;
+    const p = g.openStation;
+    if (!p || !p.state) throw new Error('Station action with no station open');
+    const s = p.state;
+    const inv = g.progress.inventory;
+    const take = (item: Item, n: number) => {
+      g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { [item]: n }) };
+    };
+    switch (a.kind) {
+      case 'smelt_add': {
+        if (s.kind !== 'smelter' || !canSmelt(a.item)) throw new Error('smelt_add on a non-smelter or non-ore');
+        const n = Math.min(count(inv, a.item), SMELTER_MAX_ORE - s.queue.length);
+        if (n <= 0) break;
+        take(a.item, n);
+        p.state = { ...s, queue: [...s.queue, ...Array<Item>(n).fill(a.item)] };
+        break;
+      }
+      case 'smelt_fuel': {
+        if (s.kind !== 'smelter') throw new Error('smelt_fuel on a non-smelter');
+        const n = Math.min(count(inv, SMELTER_FUEL), 5, SMELTER_MAX_FUEL - s.fuel);
+        if (n <= 0) break;
+        take(SMELTER_FUEL, n);
+        p.state = { ...s, fuel: s.fuel + n };
+        break;
+      }
+      case 'smelt_collect': {
+        if (s.kind !== 'smelter') throw new Error('smelt_collect on a non-smelter');
+        g.progress = { ...g.progress, inventory: merge(g.progress.inventory, s.output) };
+        p.state = { ...s, output: {} };
+        g.play('pickup');
+        break;
+      }
+      case 'cook': {
+        if (s.kind !== 'stove' || !canCook(a.item) || s.slots.length >= STOVE_SLOTS) break;
+        take(a.item, 1);
+        p.state = { ...s, slots: [...s.slots, { item: a.item, t: 0 }] };
+        break;
+      }
+      case 'cook_collect': {
+        if (s.kind !== 'stove') throw new Error('cook_collect on a non-stove');
+        const r = collectStove(s);
+        p.state = r.state;
+        g.progress = { ...g.progress, inventory: merge(g.progress.inventory, r.items) };
+        g.play('pickup');
+        break;
+      }
+      case 'chest_put':
+      case 'chest_take': {
+        if (s.kind !== 'chest') throw new Error('chest action on a non-chest');
+        const putting = a.kind === 'chest_put';
+        const from = putting ? inv : s.inventory;
+        const r = transfer(from, putting ? s.inventory : inv, a.item, count(from, a.item), putting ? CHEST_MAX_KINDS : Infinity);
+        if (!r.ok) {
+          g.hud.message(r.reason);
+          break;
+        }
+        g.progress = { ...g.progress, inventory: putting ? r.from : r.to };
+        p.state = { ...s, inventory: putting ? r.to : r.from };
+        break;
+      }
+      case 'plant': {
+        if (s.kind !== 'plot' || s.crop !== null || !canPlant(a.item)) break;
+        take(a.item, 1);
+        p.state = { ...s, crop: a.item, t: 0 };
+        break;
+      }
+      case 'harvest': {
+        if (s.kind !== 'plot' || !plotRipe(s) || s.crop === null) break;
+        const crop = CROPS[s.crop];
+        if (!crop) throw new Error(`${s.crop} is not a crop`);
+        g.progress = { ...g.progress, inventory: add(g.progress.inventory, crop.yield, crop.qty) };
+        p.state = { ...s, crop: null, t: 0 };
+        g.play('pickup');
+        break;
+      }
+      case 'heater_fuel': {
+        if (s.kind !== 'heater') throw new Error('heater_fuel on a non-heater');
+        const n = Math.min(count(inv, HEATER_FUEL), 5, HEATER_MAX_FUEL - s.fuel);
+        if (n <= 0) break;
+        take(HEATER_FUEL, n);
+        p.state = { ...s, fuel: s.fuel + n };
+        break;
+      }
+      case 'portal_tag': {
+        if (s.kind !== 'portal') throw new Error('portal_tag on a non-portal');
+        const tag = a.tag.slice(0, 16);
+        const others = g.base.pieces.filter((x) => x !== p && x.state?.kind === 'portal' && x.state.tag === tag);
+        if (tag && others.length >= 1) {
+          g.hud.message(others.length > 1 ? `Two portals already use "${tag}".` : `Linked with the other "${tag}" portal.`);
+          if (others.length > 1) break;
+        }
+        p.state = { ...s, tag };
+        break;
+      }
+    }
+    g.base.refreshVisuals(p);
+    this.renderStation();
+    g.save();
+  }
+}

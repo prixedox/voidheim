@@ -1,6 +1,6 @@
 // Full-screen map (M) and the compass strip. Reads state, draws to canvas/DOM.
 import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
-import { WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
+import { ACID_LEVEL, type Biome, WORLD_HALF } from '../sim/terrain';
 
 export interface Marker {
   x: number;
@@ -10,6 +10,9 @@ export interface Marker {
 }
 
 const MAP_PX = 480;
+const BIOME_RGB: Record<Biome, [number, number, number]> = {
+  plains: [70, 120, 125], forest: [60, 100, 60], marsh: [95, 90, 60], frost: [220, 230, 245], wastes: [150, 75, 60], edge: [60, 30, 90],
+};
 const TERRAIN_RES = 240;
 
 function el<T extends HTMLElement>(id: string): T {
@@ -24,7 +27,10 @@ export class MapView {
   private readonly compass = el('compass');
   private readonly terrain: HTMLCanvasElement;
 
-  constructor(height: (x: number, z: number) => number) {
+  /** Click on the map: left adds a pin, right removes the nearest. World coordinates. */
+  onPin: ((x: number, z: number, remove: boolean) => void) | null = null;
+
+  constructor(height: (x: number, z: number) => number, biome: (x: number, z: number) => Biome) {
     this.canvas.width = this.canvas.height = MAP_PX;
     this.terrain = document.createElement('canvas');
     this.terrain.width = this.terrain.height = TERRAIN_RES;
@@ -36,14 +42,31 @@ export class MapView {
       for (let i = 0; i < TERRAIN_RES; i++) {
         const x = (i + 0.5) * scale - WORLD_HALF;
         const z = (j + 0.5) * scale - WORLD_HALF;
-        const shade = 0.55 + Math.max(-0.35, Math.min(0.45, height(x, z) / 25));
-        const wastes = Math.hypot(x, z) >= WASTES_RADIUS;
-        const [r, g, b] = wastes ? [150, 75, 60] : [70, 120, 125];
+        const h = height(x, z);
+        const shade = 0.55 + Math.max(-0.35, Math.min(0.45, h / 40));
+        const b0 = biome(x, z);
+        const [r, g, b] = b0 === 'marsh' && h < ACID_LEVEL ? [90, 200, 60] : BIOME_RGB[b0];
         const k = (j * TERRAIN_RES + i) * 4;
         img.data.set([r * shade, g * shade, b * shade, 255], k);
       }
     }
     ctx.putImageData(img, 0, 0);
+    const toWorld = (e: MouseEvent) => {
+      const rect = this.canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * WORLD_HALF * 2 - WORLD_HALF,
+        z: ((e.clientY - rect.top) / rect.height) * WORLD_HALF * 2 - WORLD_HALF,
+      };
+    };
+    this.canvas.addEventListener('click', (e) => {
+      const w = toWorld(e);
+      this.onPin?.(w.x, w.z, false);
+    });
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const w = toWorld(e);
+      this.onPin?.(w.x, w.z, true);
+    });
   }
 
   get open(): boolean {

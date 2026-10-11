@@ -263,7 +263,8 @@ export class Base {
     return list.map(({ piece, y }) => {
       const f = pieceFootprint(piece);
       const corners = [[-f.hx, -f.hz], [f.hx, -f.hz], [-f.hx, f.hz], [f.hx, f.hz], [0, 0]];
-      const ground = Math.min(...corners.map(([dx, dz]) => this.world.height(piece.x + dx, piece.z + dz)));
+      // Pieces sit at their highest footprint point on slopes, so touching that point is resting on the ground.
+      const ground = Math.max(...corners.map(([dx, dz]) => this.world.height(piece.x + dx, piece.z + dz)));
       return { piece, y, grounded: y <= ground + GROUNDED_GAP };
     });
   }

@@ -558,7 +558,7 @@ export class World {
           THREE.ShaderChunk.map_fragment.replace(
             'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
             `vec4 sampledDiffuseColor = ${blend('biomeMap', 'vMapUv', 'texture2D( map, vMapUv )')};\n` +
-              'sampledDiffuseColor = mix( sampledDiffuseColor, vec4( 0.35, 0.95, 0.25, 1.0 ), vAcid * 0.85 );',
+              'sampledDiffuseColor = mix( sampledDiffuseColor, vec4( 0.16, 0.42, 0.1, 1.0 ), vAcid * 0.8 );',
           ),
         )
         .replace(
@@ -569,7 +569,7 @@ export class World {
               'mapN = mix( mapN, vec3( 0.0, 0.0, 1.0 ), vAcid );',
           ),
         )
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * vec3( 0.08, 0.35, 0.04 );')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * vec3( 0.03, 0.14, 0.02 );')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.15, vAcid );');
       for (const needle of ['biomeMap0, vMapUv', 'biomeNormal3, vNormalMapUv', 'vAcid * vec3', 'roughnessFactor, 0.15']) {
         if (!shader.fragmentShader.includes(needle)) throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update makeTerrain`);

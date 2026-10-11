@@ -37,6 +37,7 @@ const tank = (n: number, cost: Cost, level: number): Recipe => ({
 
 export const RECIPES: Recipe[] = [
   // Fabricator L1 — plains
+  gear('multitool', 'fabricator', 1, { regolith: 3, biomass: 2 }),
   gear('shard_club', 'fabricator', 1, { regolith: 4, flint: 4 }),
   gear('flint_spear', 'fabricator', 1, { biomass: 4, flint: 6 }),
   gear('bolt_caster', 'fabricator', 1, { biomass: 8, chitin: 6, flint: 4 }),

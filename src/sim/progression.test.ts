@@ -18,11 +18,8 @@ const rich = (): Progress => ({
 });
 
 describe('catalogue', () => {
-  it('every gear but the multitool has exactly one recipe, and every recipe only uses known items', () => {
-    for (const id of GEAR_IDS) {
-      if (id === 'multitool') continue;
-      expect(() => gearRecipe(id)).not.toThrow();
-    }
+  it('every gear has a recipe, and every recipe only uses known items', () => {
+    for (const id of GEAR_IDS) expect(() => gearRecipe(id)).not.toThrow();
     for (const r of RECIPES) for (const item of Object.keys(r.cost)) expect(item in ITEMS).toBe(true);
     for (const p of Object.values(PIECES)) for (const item of Object.keys(p.cost)) expect(item in ITEMS).toBe(true);
     for (const b of BOSS_IDS) for (const item of Object.keys(BOSS_INFO[b].offering)) expect(item in ITEMS).toBe(true);

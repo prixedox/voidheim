@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { ACID_LEVEL } from '../sim/terrain';
 import type { Item } from '../sim/items';
 import type { BossId } from '../sim/bosses';
-import type { Damage } from '../sim/gear';
+import { totalDamage, type Damage } from '../sim/gear';
 import { resistedDamage, staggerAmount } from '../sim/combat';
 import {
   BOSS_CREATURE, CREATURES, pickSpawn, rollCreatureDrops, rollStars, SPAWNS, starDamage, starHp,
@@ -90,7 +90,7 @@ export interface EnemyContext {
   isBreathable: (x: number, z: number) => boolean;
   resolveCollision: (x: number, z: number, radius: number, feetY: number) => { x: number; z: number };
   pieceNear: (x: number, z: number, range: number) => BuiltPiece | null;
-  hitPiece: (p: BuiltPiece, damage: number) => void;
+  hitPiece: (p: BuiltPiece, damage: number, attacker: Enemy) => void;
   hitPlayer: (damage: Damage, by: string, attacker: Enemy | null) => void;
   poisonPlayer: (seconds: number) => void;
   event: (e: EnemyEvent, at: { x: number; z: number }) => void;
@@ -454,7 +454,7 @@ export class Enemies {
       if (e.windup > 0) return;
       e.windup = null;
       if (e.windupTarget) {
-        if (e.windupTarget.hp > 0) ctx.hitPiece(e.windupTarget, def.damage.blunt ?? def.damage.slash ?? def.damage.pierce ?? 10);
+        if (e.windupTarget.hp > 0) ctx.hitPiece(e.windupTarget, totalDamage(starDamage(def.damage, e.stars)), e);
         e.windupTarget = null;
       } else if (def.behaviour === 'exploder') {
         if (dist < 4) ctx.poisonPlayer(8);

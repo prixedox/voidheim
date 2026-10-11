@@ -1,17 +1,26 @@
 // DOM HUD. Thin: takes state, writes DOM. No game rules here.
-import { canAfford, formatCost, ITEMS, RECIPES, TOOL_ORDER, TOOLS, type Inventory, type Item, type Progress } from '../sim/items';
-import { PIECE_ORDER, PIECES, type PieceKind } from '../sim/build';
-import { FOODS, isFood, type ActiveFood } from '../sim/food';
+import { formatCost, canAfford, type Inventory } from '../sim/items';
+import { CATEGORY_ORDER, PIECE_DEFS, PIECE_KINDS, type PieceCategory, type PieceKind } from '../sim/build';
+import { ITEMS } from '../sim/items';
+import { FOODS, type ActiveFood } from '../sim/food';
+import { GEAR, maxDurability, type GearInstance } from '../sim/gear';
+import { STATUS_INFO, type DerivedStatus, type Timed, type TimedStatus } from '../sim/status';
 import type { Vitals } from '../sim/vitals';
 
-function el<T extends HTMLElement = HTMLElement>(id: string): T {
+export function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`HUD element #${id} missing from index.html`);
   return node as T;
 }
 
-const pct = (v: number, max: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const pct = (v: number, max: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export const CATEGORY_NAMES: Record<PieceCategory, string> = { structure: 'Structure', crafting: 'Crafting', furniture: 'Furniture', utility: 'Utility' };
+
+export function piecesIn(category: PieceCategory): PieceKind[] {
+  return PIECE_KINDS.filter((k) => PIECE_DEFS[k].category === category);
+}
 
 export class Hud {
   private readonly root = el('hud');
@@ -19,7 +28,8 @@ export class Hud {
   private readonly st = el('st-fill');
   private readonly o2 = el('o2-fill');
   private readonly o2Label = el('o2-label');
-  private readonly inventory = el('inventory');
+  private readonly weight = el('weight');
+  private readonly statuses = el('statuses');
   private readonly hotbar = el('hotbar');
   private readonly buildbar = el('buildbar');
   private readonly log = el('log');
@@ -29,17 +39,16 @@ export class Hud {
   private readonly bossName = el('boss-name');
   private readonly bossFill = el('boss-fill');
   private readonly vignette = el('vignette');
-  private readonly craft = el('craft');
-  private readonly recipes = el('recipes');
-  private readonly invPanel = el('inventory-panel');
-  private readonly invItems = el('inventory-items');
   private readonly foods = el('foods');
   private readonly prompt = el('prompt');
   private readonly banner = el('banner');
+  private readonly hint = el('hint');
+  private readonly hintText = el('hint-text');
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastInventoryKey = '';
+  private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private lastHotbarKey = '';
   private lastBuildKey = '';
+  private lastStatusKey = '';
 
   show(): void {
     this.root.hidden = false;
@@ -58,52 +67,72 @@ export class Hud {
     this.vignette.style.opacity = '0.9';
   }
 
-  setInventory(inv: Inventory): void {
-    const key = JSON.stringify(inv);
-    if (key === this.lastInventoryKey) return;
-    this.lastInventoryKey = key;
-    const rows = (Object.keys(ITEMS) as Item[])
-      .filter((i) => (inv[i] ?? 0) > 0)
-      .map((i) => `<div class="row"><span>${ITEMS[i]}</span><span>${inv[i]}</span></div>`);
-    this.inventory.innerHTML = rows.length ? rows.join('') : '<div class="empty">Inventory empty</div>';
+  setWeight(weight: number, max: number): void {
+    const text = `⚖ ${Math.round(weight)} / ${max}`;
+    if (this.weight.textContent !== text) this.weight.textContent = text;
+    this.weight.classList.toggle('over', weight > max);
+  }
+
+  setStatuses(timed: Timed, active: DerivedStatus[]): void {
+    const list: [string, number | null][] = [
+      ...(Object.entries(timed) as [TimedStatus, number][]).map(([k, v]): [string, number | null] => [k, v]),
+      ...active.map((k): [string, number | null] => [k, null]),
+    ];
+    const key = list.map(([k, v]) => `${k}${v === null ? '' : Math.ceil(v)}`).join();
+    if (key === this.lastStatusKey) return;
+    this.lastStatusKey = key;
+    this.statuses.innerHTML = list
+      .map(([k, v]) => {
+        const info = STATUS_INFO[k as TimedStatus];
+        return `<div class="status ${info.good ? 'good' : 'bad'}" title="${info.name}: ${info.text}"><b>${info.icon}</b> ${info.name}${v === null ? '' : ` <small>${mmss(v)}</small>`}</div>`;
+      })
+      .join('');
   }
 
   setFoods(foods: ActiveFood[]): void {
     this.foods.innerHTML = foods
-      .map((f) => `<div class="food">${ITEMS[f.item]} <small>${mmss(f.remaining)}</small></div>`)
+      .map((f) => `<div class="food">${ITEMS[f.item].name} <small>${mmss(f.remaining)}</small><i style="width:${pct(f.remaining, FOODS[f.item].duration)}"></i></div>`)
       .join('');
   }
 
-  setHotbar(p: Progress): void {
-    const key = `${p.tools.join()}|${p.equipped}`;
+  /** Hotbar: the first eight hand/offhand items you carry, in pickup order. */
+  setHotbar(items: GearInstance[], equipped: number[]): void {
+    const key = `${items.map((g) => `${g.uid}:${g.quality}:${Math.round(g.durability)}`).join()}|${equipped.join()}`;
     if (key === this.lastHotbarKey) return;
     this.lastHotbarKey = key;
-    this.hotbar.innerHTML = TOOL_ORDER.map((id, i) => {
-      const owned = p.tools.includes(id);
-      const cls = `slot${p.equipped === id ? ' active' : ''}${owned ? '' : ' locked'}`;
-      return `<div class="${cls}"><span class="key">${i + 1}</span> ${owned ? TOOLS[id].name : '—'}</div>`;
-    }).join('');
+    this.hotbar.innerHTML = items
+      .map((g, i) => {
+        const def = GEAR[g.id];
+        const dur = g.durability / maxDurability(def, g.quality);
+        const cls = `slot${equipped.includes(g.uid) ? ' active' : ''}${g.durability <= 0 ? ' broken' : ''}`;
+        return `<div class="${cls}"><span class="key">${i + 1}</span> ${def.name}${g.quality > 1 ? ` <small>★${g.quality}</small>` : ''}<div class="dur"><i style="width:${dur * 100}%"></i></div></div>`;
+      })
+      .join('');
   }
 
-  setBuildBar(visible: boolean, selected: PieceKind, inv: Inventory): void {
+  setBuildBar(visible: boolean, category: PieceCategory, selected: PieceKind, inv: Inventory, info: string): void {
     this.buildbar.hidden = !visible;
     if (!visible) return;
-    const key = `${selected}|${JSON.stringify(inv)}`;
+    const key = `${category}|${selected}|${JSON.stringify(inv)}|${info}`;
     if (key === this.lastBuildKey) return;
     this.lastBuildKey = key;
-    this.buildbar.innerHTML = PIECE_ORDER.map((kind, i) => {
-      const piece = PIECES[kind];
-      const cls = `slot${kind === selected ? ' active' : ''}${canAfford(inv, piece.cost) ? '' : ' locked'}`;
-      return `<div class="${cls}"><span class="key">${i + 1}</span> ${piece.name}<div class="cost">${formatCost(piece.cost)}</div></div>`;
-    }).join('');
+    const tabs = CATEGORY_ORDER.map((c) => `<span class="tab${c === category ? ' active' : ''}">${CATEGORY_NAMES[c]}</span>`).join('');
+    const pieces = piecesIn(category)
+      .map((kind) => {
+        const p = PIECE_DEFS[kind];
+        const cls = `slot${kind === selected ? ' active' : ''}${canAfford(inv, p.cost) ? '' : ' locked'}`;
+        return `<div class="${cls}">${p.name}<div class="cost">${formatCost(p.cost)}</div></div>`;
+      })
+      .join('');
+    this.buildbar.innerHTML = `<div class="tabs"><small>Z/C</small> ${tabs}</div><div class="pieces">${pieces}</div><div class="build-info">${info}</div>`;
   }
 
   message(text: string): void {
     const line = document.createElement('div');
     line.textContent = text;
     this.log.append(line);
-    setTimeout(() => line.remove(), 4000);
-    while (this.log.children.length > 6) this.log.firstElementChild?.remove();
+    setTimeout(() => line.remove(), 5000);
+    while (this.log.children.length > 7) this.log.firstElementChild?.remove();
   }
 
   showBanner(text: string, seconds = 3.5): void {
@@ -111,6 +140,14 @@ export class Hud {
     this.banner.hidden = false;
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
     this.bannerTimer = setTimeout(() => (this.banner.hidden = true), seconds * 1000);
+  }
+
+  /** HUGIN-7, the pod's AI, pipes up with a tip. */
+  showHint(text: string): void {
+    this.hintText.textContent = text;
+    this.hint.hidden = false;
+    if (this.hintTimer) clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => (this.hint.hidden = true), 12000);
   }
 
   setPrompt(text: string | null): void {
@@ -126,76 +163,8 @@ export class Hud {
   setBoss(boss: { name: string; hp: number; max: number } | null): void {
     this.boss.hidden = boss === null;
     if (!boss) return;
-    if (this.bossName.textContent !== boss.name) this.bossName.textContent = boss.name.toUpperCase();
+    const name = boss.name.toUpperCase();
+    if (this.bossName.textContent !== name) this.bossName.textContent = name;
     this.bossFill.style.width = pct(boss.hp, boss.max);
-  }
-
-  // ---------- panels ----------
-
-  get panelOpen(): boolean {
-    return !this.craft.hidden || !this.invPanel.hidden;
-  }
-
-  get craftOpen(): boolean {
-    return !this.craft.hidden;
-  }
-
-  get inventoryOpen(): boolean {
-    return !this.invPanel.hidden;
-  }
-
-  closePanels(): void {
-    this.craft.hidden = true;
-    this.invPanel.hidden = true;
-  }
-
-  openCraft(p: Progress, onCraft: (recipeId: string) => void): void {
-    this.closePanels();
-    this.craft.hidden = false;
-    this.renderRecipes(p, onCraft);
-  }
-
-  renderRecipes(p: Progress, onCraft: (recipeId: string) => void): void {
-    this.recipes.replaceChildren(
-      ...RECIPES.map((r) => {
-        const btn = document.createElement('button');
-        btn.className = 'recipe';
-        const owned = r.output.kind === 'tool' && p.tools.includes(r.output.tool);
-        btn.disabled = owned || !canAfford(p.inventory, r.cost);
-        btn.innerHTML = `<b>${r.name}${owned ? ' (owned)' : ''}</b><span class="cost">${formatCost(r.cost)}</span><span class="desc">${r.description}</span>`;
-        btn.addEventListener('click', () => onCraft(r.id));
-        return btn;
-      }),
-    );
-  }
-
-  openInventory(inv: Inventory, onUse: (item: Item) => void): void {
-    this.closePanels();
-    this.invPanel.hidden = false;
-    this.renderInventory(inv, onUse);
-  }
-
-  renderInventory(inv: Inventory, onUse: (item: Item) => void): void {
-    const items = (Object.keys(ITEMS) as Item[]).filter((i) => (inv[i] ?? 0) > 0);
-    if (items.length === 0) {
-      this.invItems.innerHTML = '<p class="hint">Nothing carried.</p>';
-      return;
-    }
-    this.invItems.replaceChildren(
-      ...items.map((item) => {
-        const row = document.createElement('div');
-        row.className = 'item-row';
-        const usable = item === 'medkit' || isFood(item);
-        const info = isFood(item) ? ` <small class="hint">+${FOODS[item].health} hp / +${FOODS[item].stamina} st</small>` : '';
-        row.innerHTML = `<span>${ITEMS[item]}${info}</span><span>×${inv[item]}</span>`;
-        const btn = document.createElement('button');
-        btn.textContent = isFood(item) ? 'Eat' : 'Use';
-        btn.disabled = !usable;
-        if (!usable) btn.style.visibility = 'hidden';
-        btn.addEventListener('click', () => onUse(item));
-        row.append(btn);
-        return row;
-      }),
-    );
   }
 }

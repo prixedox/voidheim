@@ -35,7 +35,7 @@ export const NODE_DEFS: Record<NodeKind, NodeDef> = {
   rock: { label: 'Boulder', hp: 40, method: 'mine', tier: 0, drops: [{ item: 'regolith', qty: 3 }, { item: 'flint', qty: 1, chance: 0.3 }], radius: 1.0, respawn: 400 },
   flint: { label: 'Shard Flint', hp: 0, method: 'pick', tier: 0, drops: [{ item: 'flint', qty: 2 }], radius: 0, respawn: 600 },
   berry: { label: 'Glowberry Bush', hp: 0, method: 'pick', tier: 0, drops: [{ item: 'glowberry', qty: 3 }], radius: 0, respawn: 600 },
-  sporetree: { label: 'Sporewood Tree', hp: 120, method: 'chop', tier: 1, drops: [{ item: 'sporewood', qty: 5 }, { item: 'resin', qty: 2, chance: 0.6 }], radius: 0.9, respawn: 900 },
+  sporetree: { label: 'Sporewood Tree', hp: 120, method: 'chop', tier: 0, drops: [{ item: 'sporewood', qty: 5 }, { item: 'resin', qty: 2, chance: 0.6 }], radius: 0.9, respawn: 900 },
   ferrite: { label: 'Ferrite Vein', hp: 80, method: 'mine', tier: 1, drops: [{ item: 'ferrite', qty: 3 }], radius: 1.1, respawn: 900 },
   stannite: { label: 'Stannite Vein', hp: 80, method: 'mine', tier: 1, drops: [{ item: 'stannite', qty: 2 }], radius: 1.1, respawn: 900 },
   oxyfern: { label: 'Oxyfern', hp: 0, method: 'pick', tier: 0, drops: [{ item: 'oxyfern', qty: 2 }], radius: 0, respawn: 600 },
