@@ -1,6 +1,7 @@
 // Fauna: per-biome rosters with behaviours and star levels, projectiles, toxic clouds, POI guards,
 // spore nests, taming, raids, and the five scripted bosses.
 import * as THREE from 'three';
+import { blocksClimb } from '../sim/terraform';
 import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
 import type { Item } from '../sim/items';
@@ -432,7 +433,10 @@ export class Enemies {
     // Leeches stay in the acid.
     if (def.aquatic === undefined || this.world.inAcid(wantX, wantZ)) {
       const feet = this.world.height(e.x, e.z);
-      const moved = ctx.resolveCollision(wantX, wantZ, def.radius, feet);
+      let moved = ctx.resolveCollision(wantX, wantZ, def.radius, feet);
+      // Creatures can't climb walls dug or raised into the terrain: moats work.
+      const run = Math.hypot(moved.x - e.x, moved.z - e.z);
+      if (!e.flying && blocksClimb(feet, this.world.height(moved.x, moved.z), run, this.world.edited(e.x, e.z) || this.world.edited(moved.x, moved.z))) moved = { x: e.x, z: e.z };
       const intended = speed * ctx.dt;
       const progress = Math.hypot(moved.x - e.x, moved.z - e.z);
       e.blockedFor = intended > 0 && progress < intended * 0.3 && (chasing || e.raidTarget) ? e.blockedFor + ctx.dt : 0;

@@ -34,14 +34,22 @@ const good: SaveData = {
   hints: ['start'],
   statuses: { rested: 300 },
   spawn: { x: 4, z: 5 },
+  terrain: { d: [1000, -20, 1001, 7], p: [1000] },
 };
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
 const badProgress = (patch: object) => bad({ progress: { ...good.progress, ...patch } });
 
-describe('save v3', () => {
+describe('save v4', () => {
   it('round-trips', () => {
     expect(parseSave(JSON.stringify(good))).toEqual(good);
+  });
+
+  it('reads v3 saves as having untouched terrain; rejects bad terrain edits', () => {
+    const { terrain: _, ...v3 } = good;
+    expect(parseSave(JSON.stringify({ ...v3, version: 3 })).terrain).toEqual({ d: [], p: [] });
+    expect(() => parseSave(bad({ terrain: { d: [1, 2, 3], p: [] } }))).toThrow(/pairs/);
+    expect(() => parseSave(bad({ terrain: { d: [], p: [-1] } }))).toThrow(/paved key/);
   });
 
   it('rejects tampered data with a pointed message', () => {

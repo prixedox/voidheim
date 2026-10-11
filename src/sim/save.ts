@@ -14,8 +14,9 @@ import {
   canCook, canPlant, canSmelt, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS,
   type PieceState,
 } from './stations';
+import { decodeEdits, type SavedEdits } from './terraform';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** `y` is the height the piece was built at; null for v1 pieces, which the game re-derives at ground level. */
 /** `open` is set only on open doors. */
@@ -81,6 +82,8 @@ export interface SaveData {
   statuses: Timed;
   /** Respawn point set by sleeping in a bed; null means the crash pod. */
   spawn: { x: number; z: number } | null;
+  /** Dug, raised, levelled and paved ground (see terraform.ts). */
+  terrain: SavedEdits;
 }
 
 function fail(path: string, expected: string): never {
@@ -343,9 +346,17 @@ function timedStatuses(v: unknown): Timed {
 
 const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [] };
 
-/** Fresh-world defaults for everything v3 tracks that older saves don't. */
-export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn'> {
-  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null };
+/** Fresh-world defaults for everything v4 tracks that older saves don't. */
+export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {
+  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null, terrain: { d: [], p: [] } };
+}
+
+function terrainEdits(v: unknown): SavedEdits {
+  const o = obj(v, 'terrain');
+  const saved = { d: arr(o.d, 'terrain.d') as number[], p: arr(o.p, 'terrain.p') as number[] };
+  // Throws with the offending entry if anything is malformed.
+  decodeEdits(saved);
+  return saved;
 }
 
 // ---------- migration from v1 / v2 ----------
@@ -416,7 +427,8 @@ export function parseSave(json: string): SaveData {
     return migrate(root);
   }
   if (root.version === 2) return migrate(root);
-  if (root.version !== SAVE_VERSION) fail('version', `1, 2 or ${SAVE_VERSION}`);
+  // v3 is v4 without terrain edits.
+  if (root.version !== 3 && root.version !== SAVE_VERSION) fail('version', `1, 2, 3 or ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -463,5 +475,6 @@ export function parseSave(json: string): SaveData {
     }),
     statuses: timedStatuses(root.statuses),
     spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
+    terrain: root.version === 3 ? { d: [], p: [] } : terrainEdits(root.terrain),
   };
 }

@@ -82,6 +82,7 @@ export const ARMOR_TINT: Record<string, number> = {
 
 const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' }>> = {
   multitool: { color: P.slate, shape: 'tool' },
+  terraformer: { color: P.mint, glow: true, shape: 'tool' },
   shard_club: { color: P.slate, shape: 'club' },
   flint_spear: { color: P.slate, shape: 'spear' },
   bolt_caster: { color: P.rust, shape: 'caster' },

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, type AstronautParts } from './models';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -29,6 +29,7 @@ import type { Settings } from '../sim/settings';
 import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { pieceFootprint, PIECES } from '../sim/build';
+import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
@@ -46,6 +47,10 @@ const DODGE_STAMINA = 20;
 const DODGE_TIME = 0.4;
 const DODGE_SPEED = 9;
 const ATTACK_COOLDOWN = 0.5;
+/** The Terraformer works on the ground this far in front of you. */
+const TERRAFORM_REACH = 2.4;
+/** Keep the crash pod's pad intact. */
+const POD_PAD_RADIUS = 7;
 const HEAVY_COOLDOWN = 1.0;
 const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
@@ -144,6 +149,8 @@ export class Game {
   dodgeT = 0;
   readonly dodgeDir = new THREE.Vector3();
   riding: BuiltPiece | null = null;
+  terraformMode: TerraformMode = 'dig';
+  private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
   private restTimer = 0;
   /** Stamina regen pauses briefly after any spend (Valheim), so you can't swing forever. */
@@ -182,6 +189,13 @@ export class Game {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
 
     this.world = new World(save.seed);
+    const edits = decodeEdits(save.terrain);
+    this.world.setEdits(edits, editedChunks(edits));
+    this.brushRing.visible = false;
+    // Drawn over the ground it marks, so bumps and pits never hide it.
+    (this.brushRing.material as THREE.Material).depthTest = false;
+    this.brushRing.renderOrder = 2;
+    this.world.scene.add(this.brushRing);
     this.enemies = new Enemies(this.world);
     this.base = new Base(this.world);
     this.weather = new Weather(this.world.scene);
@@ -387,8 +401,16 @@ export class Game {
     if (moving) {
       move.normalize();
       const next = this.collide(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS, this.pos.y);
-      this.pos.x = THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
-      this.pos.z = THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      const nx = THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
+      const nz = THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      // Dug and raised walls can't be walked up; a jump that already carries your feet over the lip can.
+      const toGround = this.world.height(nx, nz);
+      const wall = blocksClimb(this.world.height(this.pos.x, this.pos.z), toGround, Math.hypot(nx - this.pos.x, nz - this.pos.z),
+        this.world.edited(this.pos.x, this.pos.z) || this.world.edited(nx, nz));
+      if (!wall || this.pos.y >= toGround - 0.05) {
+        this.pos.x = nx;
+        this.pos.z = nz;
+      }
       if (this.dodgeT <= 0) {
         const target = this.blocking ? this.camYaw + Math.PI : Math.atan2(move.x, move.z);
         this.facing += Math.atan2(Math.sin(target - this.facing), Math.cos(target - this.facing)) * Math.min(1, dt * 12);
@@ -420,6 +442,50 @@ export class Game {
 
     const bob = moving && this.grounded ? Math.abs(Math.sin(this.walkCycle)) * 0.06 : 0;
     this.placeAvatar(bob);
+    this.updateBrushRing();
+  }
+
+  private terraformerInHand(): boolean {
+    return this.weapon()?.id === 'terraformer' && !this.building.active;
+  }
+
+  private brushPoint(): { x: number; z: number } {
+    const f = this.camYaw + Math.PI;
+    return { x: this.pos.x + Math.sin(f) * TERRAFORM_REACH, z: this.pos.z + Math.cos(f) * TERRAFORM_REACH };
+  }
+
+  private updateBrushRing(): void {
+    this.brushRing.visible = this.terraformerInHand() && !this.panels.open;
+    if (!this.brushRing.visible) return;
+    this.hint('terraform', 'Terraformer: LMB shapes the ground inside the ring, T switches dig / raise / level / pave. Creatures can\'t climb walls you dig: a moat 2 m deep keeps raids out.');
+    const p = this.brushPoint();
+    this.brushRing.position.set(p.x, this.world.height(p.x, p.z) + 0.08, p.z);
+  }
+
+  private terraform(g: GearInstance): void {
+    const mode = this.terraformMode;
+    const costs = mode === 'raise' || mode === 'pave';
+    if (costs && count(this.progress.inventory, 'regolith') < 1) return this.hud.message(`${mode === 'raise' ? 'Raising' : 'Paving'} needs regolith.`);
+    const spent = spendStamina(this.vitals, (GEAR.terraformer.stamina ?? 5) * staminaMultiplier(this.skills, 'mining'));
+    if (!spent) return this.hud.message('Too exhausted to dig.');
+    const p = this.brushPoint();
+    const result = applyBrush(this.world.edits, {
+      mode, x: p.x, z: p.z,
+      target: this.world.height(this.pos.x, this.pos.z),
+      base: (x, z) => this.world.baseHeight(x, z),
+      blocked: (x, z) => this.world.inAcid(x, z) || Math.hypot(x, z) < POD_PAD_RADIUS,
+    });
+    this.attackCd = ATTACK_COOLDOWN;
+    if (result.changed === 0) return this.hud.message(this.world.inAcid(p.x, p.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
+    this.vitals = spent;
+    this.swing = 0.3;
+    this.facing = this.camYaw + Math.PI;
+    this.world.setEdits(result.edits, result.chunks);
+    if (mode === 'dig') this.gain('regolith', 1);
+    if (costs) this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
+    this.wearGear(g.uid, 1);
+    this.train('mining', 0.2);
+    this.play('harvest');
   }
 
   private placeAvatar(bob: number): void {
@@ -702,6 +768,7 @@ export class Game {
 
   attack(heavy: boolean): void {
     const g = this.weapon();
+    if (g?.id === 'terraformer' && !heavy) return this.terraform(g);
     const def = g ? GEAR[g.id] : null;
     if (def?.ammo) return this.shoot(g as GearInstance);
     const heavyDef = heavy ? def?.heavy : undefined;
@@ -1218,6 +1285,10 @@ export class Game {
     if (code === 'KeyQ') this.useMedkit();
     if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
     if (code === 'KeyB') this.building.setActive(!this.building.active);
+    if (code === 'KeyT' && this.terraformerInHand()) {
+      this.terraformMode = TERRAFORM_MODES[(TERRAFORM_MODES.indexOf(this.terraformMode) + 1) % TERRAFORM_MODES.length];
+      this.hud.message(`Terraformer: ${this.terraformMode}`);
+    }
     if (this.building.active) return this.building.onKey(code);
     const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
     if (digit < 0) return;
@@ -1265,6 +1336,7 @@ export class Game {
       hints: [...this.hints],
       statuses: this.timed,
       spawn: this.spawn,
+      terrain: encodeEdits(this.world.edits),
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));

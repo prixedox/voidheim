@@ -31,6 +31,7 @@ npm run build   # static build in dist/
 | Map (click to pin, right-click to unpin) | M |
 | Medkit | Q |
 | Build mode | B, then wheel piece, Z/C category, R rotate, LMB place, X dismantle, V repair |
+| Terraformer mode (dig / raise / level / pave) | T, with the Terraformer in hand |
 | Pause / settings | Esc |
 
 ## The ladder
@@ -68,6 +69,8 @@ Beyond the wastes the void storm tears at anything that wanders in.
   encumbrance are shown as statuses. Drifters can be tamed with glowberries; fed pairs breed.
 - **Death**: everything you carry drops in a cache where you fell (yellow marker); you respawn at your bunk.
 - **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
+- **Terrain**: the Terraformer digs (yields regolith), raises, levels and paves the ground. Creatures can't
+  climb the steep walls you dig or raise, so a moat about 2 m deep keeps raids out.
 - HUGIN-7, the pod's AI, gives one-time tips as you meet new things.
 
 Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebuilt at ground level).
