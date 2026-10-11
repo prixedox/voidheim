@@ -331,7 +331,8 @@ export class Game {
     }
 
     const biome = this.world.biome(this.pos.x, this.pos.z);
-    const breathable = this.base.isBreathable(this.pos.x, this.pos.z);
+    // Dungeons still have air: their old scrubbers run (a plan deviation; see the phase 1 notes).
+    const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
 
     this.base.step(dt);
