@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { biomeAt, terrainHeight, WORLD_HALF } from './terrain';
 import { lairPosition } from './bosses';
 import { add, blocksTeleport, canAfford, inventoryWeight, pay, refund } from './items';
-import { newVitals, spendStamina, stepVitals } from './vitals';
+import { calmInput, newVitals, spendStamina, stepVitals } from './vitals';
 import { snapPiece, samePlacement } from './build';
 
 describe('terrain', () => {
@@ -57,19 +57,26 @@ describe('inventory', () => {
 describe('vitals', () => {
   it('drains oxygen outside, refills inside, suffocates at zero', () => {
     const v = newVitals(100);
-    const out = stepVitals(v, { dt: 10, breathable: false, sprinting: false });
+    const out = stepVitals(v, calmInput(10, false, false));
     expect(out.oxygen).toBeLessThan(100);
-    expect(stepVitals(out, { dt: 10, breathable: true, sprinting: false }).oxygen).toBe(100);
+    expect(stepVitals(out, calmInput(10, true, false)).oxygen).toBe(100);
     const empty = { ...v, oxygen: 0 };
-    expect(stepVitals(empty, { dt: 2, breathable: false, sprinting: false }).health).toBe(90);
+    expect(stepVitals(empty, calmInput(2, false, false)).health).toBe(90);
   });
 
   it('sprinting drains stamina and oxygen faster', () => {
     const v = newVitals(100);
-    const walk = stepVitals(v, { dt: 1, breathable: false, sprinting: false });
-    const run = stepVitals(v, { dt: 1, breathable: false, sprinting: true });
+    const walk = stepVitals(v, calmInput(1, false, false));
+    const run = stepVitals(v, calmInput(1, false, true));
     expect(run.oxygen).toBeLessThan(walk.oxygen);
     expect(run.stamina).toBeLessThan(walk.stamina);
+  });
+
+  it('statuses: hazards hurt, poison blocks regen, encumbrance drains stamina', () => {
+    const v = { ...newVitals(100), health: 50, stamina: 50 };
+    expect(stepVitals(v, { ...calmInput(1, false, false), dps: 5 }).health).toBe(45);
+    expect(stepVitals(v, { ...calmInput(1, true, false), healthRegenAllowed: false }).health).toBe(50);
+    expect(stepVitals(v, { ...calmInput(1, false, false), encumbered: true }).stamina).toBeLessThan(50);
   });
 
   it('spendStamina returns null when exhausted', () => {

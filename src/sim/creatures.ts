@@ -1,0 +1,129 @@
+// Creature stats, resistances, loot, star levels and spawn tables. Pure.
+import type { Damage } from './gear';
+import type { Resistances } from './combat';
+import type { Drop } from './nodes';
+import type { Biome } from './terrain';
+import type { BossId } from './bosses';
+import type { Item } from './items';
+
+export type CreatureKind =
+  | 'skitter' | 'drifter' | 'sporeling' | 'brute' | 'stalker' | 'leech' | 'blob' | 'husk'
+  | 'ice_stalker' | 'golem' | 'shardback' | 'scavenger'
+  | 'mother' | 'elder' | 'leviathan' | 'wyrm' | 'queen';
+
+/**
+ * melee: chase and bite. ranged: keep distance and shoot, bite if cornered. passive: graze, flee when hurt.
+ * exploder: rush in and burst into a toxic cloud. boss: scripted in enemies.ts.
+ */
+export type Behaviour = 'melee' | 'ranged' | 'passive' | 'exploder' | 'boss';
+
+export interface CreatureDef {
+  name: string;
+  hp: number;
+  damage: Damage;
+  speed: number;
+  radius: number;
+  reach: number;
+  behaviour: Behaviour;
+  resist: Resistances;
+  drops: Drop[];
+  /** Ranged attack: projectile damage, speed, preferred distance. */
+  ranged?: { damage: Damage; speed: number; keepAway: number; every: number };
+  /** Only moves inside acid. */
+  aquatic?: true;
+  /** Spawns in groups of this size. */
+  pack?: number;
+  /** Height of the star badge. */
+  height: number;
+}
+
+const trophy = (item: Item): Drop => ({ item, qty: 1, chance: 0.1 });
+
+export const CREATURES: Record<CreatureKind, CreatureDef> = {
+  skitter: { name: 'Skitter', hp: 22, damage: { slash: 6 }, speed: 5.4, radius: 0.5, reach: 1.5, behaviour: 'melee', resist: {}, height: 1.3,
+    drops: [{ item: 'chitin', qty: 1 }, { item: 'protein', qty: 1, chance: 0.5 }, trophy('trophy_skitter')] },
+  drifter: { name: 'Drifter', hp: 30, damage: {}, speed: 6.5, radius: 0.7, reach: 1.5, behaviour: 'passive', resist: {}, height: 2.4,
+    drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }, { item: 'trophy_drifter', qty: 1, chance: 0.5 }] },
+  sporeling: { name: 'Sporeling', hp: 40, damage: { blunt: 6 }, speed: 4, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { plasma: 1.5, toxin: 0 }, height: 1.4,
+    ranged: { damage: { toxin: 9 }, speed: 14, keepAway: 10, every: 2.6 },
+    drops: [{ item: 'resin', qty: 1, chance: 0.5 }, { item: 'spore_seed', qty: 1, chance: 0.5 }, trophy('trophy_sporeling')] },
+  brute: { name: 'Brute', hp: 110, damage: { blunt: 18 }, speed: 3.6, radius: 1.0, reach: 2.4, behaviour: 'melee', resist: { slash: 0.75 }, height: 2.6,
+    drops: [{ item: 'chitin', qty: 3 }, { item: 'protein', qty: 2 }, trophy('trophy_brute')] },
+  stalker: { name: 'Stalker', hp: 60, damage: { slash: 14 }, speed: 7.2, radius: 0.5, reach: 1.8, behaviour: 'melee', resist: { pierce: 0.75 }, height: 2.6,
+    drops: [{ item: 'hide', qty: 1 }, { item: 'chitin', qty: 2 }, trophy('trophy_stalker')] },
+  leech: { name: 'Leech', hp: 55, damage: { pierce: 6, toxin: 10 }, speed: 4, radius: 0.5, reach: 1.6, behaviour: 'melee', aquatic: true, resist: { toxin: 0 }, height: 1,
+    drops: [{ item: 'ooze', qty: 2 }, trophy('trophy_leech')] },
+  blob: { name: 'Blob', hp: 60, damage: { toxin: 10 }, speed: 3.2, radius: 0.9, reach: 1.6, behaviour: 'exploder', resist: { toxin: 0, slash: 0.5, pierce: 0.5, blunt: 2 }, height: 2,
+    drops: [{ item: 'ooze', qty: 2 }, trophy('trophy_blob')] },
+  husk: { name: 'Husk', hp: 140, damage: { slash: 22 }, speed: 3.4, radius: 0.5, reach: 2, behaviour: 'melee', resist: { pierce: 0.5, blunt: 1.5, toxin: 0 }, height: 2.3,
+    drops: [{ item: 'fossil_bone', qty: 1, chance: 0.3 }, { item: 'salvage', qty: 1, chance: 0.3 }, trophy('trophy_husk')] },
+  ice_stalker: { name: 'Ice Stalker', hp: 90, damage: { slash: 22 }, speed: 7, radius: 0.7, reach: 1.8, behaviour: 'melee', pack: 3, resist: { frost: 0, plasma: 1.5 }, height: 2,
+    drops: [{ item: 'frost_pelt', qty: 1 }, { item: 'frost_meat', qty: 1 }, trophy('trophy_ice_stalker')] },
+  golem: { name: 'Stone Golem', hp: 600, damage: { blunt: 60 }, speed: 2.4, radius: 1.4, reach: 3.5, behaviour: 'melee', resist: { pierce: 0.25, slash: 0.5, blunt: 1.5, frost: 0 }, height: 4.4,
+    drops: [{ item: 'argentite_ore', qty: 4 }, { item: 'obsidian', qty: 3 }, trophy('trophy_golem')] },
+  shardback: { name: 'Shardback', hp: 220, damage: { pierce: 30 }, speed: 4.2, radius: 1.0, reach: 2.2, behaviour: 'melee', resist: { pierce: 0.5, slash: 0.5, blunt: 1.5 }, height: 2.2,
+    drops: [{ item: 'shardback_plate', qty: 2 }, trophy('trophy_shardback')] },
+  scavenger: { name: 'Scavenger', hp: 120, damage: { slash: 25 }, speed: 4.6, radius: 0.5, reach: 1.8, behaviour: 'ranged', resist: { plasma: 1.5 }, height: 2,
+    ranged: { damage: { blunt: 25 }, speed: 18, keepAway: 12, every: 3 },
+    drops: [{ item: 'shard_totem', qty: 1, chance: 0.15 }, { item: 'crystal', qty: 1, chance: 0.3 }, trophy('trophy_scavenger')] },
+  mother: { name: 'Brood Mother', hp: 600, damage: { slash: 18 }, speed: 3.4, radius: 2.0, reach: 3.2, behaviour: 'boss', resist: { pierce: 1.25 }, height: 4.5,
+    drops: [{ item: 'mandible', qty: 1 }, { item: 'chitin', qty: 6 }, { item: 'protein', qty: 4 }] },
+  elder: { name: 'Mycelial Elder', hp: 1800, damage: { blunt: 35 }, speed: 1.4, radius: 2.4, reach: 4.5, behaviour: 'boss', resist: { slash: 0.5, pierce: 0.5, plasma: 2, toxin: 0 }, height: 12,
+    drops: [{ item: 'spore_key', qty: 1 }, { item: 'sporewood', qty: 10 }, { item: 'ancient_spore', qty: 2 }] },
+  leviathan: { name: 'Bloated Leviathan', hp: 3000, damage: { blunt: 45 }, speed: 2.2, radius: 3.4, reach: 5, behaviour: 'boss', resist: { slash: 0.25, pierce: 0.25, blunt: 1.5, toxin: 0 }, height: 7.5,
+    drops: [{ item: 'leviathan_gland', qty: 1 }, { item: 'ooze', qty: 10 }] },
+  wyrm: { name: 'Frost Wyrm', hp: 4500, damage: { slash: 55 }, speed: 5, radius: 2.4, reach: 5, behaviour: 'boss', resist: { frost: 0, plasma: 1.5 }, height: 6,
+    drops: [{ item: 'wyrm_scale', qty: 2 }, { item: 'frost_pelt', qty: 4 }] },
+  queen: { name: 'Hive Queen', hp: 6000, damage: { pierce: 60 }, speed: 4.3, radius: 2.6, reach: 4.5, behaviour: 'boss', resist: { slash: 0.75, plasma: 1.5 }, height: 5.5,
+    drops: [{ item: 'hive_core', qty: 1 }, { item: 'chitin', qty: 10 }] },
+};
+
+export const BOSS_CREATURE: Record<BossId, CreatureKind> = {
+  brood_mother: 'mother', elder: 'elder', leviathan: 'leviathan', wyrm: 'wyrm', queen: 'queen',
+};
+
+export const MAX_STARS = 2;
+
+/** Stars multiply HP by (1 + stars), damage by 1.5^stars, and loot by (1 + stars). */
+export function starHp(def: CreatureDef, stars: number): number {
+  return def.hp * (1 + stars);
+}
+
+export function starDamage(d: Damage, stars: number): Damage {
+  const k = Math.pow(1.5, stars);
+  return Object.fromEntries(Object.entries(d).map(([t, v]) => [t, (v as number) * k])) as Damage;
+}
+
+export function rollStars(rand: () => number, night: boolean): number {
+  const boost = night ? 2 : 1;
+  const r = rand();
+  if (r < 0.03 * boost) return 2;
+  if (r < 0.15 * boost) return 1;
+  return 0;
+}
+
+export function rollCreatureDrops(def: CreatureDef, stars: number, rand: () => number): [Item, number][] {
+  const mult = 1 + stars;
+  return def.drops.filter((d) => d.chance === undefined || rand() < d.chance).map((d) => [d.item, d.qty * mult]);
+}
+
+/** Weighted roster per biome; night swaps in nastier mixes. Caps are how many roam near you at once. */
+export const SPAWNS: Record<Biome, { day: [CreatureKind, number][]; night: [CreatureKind, number][]; cap: [number, number] }> = {
+  plains: { day: [['skitter', 50], ['drifter', 50]], night: [['skitter', 100]], cap: [3, 6] },
+  forest: { day: [['sporeling', 35], ['brute', 15], ['stalker', 15], ['skitter', 15], ['drifter', 20]], night: [['sporeling', 30], ['stalker', 40], ['brute', 30]], cap: [4, 7] },
+  marsh: { day: [['leech', 30], ['blob', 30], ['husk', 40]], night: [['blob', 30], ['husk', 70]], cap: [5, 8] },
+  frost: { day: [['ice_stalker', 85], ['golem', 15]], night: [['ice_stalker', 100]], cap: [4, 7] },
+  wastes: { day: [['shardback', 35], ['scavenger', 30], ['brute', 35]], night: [['shardback', 50], ['brute', 50]], cap: [6, 9] },
+  edge: { day: [], night: [], cap: [0, 0] },
+};
+
+export function pickSpawn(table: [CreatureKind, number][], roll: number): CreatureKind | null {
+  if (table.length === 0) return null;
+  const total = table.reduce((s, [, w]) => s + w, 0);
+  let acc = 0;
+  for (const [k, w] of table) {
+    acc += w / total;
+    if (roll < acc) return k;
+  }
+  return table[table.length - 1][0];
+}

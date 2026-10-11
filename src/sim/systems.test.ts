@@ -195,3 +195,19 @@ describe('settings', () => {
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
   });
 });
+
+describe('statuses', () => {
+  it('times out, antitox blocks poison, environment derives cold vs freezing', async () => {
+    const { applyTimed, derived, effects, stepTimed } = await import('./status');
+    let t = applyTimed({}, 'poisoned', 5);
+    expect(effects(t, []).dps).toBe(3);
+    t = stepTimed(t, 6);
+    expect(t).toEqual({});
+    expect(applyTimed({ antitox: 10 }, 'poisoned', 5)).toEqual({ antitox: 10 });
+    const env = { frost: true, night: false, blizzard: false, warm: false, sheltered: false, encumbered: false, inVoid: false };
+    expect(derived(env)).toEqual(['cold']);
+    expect(derived({ ...env, night: true })).toEqual(['freezing']);
+    expect(derived({ ...env, night: true, warm: true })).toEqual([]);
+    expect(effects({ rested: 10 }, []).xpMult).toBe(1.5);
+  });
+});

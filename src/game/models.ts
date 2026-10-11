@@ -1,7 +1,10 @@
-// Low-poly mesh factories. Everything is built from primitives — no asset files.
+// Low-poly mesh factories. Everything is built from primitives plus the shared surface textures.
 import * as THREE from 'three';
-import { GRID, WALL_HEIGHT, type PieceKind } from '../sim/build';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, STALK, SUIT } from './textures';
+import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
+import type { GearId } from '../sim/gear';
+import type { NodeKind } from '../sim/nodes';
+import type { CreatureKind } from '../sim/creatures';
+import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT } from './textures';
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
@@ -32,116 +35,385 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
   return m;
 }
 
-export function makeAstronaut(): { root: THREE.Group; tool: THREE.Group } {
-  const root = new THREE.Group();
-  const suit = std(0xf2f0ea, { ...SUIT });
-  const trim = std(0xff7a1a);
-  root.add(mesh(new THREE.CapsuleGeometry(0.38, 0.7, 4, 8), suit, 0, 0.9, 0));
-  root.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), suit, 0, 1.65, 0));
-  root.add(mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI), glow(0x40d8ff, 0.8), 0, 1.66, 0.14));
-  root.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), trim, 0, 1.05, -0.38)); // O2 pack
-  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), suit, -0.22, 0.35, 0));
-  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), suit, 0.22, 0.35, 0));
-  const tool = new THREE.Group();
-  tool.position.set(0.48, 1.05, 0.15);
-  root.add(tool);
-  return { root, tool };
+// ---------- player ----------
+
+export interface AstronautParts {
+  root: THREE.Group;
+  /** Right hand: weapons and tools. */
+  tool: THREE.Group;
+  /** Left hand: shields. */
+  offhand: THREE.Group;
+  helmet: THREE.MeshStandardMaterial;
+  torso: THREE.MeshStandardMaterial;
+  legs: THREE.MeshStandardMaterial;
+  cloak: THREE.Mesh;
 }
 
-const TOOL_COLORS: Record<string, number> = {
-  multitool: 0x9aa3ad,
-  ferrite_drill: 0xb5643c,
-  plasma_cutter: 0x52f2c6,
-  crystal_lance: 0xc77dff,
+export function makeAstronaut(): AstronautParts {
+  const root = new THREE.Group();
+  const helmet = std(0xf2f0ea, { ...SUIT });
+  const torso = std(0xf2f0ea, { ...SUIT });
+  const legs = std(0xf2f0ea, { ...SUIT });
+  const trim = std(0xff7a1a);
+  root.add(mesh(new THREE.CapsuleGeometry(0.38, 0.7, 4, 8), torso, 0, 0.9, 0));
+  root.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), helmet, 0, 1.65, 0));
+  root.add(mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI), glow(0x40d8ff, 0.8), 0, 1.66, 0.14));
+  root.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), trim, 0, 1.05, -0.38));
+  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, -0.22, 0.35, 0));
+  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, 0.22, 0.35, 0));
+  const cloak = mesh(new THREE.BoxGeometry(0.75, 1.1, 0.06), std(0xd8e4ff, { ...HIDE }), 0, 0.85, -0.58);
+  cloak.rotation.x = 0.12;
+  cloak.visible = false;
+  root.add(cloak);
+  const tool = new THREE.Group();
+  tool.position.set(0.48, 1.05, 0.15);
+  const offhand = new THREE.Group();
+  offhand.position.set(-0.5, 1.0, 0.2);
+  root.add(tool, offhand);
+  return { root, tool, offhand, helmet, torso, legs, cloak };
+}
+
+/** Armor tint by the tier of what is worn in that slot (null = bare suit). */
+export const ARMOR_TINT: Record<string, number> = {
+  hide: 0xb08a5e, duralloy: 0xc79a52, ironite: 0x8c97a6, frost: 0xd8ecff, crystal: 0xb48cff,
 };
 
-export function makeToolMesh(toolId: string): THREE.Object3D {
+// ---------- gear ----------
+
+const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' }>> = {
+  multitool: { color: 0x9aa3ad, shape: 'tool' },
+  shard_club: { color: 0x7d7a86, shape: 'club' },
+  flint_spear: { color: 0x9a9aa8, shape: 'spear' },
+  bolt_caster: { color: 0x6b5a48, shape: 'caster' },
+  mandible_pick: { color: 0xd8c8a8, shape: 'pick' },
+  duralloy_axe: { color: 0xc79a52, shape: 'axe' },
+  duralloy_pick: { color: 0xc79a52, shape: 'pick' },
+  duralloy_blade: { color: 0xc79a52, shape: 'blade' },
+  duralloy_mace: { color: 0xc79a52, shape: 'club' },
+  ironite_pick: { color: 0x8c97a6, shape: 'pick' },
+  ironite_sword: { color: 0x8c97a6, shape: 'blade' },
+  ironite_maul: { color: 0x8c97a6, shape: 'club' },
+  ironite_lance: { color: 0x8c97a6, shape: 'spear' },
+  argentite_blade: { color: 0xbfe6ff, glow: true, shape: 'blade' },
+  argentite_pick: { color: 0xbfe6ff, shape: 'pick' },
+  crystal_lance: { color: 0xc77dff, glow: true, shape: 'spear' },
+  void_blade: { color: 0x9b5cff, glow: true, shape: 'blade' },
+};
+
+export function makeGearMesh(id: GearId): THREE.Object3D {
   const g = new THREE.Group();
-  const color = TOOL_COLORS[toolId] ?? 0xffffff;
-  const length = toolId === 'crystal_lance' ? 1.6 : 0.8;
-  g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 6), std(0x333840), 0, 0, 0));
-  const head = mesh(new THREE.BoxGeometry(0.1, length, 0.1), toolId === 'multitool' ? std(color) : glow(color, 0.9), 0, length / 2 + 0.15, 0);
-  g.add(head);
+  if (id === 'duralloy_buckler' || id === 'tower_shield') {
+    const tower = id === 'tower_shield';
+    const shield = mesh(
+      tower ? new THREE.BoxGeometry(0.8, 1.3, 0.08) : new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10),
+      std(tower ? 0x8c97a6 : 0xc79a52, { ...FLOOR_PLATE }),
+    );
+    if (!tower) shield.rotation.x = Math.PI / 2;
+    g.add(shield);
+    return g;
+  }
+  const look = GEAR_LOOK[id] ?? { color: 0xffffff, shape: 'tool' as const };
+  const head = look.glow ? glow(look.color, 0.9) : std(look.color, { roughness: 0.5 });
+  const grip = std(0x333840);
+  const handle = (len: number) => mesh(new THREE.CylinderGeometry(0.04, 0.04, len, 6), grip, 0, len / 2 - 0.1, 0);
+  switch (look.shape) {
+    case 'blade':
+      g.add(handle(0.35), mesh(new THREE.BoxGeometry(0.08, 0.95, 0.03), head, 0, 0.75, 0), mesh(new THREE.BoxGeometry(0.28, 0.05, 0.06), grip, 0, 0.27, 0));
+      break;
+    case 'club':
+      g.add(handle(0.8), mesh(new THREE.DodecahedronGeometry(0.2, 0), head, 0, 0.8, 0));
+      break;
+    case 'spear':
+      g.add(handle(1.6), mesh(new THREE.ConeGeometry(0.07, 0.4, 5), head, 0, 1.65, 0));
+      break;
+    case 'pick': {
+      g.add(handle(0.8));
+      const p = mesh(new THREE.BoxGeometry(0.7, 0.08, 0.08), head, 0, 0.75, 0);
+      g.add(p, mesh(new THREE.ConeGeometry(0.05, 0.2, 4), head, 0.4, 0.75, 0));
+      break;
+    }
+    case 'axe':
+      g.add(handle(0.8), mesh(new THREE.BoxGeometry(0.3, 0.25, 0.04), head, 0.15, 0.72, 0));
+      break;
+    case 'caster':
+      g.add(mesh(new THREE.BoxGeometry(0.1, 0.12, 0.6), head, 0, 0.1, 0.1), mesh(new THREE.BoxGeometry(0.7, 0.05, 0.05), grip, 0, 0.12, 0.35));
+      break;
+    default:
+      g.add(handle(0.4), mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), head, 0, 0.55, 0));
+  }
   g.rotation.x = Math.PI / 2.6;
   return g;
 }
 
-export type NodeKind = 'shroom' | 'rock' | 'ferrite' | 'crystal';
+// ---------- resource nodes (instanced) ----------
+
+export interface NodePart {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  matrix: THREE.Matrix4;
+}
+
+const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1): NodePart => ({
+  geometry, material,
+  matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s)),
+});
+
+const ROCK_MAT = std(0xffffff, { ...ROCK });
+/** Instanced nodes using this material get a per-biome tint. */
+export const NODE_ROCK_MATERIAL: THREE.Material = ROCK_MAT;
 
 const nodeMats = {
   stalk: std(0xcfb8e8, { ...STALK }),
   cap: glow(0xff4fd8, 0.6),
-  rock: std(0x8a8494, { ...ROCK }),
-  ferrite: std(0x6b5048, { ...ROCK }),
-  ferriteVein: glow(0xff8a3d, 1.2),
-  crystal: new THREE.MeshStandardMaterial({
-    color: 0x7af0ff,
-    emissive: 0x2ab8ff,
-    emissiveIntensity: 1.4,
-    transparent: true,
-    opacity: 0.85,
-    flatShading: true,
-  }),
+  treeStalk: std(0xa48ccf, { ...STALK }),
+  treeCap: glow(0x7d4fff, 0.45),
+  rock: ROCK_MAT,
+  vein: (c: number) => glow(c, 1.2),
+  crystal: new THREE.MeshStandardMaterial({ color: 0x7af0ff, emissive: 0x2ab8ff, emissiveIntensity: 1.4, transparent: true, opacity: 0.85, flatShading: true }),
+  leaf: std(0x3f8f6a),
+  berry: glow(0x7cf5ff, 1.2),
+  pod: glow(0xff9ae6, 0.8),
+  fern: glow(0x52f2a6, 0.5),
+  moss: std(0x5d6b3a),
+  tuber: std(0xa8784e),
+  salvage: std(0xb07a52, { ...RUST, metalness: 0.2 }),
+  egg: std(0xe6f2ff, { roughness: 0.3 }),
+  bone: std(0xe0d4b8, { ...ROCK }),
+  obsidian: std(0x241c33, { roughness: 0.2 }),
 };
 
-export function makeNode(kind: NodeKind, scale: number): THREE.Group {
-  const g = new THREE.Group();
+/** Parts for one node of each kind, in node-local space (scale 1). Instanced by World. */
+export function nodeParts(kind: NodeKind): NodePart[] {
   switch (kind) {
-    case 'shroom': {
-      const h = 2.5 + scale * 2;
-      g.add(mesh(new THREE.CylinderGeometry(0.18, 0.3, h, 6), nodeMats.stalk, 0, h / 2, 0));
-      g.add(mesh(new THREE.SphereGeometry(1 + scale * 0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.cap, 0, h - 0.1, 0));
-      break;
-    }
+    case 'shroom':
+      return [part(new THREE.CylinderGeometry(0.18, 0.3, 3.5, 6), nodeMats.stalk, 0, 1.75), part(new THREE.SphereGeometry(1.3, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.cap, 0, 3.4)];
+    case 'sporetree':
+      return [
+        part(new THREE.CylinderGeometry(0.5, 0.9, 11, 7), nodeMats.treeStalk, 0, 5.5),
+        part(new THREE.SphereGeometry(4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.treeCap, 0, 10.6),
+        part(new THREE.SphereGeometry(2.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.treeCap, 1.5, 6.5, 0.5, 0, 0, -0.5),
+      ];
     case 'rock':
-      g.add(mesh(new THREE.DodecahedronGeometry(0.8 + scale * 0.5, 0), nodeMats.rock, 0, 0.4, 0));
-      break;
+      return [part(new THREE.DodecahedronGeometry(1.1, 0), nodeMats.rock, 0, 0.4)];
+    case 'obsidian':
+      return [part(new THREE.OctahedronGeometry(1.2, 0), nodeMats.obsidian, 0, 0.6, 0, 0.3, 0, 0.2)];
     case 'ferrite':
-      g.add(mesh(new THREE.DodecahedronGeometry(0.9 + scale * 0.4, 0), nodeMats.ferrite, 0, 0.5, 0));
-      g.add(mesh(new THREE.OctahedronGeometry(0.35, 0), nodeMats.ferriteVein, 0.4, 0.9, 0.3));
-      g.add(mesh(new THREE.OctahedronGeometry(0.25, 0), nodeMats.ferriteVein, -0.5, 0.7, -0.2));
-      break;
+    case 'stannite':
+    case 'argentite': {
+      const c = kind === 'ferrite' ? 0xff8a3d : kind === 'stannite' ? 0x9ef0c8 : 0xd8f0ff;
+      return [
+        part(new THREE.DodecahedronGeometry(1.15, 0), nodeMats.rock, 0, 0.5),
+        part(new THREE.OctahedronGeometry(0.35, 0), nodeMats.vein(c), 0.45, 0.95, 0.3),
+        part(new THREE.OctahedronGeometry(0.25, 0), nodeMats.vein(c), -0.55, 0.75, -0.2),
+      ];
+    }
+    case 'salvage':
+      return [
+        part(new THREE.BoxGeometry(1.6, 0.7, 1.1), nodeMats.salvage, 0, 0.35, 0, 0, 0.3, 0.1),
+        part(new THREE.CylinderGeometry(0.3, 0.3, 1.4, 6), nodeMats.salvage, 0.4, 0.9, 0.1, 0.5, 0, 1.2),
+      ];
     case 'crystal':
-      for (let i = 0; i < 4; i++) {
-        const c = mesh(new THREE.ConeGeometry(0.3, 1.8 + scale + i * 0.3, 5), nodeMats.crystal, (i % 2) * 0.5 - 0.25, 0.9, (i >> 1) * 0.5 - 0.25);
-        c.rotation.set((i - 1.5) * 0.25, i, (i % 2 ? 1 : -1) * 0.2);
-        g.add(c);
-      }
-      break;
+      return [0, 1, 2, 3].map((i) => part(new THREE.ConeGeometry(0.3, 2.1 + i * 0.3, 5), nodeMats.crystal, (i % 2) * 0.5 - 0.25, 0.9, (i >> 1) * 0.5 - 0.25, (i - 1.5) * 0.25, i, (i % 2 ? 1 : -1) * 0.2));
+    case 'flint':
+      return [part(new THREE.TetrahedronGeometry(0.25, 0), nodeMats.rock, 0, 0.12), part(new THREE.TetrahedronGeometry(0.18, 0), nodeMats.rock, 0.25, 0.08, 0.1, 1, 0, 0)];
+    case 'berry':
+      return [part(new THREE.IcosahedronGeometry(0.6, 0), nodeMats.leaf, 0, 0.5), part(new THREE.IcosahedronGeometry(0.12, 0), nodeMats.berry, 0.35, 0.8, 0.2), part(new THREE.IcosahedronGeometry(0.12, 0), nodeMats.berry, -0.3, 0.7, -0.25)];
+    case 'oxyfern':
+      return [0, 1, 2].map((i) => part(new THREE.ConeGeometry(0.12, 1.1, 4), nodeMats.fern, Math.cos(i * 2.1) * 0.15, 0.5, Math.sin(i * 2.1) * 0.15, Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3));
+    case 'sporepod':
+      return [part(new THREE.CylinderGeometry(0.05, 0.08, 0.6, 5), nodeMats.stalk, 0, 0.3), part(new THREE.SphereGeometry(0.22, 7, 5), nodeMats.pod, 0, 0.65)];
+    case 'moss':
+      return [part(new THREE.SphereGeometry(0.5, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.moss)];
+    case 'tuber':
+      return [part(new THREE.ConeGeometry(0.25, 0.7, 5), nodeMats.leaf, 0, 0.35), part(new THREE.SphereGeometry(0.2, 6, 4), nodeMats.tuber, 0, 0.05)];
+    case 'egg':
+      return [part(new THREE.SphereGeometry(0.45, 9, 7), nodeMats.egg, 0, 0.55, 0, 0, 0, 0, 1)];
+    case 'bone':
+      return [part(new THREE.CylinderGeometry(0.08, 0.1, 1, 5), nodeMats.bone, 0, 0.1, 0, 0, 0, Math.PI / 2), part(new THREE.SphereGeometry(0.14, 5, 4), nodeMats.bone, 0.5, 0.1)];
   }
-  return g;
 }
 
-export type CreatureKind = 'skitter' | 'brute' | 'mother' | 'queen';
+// ---------- creatures ----------
 
-export function makeCreature(kind: CreatureKind): THREE.Group {
-  const g = new THREE.Group();
-  const body = std({ skitter: 0x4d8a3a, brute: 0x7a3a64, mother: 0x9a5e28, queen: 0x3e2452 }[kind], { ...HIDE });
-  const eye = glow(kind === 'queen' ? 0xff2244 : kind === 'mother' ? 0xff8a3d : 0xfff04a, 2);
-  const s = { skitter: 0.6, brute: 1.3, mother: 2.2, queen: 3 }[kind];
-  g.add(mesh(new THREE.SphereGeometry(0.7 * s, 8, 6), body, 0, 0.8 * s, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.45 * s, 8, 6), body, 0, 0.95 * s, 0.75 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eye, -0.18 * s, 1.1 * s, 1.12 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eye, 0.18 * s, 1.1 * s, 1.12 * s));
+function bug(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material): void {
+  g.add(mesh(new THREE.SphereGeometry(0.7 * s, 8, 6), bodyMat, 0, 0.8 * s, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.45 * s, 8, 6), bodyMat, 0, 0.95 * s, 0.75 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eyeMat, -0.18 * s, 1.1 * s, 1.12 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eyeMat, 0.18 * s, 1.1 * s, 1.12 * s));
   for (let i = 0; i < 6; i++) {
     const side = i < 3 ? -1 : 1;
-    const leg = mesh(new THREE.CylinderGeometry(0.05 * s, 0.03 * s, 1.1 * s, 4), body, side * 0.7 * s, 0.4 * s, ((i % 3) - 1) * 0.45 * s);
+    const leg = mesh(new THREE.CylinderGeometry(0.05 * s, 0.03 * s, 1.1 * s, 4), bodyMat, side * 0.7 * s, 0.4 * s, ((i % 3) - 1) * 0.45 * s);
     leg.rotation.z = side * 0.9;
     g.add(leg);
   }
-  if (kind === 'mother') {
-    const sac = glow(0xffb347, 0.6);
-    for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.28 * s, 6, 5), sac, ((i % 2) - 0.5) * 0.7 * s, 0.9 * s, -0.6 * s - (i >> 1) * 0.35 * s));
+}
+
+function humanoid(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material): void {
+  g.add(mesh(new THREE.CapsuleGeometry(0.35 * s, 0.7 * s, 3, 7), bodyMat, 0, 1.1 * s, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.28 * s, 7, 6), bodyMat, 0, 1.85 * s, 0.05 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.07 * s, 5, 4), eyeMat, -0.1 * s, 1.9 * s, 0.28 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.07 * s, 5, 4), eyeMat, 0.1 * s, 1.9 * s, 0.28 * s));
+  for (const side of [-1, 1]) {
+    const arm = mesh(new THREE.CapsuleGeometry(0.1 * s, 0.7 * s, 3, 5), bodyMat, side * 0.5 * s, 1.15 * s, 0.1 * s);
+    arm.rotation.x = -0.4;
+    g.add(arm, mesh(new THREE.CapsuleGeometry(0.12 * s, 0.6 * s, 3, 5), bodyMat, side * 0.2 * s, 0.4 * s, 0));
   }
-  if (kind === 'queen') {
-    for (let i = 0; i < 5; i++) {
-      const spike = mesh(new THREE.ConeGeometry(0.25 * s * 0.4, 1.2 * s * 0.5, 5), glow(0xc77dff, 1), (i - 2) * 0.3 * s, 1.45 * s, -0.1 * s);
-      spike.rotation.x = -0.4;
-      g.add(spike);
+}
+
+function quadruped(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material, neck = 0.5): void {
+  const body = mesh(new THREE.CapsuleGeometry(0.4 * s, 1.0 * s, 4, 8), bodyMat, 0, 1.0 * s, 0);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  g.add(mesh(new THREE.SphereGeometry(0.3 * s, 7, 6), bodyMat, 0, (1.2 + neck) * s, 0.85 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.06 * s, 5, 4), eyeMat, -0.12 * s, (1.3 + neck) * s, 1.1 * s));
+  g.add(mesh(new THREE.SphereGeometry(0.06 * s, 5, 4), eyeMat, 0.12 * s, (1.3 + neck) * s, 1.1 * s));
+  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) g.add(mesh(new THREE.CylinderGeometry(0.08 * s, 0.06 * s, 0.9 * s, 5), bodyMat, x * 0.28 * s, 0.45 * s, z * 0.55 * s));
+}
+
+export function makeCreature(kind: CreatureKind): THREE.Group {
+  const g = new THREE.Group();
+  const hide = (c: number) => std(c, { ...HIDE });
+  const eyeY = glow(0xfff04a, 2);
+  switch (kind) {
+    case 'skitter': bug(g, 0.6, hide(0x4d8a3a), eyeY); break;
+    case 'brute': bug(g, 1.3, hide(0x7a3a64), eyeY); break;
+    case 'mother': {
+      bug(g, 2.2, hide(0x9a5e28), glow(0xff8a3d, 2));
+      const sac = glow(0xffb347, 0.6);
+      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.62, 6, 5), sac, ((i % 2) - 0.5) * 1.54, 1.98, -1.32 - (i >> 1) * 0.77));
+      break;
+    }
+    case 'queen': {
+      bug(g, 3, hide(0x3e2452), glow(0xff2244, 2));
+      const spikeMat = glow(0xc77dff, 1);
+      for (let i = 0; i < 5; i++) {
+        const spike = mesh(new THREE.ConeGeometry(0.3, 1.8, 5), spikeMat, (i - 2) * 0.9, 4.35, -0.3);
+        spike.rotation.x = -0.4;
+        g.add(spike);
+      }
+      break;
+    }
+    case 'drifter': {
+      quadruped(g, 1, hide(0xc8a87a), glow(0x40d8ff, 1.5));
+      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), glow(0x7af0ff, 1.5), 0, 2.1, 0.8));
+      break;
+    }
+    case 'ice_stalker': quadruped(g, 1.1, hide(0xd8ecff), glow(0x40a8ff, 2), 0.1); break;
+    case 'sporeling': {
+      g.add(mesh(new THREE.CylinderGeometry(0.25, 0.35, 0.9, 6), std(0xcfb8e8, { ...STALK }), 0, 0.45, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), glow(0xa0ff4f, 0.5), 0, 0.85, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, -0.12, 0.65, 0.27), mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, 0.12, 0.65, 0.27));
+      break;
+    }
+    case 'stalker': humanoid(g, 1.15, hide(0x2a2f3a), glow(0x52f2c6, 2)); break;
+    case 'husk': humanoid(g, 1, hide(0x6b7458), glow(0x9eff4f, 1.5)); break;
+    case 'scavenger': {
+      humanoid(g, 0.85, hide(0x8a5a3a), glow(0xff4f4f, 2));
+      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), std(0xd8c8a8, { ...ROCK }), 0, 1.6, 0.25));
+      break;
+    }
+    case 'golem': {
+      const rock = std(0x8a90a0, { ...ROCK });
+      g.add(mesh(new THREE.BoxGeometry(1.6, 1.8, 1.1), rock, 0, 2.4, 0), mesh(new THREE.BoxGeometry(0.8, 0.7, 0.7), rock, 0, 3.6, 0.1));
+      for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.6, 2, 0.6), rock, side * 1.1, 2.0, 0), mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), rock, side * 0.45, 0.7, 0));
+      g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), glow(0x7af0ff, 1.5), 0.4, 3.4, -0.4), mesh(new THREE.SphereGeometry(0.12, 5, 4), glow(0x7af0ff, 2), 0, 3.7, 0.46));
+      break;
+    }
+    case 'shardback': {
+      bug(g, 1.1, hide(0x5a2a2a), eyeY);
+      for (let i = 0; i < 4; i++) {
+        const c = mesh(new THREE.ConeGeometry(0.25, 1, 4), nodeMats.crystal, (i - 1.5) * 0.3, 1.5, -0.1);
+        c.rotation.z = (i - 1.5) * 0.3;
+        g.add(c);
+      }
+      break;
+    }
+    case 'leech': {
+      const body = hide(0x3a4a2a);
+      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.35 - i * 0.05, 7, 5), body, 0, 0.3, 0.5 - i * 0.45));
+      g.add(mesh(new THREE.TorusGeometry(0.2, 0.06, 4, 8), glow(0xff4f4f, 1), 0, 0.3, 0.8));
+      break;
+    }
+    case 'blob': {
+      g.add(mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8aff4f, emissive: 0x2a8a10, emissiveIntensity: 0.6, transparent: true, opacity: 0.75, roughness: 0.2 }), 0, 0.9, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(0x2aff10, 1.5), 0, 0.9, 0));
+      break;
+    }
+    case 'elder': {
+      const trunk = std(0x7a5aa8, { ...STALK });
+      g.add(mesh(new THREE.CylinderGeometry(1.2, 2, 8, 8), trunk, 0, 4, 0));
+      g.add(mesh(new THREE.SphereGeometry(5, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), glow(0x7d4fff, 0.5), 0, 7.6, 0));
+      for (const side of [-1, 1]) {
+        const arm = mesh(new THREE.CylinderGeometry(0.4, 0.6, 5, 6), trunk, side * 2.2, 4.5, 0.8);
+        arm.rotation.z = side * 0.9;
+        g.add(arm);
+      }
+      g.add(mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(0xa0ff4f, 2), -0.6, 6, 1.3), mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(0xa0ff4f, 2), 0.6, 6, 1.3));
+      break;
+    }
+    case 'leviathan': {
+      g.add(mesh(new THREE.SphereGeometry(3.4, 12, 9), new THREE.MeshStandardMaterial({ color: 0x6a8a3a, emissive: 0x203a10, emissiveIntensity: 0.6, roughness: 0.4, ...HIDE }), 0, 3, 0));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const t = mesh(new THREE.CylinderGeometry(0.3, 0.15, 3.5, 5), hide(0x4a5a2a), Math.cos(a) * 3, 0.9, Math.sin(a) * 3);
+        t.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
+        g.add(t);
+      }
+      for (const x of [-1, 0, 1]) g.add(mesh(new THREE.SphereGeometry(0.4, 6, 5), glow(0xffe14f, 2), x * 0.9, 4.3, 2.8));
+      break;
+    }
+    case 'wyrm': {
+      const scale = hide(0xbfe0ff);
+      const body = mesh(new THREE.CapsuleGeometry(1.1, 4, 5, 9), scale, 0, 2.4, 0);
+      body.rotation.x = Math.PI / 2;
+      const neck = mesh(new THREE.CapsuleGeometry(0.5, 2.2, 4, 7), scale, 0, 3.6, 3);
+      neck.rotation.x = 0.9;
+      g.add(body, neck, mesh(new THREE.ConeGeometry(0.7, 1.8, 6), scale, 0, 4.4, 4.6));
+      const tail = mesh(new THREE.ConeGeometry(0.6, 4, 6), scale, 0, 2.2, -4.2);
+      tail.rotation.x = -Math.PI / 2;
+      g.add(tail);
+      const wing = new THREE.MeshStandardMaterial({ color: 0x9ec8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, flatShading: true });
+      for (const side of [-1, 1]) {
+        const w = mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 1.5), new THREE.Vector3(side * 6, 1.2, -0.5), new THREE.Vector3(0, 0, -1.8)]), wing, side * 0.8, 3, 0);
+        w.geometry.computeVertexNormals();
+        w.name = side < 0 ? 'wingL' : 'wingR';
+        g.add(w);
+      }
+      g.add(mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(0x40a8ff, 2.5), -0.35, 4.6, 4.7), mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(0x40a8ff, 2.5), 0.35, 4.6, 4.7));
+      break;
     }
   }
   return g;
 }
+
+/** Floating star badges over upgraded creatures. */
+export function makeStars(n: number, height: number): THREE.Group {
+  const g = new THREE.Group();
+  const mat = glow(0xffd84f, 2);
+  for (let i = 0; i < n; i++) g.add(mesh(new THREE.OctahedronGeometry(0.14, 0), mat, (i - (n - 1) / 2) * 0.35, height, 0));
+  return g;
+}
+
+// ---------- projectiles ----------
+
+export type ProjectileKind = 'bolt' | 'spore' | 'acid' | 'ice' | 'rock' | 'blood';
+
+export function makeProjectile(kind: ProjectileKind): THREE.Mesh {
+  const looks: Record<ProjectileKind, [THREE.BufferGeometry, number]> = {
+    bolt: [new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4), 0xffe6a8],
+    spore: [new THREE.SphereGeometry(0.22, 6, 5), 0xa0ff4f],
+    acid: [new THREE.SphereGeometry(0.3, 6, 5), 0x6aff2a],
+    ice: [new THREE.OctahedronGeometry(0.3, 0), 0x9ed8ff],
+    rock: [new THREE.DodecahedronGeometry(0.4, 0), 0x8a90a0],
+    blood: [new THREE.SphereGeometry(0.25, 6, 5), 0xff3355],
+  };
+  const [geo, color] = looks[kind];
+  const m = new THREE.Mesh(geo, glow(color, kind === 'rock' ? 0.2 : 1.5));
+  if (kind === 'bolt') m.rotation.x = Math.PI / 2;
+  return m;
+}
+
+// ---------- base pieces ----------
 
 const pieceMats = {
   floor: std(0x9aa2b0, { roughness: 0.6, ...FLOOR_PLATE }),
@@ -150,41 +422,77 @@ const pieceMats = {
   dark: std(0x5a6270, { roughness: 0.6, ...FLOOR_PLATE }),
   o2: glow(0x40d8ff, 1.5),
   screen: glow(0x52f2c6, 1.2),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9ed8ff, transparent: true, opacity: 0.35, roughness: 0.1 }),
+  timber: std(0xa48ccf, { ...STALK }),
+  spike: std(0xd8d0e0, { ...ROCK }),
+  fabric: std(0xc8a87a, { ...HIDE }),
+  fire: glow(0xff7a2a, 2),
+  lamp: glow(0x7cf5ff, 2),
+  soil: std(0x4a3a2a),
+  portal: new THREE.MeshStandardMaterial({ color: 0xc77dff, emissive: 0x7d4fff, emissiveIntensity: 1.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
+  rust: std(0xb07a52, { ...RUST }),
 };
+
+/** The child that animates or changes per state: door panel, heater flame, plot crop, portal surface. */
+export const PIECE_PART = { panel: 'panel', flame: 'flame', crop: 'crop', surface: 'surface' } as const;
 
 export function makePiece(kind: PieceKind): THREE.Group {
   const g = new THREE.Group();
+  const W = WALL_HEIGHT;
   switch (kind) {
     case 'floor':
       g.add(mesh(new THREE.BoxGeometry(GRID, 0.2, GRID), pieceMats.floor, 0, 0.1, 0));
       break;
     case 'wall':
-      g.add(mesh(new THREE.BoxGeometry(GRID, 2.6, 0.3), pieceMats.wall, 0, 1.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, W, 0.3), pieceMats.wall, 0, W / 2, 0));
       g.add(mesh(new THREE.BoxGeometry(GRID, 0.12, 0.32), pieceMats.stripe, 0, 2.1, 0));
+      break;
+    case 'half_wall':
+      g.add(mesh(new THREE.BoxGeometry(GRID, 1.3, 0.3), pieceMats.wall, 0, 0.65, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.08, 0.32), pieceMats.stripe, 0, 1.25, 0));
+      break;
+    case 'window_wall':
+      g.add(mesh(new THREE.BoxGeometry(GRID, 1.0, 0.3), pieceMats.wall, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.6, 0.3), pieceMats.wall, 0, W - 0.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), pieceMats.wall, -0.85, 1.5, 0), mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), pieceMats.wall, 0.85, 1.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.4, 1.0, 0.05), pieceMats.glass, 0, 1.5, 0));
       break;
     case 'door': {
       const frame = pieceMats.dark;
-      g.add(mesh(new THREE.BoxGeometry(0.2, WALL_HEIGHT, 0.34), frame, -GRID / 2 + 0.1, WALL_HEIGHT / 2, 0));
-      g.add(mesh(new THREE.BoxGeometry(0.2, WALL_HEIGHT, 0.34), frame, GRID / 2 - 0.1, WALL_HEIGHT / 2, 0));
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.3, 0.34), frame, 0, WALL_HEIGHT - 0.15, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), frame, -GRID / 2 + 0.1, W / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), frame, GRID / 2 - 0.1, W / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.3, 0.34), frame, 0, W - 0.15, 0));
       // Hinged on the left post; Base rotates this group to open the door.
       const panel = new THREE.Group();
-      panel.name = 'panel';
+      panel.name = PIECE_PART.panel;
       panel.position.set(-GRID / 2 + 0.2, 0, 0);
-      panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, WALL_HEIGHT - 0.3, 0.12), pieceMats.wall, (GRID - 0.4) / 2, (WALL_HEIGHT - 0.3) / 2, 0));
+      panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, W - 0.3, 0.12), pieceMats.wall, (GRID - 0.4) / 2, (W - 0.3) / 2, 0));
       panel.add(mesh(new THREE.BoxGeometry(0.5, 0.1, 0.14), pieceMats.stripe, (GRID - 0.4) / 2, 1.3, 0));
       g.add(panel);
       break;
     }
-    case 'ramp': {
-      const length = Math.hypot(GRID, WALL_HEIGHT);
-      const slab = mesh(new THREE.BoxGeometry(GRID, 0.2, length), pieceMats.floor, 0, WALL_HEIGHT / 2, 0);
+    case 'ramp':
+    case 'roof': {
+      const rise = kind === 'roof' ? ROOF_RISE : W;
+      const length = Math.hypot(GRID, rise);
+      const slab = mesh(new THREE.BoxGeometry(GRID, kind === 'roof' ? 0.12 : 0.2, length), kind === 'roof' ? pieceMats.wall : pieceMats.floor, 0, rise / 2, 0);
       // Climbs toward +z: tilt the +z end up.
-      slab.rotation.x = -Math.atan2(WALL_HEIGHT, GRID);
+      slab.rotation.x = -Math.atan2(rise, GRID);
       g.add(slab);
-      for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), pieceMats.stripe, 0, 0.2 + (i + 0.5) * (WALL_HEIGHT / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
+      if (kind === 'ramp') for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), pieceMats.stripe, 0, 0.2 + (i + 0.5) * (W / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
       break;
     }
+    case 'pillar':
+      g.add(mesh(new THREE.CylinderGeometry(0.2, 0.22, W, 6), pieceMats.timber, 0, W / 2, 0));
+      break;
+    case 'spike_wall':
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.4, 0.4), pieceMats.dark, 0, 0.2, 0));
+      for (let i = 0; i < 5; i++) {
+        const s = mesh(new THREE.ConeGeometry(0.12, 1.8, 4), pieceMats.spike, -0.8 + i * 0.4, 1.1, 0);
+        s.rotation.x = (i % 2 ? 1 : -1) * 0.5;
+        g.add(s);
+      }
+      break;
     case 'generator':
       g.add(mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.5, 8), pieceMats.dark, 0, 0.25, 0));
       g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), pieceMats.o2, 0, 1.2, 0));
@@ -195,9 +503,87 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.05), pieceMats.screen, 0, 1.1, 0.4));
       g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), pieceMats.stripe, 0.5, 1.4, -0.4));
       break;
+    case 'tool_rack':
+      g.add(mesh(new THREE.BoxGeometry(1.2, 1.4, 0.15), pieceMats.timber, 0, 0.7, 0));
+      for (let i = 0; i < 3; i++) g.add(mesh(new THREE.BoxGeometry(0.08, 0.8, 0.08), pieceMats.dark, -0.4 + i * 0.4, 0.9, 0.12));
+      break;
+    case 'power_coupler':
+      g.add(mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.2, 8), pieceMats.dark, 0, 0.6, 0));
+      g.add(mesh(new THREE.TorusGeometry(0.5, 0.06, 5, 12), pieceMats.screen, 0, 1.0, 0));
+      break;
+    case 'precision_lathe':
+      g.add(mesh(new THREE.BoxGeometry(1.2, 0.9, 0.7), pieceMats.dark, 0, 0.45, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.9, 8), pieceMats.stripe, 0, 1.05, 0));
+      break;
+    case 'smelter':
+      g.add(mesh(new THREE.CylinderGeometry(0.6, 0.75, 1.8, 8), pieceMats.dark, 0, 0.9, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), pieceMats.fire, 0, 0.4, 0.68));
+      g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 6), pieceMats.dark, 0.3, 2.2, 0));
+      break;
+    case 'stove':
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), pieceMats.dark, 0, 0.4, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.9, 0.05, 0.6), pieceMats.fire, 0, 0.83, 0));
+      break;
+    case 'forge':
+      g.add(mesh(new THREE.BoxGeometry(1.3, 1.0, 1.0), pieceMats.dark, 0, 0.5, 0));
+      g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), nodeMats.crystal, 0, 1.4, 0));
+      break;
+    case 'chest':
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.7, 0.7), pieceMats.dark, 0, 0.35, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.12, 0.06, 0.72), pieceMats.stripe, 0, 0.6, 0));
+      break;
+    case 'bed':
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.4, 1.9), pieceMats.dark, 0, 0.2, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.0, 0.15, 1.8), pieceMats.fabric, 0, 0.47, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.6, 0.12, 0.35), pieceMats.fabric, 0, 0.6, -0.6));
+      break;
+    case 'heater': {
+      g.add(mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.7, 8), pieceMats.dark, 0, 0.35, 0));
+      const flame = mesh(new THREE.ConeGeometry(0.3, 0.7, 6), pieceMats.fire, 0, 1.0, 0);
+      flame.name = PIECE_PART.flame;
+      flame.castShadow = false;
+      g.add(flame);
+      break;
+    }
+    case 'lamp':
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.8, 5), pieceMats.dark, 0, 0.9, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.22, 8, 6), pieceMats.lamp, 0, 1.9, 0));
+      break;
+    case 'table':
+      g.add(mesh(new THREE.BoxGeometry(1.2, 0.08, 0.8), pieceMats.floor, 0, 0.8, 0));
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.8, 0.08), pieceMats.dark, x * 0.5, 0.4, z * 0.3));
+      break;
+    case 'banner':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 5), pieceMats.dark, 0, 1.2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.7, 1.2, 0.03), pieceMats.fabric, 0.38, 1.7, 0));
+      break;
+    case 'portal': {
+      g.add(mesh(new THREE.TorusGeometry(1.1, 0.15, 6, 16), pieceMats.timber, 0, 1.4, 0));
+      const surface = mesh(new THREE.CircleGeometry(1.0, 16), pieceMats.portal, 0, 1.4, 0);
+      surface.name = PIECE_PART.surface;
+      surface.castShadow = false;
+      g.add(surface);
+      break;
+    }
+    case 'grow_plot': {
+      g.add(mesh(new THREE.BoxGeometry(1.8, 0.25, 1.8), pieceMats.soil, 0, 0.12, 0));
+      const crop = new THREE.Group();
+      crop.name = PIECE_PART.crop;
+      for (let i = 0; i < 4; i++) crop.add(mesh(new THREE.ConeGeometry(0.15, 0.6, 4), nodeMats.leaf, ((i % 2) - 0.5) * 0.9, 0.5, ((i >> 1) - 0.5) * 0.9));
+      crop.visible = false;
+      g.add(crop);
+      break;
+    }
+    case 'sled':
+      g.add(mesh(new THREE.BoxGeometry(1.4, 0.3, 2.4), pieceMats.dark, 0, 0.55, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.0, 0.5, 0.8), pieceMats.floor, 0, 0.9, -0.5));
+      g.add(mesh(new THREE.BoxGeometry(1.5, 0.08, 2.5), pieceMats.o2, 0, 0.3, 0));
+      break;
   }
   return g;
 }
+
+// ---------- world features ----------
 
 export function makeCrashPod(): THREE.Group {
   const g = new THREE.Group();
@@ -214,31 +600,90 @@ export function makeCrashPod(): THREE.Group {
   return g;
 }
 
-function makeBeam(color: number): THREE.Mesh {
+export function makeBeam(color: number, height = 220): THREE.Mesh {
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.6, 220, 8, 1, true),
+    new THREE.CylinderGeometry(0.6, 0.6, height, 8, 1, true),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }),
   );
-  beam.position.y = 110;
+  beam.position.y = height / 2;
   return beam;
 }
 
-export function makeNest(): { root: THREE.Group; beam: THREE.Mesh } {
+/** Boss altar: a ring of bone ribs around a plinth where the offering goes. */
+export function makeAltar(color: number): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
   const bone = std(0xd8c8a8, { ...ROCK });
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
     const rib = mesh(new THREE.ConeGeometry(0.35, 4 + (i % 3), 5), bone, Math.cos(a) * 7, 1.5, Math.sin(a) * 7);
     rib.rotation.set(Math.sin(a) * -0.5, 0, Math.cos(a) * 0.5);
     g.add(rib);
   }
-  const floor = mesh(new THREE.CircleGeometry(7, 16), std(0x3a2a1a), 0, 0.05, 0);
-  floor.rotation.x = -Math.PI / 2;
-  g.add(floor);
-  for (let i = 0; i < 6; i++) g.add(mesh(new THREE.SphereGeometry(0.5, 6, 5), glow(0xffb347, 0.5), Math.cos(i) * 3, 0.4, Math.sin(i * 2) * 3));
-  const beam = makeBeam(0xff8a3d);
+  g.add(mesh(new THREE.CylinderGeometry(1, 1.3, 1.2, 7), std(0x3a3448, { ...ROCK }), 0, 0.6, 0));
+  g.add(mesh(new THREE.OctahedronGeometry(0.35, 0), glow(color, 2), 0, 1.6, 0));
+  const beam = makeBeam(color);
   g.add(beam);
   return { root: g, beam };
+}
+
+/** Data spire: a tall alien obelisk that reveals a lair when read. */
+export function makeSpire(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.3, 0.9, 7, 5), std(0x2a2440, { ...ROCK }), 0, 3.5, 0));
+  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), glow(0x52f2c6, 2), 0, 7.6, 0));
+  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.7 - i * 0.12, 0.04, 4, 12), glow(0x52f2c6, 1), 0, 2 + i * 1.6, 0));
+  return g;
+}
+
+/** Spore nest: a pulsing mound that spawns sporelings until destroyed. */
+export function makeNest(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(1.6, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(0x5a3a6a, { ...HIDE }), 0, 0, 0));
+  for (let i = 0; i < 5; i++) g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(0xa0ff4f, 1.2), Math.cos(i * 1.3) * 1.1, 0.8 + (i % 2) * 0.4, Math.sin(i * 1.3) * 1.1));
+  return g;
+}
+
+/** Loot crate in ruins and camps. */
+export function makeCrate(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), pieceMats.rust, 0, 0.3, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.92, 0.06, 0.62), glow(0x52f2c6, 1.2), 0, 0.5, 0));
+  return g;
+}
+
+export function makeTent(): THREE.Group {
+  const g = new THREE.Group();
+  const t = mesh(new THREE.ConeGeometry(1.6, 2.4, 4), std(0x8a5a3a, { ...HIDE }), 0, 1.2, 0);
+  t.rotation.y = Math.PI / 4;
+  g.add(t);
+  return g;
+}
+
+export function makeTotem(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.6, 6), std(0x6b4a3a, { ...STALK }), 0, 1.3, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.7, 0.5, 0.3), std(0xd8c8a8, { ...ROCK }), 0, 2.4, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(0xff4f4f, 2), -0.15, 2.45, 0.16), mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(0xff4f4f, 2), 0.15, 2.45, 0.16));
+  return g;
+}
+
+/** Ruined wall section, used by outposts and vaults. */
+export function makeRuinWall(length: number, height: number): THREE.Mesh {
+  return mesh(new THREE.BoxGeometry(length, height, 0.5), pieceMats.rust, 0, height / 2, 0);
+}
+
+/** Flat square slab (vault roofs). */
+export function makeRuinSlab(size: number, thickness: number): THREE.Mesh {
+  return mesh(new THREE.BoxGeometry(size, thickness, size), pieceMats.rust, 0, thickness / 2, 0);
+}
+
+/** Vault door: sealed until the Spore Key is used. */
+export function makeVaultDoor(): THREE.Group {
+  const g = new THREE.Group();
+  const panel = mesh(new THREE.BoxGeometry(2.4, 3, 0.4), std(0x3a4a3a, { ...RUST }), 0, 1.5, 0);
+  panel.name = PIECE_PART.panel;
+  g.add(panel, mesh(new THREE.TorusGeometry(0.5, 0.08, 5, 12), glow(0xa0ff4f, 1.5), 0, 1.7, 0.22));
+  return g;
 }
 
 export function makeCache(): THREE.Group {
@@ -255,27 +700,19 @@ export function makeCache(): THREE.Group {
 }
 
 /** Ground ring that grows to warn of an area attack. */
-export function makeWarningRing(radius: number): THREE.Mesh {
+export function makeWarningRing(radius: number, color = 0xff3344): THREE.Mesh {
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(radius - 0.3, radius, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.RingGeometry(Math.max(0.1, radius - 0.3), radius, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
   );
   ring.rotation.x = -Math.PI / 2;
   return ring;
 }
 
-export function makeHive(): { root: THREE.Group; beam: THREE.Mesh } {
-  const g = new THREE.Group();
-  const shell = std(0x4a2a5c, { ...ROCK });
-  g.add(mesh(new THREE.SphereGeometry(6, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), shell, 0, 0, 0));
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const spike = mesh(new THREE.ConeGeometry(0.8, 6 + (i % 3) * 2, 5), shell, Math.cos(a) * 6.5, 2.5, Math.sin(a) * 6.5);
-    spike.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
-    g.add(spike);
-  }
-  // Beacon so the player can find it from far away.
-  const beam = makeBeam(0xc77dff);
-  g.add(beam);
-  return { root: g, beam };
+/** Lingering toxic cloud (Leviathan, blob bursts). */
+export function makeCloud(radius: number): THREE.Mesh {
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x6aff2a, transparent: true, opacity: 0.22, depthWrite: false }),
+  );
 }

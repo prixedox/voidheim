@@ -1,10 +1,15 @@
-// The player's built structures: placement heights, stacking, collision, doors, damage, O2 bubbles.
+// The player's built structures: placement heights, stacking, support, collision, stations, comfort, O2 bubbles.
 import * as THREE from 'three';
 import {
-  bordersCell, CRAFT_RADIUS, damagePiece, GENERATOR_RADIUS, GRID, pieceHalfExtents, PIECES, POD_O2_RADIUS,
-  rampHeightAt, samePlacement, WALL_HEIGHT, type PlacedPiece,
+  bordersCell, comfortLevel, computeSupport, CRAFT_RADIUS, damagePiece, EXTENSION_RADIUS, GENERATOR_RADIUS, GRID,
+  MIN_SUPPORT, pieceFootprint, pieceHeight, PIECES, POD_O2_RADIUS, samePlacement, slopeHeightAt, WALL_HEIGHT,
+  type PieceKind, type PlacedPiece, type SupportNode,
 } from '../sim/build';
-import { disposeGeometry, makePiece } from './models';
+import {
+  heaterLit, initialState, plotRipe, stepHeater, stepPlot, stepSmelter, stepStove, type PieceState,
+} from '../sim/stations';
+import type { StationLevels } from '../sim/recipes';
+import { disposeGeometry, makePiece, PIECE_PART } from './models';
 import type { World } from './world';
 
 /** Crash pod body, its built-in fabricator, and its O2 tank. */
@@ -13,17 +18,25 @@ export const POD_COLLIDERS = [
   { x: 2.8, z: 1.5, r: 0.85 },
   { x: -2.6, z: 1.4, r: 0.6 },
 ];
+const POD_FABRICATOR = POD_COLLIDERS[1];
 
 /** How far above your feet you can step (onto floors, ramps) or build (upper floors). */
 const STEP_UP = 0.7;
 const FLOOR_THICKNESS = 0.2;
 const BODY_HEIGHT = 1.8;
+/** A piece within this of the terrain counts as resting on the ground. */
+const GROUNDED_GAP = 0.35;
+const EXTENSIONS: PieceKind[] = ['tool_rack', 'power_coupler', 'precision_lathe'];
 
 export interface BuiltPiece {
   data: PlacedPiece;
   obj: THREE.Group;
   hp: number;
   open: boolean;
+  state: PieceState | undefined;
+  /** 0..1 structural support, refreshed whenever the base changes. */
+  support: number;
+  light: THREE.PointLight | null;
 }
 
 export class Base {
@@ -33,19 +46,27 @@ export class Base {
     world.scene.add(makeBubble(POD_O2_RADIUS));
   }
 
-  /** `y` is the build height; pass null to place at ground level (v1 saves). */
-  add(data: PlacedPiece, hp: number, y: number | null): BuiltPiece {
+  /** `y` is the build height; pass null to place at ground level (migrated saves). */
+  add(data: PlacedPiece, hp: number, y: number | null, state?: PieceState): BuiltPiece {
     const obj = makePiece(data.kind);
     const groundFeet = this.world.height(data.x, data.z) + 0.5;
     obj.position.set(data.x, y ?? this.supportHeight(data, groundFeet), data.z);
     obj.rotation.y = (data.rot * Math.PI) / 2;
     if (data.kind === 'generator') obj.add(makeBubble(GENERATOR_RADIUS));
+    let light: THREE.PointLight | null = null;
+    if (data.kind === 'heater' || data.kind === 'lamp') {
+      light = new THREE.PointLight(data.kind === 'heater' ? 0xff9a4a : 0x7cf5ff, data.kind === 'heater' ? 6 : 3, 14, 1.6);
+      light.position.y = data.kind === 'heater' ? 1.2 : 1.9;
+      obj.add(light);
+    }
     this.world.scene.add(obj);
-    const piece: BuiltPiece = { data, obj, hp, open: false };
+    const piece: BuiltPiece = { data, obj, hp, open: false, state: state ?? initialState(data.kind), support: 1, light };
     this.pieces.push(piece);
+    this.refreshVisuals(piece);
     return piece;
   }
 
+  /** Remove a piece. Returns nothing; callers deal with refunds and contents first. */
   remove(p: BuiltPiece): void {
     const i = this.pieces.indexOf(p);
     if (i < 0) return;
@@ -68,14 +89,14 @@ export class Base {
 
   toggleDoor(p: BuiltPiece): void {
     p.open = !p.open;
-    const panel = p.obj.getObjectByName('panel');
+    const panel = p.obj.getObjectByName(PIECE_PART.panel);
     if (!panel) throw new Error('door model has no "panel" child');
     panel.rotation.y = p.open ? -Math.PI / 2 : 0;
   }
 
   /** Same slot at (roughly) the same height is taken. */
   occupied(p: PlacedPiece, y: number): boolean {
-    return this.pieces.some((b) => samePlacement(b.data, p) && Math.abs(b.obj.position.y - y) < 1);
+    return this.pieces.some((b) => b.data.kind !== 'sled' && samePlacement(b.data, p) && Math.abs(b.obj.position.y - y) < 1);
   }
 
   nearest(x: number, z: number, maxDist: number, filter: (p: BuiltPiece) => boolean = () => true): BuiltPiece | null {
@@ -92,8 +113,12 @@ export class Base {
     return best;
   }
 
+  ofKind(kind: PieceKind): BuiltPiece[] {
+    return this.pieces.filter((p) => p.data.kind === kind);
+  }
+
   generators(): BuiltPiece[] {
-    return this.pieces.filter((p) => p.data.kind === 'generator');
+    return this.ofKind('generator');
   }
 
   isBreathable(x: number, z: number): boolean {
@@ -104,21 +129,90 @@ export class Base {
     return this.generators().some((g) => Math.hypot(x - g.data.x, z - g.data.z) < GENERATOR_RADIUS);
   }
 
-  nearFabricator(x: number, z: number): boolean {
-    const podFab = POD_COLLIDERS[1];
-    if (Math.hypot(x - podFab.x, z - podFab.z) < CRAFT_RADIUS) return true;
-    return this.pieces.some((p) => p.data.kind === 'fabricator' && Math.hypot(x - p.data.x, z - p.data.z) < CRAFT_RADIUS);
+  // ---------- stations & comfort ----------
+
+  /** Fabricator level = 1 + distinct extensions within EXTENSION_RADIUS of it. The best one in reach counts. */
+  stationLevels(x: number, z: number): StationLevels {
+    const fabs: { x: number; z: number }[] = this.ofKind('fabricator').map((p) => p.data);
+    fabs.push(POD_FABRICATOR);
+    let fabricator = 0;
+    for (const f of fabs) {
+      if (Math.hypot(x - f.x, z - f.z) > CRAFT_RADIUS) continue;
+      const ext = new Set(this.pieces.filter((p) => EXTENSIONS.includes(p.data.kind) && Math.hypot(p.data.x - f.x, p.data.z - f.z) <= EXTENSION_RADIUS).map((p) => p.data.kind));
+      fabricator = Math.max(fabricator, 1 + ext.size);
+    }
+    const near = (k: PieceKind) => (this.nearest(x, z, CRAFT_RADIUS, (p) => p.data.kind === k) ? 1 : 0);
+    return { fabricator, stove: near('stove'), forge: near('forge') };
   }
 
-  /** Highest walkable surface from floors/ramps at (x, z) reachable from feet height `feetY`. */
+  nearFabricator(x: number, z: number): boolean {
+    return this.stationLevels(x, z).fabricator > 0;
+  }
+
+  litHeaterNear(x: number, z: number, r: number): BuiltPiece | null {
+    return this.nearest(x, z, r, (p) => p.state?.kind === 'heater' && heaterLit(p.state));
+  }
+
+  /** A floor or roof overhead (between head height and a storey and a half above). */
+  covered(x: number, feetY: number, z: number): boolean {
+    return this.pieces.some((p) => {
+      if (p.data.kind !== 'floor' && p.data.kind !== 'roof') return false;
+      if (Math.abs(x - p.data.x) > GRID / 2 || Math.abs(z - p.data.z) > GRID / 2) return false;
+      const bottom = p.obj.position.y;
+      return bottom > feetY + 1.6 && bottom < feetY + WALL_HEIGHT * 1.6;
+    });
+  }
+
+  comfort(x: number, z: number): number {
+    return comfortLevel(this.pieces.map((p) => p.data), x, z);
+  }
+
+  // ---------- simulation ----------
+
+  step(dt: number): void {
+    for (const p of this.pieces) {
+      const s = p.state;
+      if (!s) continue;
+      if (s.kind === 'smelter') p.state = stepSmelter(s, dt);
+      else if (s.kind === 'stove') p.state = stepStove(s, dt);
+      else if (s.kind === 'heater') p.state = stepHeater(s, dt);
+      else if (s.kind === 'plot') p.state = stepPlot(s, dt);
+      else continue;
+      this.refreshVisuals(p);
+    }
+  }
+
+  refreshVisuals(p: BuiltPiece): void {
+    const s = p.state;
+    if (s?.kind === 'heater') {
+      const lit = heaterLit(s);
+      const flame = p.obj.getObjectByName(PIECE_PART.flame);
+      if (!flame) throw new Error('heater model has no flame');
+      flame.visible = lit;
+      if (p.light) p.light.intensity = lit ? 6 : 0;
+    }
+    if (s?.kind === 'plot') {
+      const crop = p.obj.getObjectByName(PIECE_PART.crop);
+      if (!crop) throw new Error('plot model has no crop');
+      crop.visible = s.crop !== null;
+      crop.scale.setScalar(plotRipe(s) ? 1.3 : 0.4 + 0.6 * Math.min(1, s.t / 360));
+    }
+  }
+
+  // ---------- heights ----------
+
+  /** Highest walkable surface from floors/ramps/roofs at (x, z) reachable from feet height `feetY`. */
   private builtSurfaceAt(x: number, z: number, feetY: number): number {
     let top = -Infinity;
     for (const p of this.pieces) {
       let t: number | null = null;
       if (p.data.kind === 'floor') {
         if (Math.abs(x - p.data.x) <= GRID / 2 && Math.abs(z - p.data.z) <= GRID / 2) t = p.obj.position.y + FLOOR_THICKNESS;
-      } else if (p.data.kind === 'ramp') {
-        t = rampHeightAt(p.data, p.obj.position.y, x, z);
+      } else if (p.data.kind === 'ramp' || p.data.kind === 'roof') {
+        t = slopeHeightAt(p.data, p.obj.position.y, x, z);
+      } else if (p.data.kind === 'sled' || p.data.kind === 'grow_plot') {
+        const f = pieceFootprint(p.data);
+        if (Math.abs(x - p.data.x) <= f.hx && Math.abs(z - p.data.z) <= f.hz) t = p.obj.position.y + (p.data.kind === 'sled' ? 0.7 : 0.25);
       }
       // Only step up from slightly below; otherwise you are underneath it.
       if (t !== null && feetY >= t - STEP_UP) top = Math.max(top, t);
@@ -133,30 +227,73 @@ export class Base {
   /**
    * Height a new piece sits at when the builder's feet are at `feetY`.
    * You build on the level you stand on: floors go on top of bordering walls (or next to an
-   * existing upper floor) only when that level is within reach of your feet.
+   * existing upper floor) only when that level is within reach of your feet; roofs go on top of walls.
    */
   supportHeight(p: PlacedPiece, feetY: number): number {
     const h = (dx: number, dz: number) => this.world.height(p.x + dx, p.z + dz);
     const half = GRID / 2;
     const surface = this.builtSurfaceAt(p.x, p.z, feetY);
-    if (p.kind === 'floor') {
+    if (p.kind === 'floor' || p.kind === 'roof') {
       const ground = Math.max(h(-half, -half), h(half, -half), h(-half, half), h(half, half), h(0, 0)) - 0.05;
       const levels: number[] = [];
       for (const b of this.pieces) {
-        if (bordersCell(b.data, p.x, p.z)) levels.push(b.obj.position.y + WALL_HEIGHT);
-        const neighbour = b.data.kind === 'floor' && Math.abs(b.data.x - p.x) + Math.abs(b.data.z - p.z) === GRID;
+        if (bordersCell(b.data, p.x, p.z) && b.data.kind !== 'half_wall') levels.push(b.obj.position.y + WALL_HEIGHT);
+        if (b.data.kind === 'pillar' && Math.abs(b.data.x - p.x) <= half && Math.abs(b.data.z - p.z) <= half) levels.push(b.obj.position.y + WALL_HEIGHT);
+        const neighbour = (b.data.kind === 'floor' || b.data.kind === 'roof') && Math.abs(b.data.x - p.x) + Math.abs(b.data.z - p.z) === GRID;
         if (neighbour && b.obj.position.y > this.world.height(b.data.x, b.data.z) + 1) levels.push(b.obj.position.y);
       }
-      const reachable = levels.filter((l) => l > ground + 1 && l <= feetY + STEP_UP + FLOOR_THICKNESS);
+      // Roofs can sit a full storey above you; floors must be within a step of your feet.
+      const reach = p.kind === 'roof' ? WALL_HEIGHT + STEP_UP : STEP_UP;
+      const reachable = levels.filter((l) => l > ground + 1 && l <= feetY + reach + FLOOR_THICKNESS);
       return reachable.length ? Math.max(...reachable) : ground;
     }
-    if (p.kind === 'wall' || p.kind === 'door') {
+    if (p.kind === 'wall' || p.kind === 'door' || p.kind === 'half_wall' || p.kind === 'window_wall' || p.kind === 'spike_wall') {
       const ends = p.rot % 2 === 0 ? [h(-half, 0), h(half, 0)] : [h(0, -half), h(0, half)];
       return Math.max(surface, Math.min(...ends));
     }
     if (p.kind === 'ramp') return Math.max(surface, Math.min(h(-half, -half), h(half, -half), h(-half, half), h(half, half)));
     return Math.max(surface, h(0, 0));
   }
+
+  // ---------- structural integrity ----------
+
+  private supportNodes(extra?: { piece: PlacedPiece; y: number }): SupportNode[] {
+    const list = this.pieces.filter((p) => p.data.kind !== 'sled').map((p) => ({ piece: p.data, y: p.obj.position.y }));
+    if (extra) list.push(extra);
+    return list.map(({ piece, y }) => {
+      const f = pieceFootprint(piece);
+      const corners = [[-f.hx, -f.hz], [f.hx, -f.hz], [-f.hx, f.hz], [f.hx, f.hz], [0, 0]];
+      const ground = Math.min(...corners.map(([dx, dz]) => this.world.height(piece.x + dx, piece.z + dz)));
+      return { piece, y, grounded: y <= ground + GROUNDED_GAP };
+    });
+  }
+
+  /** Support a new piece would have if placed at `y`. */
+  supportIfPlaced(piece: PlacedPiece, y: number): number {
+    const s = computeSupport(this.supportNodes({ piece, y }));
+    return s[s.length - 1];
+  }
+
+  /**
+   * Recompute support and remove everything that can no longer stand. Returns the collapsed pieces
+   * (already removed) so the caller can report them.
+   */
+  settle(): BuiltPiece[] {
+    const collapsed: BuiltPiece[] = [];
+    for (;;) {
+      const structural = this.pieces.filter((p) => p.data.kind !== 'sled');
+      const s = computeSupport(this.supportNodes());
+      structural.forEach((p, i) => (p.support = s[i]));
+      const weak = structural.filter((p) => p.support < MIN_SUPPORT);
+      if (weak.length === 0) return collapsed;
+      for (const p of weak) {
+        this.remove(p);
+        collapsed.push(p);
+      }
+    }
+  }
+
+  // ---------- collision ----------
 
   /** Push a body of `radius` standing at feet height `feetY` out of solid pieces at its height. */
   resolveCollision(x: number, z: number, radius: number, feetY: number): { x: number; z: number } {
@@ -174,10 +311,13 @@ export class Base {
     }
     for (const p of this.pieces) {
       if (p.open) continue;
-      const ext = pieceHalfExtents(p.data);
-      if (!ext) continue;
+      const ext = pieceFootprint(p.data);
+      if (!ext.solid) continue;
+      if (Math.abs(px - p.data.x) > ext.hx + radius + 0.5 || Math.abs(pz - p.data.z) > ext.hz + radius + 0.5) continue;
       const bottom = p.obj.position.y;
-      if (feetY + BODY_HEIGHT <= bottom + 0.1 || feetY >= bottom + WALL_HEIGHT - 0.3) continue;
+      const top = bottom + pieceHeight(p.data.kind);
+      // Step over anything knee-high; walk under anything above your head.
+      if (feetY + BODY_HEIGHT <= bottom + 0.1 || feetY >= top - 0.3) continue;
       const cx = THREE.MathUtils.clamp(px, p.data.x - ext.hx, p.data.x + ext.hx);
       const cz = THREE.MathUtils.clamp(pz, p.data.z - ext.hz, p.data.z + ext.hz);
       const dx = px - cx;

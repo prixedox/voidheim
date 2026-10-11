@@ -68,6 +68,7 @@ export const RECIPES: Recipe[] = [
   gear('ironite_plate', 'fabricator', 3, { ironite: 14, hide: 2 }),
   gear('ironite_greaves', 'fabricator', 3, { ironite: 10, hide: 2 }),
   gear('filter_mask', 'fabricator', 3, { ironite: 2, bog_moss: 10, ooze: 4 }),
+  gear('resonator', 'fabricator', 3, { leviathan_gland: 1, ironite: 4 }),
   item('ironite_bolt', 'Ironite Bolts ×10', 'Heavy ammo for the Bolt Caster.', 'fabricator', 3, { ironite: 1, sporewood: 2 }, 10),
   item('antitox', 'Antitox Gel', 'Cures Poisoned and wards it off for 2 minutes.', 'fabricator', 3, { bog_moss: 3, ooze: 2 }),
   tank(2, { ironite: 6, ooze: 6 }, 3),

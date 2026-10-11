@@ -1,49 +1,76 @@
-// Scene, terrain, sky, day/night and harvestable resource nodes.
+// Scene, terrain, sky, day/night, resource nodes (chunked instancing), lairs and points of interest.
 import * as THREE from 'three';
-import { terrainHeight, WASTES_RADIUS, WORLD_HALF } from '../sim/terrain';
+import {
+  ACID_LEVEL, biomeAt, FROST_LINE, inAcid, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome,
+} from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
-import { GROUND, WASTES_GROUND } from './textures';
-import { makeCrashPod, makeHive, makeNest, makeNode, type NodeKind } from './models';
+import { generateNodes, NODE_DEFS, rollDrops, type NodeDef, type NodeKind } from '../sim/nodes';
+import { generatePois, POI_CLEAR_RADIUS, VAULT_HALF, vaultSalvage, type Poi } from '../sim/poi';
+import { FOREST_GROUND, GROUND, MUD, SNOW, WASTES_GROUND } from './textures';
+import {
+  makeAltar, makeCrashPod, makeCrate, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
+  NODE_ROCK_MATERIAL, nodeParts, PIECE_PART, type NodePart,
+} from './models';
 
 export const DAY_LENGTH = 360;
-const NODE_RESPAWN_SECONDS = 300;
-const NODE_DRAW_DISTANCE = 200;
-
-export const NODE_DEFS: Record<NodeKind, { hp: number; tier: number; drop: Item; qty: number; radius: number; label: string }> = {
-  shroom: { hp: 30, tier: 0, drop: 'biomass', qty: 3, radius: 0.5, label: 'Fungal Stalk' },
-  rock: { hp: 40, tier: 0, drop: 'regolith', qty: 3, radius: 1.0, label: 'Boulder' },
-  ferrite: { hp: 60, tier: 1, drop: 'ferrite', qty: 2, radius: 1.1, label: 'Ferrite Vein' },
-  crystal: { hp: 80, tier: 2, drop: 'crystal', qty: 2, radius: 0.8, label: 'Void Crystal' },
-};
+const CHUNK = 160;
+const LAIR_CLEAR = 16;
 
 export interface ResourceNode {
   kind: NodeKind;
+  def: NodeDef;
   x: number;
   z: number;
+  y: number;
+  size: number;
+  rot: number;
   hp: number;
   /** World time at which a depleted node regrows; null while standing. */
   respawnAt: number | null;
-  obj: THREE.Group;
+  meshes: THREE.InstancedMesh[];
+  /** This node's instance index inside each of `meshes`. */
+  index: number;
+  parts: NodePart[];
 }
 
-function pickNodeKind(r: number, roll: number): NodeKind {
-  if (r < WASTES_RADIUS) {
-    if (roll < 0.45) return 'shroom';
-    if (roll < 0.8 || r < 40) return 'rock';
-    return 'ferrite';
-  }
-  if (roll < 0.1) return 'shroom';
-  if (roll < 0.4) return 'rock';
-  if (roll < 0.7) return 'ferrite';
-  return 'crystal';
+/** Oriented box collider (POI walls, doors). */
+interface BoxCollider {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  rot: number;
+  /** Doors can be opened, removing their collider. */
+  enabled: boolean;
 }
+
+interface CircleCollider {
+  x: number;
+  z: number;
+  r: number;
+}
+
+export interface PoiRuntime {
+  poi: Poi;
+  root: THREE.Group;
+  crate: THREE.Object3D | null;
+  door: THREE.Object3D | null;
+  doorCollider: BoxCollider | null;
+  nestHp: number;
+}
+
+const ROCK_TINT: Record<Biome, number> = {
+  plains: 0x8a8494, forest: 0x6a7468, marsh: 0x5e5c4c, frost: 0xd8e4f0, wastes: 0x8a5a4a, edge: 0x444444,
+};
+const BIOME_INDEX: Record<Biome, number> = { plains: 0, forest: 1, marsh: 2, frost: 3, wastes: 4, edge: 4 };
 
 export class World {
   readonly scene = new THREE.Scene();
   readonly nodes: ResourceNode[] = [];
   readonly lairs: Record<BossId, { x: number; z: number }>;
+  readonly pois: PoiRuntime[] = [];
   private readonly beacons: Record<BossId, THREE.Mesh>;
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
@@ -51,9 +78,19 @@ export class World {
   private readonly skyDay = new THREE.Color(0x7b6fb0);
   private readonly skyNight = new THREE.Color(0x05060f);
   private readonly fog: THREE.Fog;
+  /** Extra fog pull-in from weather, 0..1. */
+  fogDensity = 0;
+  private readonly grid = new Map<number, ResourceNode[]>();
+  private readonly depleted = new Set<ResourceNode>();
+  private readonly shaking = new Map<ResourceNode, number>();
+  private readonly hiddenMeshes: THREE.InstancedMesh[] = [];
+  private readonly boxes: BoxCollider[] = [];
+  private readonly circles: CircleCollider[] = [];
+  private readonly rand = mulberry32(Date.now() % 100000);
+  private readonly tmp = new THREE.Matrix4();
 
   constructor(readonly seed: number) {
-    this.lairs = { brood_mother: lairPosition(seed, 'brood_mother'), queen: lairPosition(seed, 'queen') };
+    this.lairs = Object.fromEntries(BOSS_IDS.map((b) => [b, lairPosition(seed, b)])) as Record<BossId, { x: number; z: number }>;
     this.fog = new THREE.Fog(this.skyDay.clone(), 60, 230);
     this.scene.fog = this.fog;
     this.scene.background = this.skyDay.clone();
@@ -66,33 +103,47 @@ export class World {
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -45;
     sc.right = sc.top = 45;
-    sc.far = 200;
+    sc.far = 260;
     this.scene.add(this.sun, this.sun.target);
 
     this.stars = this.makeStars();
     this.scene.add(this.stars);
     this.scene.add(this.makeGasGiant());
     this.scene.add(this.makeTerrain());
+    this.scene.add(this.makeVoidWall());
+    this.scene.add(makeCrashPod());
 
-    const pod = makeCrashPod();
-    this.scene.add(pod);
-    const hive = makeHive();
-    const nest = makeNest();
-    this.beacons = { brood_mother: nest.beam, queen: hive.beam };
-    const q = this.lairs.queen;
-    hive.root.position.set(q.x, this.height(q.x, q.z) - 1, q.z);
-    const m = this.lairs.brood_mother;
-    nest.root.position.set(m.x, this.height(m.x, m.z), m.z);
-    this.scene.add(hive.root, nest.root);
+    const beacons: Partial<Record<BossId, THREE.Mesh>> = {};
+    const colors: Record<BossId, number> = { brood_mother: 0xff8a3d, elder: 0xa0ff4f, leviathan: 0x6aff2a, wyrm: 0x9ed8ff, queen: 0xc77dff };
+    for (const b of BOSS_IDS) {
+      const altar = makeAltar(colors[b]);
+      const p = this.lairs[b];
+      altar.root.position.set(p.x, this.height(p.x, p.z), p.z);
+      this.scene.add(altar.root);
+      beacons[b] = altar.beam;
+      altar.beam.visible = false;
+      this.circles.push({ x: p.x, z: p.z, r: 1.3 });
+    }
+    this.beacons = beacons as Record<BossId, THREE.Mesh>;
 
-    this.spawnNodes();
+    const pois = generatePois(seed, this.lairs);
+    for (const poi of pois) this.buildPoi(poi);
+    this.spawnNodes(pois);
   }
 
   height(x: number, z: number): number {
     return terrainHeight(this.seed, x, z);
   }
 
-  /** Show a boss's sky beacon only while it is the next boss to hunt. */
+  biome(x: number, z: number): Biome {
+    return biomeAt(this.seed, x, z);
+  }
+
+  inAcid(x: number, z: number): boolean {
+    return inAcid(this.seed, x, z);
+  }
+
+  /** Show a boss's sky beacon (lair revealed and boss still alive). */
   setBeacon(boss: BossId, visible: boolean): void {
     this.beacons[boss].visible = visible;
   }
@@ -105,122 +156,437 @@ export class World {
     return -Math.cos(((time % DAY_LENGTH) / DAY_LENGTH) * Math.PI * 2);
   }
 
-  update(time: number, focus: THREE.Vector3): void {
+  /** Argentite veins only show (and can be mined) while a Resonator is worn. */
+  setResonator(on: boolean): void {
+    for (const m of this.hiddenMeshes) m.visible = on;
+  }
+
+  update(time: number, focus: THREE.Vector3, dt: number): void {
     const phase = ((time % DAY_LENGTH) / DAY_LENGTH) * Math.PI * 2;
     const elevation = this.sunElevation(time);
     const daylight = THREE.MathUtils.smoothstep(elevation, -0.25, 0.35);
     const sky = this.skyNight.clone().lerp(this.skyDay, daylight);
     (this.scene.background as THREE.Color).copy(sky);
     this.fog.color.copy(sky);
-    this.sun.intensity = 0.3 + 1.9 * daylight;
+    this.fog.near = 60 - 45 * this.fogDensity;
+    this.fog.far = 230 - 170 * this.fogDensity;
+    this.sun.intensity = (0.3 + 1.9 * daylight) * (1 - 0.5 * this.fogDensity);
     this.hemi.intensity = 0.7 + 0.3 * daylight;
-    (this.stars.material as THREE.PointsMaterial).opacity = 1 - daylight * 0.85;
+    (this.stars.material as THREE.PointsMaterial).opacity = (1 - daylight * 0.85) * (1 - this.fogDensity);
     // Sun orbits around the focus so shadows stay crisp near the player.
     this.sun.position.set(focus.x + Math.sin(phase) * 60, focus.y + Math.max(elevation, 0.15) * 80, focus.z + 30);
     this.sun.target.position.copy(focus);
     this.stars.position.copy(focus);
 
-    for (const node of this.nodes) {
+    for (const node of this.depleted) {
       if (node.respawnAt !== null && time >= node.respawnAt) {
         node.respawnAt = null;
-        node.hp = NODE_DEFS[node.kind].hp;
+        node.hp = node.def.hp;
+        this.depleted.delete(node);
+        this.writeNode(node, 0);
       }
-      // Beyond the fog nothing is visible anyway; skipping draw calls keeps frame time flat.
-      node.obj.visible = node.respawnAt === null && Math.hypot(node.x - focus.x, node.z - focus.z) < NODE_DRAW_DISTANCE;
+    }
+    for (const [node, t] of this.shaking) {
+      const left = t - dt;
+      if (left <= 0) {
+        this.shaking.delete(node);
+        this.writeNode(node, 0);
+      } else {
+        this.shaking.set(node, left);
+        this.writeNode(node, Math.sin(left * 60) * 0.06);
+      }
     }
   }
 
-  /** Apply damage to a node; returns the drop when the node breaks. */
-  damageNode(node: ResourceNode, dmg: number, time: number): { item: Item; qty: number } | null {
+  // ---------- nodes ----------
+
+  /** Standing nodes within `r` of (x, z). */
+  nodesNear(x: number, z: number, r: number): ResourceNode[] {
+    const out: ResourceNode[] = [];
+    const c0x = Math.floor((x - r) / 16);
+    const c1x = Math.floor((x + r) / 16);
+    const c0z = Math.floor((z - r) / 16);
+    const c1z = Math.floor((z + r) / 16);
+    for (let cx = c0x; cx <= c1x; cx++) {
+      for (let cz = c0z; cz <= c1z; cz++) {
+        for (const n of this.grid.get(cx * 1000 + cz) ?? []) {
+          if (n.respawnAt === null && Math.hypot(n.x - x, n.z - z) <= r) out.push(n);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Hit a node with a tool; returns drops when it breaks. */
+  damageNode(node: ResourceNode, dmg: number, time: number): [Item, number][] | null {
     node.hp -= dmg;
-    node.obj.rotation.z = (Math.random() - 0.5) * 0.15;
+    this.shaking.set(node, 0.25);
     if (node.hp > 0) return null;
-    node.respawnAt = time + NODE_RESPAWN_SECONDS;
-    node.obj.visible = false;
-    const def = NODE_DEFS[node.kind];
-    return { item: def.drop, qty: def.qty };
+    return this.deplete(node, time);
   }
 
-  private spawnNodes(): void {
-    const rand = mulberry32(this.seed * 7919 + 1);
-    for (let i = 0; i < 1100; i++) {
-      const x = (rand() * 2 - 1) * (WORLD_HALF - 8);
-      const z = (rand() * 2 - 1) * (WORLD_HALF - 8);
-      const roll = rand();
-      const scale = rand();
-      const r = Math.hypot(x, z);
-      if (r < 10 || BOSS_IDS.some((b) => Math.hypot(x - this.lairs[b].x, z - this.lairs[b].z) < 14)) continue;
-      const kind = pickNodeKind(r, roll);
-      const obj = makeNode(kind, scale);
-      obj.position.set(x, this.height(x, z), z);
-      obj.rotation.y = scale * Math.PI * 2;
-      this.scene.add(obj);
-      this.nodes.push({ kind, x, z, hp: NODE_DEFS[kind].hp, respawnAt: null, obj });
+  /** Take a pickable. */
+  pickNode(node: ResourceNode, time: number): [Item, number][] {
+    if (node.def.method !== 'pick') throw new Error(`${node.def.label} can't be picked by hand`);
+    return this.deplete(node, time);
+  }
+
+  private deplete(node: ResourceNode, time: number): [Item, number][] {
+    node.respawnAt = time + node.def.respawn;
+    this.depleted.add(node);
+    this.shaking.delete(node);
+    this.writeNode(node, 0);
+    return rollDrops(node.def, this.rand);
+  }
+
+  private writeNode(node: ResourceNode, wobble: number): void {
+    const gone = node.respawnAt !== null;
+    const s = gone ? 0 : 0.7 + node.size * 0.6;
+    const base = new THREE.Matrix4().compose(
+      new THREE.Vector3(node.x, node.y, node.z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, node.rot, wobble)),
+      new THREE.Vector3(s, s, s),
+    );
+    node.meshes.forEach((m, i) => {
+      m.setMatrixAt(node.index, this.tmp.multiplyMatrices(base, node.parts[i].matrix));
+      m.instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  private spawnNodes(pois: Poi[]): void {
+    const blocked = (x: number, z: number) =>
+      BOSS_IDS.some((b) => Math.hypot(x - this.lairs[b].x, z - this.lairs[b].z) < LAIR_CLEAR) ||
+      pois.some((p) => Math.hypot(x - p.x, z - p.z) < POI_CLEAR_RADIUS[p.kind]);
+    const spawns = generateNodes(this.seed, blocked);
+    for (const p of pois) if (p.kind === 'vault') for (const s of vaultSalvage(p)) spawns.push({ kind: 'salvage', x: s.x, z: s.z, scale: 0.5, rot: p.rot });
+
+    // Bucket by chunk and kind so each bucket becomes one InstancedMesh per part (frustum-culled per chunk).
+    const buckets = new Map<string, typeof spawns>();
+    for (const s of spawns) {
+      const key = `${s.kind}:${Math.floor(s.x / CHUNK)}:${Math.floor(s.z / CHUNK)}`;
+      let list = buckets.get(key);
+      if (!list) buckets.set(key, (list = []));
+      list.push(s);
+    }
+    const partsByKind = new Map<NodeKind, NodePart[]>();
+    for (const [key, list] of buckets) {
+      const kind = key.split(':')[0] as NodeKind;
+      let parts = partsByKind.get(kind);
+      if (!parts) partsByKind.set(kind, (parts = nodeParts(kind)));
+      const meshes = parts.map((pt) => {
+        const m = new THREE.InstancedMesh(pt.geometry, pt.material, list.length);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        this.scene.add(m);
+        if (NODE_DEFS[kind].hidden) {
+          m.visible = false;
+          this.hiddenMeshes.push(m);
+        }
+        return m;
+      });
+      const tint = new THREE.Color();
+      list.forEach((s, index) => {
+        const def = NODE_DEFS[s.kind];
+        const node: ResourceNode = {
+          kind: s.kind, def, x: s.x, z: s.z, y: this.height(s.x, s.z), size: s.scale, rot: s.rot, hp: def.hp,
+          respawnAt: null, meshes, index, parts: parts as NodePart[],
+        };
+        this.nodes.push(node);
+        const cell = Math.floor(s.x / 16) * 1000 + Math.floor(s.z / 16);
+        let bucket = this.grid.get(cell);
+        if (!bucket) this.grid.set(cell, (bucket = []));
+        bucket.push(node);
+        this.writeNode(node, 0);
+        tint.setHex(ROCK_TINT[this.biome(s.x, s.z)]);
+        meshes.forEach((m, i) => m.setColorAt(index, (parts as NodePart[])[i].material === NODE_ROCK_MATERIAL ? tint : WHITE));
+      });
+      for (const m of meshes) {
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.computeBoundingSphere();
+      }
     }
   }
+
+  // ---------- collision ----------
+
+  /** Push a body out of trees, boulders and POI structures. */
+  resolveCollision(x: number, z: number, radius: number): { x: number; z: number } {
+    let px = x;
+    let pz = z;
+    for (const n of this.nodesNear(x, z, radius + 1.5)) {
+      if (n.def.radius === 0) continue;
+      const r = n.def.radius * (0.7 + n.size * 0.6) + radius;
+      const dx = px - n.x;
+      const dz = pz - n.z;
+      const d = Math.hypot(dx, dz);
+      if (d < r && d > 1e-6) {
+        px = n.x + (dx / d) * r;
+        pz = n.z + (dz / d) * r;
+      }
+    }
+    for (const c of this.circles) {
+      const dx = px - c.x;
+      const dz = pz - c.z;
+      const d = Math.hypot(dx, dz);
+      const r = c.r + radius;
+      if (d < r && d > 1e-6) {
+        px = c.x + (dx / d) * r;
+        pz = c.z + (dz / d) * r;
+      }
+    }
+    for (const b of this.boxes) {
+      if (!b.enabled || Math.abs(px - b.x) > b.hx + b.hz + radius + 1 || Math.abs(pz - b.z) > b.hx + b.hz + radius + 1) continue;
+      const c = Math.cos(b.rot);
+      const s = Math.sin(b.rot);
+      // Into box space.
+      const lx = (px - b.x) * c + (pz - b.z) * s;
+      const lz = -(px - b.x) * s + (pz - b.z) * c;
+      const qx = THREE.MathUtils.clamp(lx, -b.hx, b.hx);
+      const qz = THREE.MathUtils.clamp(lz, -b.hz, b.hz);
+      let dx = lx - qx;
+      let dz = lz - qz;
+      const d = Math.hypot(dx, dz);
+      if (d >= radius) continue;
+      let nx: number;
+      let nz: number;
+      if (d > 1e-6) {
+        nx = qx + (dx / d) * radius;
+        nz = qz + (dz / d) * radius;
+      } else {
+        const ox = b.hx - Math.abs(lx) + radius;
+        const oz = b.hz - Math.abs(lz) + radius;
+        dx = ox < oz ? Math.sign(lx || 1) * ox : 0;
+        dz = ox < oz ? 0 : Math.sign(lz || 1) * oz;
+        nx = lx + dx;
+        nz = lz + dz;
+      }
+      px = b.x + nx * c - nz * s;
+      pz = b.z + nx * s + nz * c;
+    }
+    return { x: px, z: pz };
+  }
+
+  // ---------- points of interest ----------
+
+  private addBox(x: number, z: number, hx: number, hz: number, rot: number): BoxCollider {
+    const b: BoxCollider = { x, z, hx, hz, rot, enabled: true };
+    this.boxes.push(b);
+    return b;
+  }
+
+  private buildPoi(poi: Poi): void {
+    const root = new THREE.Group();
+    const y = this.height(poi.x, poi.z);
+    root.position.set(poi.x, y, poi.z);
+    root.rotation.y = -poi.rot;
+    this.scene.add(root);
+    const c = Math.cos(poi.rot);
+    const s = Math.sin(poi.rot);
+    const world = (lx: number, lz: number) => ({ x: poi.x + lx * c - lz * s, z: poi.z + lx * s + lz * c });
+    const rt: PoiRuntime = { poi, root, crate: null, door: null, doorCollider: null, nestHp: 0 };
+    // Local +x maps to world (c, s): matches root.rotation.y = -rot.
+    const wall = (lx: number, lz: number, length: number, height: number, alongX: boolean) => {
+      const m = makeRuinWall(length, height);
+      m.position.set(lx, 0, lz);
+      if (!alongX) m.rotation.y = Math.PI / 2;
+      root.add(m);
+      const w = world(lx, lz);
+      this.addBox(w.x, w.z, alongX ? length / 2 : 0.25, alongX ? 0.25 : length / 2, poi.rot);
+    };
+    switch (poi.kind) {
+      case 'spire':
+        root.add(makeSpire());
+        this.circles.push({ x: poi.x, z: poi.z, r: 0.9 });
+        break;
+      case 'ruin': {
+        wall(0, -3, 6, 2.4, true);
+        wall(-3, 0, 4, 1.4, false);
+        wall(2.5, 2, 3, 0.8, true);
+        rt.crate = makeCrate();
+        rt.crate.position.set(0.5, 0, -1.5);
+        root.add(rt.crate);
+        break;
+      }
+      case 'vault': {
+        const H = VAULT_HALF;
+        wall(0, -H, H * 2, 3.4, true);
+        wall(-H, 0, H * 2, 3.4, false);
+        wall(H, 0, H * 2, 3.4, false);
+        wall(-H / 2 - 0.65, H, H - 1.3, 3.4, true);
+        wall(H / 2 + 0.65, H, H - 1.3, 3.4, true);
+        const roof = makeRuinSlab(H * 2 + 0.5, 0.4);
+        roof.position.set(0, 3.4, 0);
+        root.add(roof);
+        rt.door = makeVaultDoor();
+        rt.door.position.set(0, 0, H);
+        root.add(rt.door);
+        const w = world(0, H);
+        rt.doorCollider = this.addBox(w.x, w.z, 1.3, 0.25, poi.rot);
+        rt.crate = makeCrate();
+        rt.crate.position.set(2.5, 0, 1.5);
+        root.add(rt.crate);
+        break;
+      }
+      case 'nest':
+        root.add(makeNest());
+        rt.nestHp = 1;
+        this.circles.push({ x: poi.x, z: poi.z, r: 1.4 });
+        break;
+      case 'camp': {
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const t = makeTent();
+          t.position.set(Math.cos(a) * 5, 0, Math.sin(a) * 5);
+          root.add(t);
+          const w = world(Math.cos(a) * 5, Math.sin(a) * 5);
+          this.circles.push({ x: w.x, z: w.z, r: 1.3 });
+        }
+        const totem = makeTotem();
+        root.add(totem);
+        rt.crate = makeCrate();
+        rt.crate.position.set(1.5, 0, 1.5);
+        root.add(rt.crate);
+        break;
+      }
+    }
+    this.pois.push(rt);
+  }
+
+  /** Crate position in world space. */
+  crateAt(rt: PoiRuntime): { x: number; z: number } | null {
+    if (!rt.crate) return null;
+    const v = rt.crate.getWorldPosition(new THREE.Vector3());
+    return { x: v.x, z: v.z };
+  }
+
+  /** Vault door position in world space. */
+  doorAt(rt: PoiRuntime): { x: number; z: number } | null {
+    if (!rt.door) return null;
+    const v = rt.door.getWorldPosition(new THREE.Vector3());
+    return { x: v.x, z: v.z };
+  }
+
+  setCrateLooted(rt: PoiRuntime): void {
+    if (rt.crate) rt.crate.visible = false;
+  }
+
+  setVaultOpen(rt: PoiRuntime): void {
+    if (!rt.door || !rt.doorCollider) throw new Error(`POI ${rt.poi.id} has no door`);
+    const panel = rt.door.getObjectByName(PIECE_PART.panel);
+    if (!panel) throw new Error('vault door model has no panel');
+    panel.position.y = 3.2;
+    rt.doorCollider.enabled = false;
+  }
+
+  setNestDestroyed(rt: PoiRuntime): void {
+    rt.nestHp = 0;
+    rt.root.visible = false;
+    this.circles.splice(this.circles.findIndex((c) => c.x === rt.poi.x && c.z === rt.poi.z), 1);
+  }
+
+  // ---------- scenery ----------
 
   private makeTerrain(): THREE.Mesh {
     const size = WORLD_HALF * 2;
-    const seg = 192;
+    const seg = 288;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const wastes = new Float32Array(pos.count);
-    const plainsLow = new THREE.Color(0x3c5a5e);
-    const plainsHigh = new THREE.Color(0x6a5f8a);
-    const wastesLow = new THREE.Color(0x5a2c2a);
-    const wastesHigh = new THREE.Color(0x8a5a4a);
+    const weights = new Float32Array(pos.count * 4);
+    const acid = new Float32Array(pos.count);
+    const tints: Record<Biome, [THREE.Color, THREE.Color]> = {
+      plains: [new THREE.Color(0x3c5a5e), new THREE.Color(0x6a5f8a)],
+      forest: [new THREE.Color(0x4a5a3e), new THREE.Color(0x5e6a4a)],
+      marsh: [new THREE.Color(0x4a4a34), new THREE.Color(0x5a5a40)],
+      frost: [new THREE.Color(0xc8d4e8), new THREE.Color(0xf0f4ff)],
+      wastes: [new THREE.Color(0x5a2c2a), new THREE.Color(0x8a5a4a)],
+      edge: [new THREE.Color(0x2a1a3a), new THREE.Color(0x3a2a4a)],
+    };
     const c = new THREE.Color();
-    const c2 = new THREE.Color();
+    // Average biome colour/weights over a small footprint so borders blend instead of stepping.
+    const SAMPLES: [number, number][] = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]];
+    const w = [0, 0, 0, 0, 0];
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const h = this.height(x, z);
-      pos.setY(i, h);
-      const t = THREE.MathUtils.clamp((h + 6) / 18, 0, 1);
-      c.copy(plainsLow).lerp(plainsHigh, t);
-      c2.copy(wastesLow).lerp(wastesHigh, t);
-      const w = THREE.MathUtils.smoothstep(Math.hypot(x, z), WASTES_RADIUS - 15, WASTES_RADIUS + 15);
-      c.lerp(c2, w);
-      colors.set([c.r, c.g, c.b], i * 3);
-      wastes[i] = w;
+      const wet = inAcid(this.seed, x, z, h);
+      pos.setY(i, wet ? ACID_LEVEL : h);
+      acid[i] = wet ? 1 : 0;
+      w.fill(0);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (const [dx, dz] of SAMPLES) {
+        const sh = this.height(x + dx, z + dz);
+        const biome = biomeAt(this.seed, x + dx, z + dz, sh);
+        w[BIOME_INDEX[biome]] += 1 / SAMPLES.length;
+        const [lo, hi] = tints[biome];
+        const t = biome === 'frost' ? THREE.MathUtils.clamp((sh - FROST_LINE) / 20, 0, 1) : THREE.MathUtils.clamp((sh + 6) / 18, 0, 1);
+        c.copy(lo).lerp(hi, t);
+        r += c.r / SAMPLES.length;
+        g += c.g / SAMPLES.length;
+        b += c.b / SAMPLES.length;
+      }
+      colors.set([r, g, b], i * 3);
+      weights.set([w[1], w[2], w[3], w[4]], i * 4);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setAttribute('wastes', new THREE.BufferAttribute(wastes, 1));
+    geo.setAttribute('biomeWeights', new THREE.BufferAttribute(weights, 4));
+    geo.setAttribute('acid', new THREE.BufferAttribute(acid, 1));
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...GROUND });
-    // Cross-fade to the cracked wastes texture by the per-vertex zone weight; both maps share the terrain UVs.
+    // Blend five ground textures by per-vertex biome weights (plains is the remainder); acid glows.
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.wastesMap = { value: WASTES_GROUND.map };
-      shader.uniforms.wastesNormalMap = { value: WASTES_GROUND.normalMap };
-      shader.uniforms.wastesUvScale = { value: WASTES_GROUND.map.repeat.x / GROUND.map.repeat.x };
+      const extra = [FOREST_GROUND, MUD, SNOW, WASTES_GROUND];
+      extra.forEach((s, i) => {
+        shader.uniforms[`biomeMap${i}`] = { value: s.map };
+        shader.uniforms[`biomeNormal${i}`] = { value: s.normalMap };
+      });
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float wastes;\nvarying float vWastes;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWastes = wastes;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 biomeWeights;\nattribute float acid;\nvarying vec4 vBiome;\nvarying float vAcid;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBiome = biomeWeights;\nvAcid = acid;');
+      const decl = [0, 1, 2, 3].map((i) => `uniform sampler2D biomeMap${i};\nuniform sampler2D biomeNormal${i};`).join('\n');
+      const blend = (sampler: string, uv: string, base: string) =>
+        `${base} * (1.0 - vBiome.x - vBiome.y - vBiome.z - vBiome.w)` +
+        [0, 1, 2, 3].map((i) => ` + texture2D( ${sampler}${i}, ${uv} ) * vBiome.${'xyzw'[i]}`).join('');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D wastesMap;\nuniform sampler2D wastesNormalMap;\nuniform float wastesUvScale;\nvarying float vWastes;')
+        .replace('#include <common>', `#include <common>\n${decl}\nvarying vec4 vBiome;\nvarying float vAcid;`)
         .replace(
           '#include <map_fragment>',
           THREE.ShaderChunk.map_fragment.replace(
-            'texture2D( map, vMapUv )',
-            'mix( texture2D( map, vMapUv ), texture2D( wastesMap, vMapUv * wastesUvScale ), vWastes )',
+            'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
+            `vec4 sampledDiffuseColor = ${blend('biomeMap', 'vMapUv', 'texture2D( map, vMapUv )')};\n` +
+              'sampledDiffuseColor = mix( sampledDiffuseColor, vec4( 0.35, 0.95, 0.25, 1.0 ), vAcid * 0.85 );',
           ),
         )
         .replace(
           '#include <normal_fragment_maps>',
           THREE.ShaderChunk.normal_fragment_maps.replace(
-            'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz',
-            'vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( wastesNormalMap, vNormalMapUv * wastesUvScale ).xyz, vWastes )',
+            'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+            `vec3 mapN = (${blend('biomeNormal', 'vNormalMapUv', 'texture2D( normalMap, vNormalMapUv )')}).xyz * 2.0 - 1.0;\n` +
+              'mapN = mix( mapN, vec3( 0.0, 0.0, 1.0 ), vAcid );',
           ),
-        );
-      if (!shader.fragmentShader.includes('wastesMap, vMapUv') || !shader.fragmentShader.includes('wastesNormalMap, vNormalMapUv')) {
-        throw new Error('Terrain shader patch failed: three.js map/normal chunks changed; update makeTerrain');
+        )
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * vec3( 0.08, 0.35, 0.04 );')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.15, vAcid );');
+      for (const needle of ['biomeMap0, vMapUv', 'biomeNormal3, vNormalMapUv', 'vAcid * vec3', 'roughnessFactor, 0.15']) {
+        if (!shader.fragmentShader.includes(needle)) throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update makeTerrain`);
       }
     };
     const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
     return m;
+  }
+
+  private makeVoidWall(): THREE.Mesh {
+    const wall = new THREE.Mesh(
+      new THREE.CylinderGeometry(WORLD_RADIUS + 6, WORLD_RADIUS + 6, 260, 96, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x7d2aff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+    );
+    wall.position.y = 60;
+    return wall;
   }
 
   private makeStars(): THREE.Points {
@@ -267,3 +633,5 @@ export class World {
     return g;
   }
 }
+
+const WHITE = new THREE.Color(1, 1, 1);

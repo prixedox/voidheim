@@ -13,3 +13,7 @@ Albedo maps were converted to greyscale and re-centred near white so in-game col
 | `hessian_230_*` | https://polyhaven.com/a/hessian_230 |
 | `bark_platanus_*` | https://polyhaven.com/a/bark_platanus |
 | `fabric_leather_02_*` | https://polyhaven.com/a/fabric_leather_02 |
+| `forest_ground_04_*` | https://polyhaven.com/a/forest_ground_04 |
+| `brown_mud_*` | https://polyhaven.com/a/brown_mud |
+| `snow_02_*` | https://polyhaven.com/a/snow_02 |
+| `rusty_metal_02_*` | https://polyhaven.com/a/rusty_metal_02 |

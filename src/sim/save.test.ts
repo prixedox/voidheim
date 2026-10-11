@@ -27,6 +27,12 @@ const good: SaveData = {
   foods: [{ item: 'ration', remaining: 120 }],
   explored: encodeExplored(newExplored()),
   stats: { deaths: 1, kills: 4, crafted: 2 },
+  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [] },
+  tamed: [{ x: 3, z: 4, stars: 1, fed: 100 }],
+  pins: [{ x: 10, z: 20, label: 'iron' }],
+  hints: ['start'],
+  statuses: { rested: 300 },
+  spawn: { x: 4, z: 5 },
 };
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
@@ -54,6 +60,10 @@ describe('save v3', () => {
     expect(() => parseSave(badProgress({ nextUid: 2 }))).toThrow(/nextUid/);
     expect(() => parseSave(badProgress({ gear: [{ uid: 1, id: 'multitool', quality: 1, durability: 99999 }] }))).toThrow(/durability/);
     expect(() => parseSave(badProgress({ gear: [{ uid: 1, id: 'laser', quality: 1, durability: 1 }] }))).toThrow(/gear\[0\]\.id/);
+    expect(() => parseSave(bad({ world: { ...good.world, revealed: ['god'] } }))).toThrow(/world\.revealed\[0\]/);
+    expect(() => parseSave(bad({ tamed: [{ x: 0, z: 0, stars: 9, fed: 0 }] }))).toThrow(/tamed\[0\]\.stars/);
+    expect(() => parseSave(bad({ pins: [{ x: 0, z: 0, label: 'x'.repeat(99) }] }))).toThrow(/pins\[0\]\.label/);
+    expect(() => parseSave(bad({ statuses: { godmode: 5 } }))).toThrow(/statuses\.godmode/);
   });
 });
 
@@ -77,6 +87,8 @@ describe('migration', () => {
     expect(s.pieces).toEqual([{ kind: 'generator', x: 11, z: 13, rot: 0, hp: 150, y: null }]);
     expect(s.bossesDefeated).toEqual(['brood_mother', 'elder', 'leviathan', 'wyrm', 'queen']);
     expect(s.player).toEqual({ x: 1, y: null, z: 2 });
+    expect(s.world.revealed).toEqual(['brood_mother', 'elder', 'leviathan', 'wyrm', 'queen']);
+    expect(s.spawn).toBeNull();
   });
 
   it('v2: keeps caches, food, stats; the mother stays beaten; the map resets', () => {

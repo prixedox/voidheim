@@ -90,7 +90,9 @@ export function terrainHeight(seed: number, x: number, z: number): number {
   const amplitude = 7 + 5 * forest + 15 * wastes;
   let h = fbm(x / 55, z / 55, seed) * amplitude + fbm(x / 9, z / 9, seed + 7) * 0.6;
   // The marsh sinks to just around the acid line, leaving pools in the hollows.
-  h = h * (1 - marsh) + (fbm(x / 30, z / 30, seed + 71) * 3 - 1) * marsh;
+  const bog = Math.max(fbm(x / 30, z / 30, seed + 71) * 3 - 1, ACID_LEVEL - 1.2);
+  // Pools bottom out chest-deep so you wade rather than drown.
+  h = h * (1 - marsh) + bog * marsh;
   const ridges = 1 - Math.abs(fbm(x / 60, z / 60, seed + 91, 3));
   h += mountainMask(seed, x, z) * (20 + 45 * ridges * ridges);
   const flatten = smoothstep(CRASH_FLAT_RADIUS, CRASH_FLAT_RADIUS * 2.5, r);

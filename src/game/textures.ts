@@ -25,12 +25,17 @@ function surface(slug: string, repeatX: number, repeatY = repeatX): Surface {
   return { map: load(`${slug}_albedo.jpg`, true, repeatX, repeatY), normalMap: load(`${slug}_normal.jpg`, false, repeatX, repeatY) };
 }
 
-/** Terrain UVs span the whole 480 m world: 60 repeats gives an 8 m tile, 40 a 12 m one. */
-export const GROUND = surface('ground_grey', 60);
-export const WASTES_GROUND = surface('cracked_red_ground', 40);
+/** Terrain UVs span the whole 920 m world: 115 repeats gives an 8 m tile. Biome maps share that UV. */
+export const TERRAIN_REPEAT = 115;
+export const GROUND = surface('ground_grey', TERRAIN_REPEAT);
+export const FOREST_GROUND = surface('forest_ground_04', TERRAIN_REPEAT);
+export const MUD = surface('brown_mud', TERRAIN_REPEAT);
+export const SNOW = surface('snow_02', TERRAIN_REPEAT);
+export const WASTES_GROUND = surface('cracked_red_ground', TERRAIN_REPEAT);
 export const ROCK = surface('rock_boulder_dry', 1);
 export const FLOOR_PLATE = surface('metal_plate', 1);
 export const PANEL = surface('factory_wall', 1);
+export const RUST = surface('rusty_metal_02', 1);
 /** Capsule UVs wrap the circumference on u and run nose to tail on v. */
 export const HULL = surface('factory_wall', 4, 2);
 export const SUIT = surface('hessian_230', 1);

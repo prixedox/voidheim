@@ -8,6 +8,8 @@ import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
 import type { DeathCache } from './death';
 import { decodeExplored } from './explore';
 import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
+import { MAX_STARS } from './creatures';
+import type { Timed, TimedStatus } from './status';
 import {
   canCook, canPlant, canSmelt, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS,
   type PieceState,
@@ -23,6 +25,32 @@ export interface Stats {
   kills: number;
   crafted: number;
 }
+
+export interface WorldState {
+  /** Bosses whose lair a Data Spire has revealed. */
+  revealed: BossId[];
+  /** POI ids whose crate was looted, nest destroyed, or vault opened. */
+  looted: number[];
+  nests: number[];
+  vaults: number[];
+}
+
+export interface TamedAnimal {
+  x: number;
+  z: number;
+  stars: number;
+  /** Seconds of being fed left. */
+  fed: number;
+}
+
+export interface MapPin {
+  x: number;
+  z: number;
+  label: string;
+}
+
+export const PIN_LABEL_MAX = 24;
+export const MAX_PINS = 50;
 
 export interface SaveData {
   version: typeof SAVE_VERSION;
@@ -40,6 +68,14 @@ export interface SaveData {
   /** Base64 fog-of-war grid (see explore.ts); '' means nothing explored. */
   explored: string;
   stats: Stats;
+  world: WorldState;
+  tamed: TamedAnimal[];
+  pins: MapPin[];
+  /** Hint ids HUGIN-7 has already shown. */
+  hints: string[];
+  statuses: Timed;
+  /** Respawn point set by sleeping in a bed; null means the crash pod. */
+  spawn: { x: number; z: number } | null;
 }
 
 function fail(path: string, expected: string): never {
@@ -244,6 +280,58 @@ function statsOf(v: unknown): Stats {
   return { deaths: count(s.deaths, 'stats.deaths'), kills: count(s.kills, 'stats.kills'), crafted: count(s.crafted, 'stats.crafted') };
 }
 
+function idList(v: unknown, path: string): number[] {
+  return arr(v, path).map((x, i) => count(x, `${path}[${i}]`));
+}
+
+function worldState(v: unknown): WorldState {
+  const o = obj(v, 'world');
+  const revealed = arr(o.revealed, 'world.revealed').map((b, i) => {
+    if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+    return b as BossId;
+  });
+  return { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults') };
+}
+
+function tamedList(v: unknown): TamedAnimal[] {
+  return arr(v, 'tamed').map((t, i) => {
+    const o = obj(t, `tamed[${i}]`);
+    const stars = count(o.stars, `tamed[${i}].stars`);
+    if (stars > MAX_STARS) fail(`tamed[${i}].stars`, `0..${MAX_STARS}`);
+    return { ...point(o, `tamed[${i}]`), stars, fed: num(o.fed, `tamed[${i}].fed`) };
+  });
+}
+
+function pinList(v: unknown): MapPin[] {
+  const pins = arr(v, 'pins').map((p, i) => {
+    const o = obj(p, `pins[${i}]`);
+    if (typeof o.label !== 'string' || o.label.length > PIN_LABEL_MAX) fail(`pins[${i}].label`, `a string of at most ${PIN_LABEL_MAX} characters`);
+    return { ...point(o, `pins[${i}]`), label: o.label };
+  });
+  if (pins.length > MAX_PINS) fail('pins', `at most ${MAX_PINS} pins`);
+  return pins;
+}
+
+const TIMED_IDS: TimedStatus[] = ['rested', 'poisoned', 'wet', 'antitox'];
+
+function timedStatuses(v: unknown): Timed {
+  const out: Timed = {};
+  for (const [k, val] of Object.entries(obj(v, 'statuses'))) {
+    if (!TIMED_IDS.includes(k as TimedStatus)) fail(`statuses.${k}`, `one of ${TIMED_IDS.join(', ')}`);
+    const n = num(val, `statuses.${k}`);
+    if (n < 0) fail(`statuses.${k}`, 'non-negative');
+    out[k as TimedStatus] = n;
+  }
+  return out;
+}
+
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [] };
+
+/** Fresh-world defaults for everything v3 tracks that older saves don't. */
+export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn'> {
+  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null };
+}
+
 // ---------- migration from v1 / v2 ----------
 
 /** v1/v2 tools, mapped to the closest v3 gear. */
@@ -299,6 +387,9 @@ function migrate(root: Record<string, unknown>): SaveData {
     // The world is bigger now; old fog grids no longer line up.
     explored: '',
     stats: root.version === 2 ? statsOf(root.stats) : { deaths: 0, kills: 0, crafted: 0 },
+    // A finished old game has seen every lair.
+    ...emptyExtras(),
+    world: { ...NEW_WORLD, revealed: queenDone ? [...BOSS_IDS] : [] },
   };
 }
 
@@ -346,5 +437,14 @@ export function parseSave(json: string): SaveData {
     foods: foodList(root.foods),
     explored: explored(root.explored),
     stats: statsOf(root.stats),
+    world: worldState(root.world),
+    tamed: tamedList(root.tamed),
+    pins: pinList(root.pins),
+    hints: arr(root.hints, 'hints').map((h, i) => {
+      if (typeof h !== 'string') fail(`hints[${i}]`, 'a string');
+      return h;
+    }),
+    statuses: timedStatuses(root.statuses),
+    spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
   };
 }
