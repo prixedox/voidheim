@@ -51,7 +51,7 @@ export const NODE_DEFS: Record<NodeKind, NodeDef> = {
 };
 
 /** Nodes per square metre and the weighted mix, per biome. */
-const BIOME_NODES: Record<Biome, { density: number; mix: [NodeKind, number][] }> = {
+export const BIOME_NODES: Record<Biome, { density: number; mix: [NodeKind, number][] }> = {
   plains: { density: 1 / 140, mix: [['shroom', 30], ['rock', 30], ['flint', 15], ['berry', 15]] },
   forest: { density: 1 / 85, mix: [['sporetree', 32], ['shroom', 8], ['rock', 14], ['ferrite', 12], ['stannite', 8], ['oxyfern', 10], ['sporepod', 10], ['berry', 6]] },
   marsh: { density: 1 / 140, mix: [['moss', 25], ['tuber', 20], ['rock', 12], ['shroom', 10], ['bone', 4]] },

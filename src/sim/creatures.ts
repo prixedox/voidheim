@@ -60,7 +60,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   ice_stalker: { name: 'Ice Stalker', hp: 90, damage: { slash: 22 }, speed: 7, radius: 0.7, reach: 1.8, behaviour: 'melee', pack: 3, resist: { frost: 0, plasma: 1.5 }, height: 2,
     drops: [{ item: 'frost_pelt', qty: 1 }, { item: 'frost_meat', qty: 1 }, trophy('trophy_ice_stalker')] },
   golem: { name: 'Stone Golem', hp: 600, damage: { blunt: 60 }, speed: 2.4, radius: 1.4, reach: 3.5, behaviour: 'melee', resist: { pierce: 0.25, slash: 0.5, blunt: 1.5, frost: 0 }, height: 4.4,
-    drops: [{ item: 'argentite_ore', qty: 4 }, { item: 'obsidian', qty: 3 }, trophy('trophy_golem')] },
+    drops: [{ item: 'obsidian', qty: 6 }, trophy('trophy_golem')] },
   shardback: { name: 'Shardback', hp: 220, damage: { pierce: 30 }, speed: 4.2, radius: 1.0, reach: 2.2, behaviour: 'melee', resist: { pierce: 0.5, slash: 0.5, blunt: 1.5 }, height: 2.2,
     drops: [{ item: 'shardback_plate', qty: 2 }, trophy('trophy_shardback')] },
   scavenger: { name: 'Scavenger', hp: 120, damage: { slash: 25 }, speed: 4.6, radius: 0.5, reach: 1.8, behaviour: 'ranged', resist: { plasma: 1.5 }, height: 2,
