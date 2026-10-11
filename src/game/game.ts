@@ -55,6 +55,7 @@ const MOUSE_SCALE = 0.0025;
 const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
 const HEATER_WARMTH = 8;
+const STAMINA_REGEN_DELAY = 1;
 /** Far enough from the pod that the chase camera behind you never ends up inside the hull. */
 export const SPAWN_Z = 8;
 
@@ -144,6 +145,9 @@ export class Game {
   riding: BuiltPiece | null = null;
   sledSpeed = 0;
   private restTimer = 0;
+  /** Stamina regen pauses briefly after any spend (Valheim), so you can't swing forever. */
+  private staminaPause = 0;
+  private lastStamina = 100;
 
   readonly keys = new Set<string>();
   mouseDown = false;
@@ -479,16 +483,21 @@ export class Game {
     this.timed = stepTimed(this.timed, dt);
     const fx = effects(this.timed, this.activeStatuses);
 
+    if (this.vitals.stamina < this.lastStamina - 1e-6) this.staminaPause = STAMINA_REGEN_DELAY;
+    this.staminaPause = Math.max(0, this.staminaPause - dt);
+
     this.foods = stepFoods(this.foods, dt);
     const bonus = foodBonus(this.foods);
     const maxHealth = 100 + bonus.health;
     const maxStamina = 100 + bonus.stamina;
     this.vitals = { ...this.vitals, maxHealth, maxStamina, health: Math.min(this.vitals.health, maxHealth), stamina: Math.min(this.vitals.stamina, maxStamina) };
+    // Compared next frame: any drop since here (spends, sprint drain) pauses regen.
+    this.lastStamina = this.vitals.stamina;
     this.vitals = stepVitals(this.vitals, {
       ...calmInput(dt, breathable, this.isSprinting()),
       healthRegen: bonus.regen,
       healthRegenAllowed: fx.healthRegenAllowed,
-      staminaRegenMult: fx.staminaRegenMult,
+      staminaRegenMult: this.staminaPause > 0 ? 0 : fx.staminaRegenMult,
       sprintDrainMult: staminaMultiplier(this.skills, 'running'),
       dps: fx.dps,
       encumbered: isEncumbered(this.progress),
@@ -1095,8 +1104,8 @@ export class Game {
       return;
     }
     if (this.pins.length >= 50) return this.hud.message('Too many pins (50). Right-click one to remove it.');
-    const label = (prompt('Pin label:', 'Pin') ?? '').trim().slice(0, 24);
-    if (label) this.pins = [...this.pins, { x, z, label }];
+    const n = Math.max(0, ...this.pins.map((p) => Number(p.label.replace('Pin ', '')) || 0)) + 1;
+    this.pins = [...this.pins, { x, z, label: `Pin ${n}` }];
   }
 
   // ---------- riding ----------
@@ -1167,11 +1176,12 @@ export class Game {
 
   private onKey(code: string): void {
     if (code === 'Escape') {
-      if (this.panels.open) this.closePanels();
-      else if (this.map.open) {
-        this.map.toggle();
-        this.lockPointer();
-      }
+      // Esc is also the browser's pointer-unlock key: re-locking here would be undone at once and read
+      // as a pause, so the next click on the canvas re-locks instead.
+      if (this.panels.open) {
+        this.panels.close();
+        this.openStation = null;
+      } else if (this.map.open) this.map.toggle();
       else if (this.building.active) this.building.setActive(false);
       else this.onPause();
       return;
