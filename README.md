@@ -2,9 +2,10 @@
 
 Valheim-inspired survival on an alien planet, in the browser (Three.js + TypeScript).
 
-Your pod crashed. The air is poison: oxygen drains outside an O2 bubble. Harvest, fabricate better
-tools, eat to grow stronger, build a walled outpost around O2 generators, hold it against night raids,
-kill the Brood Mother in the plains, cross into the Shard Wastes, and end the Hive Queen.
+Your pod crashed. The air is poison: oxygen drains outside an O2 bubble. Five biomes ring the crash site,
+each harder than the last and each ruled by an apex creature. Gather, smelt, forge better gear, eat well,
+build a base that stands up and keeps you warm, find each lair through Data Spires, summon its keeper at
+its altar with the right offering, and work your way out to the Hive Queen.
 
 ```
 npm install
@@ -19,35 +20,63 @@ npm run build   # static build in dist/
 |---|---|
 | Move / sprint / jump | WASD / Shift / Space |
 | Look | Mouse (click the game to capture it) |
-| Strike or harvest | Left mouse |
-| Block (25% damage, costs stamina) | Hold right mouse |
+| Attack, harvest, shoot | Left mouse |
+| Heavy attack | Middle mouse or G |
+| Block — raise it just as a blow lands to **parry** | Hold right mouse |
 | Dodge roll (invulnerable while rolling) | F |
-| Equip tool | 1–4 |
-| Interact: fabricator, hatch doors, death caches | E |
-| Inventory and eating food | Tab |
+| Equip hotbar gear | 1–8 |
+| Interact, pick up, craft, loot, feed, ride | E |
+| Inventory & equipment | Tab |
+| Skills | K |
+| Map (click to pin, right-click to unpin) | M |
 | Medkit | Q |
-| Map | M |
-| Build mode | B, then 1–6 piece, R rotate, LMB place, X dismantle (refund), V repair (near a fabricator) |
+| Build mode | B, then wheel piece, Z/C category, R rotate, LMB place, X dismantle, V repair |
 | Pause / settings | Esc |
 
-## How it plays
+## The ladder
 
-- **Oxygen**: drains outside the pod's bubble or an O2 generator's; at zero you suffocate.
-- **Food**: eat up to two different foods; each raises max health and stamina and fades as it digests.
-- **Death**: you respawn at the nearest O2 generator. Your items stay in a death cache where you fell
-  (yellow compass marker); tools stay with you.
-- **Building**: you build on the level you stand on. Walls carry upper floors, ramps climb one storey,
-  hatches open with E. Pieces have HP; walled-off creatures chew through them.
-- **Raids**: every third night, if you're inside a generator's bubble, a swarm comes for your base.
-- **Progression**: Multitool → Ferrite Drill → **Brood Mother** (orange beacon) → Plasma Cutter
-  (needs her mandible) → void crystals → Crystal Lance → **Hive Queen** (violet beacon) → victory.
-  Bosses telegraph their big attacks: dodge out of the red ring, and sidestep the queen's charge.
+| Biome | You find | Keeper (offering) | Its drop unlocks |
+|---|---|---|---|
+| Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother (2 Drifter Trophies) | Mandible Pick: mines ferrite + stannite |
+| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder (3 Ancient Spores from nests) | Spore Key: opens Sunken Vaults |
+| Acid Marsh | vault salvage → ironite, fossil bones, acid pools | Bloated Leviathan (6 Fossil Bones) | Resonator: reveals buried argentite |
+| Frost Peaks | argentite, obsidian, frost pelts, wyrm eggs | Frost Wyrm (3 Wyrm Eggs) — flies, so bring bolts | Wyrm Scale: builds the Crystal Forge |
+| Shard Wastes | void crystal, scavenger camps | Hive Queen (5 Shard Totems) | victory |
 
-Progress autosaves to localStorage; prototype (v0.1) saves are migrated automatically.
+Beyond the wastes the void storm tears at anything that wanders in.
+
+## Systems
+
+- **Oxygen**: drains outside the pod's bubble or an O2 generator's; O2 tanks (three tiers) and canisters extend it.
+- **Gear**: weapons by damage type (slash, blunt, pierce, plasma, frost), shields, three armor slots and a
+  utility slot (Filter Mask, Thermal Cloak, Resonator). Gear wears out; repair it free at its station,
+  upgrade it to ★4 with a higher-level station.
+- **Combat**: creatures resist or fear damage types, carry up to two stars, and stagger; parries and heavy
+  hits stagger them for double damage. Stamina regen pauses briefly after every spend.
+- **Skills**: blades, clubs, spears, ranged, blocking, mining, chopping, running, jumping. They rise with
+  use, learn faster while Rested, and lose 5 % on death.
+- **Stations**: the Fabricator gains levels from nearby Tool Rack, Power Coupler and Precision Lathe.
+  The Smelter turns ore and sporewood into ingots over time; the Stove cooks meat (and burns it if you
+  forget) and makes meals; the Crystal Forge works void crystal.
+- **Food**: three slots; each raises max health/stamina and adds regen while it digests.
+- **Building**: build within 20 m of a fabricator. Support flows from the ground: the ghost shows it, and
+  pieces that lose support collapse. Roofs and a lit heater make you Sheltered; staying sheltered makes you
+  Rested (longer with more comfort pieces). Sleep through the night in a Bunk, which also sets your respawn.
+  Storage Crates, Grow Plots, Portals (ores can't pass), Spike Barricades and a rideable Hover Sled.
+- **World**: Data Spires reveal lairs; ruins, camps and vaults hold crates; spore nests breed sporelings.
+  Weather per biome (dust, spore haze, acid rain, blizzard, shard storm). Cold, freezing, wet, poison and
+  encumbrance are shown as statuses. Drifters can be tamed with glowberries; fed pairs breed.
+- **Death**: everything you carry drops in a cache where you fell (yellow marker); you respawn at your bunk.
+- **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
+- HUGIN-7, the pod's AI, gives one-time tips as you meet new things.
+
+Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebuilt at ground level).
 
 ## Code layout
 
-`src/sim/` is pure, unit-tested game logic (terrain, items/crafting, vitals, food, combat, death caches,
-building rules, bosses, fog-of-war, settings, save validation and migration). `src/game/` is the
-Three.js world, base, creatures and synthesized audio; `src/ui/` is the DOM HUD and map.
-Surface textures (terrain per biome, rock, base panels and plating, suit, fungus, creature hide) are CC0 from Poly Haven — see `public/textures/CREDITS.md`.
+`src/sim/` is pure, unit-tested game logic (terrain and biomes, items, gear, recipes, stations, skills,
+statuses, combat, creatures, nodes, POIs, building and support, bosses, food, death caches, fog-of-war,
+settings, save validation and migration). `src/game/` is the Three.js world, base, creatures, weather,
+synthesized audio and the game loop (`game.ts`, `interact.ts`, `building.ts`); `src/ui/` is the DOM HUD,
+panels and map. Surface textures are CC0 from Poly Haven — see `public/textures/CREDITS.md`;
+`scripts/prep_textures.py` rebuilds them.
