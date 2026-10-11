@@ -78,5 +78,6 @@ Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebu
 statuses, combat, creatures, nodes, POIs, building and support, bosses, food, death caches, fog-of-war,
 settings, save validation and migration). `src/game/` is the Three.js world, base, creatures, weather,
 synthesized audio and the game loop (`game.ts`, `interact.ts`, `building.ts`); `src/ui/` is the DOM HUD,
-panels and map. Surface textures are CC0 from Poly Haven — see `public/textures/CREDITS.md`;
-`scripts/prep_textures.py` rebuilds them.
+panels and map. The look ("Riso Nebula") is described in `docs/art-direction.md`: every colour comes
+from `src/game/palette.ts`, and every surface texture is painted at load time from the printed-look
+patterns in `src/game/patterns.ts` — there are no image assets.

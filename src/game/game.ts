@@ -1,6 +1,7 @@
 // The running game: player controller, combat, harvesting, statuses, bosses, raids, HUD, persistence.
 // Interactions live in interact.ts and build mode in building.ts; both drive this class.
 import * as THREE from 'three';
+import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
 import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, type AstronautParts } from './models';
@@ -178,7 +179,7 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
 
     this.world = new World(save.seed);
     this.enemies = new Enemies(this.world);
@@ -572,7 +573,7 @@ export class Game {
   private discoveryHints(biome: Biome): void {
     if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
     if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Sunken Vaults hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
-    if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems drop argentite too, if you dare.');
+    if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
     if (spire) this.hint('spire', 'A Data Spire. Read it [E] to mark a boss lair on your map.');
@@ -621,15 +622,15 @@ export class Game {
   }
 
   markers(): Marker[] {
-    const list: Marker[] = [{ x: 0, z: 0, color: '#ffffff', label: 'Pod' }];
+    const list: Marker[] = [{ x: 0, z: 0, color: css(P.cream), label: 'Pod' }];
     for (const b of BOSS_IDS) {
       if (!this.worldState.revealed.includes(b) || this.bossesDefeated.includes(b)) continue;
       list.push({ ...this.world.lairs[b], color: BOSS_COLORS[b], label: BOSS_INFO[b].name });
     }
-    for (const c of this.caches) list.push({ x: c.x, z: c.z, color: '#ffcc33', label: 'Cache' });
-    for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: '#40d8ff', label: 'O2' });
-    for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: '#c77dff', label: 'Portal' });
-    for (const p of this.pins) list.push({ x: p.x, z: p.z, color: '#e8e6f5', label: p.label });
+    for (const c of this.caches) list.push({ x: c.x, z: c.z, color: css(P.sun), label: 'Cache' });
+    for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: css(P.mint), label: 'O2' });
+    for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Portal' });
+    for (const p of this.pins) list.push({ x: p.x, z: p.z, color: css(P.peach), label: p.label });
     return list;
   }
 
@@ -1015,10 +1016,10 @@ export class Game {
     this.avatar.offhand.clear();
     if (hand) this.avatar.tool.add(makeGearMesh(hand.id));
     if (off) this.avatar.offhand.add(makeGearMesh(off.id));
-    const tint = (slot: Slot, mat: THREE.MeshStandardMaterial) => {
+    const tint = (slot: Slot, mat: THREE.MeshToonMaterial) => {
       const g = equippedIn(this.progress, slot);
       const tier = g ? g.id.split('_')[0] : null;
-      mat.color.setHex(tier && ARMOR_TINT[tier] ? ARMOR_TINT[tier] : 0xf2f0ea);
+      mat.color.setHex(tier && ARMOR_TINT[tier] ? ARMOR_TINT[tier] : P.cream);
     };
     tint('head', this.avatar.helmet);
     tint('chest', this.avatar.torso);
@@ -1280,5 +1281,5 @@ export class Game {
 }
 
 export const BOSS_COLORS: Record<BossId, string> = {
-  brood_mother: '#ff8a3d', elder: '#a0ff4f', leviathan: '#6aff2a', wyrm: '#9ed8ff', queen: '#c77dff',
+  brood_mother: css(BOSS_INK.brood_mother), elder: css(BOSS_INK.elder), leviathan: css(BOSS_INK.leviathan), wyrm: css(BOSS_INK.wyrm), queen: css(BOSS_INK.queen),
 };

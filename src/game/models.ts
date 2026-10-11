@@ -1,15 +1,15 @@
 // Low-poly mesh factories. Everything is built from primitives plus the shared surface textures.
 import * as THREE from 'three';
+import { P } from './palette';
 import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT } from './textures';
+import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, TOON_STEPS } from './textures';
 
-const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
-const glow = (color: number, intensity = 1.5) =>
-  new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, flatShading: true });
+const toon = (params: THREE.MeshToonMaterialParameters) => new THREE.MeshToonMaterial({ gradientMap: TOON_STEPS, ...params });
+const std = (color: number, extra: THREE.MeshToonMaterialParameters = {}) => toon({ color, ...extra });
+const glow = (color: number, intensity = 1.5) => toon({ color, emissive: color, emissiveIntensity: intensity });
 
 /** Free GPU buffers of an object built here whose materials are shared module-wide (pieces). */
 export function disposeGeometry(root: THREE.Object3D): void {
@@ -43,25 +43,25 @@ export interface AstronautParts {
   tool: THREE.Group;
   /** Left hand: shields. */
   offhand: THREE.Group;
-  helmet: THREE.MeshStandardMaterial;
-  torso: THREE.MeshStandardMaterial;
-  legs: THREE.MeshStandardMaterial;
+  helmet: THREE.MeshToonMaterial;
+  torso: THREE.MeshToonMaterial;
+  legs: THREE.MeshToonMaterial;
   cloak: THREE.Mesh;
 }
 
 export function makeAstronaut(): AstronautParts {
   const root = new THREE.Group();
-  const helmet = std(0xf2f0ea, { ...SUIT });
-  const torso = std(0xf2f0ea, { ...SUIT });
-  const legs = std(0xf2f0ea, { ...SUIT });
-  const trim = std(0xff7a1a);
+  const helmet = std(P.cream, { ...SUIT });
+  const torso = std(P.cream, { ...SUIT });
+  const legs = std(P.cream, { ...SUIT });
+  const trim = std(P.signal);
   root.add(mesh(new THREE.CapsuleGeometry(0.38, 0.7, 4, 8), torso, 0, 0.9, 0));
   root.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), helmet, 0, 1.65, 0));
-  root.add(mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI), glow(0x40d8ff, 0.8), 0, 1.66, 0.14));
+  root.add(mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI), glow(P.mint, 0.8), 0, 1.66, 0.14));
   root.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), trim, 0, 1.05, -0.38));
   root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, -0.22, 0.35, 0));
   root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, 0.22, 0.35, 0));
-  const cloak = mesh(new THREE.BoxGeometry(0.75, 1.1, 0.06), std(0xd8e4ff, { ...HIDE }), 0, 0.85, -0.58);
+  const cloak = mesh(new THREE.BoxGeometry(0.75, 1.1, 0.06), std(P.ice, { ...HIDE }), 0, 0.85, -0.58);
   cloak.rotation.x = 0.12;
   cloak.visible = false;
   root.add(cloak);
@@ -75,29 +75,29 @@ export function makeAstronaut(): AstronautParts {
 
 /** Armor tint by the tier of what is worn in that slot (null = bare suit). */
 export const ARMOR_TINT: Record<string, number> = {
-  hide: 0xb08a5e, duralloy: 0xc79a52, ironite: 0x8c97a6, frost: 0xd8ecff, crystal: 0xb48cff,
+  hide: P.peach, duralloy: P.ochre, ironite: P.slate, frost: P.ice, crystal: P.crystal,
 };
 
 // ---------- gear ----------
 
 const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' }>> = {
-  multitool: { color: 0x9aa3ad, shape: 'tool' },
-  shard_club: { color: 0x7d7a86, shape: 'club' },
-  flint_spear: { color: 0x9a9aa8, shape: 'spear' },
-  bolt_caster: { color: 0x6b5a48, shape: 'caster' },
-  mandible_pick: { color: 0xd8c8a8, shape: 'pick' },
-  duralloy_axe: { color: 0xc79a52, shape: 'axe' },
-  duralloy_pick: { color: 0xc79a52, shape: 'pick' },
-  duralloy_blade: { color: 0xc79a52, shape: 'blade' },
-  duralloy_mace: { color: 0xc79a52, shape: 'club' },
-  ironite_pick: { color: 0x8c97a6, shape: 'pick' },
-  ironite_sword: { color: 0x8c97a6, shape: 'blade' },
-  ironite_maul: { color: 0x8c97a6, shape: 'club' },
-  ironite_lance: { color: 0x8c97a6, shape: 'spear' },
-  argentite_blade: { color: 0xbfe6ff, glow: true, shape: 'blade' },
-  argentite_pick: { color: 0xbfe6ff, shape: 'pick' },
-  crystal_lance: { color: 0xc77dff, glow: true, shape: 'spear' },
-  void_blade: { color: 0x9b5cff, glow: true, shape: 'blade' },
+  multitool: { color: P.slate, shape: 'tool' },
+  shard_club: { color: P.slate, shape: 'club' },
+  flint_spear: { color: P.slate, shape: 'spear' },
+  bolt_caster: { color: P.rust, shape: 'caster' },
+  mandible_pick: { color: P.bone, shape: 'pick' },
+  duralloy_axe: { color: P.ochre, shape: 'axe' },
+  duralloy_pick: { color: P.ochre, shape: 'pick' },
+  duralloy_blade: { color: P.ochre, shape: 'blade' },
+  duralloy_mace: { color: P.ochre, shape: 'club' },
+  ironite_pick: { color: P.slate, shape: 'pick' },
+  ironite_sword: { color: P.slate, shape: 'blade' },
+  ironite_maul: { color: P.slate, shape: 'club' },
+  ironite_lance: { color: P.slate, shape: 'spear' },
+  argentite_blade: { color: P.ice, glow: true, shape: 'blade' },
+  argentite_pick: { color: P.ice, shape: 'pick' },
+  crystal_lance: { color: P.crystal, glow: true, shape: 'spear' },
+  void_blade: { color: P.violet, glow: true, shape: 'blade' },
 };
 
 export function makeGearMesh(id: GearId): THREE.Object3D {
@@ -106,15 +106,15 @@ export function makeGearMesh(id: GearId): THREE.Object3D {
     const tower = id === 'tower_shield';
     const shield = mesh(
       tower ? new THREE.BoxGeometry(0.8, 1.3, 0.08) : new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10),
-      std(tower ? 0x8c97a6 : 0xc79a52, { ...FLOOR_PLATE }),
+      std(tower ? P.slate : P.ochre, { ...FLOOR_PLATE }),
     );
     if (!tower) shield.rotation.x = Math.PI / 2;
     g.add(shield);
     return g;
   }
   const look = GEAR_LOOK[id] ?? { color: 0xffffff, shape: 'tool' as const };
-  const head = look.glow ? glow(look.color, 0.9) : std(look.color, { roughness: 0.5 });
-  const grip = std(0x333840);
+  const head = look.glow ? glow(look.color, 0.9) : std(look.color);
+  const grip = std(P.ink);
   const handle = (len: number) => mesh(new THREE.CylinderGeometry(0.04, 0.04, len, 6), grip, 0, len / 2 - 0.1, 0);
   switch (look.shape) {
     case 'blade':
@@ -163,23 +163,23 @@ const ROCK_MAT = std(0xffffff, { ...ROCK });
 export const NODE_ROCK_MATERIAL: THREE.Material = ROCK_MAT;
 
 const nodeMats = {
-  stalk: std(0xcfb8e8, { ...STALK }),
-  cap: glow(0xff4fd8, 0.6),
-  treeStalk: std(0xa48ccf, { ...STALK }),
-  treeCap: glow(0x7d4fff, 0.45),
+  stalk: std(P.lavender, { ...STALK }),
+  cap: glow(P.coral, 0.6),
+  treeStalk: std(P.lavender, { ...STALK }),
+  treeCap: glow(P.magenta, 0.35),
   rock: ROCK_MAT,
   vein: (c: number) => glow(c, 1.2),
-  crystal: new THREE.MeshStandardMaterial({ color: 0x7af0ff, emissive: 0x2ab8ff, emissiveIntensity: 1.4, transparent: true, opacity: 0.85, flatShading: true }),
-  leaf: std(0x3f8f6a),
-  berry: glow(0x7cf5ff, 1.2),
-  pod: glow(0xff9ae6, 0.8),
-  fern: glow(0x52f2a6, 0.5),
-  moss: std(0x5d6b3a),
-  tuber: std(0xa8784e),
-  salvage: std(0xb07a52, { ...RUST, metalness: 0.2 }),
-  egg: std(0xe6f2ff, { roughness: 0.3 }),
-  bone: std(0xe0d4b8, { ...ROCK }),
-  obsidian: std(0x241c33, { roughness: 0.2 }),
+  crystal: toon({ color: P.crystal, emissive: P.magenta, emissiveIntensity: 1.4, transparent: true, opacity: 0.85 }),
+  leaf: std(P.teal),
+  berry: glow(P.mint, 1.2),
+  pod: glow(P.magenta, 0.8),
+  fern: glow(P.mint, 0.5),
+  moss: std(P.sage),
+  tuber: std(P.ochre),
+  salvage: std(P.rust, { ...RUST }),
+  egg: std(P.ice),
+  bone: std(P.bone, { ...ROCK }),
+  obsidian: std(P.ink),
 };
 
 /** Parts for one node of each kind, in node-local space (scale 1). Instanced by World. */
@@ -200,7 +200,7 @@ export function nodeParts(kind: NodeKind): NodePart[] {
     case 'ferrite':
     case 'stannite':
     case 'argentite': {
-      const c = kind === 'ferrite' ? 0xff8a3d : kind === 'stannite' ? 0x9ef0c8 : 0xd8f0ff;
+      const c = kind === 'ferrite' ? P.signal : kind === 'stannite' ? P.mint : P.ice;
       return [
         part(new THREE.DodecahedronGeometry(1.15, 0), nodeMats.rock, 0, 0.5),
         part(new THREE.OctahedronGeometry(0.35, 0), nodeMats.vein(c), 0.45, 0.95, 0.3),
@@ -273,19 +273,19 @@ function quadruped(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: T
 export function makeCreature(kind: CreatureKind): THREE.Group {
   const g = new THREE.Group();
   const hide = (c: number) => std(c, { ...HIDE });
-  const eyeY = glow(0xfff04a, 2);
+  const eyeY = glow(P.sun, 2);
   switch (kind) {
-    case 'skitter': bug(g, 0.6, hide(0x4d8a3a), eyeY); break;
-    case 'brute': bug(g, 1.3, hide(0x7a3a64), eyeY); break;
+    case 'skitter': bug(g, 0.6, hide(P.teal), eyeY); break;
+    case 'brute': bug(g, 1.3, hide(P.violet), eyeY); break;
     case 'mother': {
-      bug(g, 2.2, hide(0x9a5e28), glow(0xff8a3d, 2));
-      const sac = glow(0xffb347, 0.6);
+      bug(g, 2.2, hide(P.rust), glow(P.signal, 2));
+      const sac = glow(P.signal, 0.6);
       for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.62, 6, 5), sac, ((i % 2) - 0.5) * 1.54, 1.98, -1.32 - (i >> 1) * 0.77));
       break;
     }
     case 'queen': {
-      bug(g, 3, hide(0x3e2452), glow(0xff2244, 2));
-      const spikeMat = glow(0xc77dff, 1);
+      bug(g, 3, hide(P.plum), glow(P.alarm, 2));
+      const spikeMat = glow(P.crystal, 1);
       for (let i = 0; i < 5; i++) {
         const spike = mesh(new THREE.ConeGeometry(0.3, 1.8, 5), spikeMat, (i - 2) * 0.9, 4.35, -0.3);
         spike.rotation.x = -0.4;
@@ -294,33 +294,33 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
       break;
     }
     case 'drifter': {
-      quadruped(g, 1, hide(0xc8a87a), glow(0x40d8ff, 1.5));
-      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), glow(0x7af0ff, 1.5), 0, 2.1, 0.8));
+      quadruped(g, 1, hide(P.peach), glow(P.mint, 1.5));
+      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), glow(P.ice, 1.5), 0, 2.1, 0.8));
       break;
     }
-    case 'ice_stalker': quadruped(g, 1.1, hide(0xd8ecff), glow(0x40a8ff, 2), 0.1); break;
+    case 'ice_stalker': quadruped(g, 1.1, hide(P.ice), glow(P.glacier, 2), 0.1); break;
     case 'sporeling': {
-      g.add(mesh(new THREE.CylinderGeometry(0.25, 0.35, 0.9, 6), std(0xcfb8e8, { ...STALK }), 0, 0.45, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), glow(0xa0ff4f, 0.5), 0, 0.85, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.25, 0.35, 0.9, 6), std(P.lavender, { ...STALK }), 0, 0.45, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.acid, 0.5), 0, 0.85, 0));
       g.add(mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, -0.12, 0.65, 0.27), mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, 0.12, 0.65, 0.27));
       break;
     }
-    case 'stalker': humanoid(g, 1.15, hide(0x2a2f3a), glow(0x52f2c6, 2)); break;
-    case 'husk': humanoid(g, 1, hide(0x6b7458), glow(0x9eff4f, 1.5)); break;
+    case 'stalker': humanoid(g, 1.15, hide(P.ink), glow(P.mint, 2)); break;
+    case 'husk': humanoid(g, 1, hide(P.sage), glow(P.acid, 1.5)); break;
     case 'scavenger': {
-      humanoid(g, 0.85, hide(0x8a5a3a), glow(0xff4f4f, 2));
-      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), std(0xd8c8a8, { ...ROCK }), 0, 1.6, 0.25));
+      humanoid(g, 0.85, hide(P.rust), glow(P.alarm, 2));
+      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), std(P.bone, { ...ROCK }), 0, 1.6, 0.25));
       break;
     }
     case 'golem': {
-      const rock = std(0x8a90a0, { ...ROCK });
+      const rock = std(P.slate, { ...ROCK });
       g.add(mesh(new THREE.BoxGeometry(1.6, 1.8, 1.1), rock, 0, 2.4, 0), mesh(new THREE.BoxGeometry(0.8, 0.7, 0.7), rock, 0, 3.6, 0.1));
       for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.6, 2, 0.6), rock, side * 1.1, 2.0, 0), mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), rock, side * 0.45, 0.7, 0));
-      g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), glow(0x7af0ff, 1.5), 0.4, 3.4, -0.4), mesh(new THREE.SphereGeometry(0.12, 5, 4), glow(0x7af0ff, 2), 0, 3.7, 0.46));
+      g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), glow(P.ice, 1.5), 0.4, 3.4, -0.4), mesh(new THREE.SphereGeometry(0.12, 5, 4), glow(P.ice, 2), 0, 3.7, 0.46));
       break;
     }
     case 'shardback': {
-      bug(g, 1.1, hide(0x5a2a2a), eyeY);
+      bug(g, 1.1, hide(P.rust), eyeY);
       for (let i = 0; i < 4; i++) {
         const c = mesh(new THREE.ConeGeometry(0.25, 1, 4), nodeMats.crystal, (i - 1.5) * 0.3, 1.5, -0.1);
         c.rotation.z = (i - 1.5) * 0.3;
@@ -329,41 +329,41 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
       break;
     }
     case 'leech': {
-      const body = hide(0x3a4a2a);
+      const body = hide(P.teal);
       for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.35 - i * 0.05, 7, 5), body, 0, 0.3, 0.5 - i * 0.45));
-      g.add(mesh(new THREE.TorusGeometry(0.2, 0.06, 4, 8), glow(0xff4f4f, 1), 0, 0.3, 0.8));
+      g.add(mesh(new THREE.TorusGeometry(0.2, 0.06, 4, 8), glow(P.alarm, 1), 0, 0.3, 0.8));
       break;
     }
     case 'blob': {
-      g.add(mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8aff4f, emissive: 0x2a8a10, emissiveIntensity: 0.6, transparent: true, opacity: 0.75, roughness: 0.2 }), 0, 0.9, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(0x2aff10, 1.5), 0, 0.9, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.9, 10, 8), toon({ color: P.acid, emissive: P.teal, emissiveIntensity: 0.6, transparent: true, opacity: 0.75 }), 0, 0.9, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(P.acid, 1.5), 0, 0.9, 0));
       break;
     }
     case 'elder': {
-      const trunk = std(0x7a5aa8, { ...STALK });
+      const trunk = std(P.violet, { ...STALK });
       g.add(mesh(new THREE.CylinderGeometry(1.2, 2, 8, 8), trunk, 0, 4, 0));
-      g.add(mesh(new THREE.SphereGeometry(5, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), glow(0x7d4fff, 0.5), 0, 7.6, 0));
+      g.add(mesh(new THREE.SphereGeometry(5, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.magenta, 0.5), 0, 7.6, 0));
       for (const side of [-1, 1]) {
         const arm = mesh(new THREE.CylinderGeometry(0.4, 0.6, 5, 6), trunk, side * 2.2, 4.5, 0.8);
         arm.rotation.z = side * 0.9;
         g.add(arm);
       }
-      g.add(mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(0xa0ff4f, 2), -0.6, 6, 1.3), mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(0xa0ff4f, 2), 0.6, 6, 1.3));
+      g.add(mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(P.acid, 2), -0.6, 6, 1.3), mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(P.acid, 2), 0.6, 6, 1.3));
       break;
     }
     case 'leviathan': {
-      g.add(mesh(new THREE.SphereGeometry(3.4, 12, 9), new THREE.MeshStandardMaterial({ color: 0x6a8a3a, emissive: 0x203a10, emissiveIntensity: 0.6, roughness: 0.4, ...HIDE }), 0, 3, 0));
+      g.add(mesh(new THREE.SphereGeometry(3.4, 12, 9), toon({ color: P.sage, emissive: P.teal, emissiveIntensity: 0.6, ...HIDE }), 0, 3, 0));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        const t = mesh(new THREE.CylinderGeometry(0.3, 0.15, 3.5, 5), hide(0x4a5a2a), Math.cos(a) * 3, 0.9, Math.sin(a) * 3);
+        const t = mesh(new THREE.CylinderGeometry(0.3, 0.15, 3.5, 5), hide(P.teal), Math.cos(a) * 3, 0.9, Math.sin(a) * 3);
         t.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
         g.add(t);
       }
-      for (const x of [-1, 0, 1]) g.add(mesh(new THREE.SphereGeometry(0.4, 6, 5), glow(0xffe14f, 2), x * 0.9, 4.3, 2.8));
+      for (const x of [-1, 0, 1]) g.add(mesh(new THREE.SphereGeometry(0.4, 6, 5), glow(P.sun, 2), x * 0.9, 4.3, 2.8));
       break;
     }
     case 'wyrm': {
-      const scale = hide(0xbfe0ff);
+      const scale = hide(P.ice);
       const body = mesh(new THREE.CapsuleGeometry(1.1, 4, 5, 9), scale, 0, 2.4, 0);
       body.rotation.x = Math.PI / 2;
       const neck = mesh(new THREE.CapsuleGeometry(0.5, 2.2, 4, 7), scale, 0, 3.6, 3);
@@ -372,14 +372,14 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
       const tail = mesh(new THREE.ConeGeometry(0.6, 4, 6), scale, 0, 2.2, -4.2);
       tail.rotation.x = -Math.PI / 2;
       g.add(tail);
-      const wing = new THREE.MeshStandardMaterial({ color: 0x9ec8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, flatShading: true });
+      const wing = toon({ color: P.ice, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
       for (const side of [-1, 1]) {
         const w = mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 1.5), new THREE.Vector3(side * 6, 1.2, -0.5), new THREE.Vector3(0, 0, -1.8)]), wing, side * 0.8, 3, 0);
         w.geometry.computeVertexNormals();
         w.name = side < 0 ? 'wingL' : 'wingR';
         g.add(w);
       }
-      g.add(mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(0x40a8ff, 2.5), -0.35, 4.6, 4.7), mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(0x40a8ff, 2.5), 0.35, 4.6, 4.7));
+      g.add(mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(P.glacier, 2.5), -0.35, 4.6, 4.7), mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(P.glacier, 2.5), 0.35, 4.6, 4.7));
       break;
     }
   }
@@ -389,7 +389,7 @@ export function makeCreature(kind: CreatureKind): THREE.Group {
 /** Floating star badges over upgraded creatures. */
 export function makeStars(n: number, height: number): THREE.Group {
   const g = new THREE.Group();
-  const mat = glow(0xffd84f, 2);
+  const mat = glow(P.sun, 2);
   for (let i = 0; i < n; i++) g.add(mesh(new THREE.OctahedronGeometry(0.14, 0), mat, (i - (n - 1) / 2) * 0.35, height, 0));
   return g;
 }
@@ -400,12 +400,12 @@ export type ProjectileKind = 'bolt' | 'spore' | 'acid' | 'ice' | 'rock' | 'blood
 
 export function makeProjectile(kind: ProjectileKind): THREE.Mesh {
   const looks: Record<ProjectileKind, [THREE.BufferGeometry, number]> = {
-    bolt: [new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4), 0xffe6a8],
-    spore: [new THREE.SphereGeometry(0.22, 6, 5), 0xa0ff4f],
-    acid: [new THREE.SphereGeometry(0.3, 6, 5), 0x6aff2a],
-    ice: [new THREE.OctahedronGeometry(0.3, 0), 0x9ed8ff],
-    rock: [new THREE.DodecahedronGeometry(0.4, 0), 0x8a90a0],
-    blood: [new THREE.SphereGeometry(0.25, 6, 5), 0xff3355],
+    bolt: [new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4), P.cream],
+    spore: [new THREE.SphereGeometry(0.22, 6, 5), P.acid],
+    acid: [new THREE.SphereGeometry(0.3, 6, 5), P.acid],
+    ice: [new THREE.OctahedronGeometry(0.3, 0), P.ice],
+    rock: [new THREE.DodecahedronGeometry(0.4, 0), P.slate],
+    blood: [new THREE.SphereGeometry(0.25, 6, 5), P.alarm],
   };
   const [geo, color] = looks[kind];
   const m = new THREE.Mesh(geo, glow(color, kind === 'rock' ? 0.2 : 1.5));
@@ -416,21 +416,21 @@ export function makeProjectile(kind: ProjectileKind): THREE.Mesh {
 // ---------- base pieces ----------
 
 const pieceMats = {
-  floor: std(0x9aa2b0, { roughness: 0.6, ...FLOOR_PLATE }),
-  wall: std(0xb4bcc8, { roughness: 0.6, ...PANEL }),
-  stripe: glow(0xff9a3c, 0.8),
-  dark: std(0x5a6270, { roughness: 0.6, ...FLOOR_PLATE }),
-  o2: glow(0x40d8ff, 1.5),
-  screen: glow(0x52f2c6, 1.2),
-  glass: new THREE.MeshStandardMaterial({ color: 0x9ed8ff, transparent: true, opacity: 0.35, roughness: 0.1 }),
-  timber: std(0xa48ccf, { ...STALK }),
-  spike: std(0xd8d0e0, { ...ROCK }),
-  fabric: std(0xc8a87a, { ...HIDE }),
-  fire: glow(0xff7a2a, 2),
-  lamp: glow(0x7cf5ff, 2),
-  soil: std(0x4a3a2a),
-  portal: new THREE.MeshStandardMaterial({ color: 0xc77dff, emissive: 0x7d4fff, emissiveIntensity: 1.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
-  rust: std(0xb07a52, { ...RUST }),
+  floor: std(P.slate, { ...FLOOR_PLATE }),
+  wall: std(P.cream, { ...PANEL }),
+  stripe: glow(P.signal, 0.8),
+  dark: std(P.plum, { ...FLOOR_PLATE }),
+  o2: glow(P.mint, 1.5),
+  screen: glow(P.mint, 1.2),
+  glass: toon({ color: P.ice, transparent: true, opacity: 0.35 }),
+  timber: std(P.lavender, { ...STALK }),
+  spike: std(P.bone, { ...ROCK }),
+  fabric: std(P.peach, { ...HIDE }),
+  fire: glow(P.signal, 2),
+  lamp: glow(P.mint, 2),
+  soil: std(P.plum),
+  portal: toon({ color: P.crystal, emissive: P.violet, emissiveIntensity: 1.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
+  rust: std(P.rust, { ...RUST }),
 };
 
 /** The child that animates or changes per state: door panel, heater flame, plot crop, portal surface. */
@@ -587,11 +587,11 @@ export function makePiece(kind: PieceKind): THREE.Group {
 
 export function makeCrashPod(): THREE.Group {
   const g = new THREE.Group();
-  const hull = std(0xd4d7de, { roughness: 0.5, ...HULL });
+  const hull = std(P.cream, { ...HULL });
   const pod = mesh(new THREE.CapsuleGeometry(1.6, 3, 6, 12), hull, 0, 1.4, 0);
   pod.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
   g.add(pod);
-  const scorch = mesh(new THREE.CircleGeometry(4.5, 16), new THREE.MeshStandardMaterial({ color: 0x1a1420, roughness: 1 }), 0, 0.03, 0);
+  const scorch = mesh(new THREE.CircleGeometry(4.5, 16), toon({ color: P.ink }), 0, 0.03, 0);
   scorch.rotation.x = -Math.PI / 2;
   g.add(scorch);
   g.add(mesh(new THREE.BoxGeometry(1.2, 1, 1.2), pieceMats.dark, 2.8, 0.5, 1.5));
@@ -612,14 +612,14 @@ export function makeBeam(color: number, height = 220): THREE.Mesh {
 /** Boss altar: a ring of bone ribs around a plinth where the offering goes. */
 export function makeAltar(color: number): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
-  const bone = std(0xd8c8a8, { ...ROCK });
+  const bone = std(P.bone, { ...ROCK });
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const rib = mesh(new THREE.ConeGeometry(0.35, 4 + (i % 3), 5), bone, Math.cos(a) * 7, 1.5, Math.sin(a) * 7);
     rib.rotation.set(Math.sin(a) * -0.5, 0, Math.cos(a) * 0.5);
     g.add(rib);
   }
-  g.add(mesh(new THREE.CylinderGeometry(1, 1.3, 1.2, 7), std(0x3a3448, { ...ROCK }), 0, 0.6, 0));
+  g.add(mesh(new THREE.CylinderGeometry(1, 1.3, 1.2, 7), std(P.plum, { ...ROCK }), 0, 0.6, 0));
   g.add(mesh(new THREE.OctahedronGeometry(0.35, 0), glow(color, 2), 0, 1.6, 0));
   const beam = makeBeam(color);
   g.add(beam);
@@ -629,17 +629,17 @@ export function makeAltar(color: number): { root: THREE.Group; beam: THREE.Mesh 
 /** Data spire: a tall alien obelisk that reveals a lair when read. */
 export function makeSpire(): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.3, 0.9, 7, 5), std(0x2a2440, { ...ROCK }), 0, 3.5, 0));
-  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), glow(0x52f2c6, 2), 0, 7.6, 0));
-  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.7 - i * 0.12, 0.04, 4, 12), glow(0x52f2c6, 1), 0, 2 + i * 1.6, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.3, 0.9, 7, 5), std(P.plum, { ...ROCK }), 0, 3.5, 0));
+  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), glow(P.mint, 2), 0, 7.6, 0));
+  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.7 - i * 0.12, 0.04, 4, 12), glow(P.mint, 1), 0, 2 + i * 1.6, 0));
   return g;
 }
 
 /** Spore nest: a pulsing mound that spawns sporelings until destroyed. */
 export function makeNest(): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.SphereGeometry(1.6, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(0x5a3a6a, { ...HIDE }), 0, 0, 0));
-  for (let i = 0; i < 5; i++) g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(0xa0ff4f, 1.2), Math.cos(i * 1.3) * 1.1, 0.8 + (i % 2) * 0.4, Math.sin(i * 1.3) * 1.1));
+  g.add(mesh(new THREE.SphereGeometry(1.6, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(P.violet, { ...HIDE }), 0, 0, 0));
+  for (let i = 0; i < 5; i++) g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(P.acid, 1.2), Math.cos(i * 1.3) * 1.1, 0.8 + (i % 2) * 0.4, Math.sin(i * 1.3) * 1.1));
   return g;
 }
 
@@ -647,13 +647,13 @@ export function makeNest(): THREE.Group {
 export function makeCrate(): THREE.Group {
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), pieceMats.rust, 0, 0.3, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.92, 0.06, 0.62), glow(0x52f2c6, 1.2), 0, 0.5, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.92, 0.06, 0.62), glow(P.mint, 1.2), 0, 0.5, 0));
   return g;
 }
 
 export function makeTent(): THREE.Group {
   const g = new THREE.Group();
-  const t = mesh(new THREE.ConeGeometry(1.6, 2.4, 4), std(0x8a5a3a, { ...HIDE }), 0, 1.2, 0);
+  const t = mesh(new THREE.ConeGeometry(1.6, 2.4, 4), std(P.rust, { ...HIDE }), 0, 1.2, 0);
   t.rotation.y = Math.PI / 4;
   g.add(t);
   return g;
@@ -661,9 +661,9 @@ export function makeTent(): THREE.Group {
 
 export function makeTotem(): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.6, 6), std(0x6b4a3a, { ...STALK }), 0, 1.3, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.7, 0.5, 0.3), std(0xd8c8a8, { ...ROCK }), 0, 2.4, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(0xff4f4f, 2), -0.15, 2.45, 0.16), mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(0xff4f4f, 2), 0.15, 2.45, 0.16));
+  g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.6, 6), std(P.rust, { ...STALK }), 0, 1.3, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.7, 0.5, 0.3), std(P.bone, { ...ROCK }), 0, 2.4, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(P.alarm, 2), -0.15, 2.45, 0.16), mesh(new THREE.SphereGeometry(0.1, 5, 4), glow(P.alarm, 2), 0.15, 2.45, 0.16));
   return g;
 }
 
@@ -680,19 +680,19 @@ export function makeRuinSlab(size: number, thickness: number): THREE.Mesh {
 /** Vault door: sealed until the Spore Key is used. */
 export function makeVaultDoor(): THREE.Group {
   const g = new THREE.Group();
-  const panel = mesh(new THREE.BoxGeometry(2.4, 3, 0.4), std(0x3a4a3a, { ...RUST }), 0, 1.5, 0);
+  const panel = mesh(new THREE.BoxGeometry(2.4, 3, 0.4), std(P.teal, { ...RUST }), 0, 1.5, 0);
   panel.name = PIECE_PART.panel;
-  g.add(panel, mesh(new THREE.TorusGeometry(0.5, 0.08, 5, 12), glow(0xa0ff4f, 1.5), 0, 1.7, 0.22));
+  g.add(panel, mesh(new THREE.TorusGeometry(0.5, 0.08, 5, 12), glow(P.acid, 1.5), 0, 1.7, 0.22));
   return g;
 }
 
 export function makeCache(): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(0.8, 0.6, 0.6), std(0x2b313b, { metalness: 0.5 }), 0, 0.3, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.82, 0.08, 0.62), glow(0xff9a3c, 1.5), 0, 0.45, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.8, 0.6, 0.6), std(P.ink), 0, 0.3, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.82, 0.08, 0.62), glow(P.signal, 1.5), 0, 0.45, 0));
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.15, 0.15, 40, 6, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.5, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: P.signal, transparent: true, opacity: 0.5, depthWrite: false }),
   );
   beam.position.y = 20;
   g.add(beam);
@@ -700,7 +700,7 @@ export function makeCache(): THREE.Group {
 }
 
 /** Ground ring that grows to warn of an area attack. */
-export function makeWarningRing(radius: number, color = 0xff3344): THREE.Mesh {
+export function makeWarningRing(radius: number, color: number = P.alarm): THREE.Mesh {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(Math.max(0.1, radius - 0.3), radius, 32),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
@@ -713,6 +713,6 @@ export function makeWarningRing(radius: number, color = 0xff3344): THREE.Mesh {
 export function makeCloud(radius: number): THREE.Mesh {
   return new THREE.Mesh(
     new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x6aff2a, transparent: true, opacity: 0.22, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: P.acid, transparent: true, opacity: 0.22, depthWrite: false }),
   );
 }

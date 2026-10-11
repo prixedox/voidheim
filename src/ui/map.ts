@@ -1,6 +1,7 @@
 // Full-screen map (M) and the compass strip. Reads state, draws to canvas/DOM.
 import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
 import { ACID_LEVEL, type Biome, WORLD_HALF } from '../sim/terrain';
+import { css, P, rgb } from '../game/palette';
 
 export interface Marker {
   x: number;
@@ -11,8 +12,10 @@ export interface Marker {
 
 const MAP_PX = 480;
 const BIOME_RGB: Record<Biome, [number, number, number]> = {
-  plains: [70, 120, 125], forest: [60, 100, 60], marsh: [95, 90, 60], frost: [220, 230, 245], wastes: [150, 75, 60], edge: [60, 30, 90],
+  plains: rgb(P.sage), forest: rgb(P.violet), marsh: rgb(P.teal), frost: rgb(P.ice), wastes: rgb(P.ochre), edge: rgb(P.plum),
 };
+/** Height bands of the printed map, in metres. */
+const MAP_BAND = 6;
 const TERRAIN_RES = 240;
 
 function el<T extends HTMLElement>(id: string): T {
@@ -43,9 +46,12 @@ export class MapView {
         const x = (i + 0.5) * scale - WORLD_HALF;
         const z = (j + 0.5) * scale - WORLD_HALF;
         const h = height(x, z);
-        const shade = 0.55 + Math.max(-0.35, Math.min(0.45, h / 40));
+        // Posterised into height bands, with every band edge inked as a contour line.
+        const band = Math.floor(h / MAP_BAND);
+        const contour = Math.floor(height(x + scale, z) / MAP_BAND) !== band || Math.floor(height(x, z + scale) / MAP_BAND) !== band;
+        const shade = contour ? 0.45 : 0.7 + Math.max(-0.2, Math.min(0.3, band * 0.06));
         const b0 = biome(x, z);
-        const [r, g, b] = b0 === 'marsh' && h < ACID_LEVEL ? [90, 200, 60] : BIOME_RGB[b0];
+        const [r, g, b] = b0 === 'marsh' && h < ACID_LEVEL ? rgb(P.acid) : BIOME_RGB[b0];
         const k = (j * TERRAIN_RES + i) * 4;
         img.data.set([r * shade, g * shade, b * shade, 255], k);
       }
@@ -85,7 +91,7 @@ export class MapView {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.terrain, 0, 0, MAP_PX, MAP_PX);
     const cell = (EXPLORE_CELL / (WORLD_HALF * 2)) * MAP_PX;
-    ctx.fillStyle = '#0a0a16';
+    ctx.fillStyle = css(P.night);
     for (let j = 0; j < EXPLORE_SIZE; j++) {
       for (let i = 0; i < EXPLORE_SIZE; i++) if (!isExplored(explored, i, j)) ctx.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
     }
@@ -103,7 +109,7 @@ export class MapView {
     ctx.translate(x, z);
     // Map: +x right, +z down. facing is the angle from +z toward +x.
     ctx.rotate(-player.facing);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = css(P.cream);
     ctx.beginPath();
     ctx.moveTo(0, 9);
     ctx.lineTo(-5, -5);

@@ -1,5 +1,6 @@
 // Build mode: ghost placement with support preview, categories, dismantle and repair, collapse handling.
 import * as THREE from 'three';
+import { P } from './palette';
 import { canAfford, formatCost, merge, pay, refund, type Inventory, type Item } from '../sim/items';
 import { CATEGORY_ORDER, MIN_SUPPORT, PIECES, snapPiece, type PieceCategory, type PieceKind, type PlacedPiece } from '../sim/build';
 import { WORLD_RADIUS } from '../sim/terrain';
@@ -19,7 +20,7 @@ export class Building {
   rot = 0;
   private ghost: THREE.Group | null = null;
   private target: { piece: PlacedPiece; y: number; support: number } | null = null;
-  private readonly mat = new THREE.MeshBasicMaterial({ color: 0x52f2c6, transparent: true, opacity: 0.45, depthWrite: false });
+  private readonly mat = new THREE.MeshBasicMaterial({ color: P.mint, transparent: true, opacity: 0.45, depthWrite: false });
   private problem: string | null = null;
 
   constructor(private readonly g: Game) {}
@@ -107,7 +108,7 @@ export class Building {
     this.ghost.rotation.y = (piece.rot * Math.PI) / 2;
     this.problem = this.placementProblem(piece, y, support);
     // Support colours, Valheim style: blue on the ground fading through green and yellow to red.
-    const c = this.problem ? new THREE.Color(0xe5484d) : support >= 0.99 ? new THREE.Color(0x40a8ff) : new THREE.Color(0xe5d84d).lerp(new THREE.Color(0x52f2c6), support);
+    const c = this.problem ? new THREE.Color(P.alarm) : support >= 0.99 ? new THREE.Color(P.glacier) : new THREE.Color(P.sun).lerp(new THREE.Color(P.mint), support);
     this.mat.color.copy(c);
     const def = PIECES[this.piece];
     g.hud.setBuildBar(true, this.category, this.piece, g.progress.inventory,

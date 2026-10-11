@@ -8,7 +8,8 @@ import { mulberry32 } from '../sim/rng';
 import type { Item } from '../sim/items';
 import { generateNodes, NODE_DEFS, rollDrops, type NodeDef, type NodeKind } from '../sim/nodes';
 import { generatePois, POI_CLEAR_RADIUS, VAULT_HALF, vaultSalvage, type Poi } from '../sim/poi';
-import { FOREST_GROUND, GROUND, MUD, SNOW, WASTES_GROUND } from './textures';
+import { FOREST_GROUND, GROUND, MUD, SNOW, TOON_STEPS, WASTES_GROUND } from './textures';
+import { BOSS_INK, css, P, SKY } from './palette';
 import {
   makeAltar, makeCrashPod, makeCrate, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
   NODE_ROCK_MATERIAL, nodeParts, PIECE_PART, type NodePart,
@@ -62,7 +63,7 @@ export interface PoiRuntime {
 }
 
 const ROCK_TINT: Record<Biome, number> = {
-  plains: 0x8a8494, forest: 0x6a7468, marsh: 0x5e5c4c, frost: 0xd8e4f0, wastes: 0x8a5a4a, edge: 0x444444,
+  plains: P.slate, forest: P.lavender, marsh: P.sage, frost: P.ice, wastes: P.peach, edge: P.plum,
 };
 const BIOME_INDEX: Record<Biome, number> = { plains: 0, forest: 1, marsh: 2, frost: 3, wastes: 4, edge: 4 };
 
@@ -75,8 +76,7 @@ export class World {
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly stars: THREE.Points;
-  private readonly skyDay = new THREE.Color(0x7b6fb0);
-  private readonly skyNight = new THREE.Color(0x05060f);
+  private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly fog: THREE.Fog;
   /** Extra fog pull-in from weather, 0..1. */
   fogDensity = 0;
@@ -91,13 +91,15 @@ export class World {
 
   constructor(readonly seed: number) {
     this.lairs = Object.fromEntries(BOSS_IDS.map((b) => [b, lairPosition(seed, b)])) as Record<BossId, { x: number; z: number }>;
-    this.fog = new THREE.Fog(this.skyDay.clone(), 60, 230);
+    this.fog = new THREE.Fog(SKY.day.horizon, 60, 230);
     this.scene.fog = this.fog;
-    this.scene.background = this.skyDay.clone();
+    this.sky = makeSky();
+    this.scene.add(this.sky);
 
-    this.hemi = new THREE.HemisphereLight(0xb8a8ff, 0x3a2a40, 0.9);
+    // Shadows lean violet rather than grey: the hemisphere's ground colour is the shadow ink.
+    this.hemi = new THREE.HemisphereLight(P.peach, P.violet, 0.9);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff0dd, 2);
+    this.sun = new THREE.DirectionalLight(P.cream, 2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -114,9 +116,8 @@ export class World {
     this.scene.add(makeCrashPod());
 
     const beacons: Partial<Record<BossId, THREE.Mesh>> = {};
-    const colors: Record<BossId, number> = { brood_mother: 0xff8a3d, elder: 0xa0ff4f, leviathan: 0x6aff2a, wyrm: 0x9ed8ff, queen: 0xc77dff };
     for (const b of BOSS_IDS) {
-      const altar = makeAltar(colors[b]);
+      const altar = makeAltar(BOSS_INK[b]);
       const p = this.lairs[b];
       altar.root.position.set(p.x, this.height(p.x, p.z), p.z);
       this.scene.add(altar.root);
@@ -165,9 +166,16 @@ export class World {
     const phase = ((time % DAY_LENGTH) / DAY_LENGTH) * Math.PI * 2;
     const elevation = this.sunElevation(time);
     const daylight = THREE.MathUtils.smoothstep(elevation, -0.25, 0.35);
-    const sky = this.skyNight.clone().lerp(this.skyDay, daylight);
-    (this.scene.background as THREE.Color).copy(sky);
-    this.fog.color.copy(sky);
+    // Dusk peaks while the sun crosses the horizon and paints the horizon coral.
+    const dusk = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.05, 0.4);
+    const u = this.sky.material.uniforms;
+    for (const stop of ['zenith', 'horizon'] as const) {
+      const c = u[stop].value as THREE.Color;
+      c.setHex(SKY.night[stop]).lerp(TMP_COLOR.setHex(SKY.day[stop]), daylight).lerp(TMP_COLOR.setHex(SKY.dusk[stop]), dusk * 0.85);
+    }
+    (u.sunDir.value as THREE.Vector3).set(Math.sin(phase) * 60, elevation * 80, 30).normalize();
+    this.sky.position.copy(focus);
+    this.fog.color.copy(u.horizon.value as THREE.Color);
     this.fog.near = 60 - 45 * this.fogDensity;
     this.fog.far = 230 - 170 * this.fogDensity;
     this.sun.intensity = (0.3 + 1.9 * daylight) * (1 - 0.5 * this.fogDensity);
@@ -511,13 +519,14 @@ export class World {
     const colors = new Float32Array(pos.count * 3);
     const weights = new Float32Array(pos.count * 4);
     const acid = new Float32Array(pos.count);
+    // Low ground takes the first ink, high ground the second.
     const tints: Record<Biome, [THREE.Color, THREE.Color]> = {
-      plains: [new THREE.Color(0x3c5a5e), new THREE.Color(0x6a5f8a)],
-      forest: [new THREE.Color(0x4a5a3e), new THREE.Color(0x5e6a4a)],
-      marsh: [new THREE.Color(0x4a4a34), new THREE.Color(0x5a5a40)],
-      frost: [new THREE.Color(0xc8d4e8), new THREE.Color(0xf0f4ff)],
-      wastes: [new THREE.Color(0x5a2c2a), new THREE.Color(0x8a5a4a)],
-      edge: [new THREE.Color(0x2a1a3a), new THREE.Color(0x3a2a4a)],
+      plains: [new THREE.Color(P.teal), new THREE.Color(P.sage)],
+      forest: [new THREE.Color(P.plum), new THREE.Color(P.violet)],
+      marsh: [new THREE.Color(P.ink), new THREE.Color(P.teal)],
+      frost: [new THREE.Color(P.glacier), new THREE.Color(P.ice)],
+      wastes: [new THREE.Color(P.rust), new THREE.Color(P.ochre)],
+      edge: [new THREE.Color(P.night), new THREE.Color(P.plum)],
     };
     const c = new THREE.Color();
     // Average biome colour/weights over a small footprint so borders blend instead of stepping.
@@ -552,7 +561,7 @@ export class World {
     geo.setAttribute('biomeWeights', new THREE.BufferAttribute(weights, 4));
     geo.setAttribute('acid', new THREE.BufferAttribute(acid, 1));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...GROUND });
+    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_STEPS, ...GROUND });
     // Blend five ground textures by per-vertex biome weights (plains is the remainder); acid glows.
     mat.onBeforeCompile = (shader) => {
       const extra = [FOREST_GROUND, MUD, SNOW, WASTES_GROUND];
@@ -574,7 +583,7 @@ export class World {
           THREE.ShaderChunk.map_fragment.replace(
             'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
             `vec4 sampledDiffuseColor = ${blend('biomeMap', 'vMapUv', 'texture2D( map, vMapUv )')};\n` +
-              'sampledDiffuseColor = mix( sampledDiffuseColor, vec4( 0.16, 0.42, 0.1, 1.0 ), vAcid * 0.8 );',
+              `sampledDiffuseColor = mix( sampledDiffuseColor, vec4( ${glslColor(P.acid)}, 1.0 ), vAcid * 0.6 );`,
           ),
         )
         .replace(
@@ -585,9 +594,8 @@ export class World {
               'mapN = mix( mapN, vec3( 0.0, 0.0, 1.0 ), vAcid );',
           ),
         )
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * vec3( 0.03, 0.14, 0.02 );')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.15, vAcid );');
-      for (const needle of ['biomeMap0, vMapUv', 'biomeNormal3, vNormalMapUv', 'vAcid * vec3', 'roughnessFactor, 0.15']) {
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * 0.12 * vec3( ${glslColor(P.acid)} );`);
+      for (const needle of ['biomeMap0, vMapUv', 'biomeNormal3, vNormalMapUv', 'vAcid * 0.12']) {
         if (!shader.fragmentShader.includes(needle)) throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update makeTerrain`);
       }
     };
@@ -599,7 +607,7 @@ export class World {
   private makeVoidWall(): THREE.Mesh {
     const wall = new THREE.Mesh(
       new THREE.CylinderGeometry(WORLD_RADIUS + 6, WORLD_RADIUS + 6, 260, 96, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x7d2aff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+      new THREE.MeshBasicMaterial({ color: P.magenta, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, fog: false }),
     );
     wall.position.y = 60;
     return wall;
@@ -619,7 +627,7 @@ export class World {
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     return new THREE.Points(
       geo,
-      new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }),
+      new THREE.PointsMaterial({ color: P.cream, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }),
     );
   }
 
@@ -629,7 +637,7 @@ export class World {
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas context unavailable; cannot paint gas giant texture');
-    const bands = ['#d9a066', '#b5653a', '#f2d0a0', '#8a4a3a', '#e8b880', '#c47a4a'];
+    const bands = [P.teal, P.mint, P.cream, P.teal, P.sage, P.ice].map(css);
     for (let y = 0; y < 256; y += 8) {
       ctx.fillStyle = bands[(y / 8 + (y % 24 === 0 ? 2 : 0)) % bands.length];
       ctx.fillRect(0, y, 64, 8);
@@ -640,7 +648,7 @@ export class World {
     const planet = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 24), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(180, 260, 64),
-      new THREE.MeshBasicMaterial({ color: 0xe0c8a0, side: THREE.DoubleSide, transparent: true, opacity: 0.45, fog: false }),
+      new THREE.MeshBasicMaterial({ color: P.cream, side: THREE.DoubleSide, transparent: true, opacity: 0.45, fog: false }),
     );
     ring.rotation.x = Math.PI / 2.4;
     g.add(planet, ring);
@@ -651,3 +659,56 @@ export class World {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+const TMP_COLOR = new THREE.Color();
+
+/** Linear-space GLSL vec3 literal for a palette colour. */
+function glslColor(hex: number): string {
+  const c = new THREE.Color(hex);
+  return `${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}`;
+}
+
+/**
+ * Sky dome: zenith-to-horizon gradient cut into flat stripes like a screen print, with a hard-edged sun.
+ * It follows the player, so its radius only has to clear the far scenery.
+ */
+function makeSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      zenith: { value: new THREE.Color(SKY.day.zenith) },
+      horizon: { value: new THREE.Color(SKY.day.horizon) },
+      sunColor: { value: new THREE.Color(P.sun) },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 zenith;
+      uniform vec3 horizon;
+      uniform vec3 sunColor;
+      uniform vec3 sunDir;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float t = pow(clamp(d.y, 0.0, 1.0), 0.55);
+        t = floor(t * 9.0) / 9.0;
+        vec3 col = mix(horizon, zenith, t);
+        float sun = dot(d, normalize(sunDir));
+        col = mix(col, sunColor, step(0.9985, sun));
+        col = mix(col, mix(col, sunColor, 0.35), step(0.992, sun) * (1.0 - step(0.9985, sun)));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), mat);
+  sky.renderOrder = -1;
+  sky.frustumCulled = false;
+  return sky;
+}

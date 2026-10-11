@@ -1,6 +1,7 @@
 // Fauna: per-biome rosters with behaviours and star levels, projectiles, toxic clouds, POI guards,
 // spore nests, taming, raids, and the five scripted bosses.
 import * as THREE from 'three';
+import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
 import type { Item } from '../sim/items';
 import type { BossId } from '../sim/bosses';
@@ -656,13 +657,13 @@ export class Enemies {
     const roll = Math.random();
     switch (e.kind) {
       case 'mother':
-        if (dist < 8) this.startRings(e, [{ x: e.x, z: e.z, r: 5 }], 1, { blunt: 28 }, "Brood Mother's slam", 0xff3344);
+        if (dist < 8) this.startRings(e, [{ x: e.x, z: e.z, r: 5 }], 1, { blunt: 28 }, "Brood Mother's slam", P.alarm);
         break;
       case 'elder':
         if (roll < 0.5) {
           // Roots erupt under you and around you.
           const spots = [p, { x: p.x + 4, z: p.z }, { x: p.x - 3, z: p.z + 3 }, { x: p.x, z: p.z - 4 }].map((s) => ({ ...s, r: 2.5 }));
-          this.startRings(e, spots, 1.3, { pierce: 40 }, "Elder's roots", 0xa0ff4f);
+          this.startRings(e, spots, 1.3, { pierce: 40 }, "Elder's roots", P.acid);
         } else {
           // A fan of slow homing spores: sidestep late or block.
           for (let i = 0; i < 4; i++) {
@@ -675,23 +676,23 @@ export class Enemies {
         break;
       case 'leviathan':
         if (roll < 0.35 && dist < 12) {
-          const ring = makeWarningRing(10, 0x6aff2a);
+          const ring = makeWarningRing(10, P.acid);
           this.world.scene.add(ring);
           e.special = { kind: 'cloud', t: 0, ring };
         } else if (roll < 0.7) {
           for (let i = 0; i < 3; i++) this.shootAt(e, ctx, { toxin: 20 }, 12 + i * 2, 'acid', 9, false, true);
         } else if (dist < 9) {
-          this.startRings(e, [{ x: e.x, z: e.z, r: 7 }], 1.1, { blunt: 55 }, "Leviathan's slam", 0xff3344);
+          this.startRings(e, [{ x: e.x, z: e.z, r: 7 }], 1.1, { blunt: 55 }, "Leviathan's slam", P.alarm);
         }
         break;
       case 'wyrm':
         if (e.flying) {
           const spots = Array.from({ length: 6 }, () => ({ x: p.x + (Math.random() - 0.5) * 14, z: p.z + (Math.random() - 0.5) * 14, r: 2.5 }));
           spots[0] = { ...p, r: 2.5 };
-          this.startRings(e, spots, 1.4, { pierce: 35, frost: 25 }, 'Ice shards', 0x9ed8ff);
+          this.startRings(e, spots, 1.4, { pierce: 35, frost: 25 }, 'Ice shards', P.ice);
           this.shootAt(e, ctx, { frost: 30 }, 22, 'ice', 3);
         } else if (dist < 10) {
-          this.startRings(e, [{ x: e.x, z: e.z, r: 6.5 }], 1.0, { slash: 50 }, "Wyrm's tail", 0xff3344);
+          this.startRings(e, [{ x: e.x, z: e.z, r: 6.5 }], 1.0, { slash: 50 }, "Wyrm's tail", P.alarm);
         } else {
           this.shootAt(e, ctx, { frost: 35 }, 22, 'ice', 3);
         }
