@@ -6,6 +6,7 @@ import { FOODS, type ActiveFood } from '../sim/food';
 import { GEAR, maxDurability, type GearInstance } from '../sim/gear';
 import { STATUS_INFO, type DerivedStatus, type Timed, type TimedStatus } from '../sim/status';
 import type { Vitals } from '../sim/vitals';
+import { pieceUnlocked, type Research } from '../sim/research';
 
 export function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -20,8 +21,10 @@ export const CATEGORY_NAMES: Record<PieceCategory, string> = {
   composite: 'Composite', timber: 'Timber', ironite: 'Ironite', glass: 'Glass', crafting: 'Crafting', furniture: 'Furniture', utility: 'Utility', defence: 'Defence',
 };
 
-export function piecesIn(category: PieceCategory): PieceKind[] {
-  return PIECE_KINDS.filter((k) => PIECE_DEFS[k].category === category);
+/** The researched pieces in a build category. */
+
+export function piecesIn(category: PieceCategory, research: Research): PieceKind[] {
+  return PIECE_KINDS.filter((k) => PIECE_DEFS[k].category === category && pieceUnlocked(research, k));
 }
 
 export class Hud {
@@ -29,6 +32,9 @@ export class Hud {
   private readonly hp = el('hp-fill');
   private readonly st = el('st-fill');
   private readonly o2 = el('o2-fill');
+  private readonly suit = el('en-fill');
+  private readonly suitBar = el('en-bar');
+  private readonly scanLine = el('scanline');
   private readonly o2Label = el('o2-label');
   private readonly weight = el('weight');
   private readonly statuses = el('statuses');
@@ -113,14 +119,14 @@ export class Hud {
       .join('');
   }
 
-  setBuildBar(visible: boolean, category: PieceCategory, selected: PieceKind, inv: Inventory, info: string): void {
+  setBuildBar(visible: boolean, category: PieceCategory, selected: PieceKind, inv: Inventory, research: Research, info: string): void {
     this.buildbar.hidden = !visible;
     if (!visible) return;
-    const key = `${category}|${selected}|${JSON.stringify(inv)}|${info}`;
+    const key = `${category}|${selected}|${JSON.stringify(inv)}|${research.unlocked.length}|${info}`;
     if (key === this.lastBuildKey) return;
     this.lastBuildKey = key;
-    const tabs = CATEGORY_ORDER.map((c) => `<span class="tab${c === category ? ' active' : ''}">${CATEGORY_NAMES[c]}</span>`).join('');
-    const pieces = piecesIn(category)
+    const tabs = CATEGORY_ORDER.filter((c) => piecesIn(c, research).length > 0).map((c) => `<span class="tab${c === category ? ' active' : ''}">${CATEGORY_NAMES[c]}</span>`).join('');
+    const pieces = piecesIn(category, research)
       .map((kind) => {
         const p = PIECE_DEFS[kind];
         const cls = `slot${kind === selected ? ' active' : ''}${canAfford(inv, p.cost) ? '' : ' locked'}`;
@@ -152,6 +158,19 @@ export class Hud {
     this.hint.hidden = false;
     if (this.hintTimer) clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => (this.hint.hidden = true), 12000);
+  }
+
+  /** The visor sweep: a bright line running down the helmet glass. */
+  scanSweep(): void {
+    this.scanLine.classList.remove('sweep');
+    // Restart the animation even when scans come back to back.
+    void this.scanLine.offsetWidth;
+    this.scanLine.classList.add('sweep');
+  }
+
+  setSuitEnergy(visible: boolean, energy: number, max: number): void {
+    this.suitBar.hidden = !visible;
+    if (visible) this.suit.style.width = pct(energy, max);
   }
 
   setPrompt(text: string | null): void {

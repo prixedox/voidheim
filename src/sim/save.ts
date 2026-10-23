@@ -1,7 +1,9 @@
 // Save format + validation. The JSON comes from localStorage, so treat it as untrusted.
 import { isItem, merge, type Cost, type Inventory, type Item } from './items';
 import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
-import { MAX_O2_TANKS, type Progress } from './progress';
+import { MAX_O2_TANKS, SUIT_MODULE_IDS, type Progress, type SuitModule } from './progress';
+import { newResearch, recipeTech, TECH_IDS, type Research, type TechId } from './research';
+import { gearRecipe } from './recipes';
 import { PIECES, shapeOf, type PieceKind, type PlacedPiece } from './build';
 import { BOSS_IDS, type BossId } from './bosses';
 import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
@@ -16,7 +18,7 @@ import {
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
 export const SPAWN_Z = 8;
@@ -36,14 +38,12 @@ export interface Stats {
 }
 
 export interface WorldState {
-  /** Bosses whose lair a Data Spire has revealed. */
+  /** Apex lifeforms whose territory a Signal Relay has revealed. */
   revealed: BossId[];
   /** POI ids whose crate was looted, nest destroyed, or vault opened. */
   looted: number[];
   nests: number[];
   vaults: number[];
-  /** Bosses whose offering is paid but who are still alive: their altar summons them again for free. */
-  summoned: BossId[];
   /** Depleted resource nodes as [node index, world time it regrows]. */
   depleted: [number, number][];
   /** Dungeon chests already opened, as "poiId:room". */
@@ -169,14 +169,55 @@ function gearList(v: unknown, path: string): GearInstance[] {
   return gear;
 }
 
-function progress(v: unknown): Progress {
+function researchOf(v: unknown): Research {
+  const o = obj(v, 'progress.research');
+  const unlocked = arr(o.unlocked, 'progress.research.unlocked').map((t, i) => {
+    if (typeof t !== 'string' || !TECH_IDS.includes(t as TechId)) fail(`progress.research.unlocked[${i}]`, 'a known tech');
+    return t as TechId;
+  });
+  const scanned = arr(o.scanned, 'progress.research.scanned').map((k, i) => {
+    if (typeof k !== 'string' || !/^(creature|node|poi):[a-z_]+$/.test(k)) fail(`progress.research.scanned[${i}]`, '"creature:…", "node:…" or "poi:…"');
+    return k;
+  });
+  return { data: count(o.data, 'progress.research.data'), unlocked, scanned };
+}
+
+function modulesOf(v: unknown): SuitModule[] {
+  return arr(v, 'progress.modules').map((m, i) => {
+    if (typeof m !== 'string' || !SUIT_MODULE_IDS.includes(m as SuitModule)) fail(`progress.modules[${i}]`, `one of ${SUIT_MODULE_IDS.join(', ')}`);
+    return m as SuitModule;
+  });
+}
+
+/**
+ * Characters from before research (v5 and older) keep the tech for everything they already own: the
+ * recipes of their gear and their life support tiers.
+ */
+function grandfathered(p: Omit<Progress, 'research' | 'modules'>): Research {
+  const r = newResearch();
+  const techs = new Set<TechId>(r.unlocked);
+  for (const g of p.gear) {
+    const t = recipeTech(gearRecipe(g.id).id);
+    if (t) techs.add(t);
+  }
+  for (let n = 1; n <= p.o2Tanks; n++) {
+    const t = recipeTech(`o2tank_${n}`);
+    if (t) techs.add(t);
+  }
+  return { ...r, unlocked: [...techs] };
+}
+
+/** `withResearch` is false for saves from before research existed. */
+function progress(v: unknown, withResearch: boolean): Progress {
   const p = obj(v, 'progress');
   const gear = gearList(p.gear, 'progress.gear');
   const nextUid = count(p.nextUid, 'progress.nextUid');
   if (gear.some((g) => g.uid >= nextUid)) fail('progress.nextUid', 'greater than every gear uid');
   const o2Tanks = count(p.o2Tanks, 'progress.o2Tanks');
   if (o2Tanks > MAX_O2_TANKS) fail('progress.o2Tanks', `0..${MAX_O2_TANKS}`);
-  return { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: equippedMap(p.equipped, 'progress.equipped', gear), o2Tanks, nextUid };
+  const base = { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: equippedMap(p.equipped, 'progress.equipped', gear), o2Tanks, nextUid };
+  if (!withResearch) return { ...base, modules: [], research: grandfathered(base) };
+  return { ...base, modules: modulesOf(p.modules), research: researchOf(p.research) };
 }
 
 function skills(v: unknown): Skills {
@@ -333,16 +374,12 @@ function worldState(v: unknown): WorldState {
     if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
     return b as BossId;
   });
-  const summoned = arr(o.summoned, 'world.summoned').map((b, i) => {
-    if (!BOSS_IDS.includes(b as BossId)) fail(`world.summoned[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
-    return b as BossId;
-  });
   const depleted = arr(o.depleted, 'world.depleted').map((d, i): [number, number] => {
     const pair = arr(d, `world.depleted[${i}]`);
     if (pair.length !== 2) fail(`world.depleted[${i}]`, '[node index, regrow time]');
     return [count(pair[0], `world.depleted[${i}][0]`), num(pair[1], `world.depleted[${i}][1]`)];
   });
-  const base = { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned };
+  const base = { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults') };
   const dungeonChests = arr(o.dungeonChests, 'world.dungeonChests').map((k, i) => {
     if (typeof k !== 'string' || !/^\d+:\d+$/.test(k)) fail(`world.dungeonChests[${i}]`, '"poiId:room"');
     return k;
@@ -385,7 +422,7 @@ function timedStatuses(v: unknown): Timed {
   return out;
 }
 
-const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], summoned: [], depleted: [], dungeonChests: [], cleared: [] };
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [] };
 
 /** Fresh-world defaults for everything v4 tracks that older saves don't. */
 export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {
@@ -420,7 +457,8 @@ function oldProgress(v: unknown): Progress {
   const gear = tools.map((t, i): GearInstance => ({ uid: i + 1, id: OLD_TOOLS[t], quality: 1, durability: maxDurability(GEAR[OLD_TOOLS[t]], 1) }));
   const o2Tanks = count(p.o2Tanks, 'progress.o2Tanks');
   if (o2Tanks > MAX_O2_TANKS) fail('progress.o2Tanks', `0..${MAX_O2_TANKS}`);
-  return { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: { hand: tools.indexOf(p.equipped) + 1 }, o2Tanks, nextUid: gear.length + 1 };
+  const base = { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: { hand: tools.indexOf(p.equipped) + 1 }, o2Tanks, nextUid: gear.length + 1 };
+  return { ...base, modules: [], research: grandfathered(base) };
 }
 
 /** Pieces that no longer exist, with what they cost to build. */
@@ -458,7 +496,7 @@ function oldContents(v: unknown, path: string): Inventory {
  */
 function landOnNewWorld(root: Record<string, unknown>): SaveData {
   const legacy = root.version === 1 || root.version === 2;
-  const carried = legacy ? oldProgress(root.progress) : progress(root.progress);
+  const carried = legacy ? oldProgress(root.progress) : progress(root.progress, false);
   let salvage: Inventory = {};
   arr(root.pieces, 'pieces').forEach((p, i) => {
     const o = obj(p, `pieces[${i}]`);
@@ -497,7 +535,8 @@ function landOnNewWorld(root: Record<string, unknown>): SaveData {
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
   if (root.version === 1 || root.version === 2 || root.version === 3 || root.version === 4) return landOnNewWorld(root);
-  if (root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  // v5 is v6 before research and suit modules.
+  if (root.version !== 5 && root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -526,7 +565,7 @@ export function parseSave(json: string): SaveData {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
     player: { ...point(root.player, 'player'), y: playerY(root.player) },
-    progress: progress(root.progress),
+    progress: progress(root.progress, root.version === SAVE_VERSION),
     skills: skills(root.skills),
     pieces,
     time: num(root.time, 'time'),

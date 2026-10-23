@@ -1,7 +1,8 @@
 // Recipes, crafting stations and gear upgrade/repair rules. Pure.
 import { add, canAfford, formatCost, pay, scaleCost, type Cost, type Item } from './items';
 import { GEAR, maxDurability, type GearId } from './gear';
-import { addGear, findGear, MAX_O2_TANKS, repairGear, replaceGear, type Progress } from './progress';
+import { addGear, findGear, MAX_O2_TANKS, repairGear, replaceGear, SUIT_MODULES, type Progress, type SuitModule } from './progress';
+import { recipeTech, recipeUnlocked, TECH_NODES } from './research';
 
 export type StationKind = 'fabricator' | 'stove' | 'forge';
 export const STATION_NAMES: Record<StationKind, string> = { fabricator: 'Fabricator', stove: 'Stove', forge: 'Crystal Forge' };
@@ -13,7 +14,8 @@ export type StationLevels = Record<StationKind, number>;
 export type RecipeOutput =
   | { kind: 'gear'; gear: GearId }
   | { kind: 'item'; item: Item; qty: number }
-  | { kind: 'o2tank'; tank: number };
+  | { kind: 'o2tank'; tank: number }
+  | { kind: 'module'; module: SuitModule };
 
 export interface Recipe {
   id: string;
@@ -32,8 +34,11 @@ const item = (id: Item, name: string, description: string, station: StationKind,
   id, name, description, station, level, cost, output: { kind: 'item', item: id, qty },
 });
 const tank = (n: number, cost: Cost, level: number): Recipe => ({
-  id: `o2tank_${n}`, name: `O2 Tank Mk ${n}`, description: `+50 max oxygen (tank ${n} of ${MAX_O2_TANKS}).`,
+  id: `o2tank_${n}`, name: `Life Support Mk ${n}`, description: `+50 max oxygen (tier ${n} of ${MAX_O2_TANKS}).`,
   station: 'fabricator', level, cost, output: { kind: 'o2tank', tank: n },
+});
+const suitModule = (m: SuitModule, level: number, cost: Cost): Recipe => ({
+  id: m, name: SUIT_MODULES[m].name, description: SUIT_MODULES[m].description, station: 'fabricator', level, cost, output: { kind: 'module', module: m },
 });
 
 export const RECIPES: Recipe[] = [
@@ -68,6 +73,8 @@ export const RECIPES: Recipe[] = [
   gear('duralloy_plate', 'fabricator', 2, { duralloy: 8, hide: 2 }),
   gear('duralloy_greaves', 'fabricator', 2, { duralloy: 6, hide: 2 }),
   tank(1, { duralloy: 4, resin: 4 }, 2),
+  suitModule('jetpack', 2, { duralloy: 6, stannite_bar: 2, resin: 4 }),
+  suitModule('servo', 2, { duralloy: 4, ferrite_bar: 2, hide: 2 }),
   gear('cargo_belt', 'fabricator', 2, { hide: 4, ferrite_bar: 2, grav_coil: 1 }),
   item('o2_canister', 'O2 Canister', 'Restores 60 oxygen instantly (use from inventory).', 'fabricator', 2, { duralloy: 1, oxyfern: 3 }),
   // Fabricator L3 — marsh
@@ -86,6 +93,8 @@ export const RECIPES: Recipe[] = [
   gear('resonator', 'fabricator', 3, { leviathan_gland: 1, ironite: 4 }),
   item('ironite_bolt', 'Ironite Bolts ×10', 'Heavy ammo for the Bolt Caster.', 'fabricator', 3, { ironite: 1, sporewood: 2 }, 10),
   tank(2, { ironite: 6, ooze: 6 }, 3),
+  suitModule('grapple', 3, { ironite: 6, hide: 4, resin: 2 }),
+  suitModule('deep_scanner', 3, { ironite: 2, ooze: 4, chitin: 6 }),
   // Fabricator L4 — frost
   gear('argentite_blade', 'fabricator', 4, { argentite: 10, sporewood: 2, frost_pelt: 2 }),
   gear('fang_blade', 'fabricator', 4, { argentite: 8, frost_pelt: 2, matriarch_fang: 1 }),
@@ -151,12 +160,14 @@ function stationProblem(r: { station: StationKind; level: number }, stations: St
 
 export function craft(p: Progress, recipeId: string, stations: StationLevels): CraftResult {
   const r = findRecipe(recipeId);
+  if (!recipeUnlocked(p.research, r.id)) return { ok: false, reason: `Research ${TECH_NODES[recipeTech(r.id) as keyof typeof TECH_NODES].name} at a Survey Lab first` };
   const problem = stationProblem(r, stations);
   if (problem) return { ok: false, reason: problem };
   const out = r.output;
   if (out.kind === 'o2tank' && p.o2Tanks !== out.tank - 1) {
     return { ok: false, reason: p.o2Tanks >= out.tank ? 'Suit already has that tank' : `Fit O2 Tank Mk ${out.tank - 1} first` };
   }
+  if (out.kind === 'module' && p.modules.includes(out.module)) return { ok: false, reason: 'Suit already has that module' };
   if (!canAfford(p.inventory, r.cost)) return { ok: false, reason: `Need ${formatCost(r.cost)}` };
   const paid = { ...p, inventory: pay(p.inventory, r.cost) };
   switch (out.kind) {
@@ -166,6 +177,8 @@ export function craft(p: Progress, recipeId: string, stations: StationLevels): C
       return { ok: true, progress: { ...paid, inventory: add(paid.inventory, out.item, out.qty) } };
     case 'o2tank':
       return { ok: true, progress: { ...paid, o2Tanks: out.tank } };
+    case 'module':
+      return { ok: true, progress: { ...paid, modules: [...paid.modules, out.module] } };
   }
 }
 

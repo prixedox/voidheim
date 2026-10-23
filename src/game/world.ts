@@ -119,6 +119,7 @@ export class World {
   private readonly depleted = new Set<ResourceNode>();
   private readonly shaking = new Map<ResourceNode, number>();
   private readonly hiddenMeshes: THREE.InstancedMesh[] = [];
+  private resonating = false;
   private readonly boxes: BoxCollider[] = [];
   private readonly circles: CircleCollider[] = [];
   private readonly rand = mulberry32(Date.now() % 100000);
@@ -277,7 +278,13 @@ export class World {
 
   /** Argentite veins only show (and can be mined) while a Resonator is worn. */
   setResonator(on: boolean): void {
+    this.resonating = on;
     for (const m of this.hiddenMeshes) m.visible = on;
+  }
+
+  /** Buried veins are visible (a Resonator is worn). */
+  hiddenVisible(): boolean {
+    return this.resonating;
   }
 
   update(time: number, focus: THREE.Vector3, dt: number): void {

@@ -9,12 +9,14 @@ import {
   COOK_SECONDS, BURN_SECONDS, PROCESSORS, type ProcessorState, type StoveState,
 } from './stations';
 import { damageMultiplier, newSkills, raiseSkill, xpForLevel } from './skills';
-import { BOSS_IDS, BOSS_INFO } from './bosses';
+import { newResearch, TECH_IDS } from './research';
 
 const stations = (fabricator: number, stove = 0, forge = 0): StationLevels => ({ fabricator, stove, forge });
+/** Everything in stock and everything researched. */
 const rich = (): Progress => ({
   ...newProgress(),
   inventory: Object.fromEntries(Object.keys(ITEMS).map((i) => [i, 200])),
+  research: { ...newResearch(), unlocked: [...TECH_IDS] },
 });
 
 describe('catalogue', () => {
@@ -22,7 +24,6 @@ describe('catalogue', () => {
     for (const id of GEAR_IDS) expect(() => gearRecipe(id)).not.toThrow();
     for (const r of RECIPES) for (const item of Object.keys(r.cost)) expect(item in ITEMS).toBe(true);
     for (const p of Object.values(PIECES)) for (const item of Object.keys(p.cost)) expect(item in ITEMS).toBe(true);
-    for (const b of BOSS_IDS) for (const item of Object.keys(BOSS_INFO[b].offering)) expect(item in ITEMS).toBe(true);
     expect(new Set(RECIPES.map((r) => r.id)).size).toBe(RECIPES.length);
   });
 });
@@ -73,7 +74,8 @@ describe('teleport pads', () => {
 });
 
 describe('recipes & stations', () => {
-  it('needs the right station level', () => {
+  it('needs the research, then the right station level', () => {
+    expect(craft({ ...rich(), research: newResearch() }, 'duralloy_blade', stations(4))).toEqual({ ok: false, reason: 'Research Duralloy Edges at a Survey Lab first' });
     expect(craft(rich(), 'duralloy_blade', stations(1))).toEqual({ ok: false, reason: 'Needs Fabricator level 2 (this one is level 1)' });
     expect(craft(rich(), 'void_blade', stations(4))).toEqual({ ok: false, reason: 'Needs a Crystal Forge nearby' });
     const r = craft(rich(), 'duralloy_blade', stations(2));
@@ -162,9 +164,9 @@ describe('skills', () => {
   it('raise with xp across levels, and cap', () => {
     let s = raiseSkill(newSkills(), 'blades', xpForLevel(0) + xpForLevel(1) / 2);
     expect(s.blades).toBeCloseTo(1.5);
-    s = raiseSkill(s, 'mining', 1e9);
-    expect(s.mining).toBe(100);
-    expect(damageMultiplier(s, 'mining')).toBeCloseTo(1.2);
+    s = raiseSkill(s, 'clubs', 1e9);
+    expect(s.clubs).toBe(100);
+    expect(damageMultiplier(s, 'clubs')).toBeCloseTo(1.2);
     expect(() => raiseSkill(s, 'blades', -1)).toThrow(/negative/);
   });
 });

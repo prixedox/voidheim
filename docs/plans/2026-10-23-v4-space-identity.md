@@ -159,27 +159,40 @@ Deviations:
   the map shows it.
 - [x] **2.6 Save v5.** New world, the character and inventory carry over (decision 2).
 
-### Phase 3: The suit and research (v4.2)
+### Phase 3: The suit and research (v4.2) — shipped
 
-- [ ] **3.1 Suit modules.** Slots: helmet, life support, mobility, utility.
+Deviations:
+- The tech tree has 49 nodes, not about 60.
+- The Lab is the research station itself: researching spends data instantly while it's powered. Analysing
+  specimens there gives more data.
+- Apex samples are uploaded as data on the kill.
+- Apex drops (mandible, spore key, gland, scale) stay as crafting ingredients, as well as their sample
+  opening the next research tier.
+- An Apex appears when you come within 45 m of its den and patrols a 35 m territory. It doesn't roam the
+  whole biome.
+- Suit modules are fitted upgrades, not gear in slots. The helmet's scanner is built in.
+- Suit energy isn't saved; the cell is full on load.
+- Skills keep sneak along with the weapon skills.
+
+- [x] **3.1 Suit modules.** Slots: helmet, life support, mobility, utility.
   - **Jetpack** (burst and hover, uses suit energy).
   - **Scanner visor** (scans in a cone; marks ore, creatures and signals for 60 s).
   - **Grapple** (pull yourself to terrain and pieces within 20 m).
   - Life support tiers replace the O2 tanks.
-- [ ] **3.2 Scanning and the Lab.**
+- [x] **3.2 Scanning and the Lab.**
   - Scanning anything new gives data. Samples from Apex lifeforms and rare finds give a lot.
   - The Lab turns data into research points.
-- [ ] **3.3 Tech tree.**
+- [x] **3.3 Tech tree.**
   - Four branches: weapons, suit, habitat and industry, about 60 nodes in all. The UI shows what each node
     needs and unlocks.
   - Recipes move from "you picked up the ingredient" to "you researched it".
   - Tests: every recipe can be reached; there are no loops; each biome's resources are needed by its tier.
-- [ ] **3.4 Apex lifeforms replace altar bosses.**
+- [x] **3.4 Apex lifeforms replace altar bosses.**
   - Each region has an Apex creature that roams its territory. Signal Relays triangulate it and the
     visor tracks it.
   - Its sample unlocks a research branch tier, not a key item.
   - The unique abilities stay; the summoning altar and the trophy offerings go.
-- [ ] **3.5 Skills shrink.** Skills now cover only weapon handling. Mining, chopping, running and jumping
+- [x] **3.5 Skills shrink.** Skills now cover only weapon handling. Mining, chopping, running and jumping
   become suit and tool upgrades.
 
 ### Phase 4: Space events (v4.3)

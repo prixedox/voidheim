@@ -6,6 +6,10 @@ import { mulberry32 } from './rng';
 import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terrain';
 
 export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive' | 'trader';
+export const POI_NAMES: Record<PoiKind, string> = {
+  spire: 'Signal Relay', ruin: 'Ruin', vault: 'Drowned Vault', nest: 'Spore Nest', camp: 'Scavenger Camp',
+  crypt: 'Spore Crypt', icecave: 'Ice Cave', hive: 'Hive Tunnel', trader: 'Salvager',
+};
 
 /** Entrances and the dungeon each leads into. The vault's door needs the Spore Key first. */
 export const POI_DUNGEON: Partial<Record<PoiKind, DungeonKind>> = { crypt: 'crypt', vault: 'drowned', icecave: 'icecave', hive: 'hive' };

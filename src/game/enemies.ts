@@ -7,7 +7,7 @@ import { inPocket } from '../sim/dungeon';
 import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
 import type { Item } from '../sim/items';
-import type { BossId } from '../sim/bosses';
+import { APEX_TERRITORY, type BossId } from '../sim/bosses';
 import { totalDamage, type Damage } from '../sim/gear';
 import { resistedDamage, staggerAmount } from '../sim/combat';
 import {
@@ -214,10 +214,13 @@ export class Enemies {
     this.stepCorpses(ctx.dt);
   }
 
-  /** Summon a boss at its altar. */
-  summon(boss: BossId, at: { x: number; z: number }, ctx: Pick<EnemyContext, 'event'>): Enemy {
-    const e = this.add(BOSS_CREATURE[boss], at.x + 4, at.z + 4, boss, 0);
-    ctx.event('boss_spawn', at);
+  /** An Apex appears in its territory, somewhere near its lair. */
+  spawnApex(boss: BossId, ctx: Pick<EnemyContext, 'event'>): Enemy {
+    const lair = this.world.lairs[boss];
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * APEX_TERRITORY * 0.5;
+    const e = this.add(BOSS_CREATURE[boss], lair.x + Math.cos(a) * r, lair.z + Math.sin(a) * r, boss, 0);
+    ctx.event('boss_spawn', lair);
     return e;
   }
 
@@ -530,6 +533,11 @@ export class Enemies {
       if (td < 2) e.raidTarget = null;
     } else {
       e.wander += (Math.random() - 0.5) * ctx.dt * 2;
+      // An Apex prowls its territory and turns back at its edge.
+      if (e.boss) {
+        const lair = this.world.lairs[e.boss];
+        if (Math.hypot(e.x - lair.x, e.z - lair.z) > APEX_TERRITORY) e.wander = Math.atan2(lair.z - e.z, lair.x - e.x);
+      }
       dirX = Math.cos(e.wander);
       dirZ = Math.sin(e.wander);
       speed *= 0.35;

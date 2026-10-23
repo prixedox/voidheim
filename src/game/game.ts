@@ -20,14 +20,15 @@ import { add, count, itemName, pay, type Item } from '../sim/items';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearDef, type GearInstance, type Slot } from '../sim/gear';
 import {
   activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
-  type Progress, addGear,
+  type Progress, addGear, newProgress, hasModule,
 } from '../sim/progress';
 import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
 import { emptyExtras, NEW_WORLD_TIME, SALVAGE_SPOT, SAVE_VERSION, SPAWN_Z, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
 import { eat, foodBonus, isFood, stepFoods, type ActiveFood } from '../sim/food';
 import { incomingDamage, PARRY_WINDOW, scaleDamage } from '../sim/combat';
 import { dropOnDeath, type DeathCache } from '../sim/death';
-import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
+import { APEX_WAKE, BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
+import { analyse, apexSample, research, TECH_NODES, type Branch } from '../sim/research';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import type { Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
@@ -41,6 +42,7 @@ import { Dungeons } from './dungeon';
 import { Grass } from './grass';
 import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
+import { Suit, SUIT_ENERGY } from './suit';
 import { PilotPose } from './pose';
 import type { LoopClip } from './rigs';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
@@ -87,9 +89,7 @@ export function newSave(): SaveData {
     version: SAVE_VERSION,
     seed: Math.floor(Math.random() * 1e9),
     player: { x: 0, y: null, z: SPAWN_Z },
-    progress: {
-      inventory: {}, gear: [{ uid: 1, id: 'multitool', quality: 1, durability: GEAR.multitool.durability }], equipped: { hand: 1 }, o2Tanks: 0, nextUid: 2,
-    },
+    progress: newProgress(),
     skills: Object.fromEntries(Object.keys(SKILLS).map((s) => [s, 0])) as Skills,
     pieces: [],
     time: NEW_WORLD_TIME,
@@ -141,6 +141,7 @@ export class Game {
   readonly grass: Grass;
   readonly fx: Fx;
   private readonly drones = new RecoveryDrones(this);
+  suit!: Suit;
   private pose!: PilotPose;
   /** Alternates the bare-handed jab between left and right. */
   private leftJab = false;
@@ -206,6 +207,7 @@ export class Game {
   private wasNight: boolean;
   private panelRefresh = 0;
   craftTab: CraftTab = 'craft';
+  researchTab: Branch = 'suit';
   /** Station piece whose panel is open (smelter, chest…). */
   openStation: BuiltPiece | null = null;
   paused = false;
@@ -266,6 +268,7 @@ export class Game {
 
     this.avatar = makeAstronaut();
     this.pose = new PilotPose(this.avatar.root);
+    this.suit = new Suit(this);
     this.world.scene.add(this.avatar.root);
     // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
     this.headLamp.position.set(0, 2.8, 1.4);
@@ -307,7 +310,7 @@ export class Game {
     this.hud.message('Pod systems online. Oxygen bubble active.');
     const salvage = this.caches.find((c) => c.x === SALVAGE_SPOT.x && c.z === SALVAGE_SPOT.z);
     if (salvage) this.hint('landing', 'New landing site, pilot. Your old base didn\'t survive the move: its materials are in the salvage crate beside the pod [E]. Habitats now run on power and need sealing.');
-    else this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]. The pod fabricator [E] turns them into weapons and armor.');
+    else this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]; the pod fabricator [E] makes gear. Scan everything new with your visor (C): survey data buys research at a Survey Lab.');
   }
 
   start(): void {
@@ -398,9 +401,11 @@ export class Game {
     // Dungeons still have air: their old scrubbers run (a plan deviation; see the phase 1 notes).
     const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z, this.pos.y);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
+    this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
     this.base.step(dt, this.world.sunlight);
     this.stepTurrets(dt);
+    this.wakeApexes();
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
@@ -462,6 +467,12 @@ export class Game {
   private updatePlayer(dt: number): void {
     if (this.riding) return this.updateSled(dt);
     if (this.ridingBeast) return this.updateBeast(dt);
+    if (this.suit.reel(dt)) {
+      this.avatar.animator.setLoop('run');
+      this.avatar.animator.update(dt);
+      this.placeAvatar();
+      return;
+    }
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     const move = new THREE.Vector3();
@@ -474,12 +485,12 @@ export class Game {
     let moving = move.lengthSq() > 0;
     const sprinting = this.isSprinting();
     if (sprinting) this.crouched = false;
-    let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking || this.crouched ? WALK_SPEED * 0.5 : WALK_SPEED;
+    const servo = hasModule(this.progress, 'servo');
+    let speed = sprinting ? SPRINT_SPEED * (servo ? 1.1 : 1) : this.blocking || this.crouched ? WALK_SPEED * 0.5 : WALK_SPEED;
     if (this.crouched && moving && this.enemies.list.some((e) => !e.alert && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 15)) this.train('sneak', dt * 0.3);
     speed *= 1 + speedModifier(this.progress);
     if (isEncumbered(this.progress, this.carryBonus())) speed *= 0.6;
     if (this.world.inAcid(this.pos.x, this.pos.z)) speed *= 0.6;
-    if (sprinting && moving) this.train('running', dt * 0.2);
     if (this.dodgeT > 0) {
       this.dodgeT -= dt;
       move.copy(this.dodgeDir);
@@ -516,6 +527,7 @@ export class Game {
       this.pos.z -= (this.pos.z / r) * push;
     }
 
+    this.suit.thrust(dt);
     this.velY -= GRAVITY * dt;
     this.pos.y += this.velY * dt;
     const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
@@ -595,7 +607,7 @@ export class Game {
     const mode = this.terraformMode;
     const costs = mode === 'raise' || mode === 'pave';
     if (costs && count(this.progress.inventory, 'regolith') < 1) return this.hud.message(`${mode === 'raise' ? 'Raising' : 'Paving'} needs regolith.`);
-    const spent = spendStamina(this.vitals, (GEAR.terraformer.stamina ?? 5) * staminaMultiplier(this.skills, 'mining'));
+    const spent = spendStamina(this.vitals, GEAR.terraformer.stamina ?? 5);
     if (!spent) return this.hud.message('Too exhausted to dig.');
     const p = this.brushPoint();
     const result = applyBrush(this.world.edits, {
@@ -615,7 +627,6 @@ export class Game {
     if (mode === 'dig') this.gain('regolith', 1);
     if (costs) this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
     this.wearGear(g.uid, 1);
-    this.train('mining', 0.2);
     this.play('harvest');
   }
 
@@ -699,7 +710,7 @@ export class Game {
       healthRegen: bonus.regen,
       healthRegenAllowed: fx.healthRegenAllowed,
       staminaRegenMult: this.staminaPause > 0 ? 0 : fx.staminaRegenMult * gearStaminaRegen(this.progress),
-      sprintDrainMult: staminaMultiplier(this.skills, 'running'),
+      sprintDrainMult: hasModule(this.progress, 'servo') ? 0.7 : 1,
       dps: fx.dps,
       encumbered: isEncumbered(this.progress, this.carryBonus()),
     });
@@ -790,14 +801,15 @@ export class Game {
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
     if (spire) this.hint('spire', 'A Signal Relay. Read it [E] to mark a boss lair on your map.');
-    const altar = BOSS_IDS.find((b) => Math.hypot(this.world.lairs[b].x - this.pos.x, this.world.lairs[b].z - this.pos.z) < 25);
-    if (altar) this.hint('altar', `An altar. Offerings summon its Apex: the ${BOSS_INFO[altar].name} wants ${Object.entries(BOSS_INFO[altar].offering).map(([i, n]) => `${n} ${itemName(i as Item)}`).join(', ')}.`);
+    const den = BOSS_IDS.find((b) => !this.bossesDefeated.includes(b) && Math.hypot(this.world.lairs[b].x - this.pos.x, this.world.lairs[b].z - this.pos.z) < APEX_WAKE + 10);
+    if (den) this.hint('apex', `Apex territory: the ${BOSS_INFO[den].name} hunts here. Its sample, uploaded when it dies, unlocks the next tier of research.`);
     const drifter = this.enemies.list.find((e) => e.kind === 'drifter' && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 20);
     if (drifter) this.hint('drifter', 'Drifters graze the plains: hide, meat and specimens. Or feed one glowberries [E] four times without spooking it to tame it; fed pairs breed.');
   }
 
   updateHud(breathable: boolean, biome: Biome): void {
     this.hud.vitals(this.vitals, breathable);
+    this.hud.setSuitEnergy(this.suit.hasEnergyUse(), this.suit.energy, SUIT_ENERGY);
     this.hud.setWeight(carryWeight(this.progress), maxCarry(this.progress, this.carryBonus()));
     this.hud.setStatuses(this.timed, this.activeStatuses);
     this.hud.setFoods(this.foods);
@@ -853,41 +865,51 @@ export class Game {
     const has = (b: BossId) => this.bossesDefeated.includes(b);
     const revealed = (b: BossId) => this.worldState.revealed.includes(b);
     const owns = (id: GearInstance['id']) => this.progress.gear.some((g) => g.id === id);
-    const offering = (b: BossId) => Object.entries(BOSS_INFO[b].offering).every(([i, n]) => count(this.progress.inventory, i as Item) >= (n as number));
-    const summon = (b: BossId, gather: string): string => {
-      if (!revealed(b)) return `${gather} Read a Signal Relay in the ${BIOME_NAMES[BOSS_INFO[b].biome]} to find the ${BOSS_INFO[b].name}.`;
-      if (!offering(b)) return `${gather} Then offer them at the ${BOSS_INFO[b].name}'s altar.`;
-      return `Offer at the ${BOSS_INFO[b].name}'s altar [E] and kill it.`;
+    const summon = (b: BossId, prepare: string): string => {
+      if (!revealed(b)) return `${prepare} Read a Signal Relay in the ${BIOME_NAMES[BOSS_INFO[b].biome]} to locate the ${BOSS_INFO[b].name}.`;
+      return `${prepare} Hunt the ${BOSS_INFO[b].name} in its territory (beacon on your map).`;
     };
     if (this.caches.length) return 'Recover your gear from the death cache (yellow marker on the compass).';
     if (!has('brood_mother')) {
       if (!owns('shard_club') && !owns('flint_spear')) return 'Gather biomass, regolith and shard flint. Craft a Shard Club or Flint Spear at the pod fabricator [E].';
-      return summon('brood_mother', 'Hunt Drifters for 2 Drifter Specimens (hide armor helps).');
+      return summon('brood_mother', 'Scan creatures (C) and research at a Survey Lab. Hide armour helps.');
     }
     if (!has('elder')) {
       if (!owns('mandible_pick')) return 'Craft the Mandible Pick from the Brood Mother\'s mandible.';
       if (!this.progress.gear.some((g) => g.id.startsWith('duralloy'))) {
         return 'Spore Forest: mine ferrite + stannite, chop sporewood (fuel, resin), build a Smelter, add a Tool Rack by a fabricator and alloy Duralloy gear.';
       }
-      return summon('elder', 'Destroy spore nests for 3 Ancient Spores.');
+      return summon('elder', 'Spore nests breed sporelings around the forest.');
     }
     if (!has('leviathan')) {
       if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open the Drowned Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
-      return summon('leviathan', 'Collect 6 Fossil Bones from vault crates and the marsh.');
+      return summon('leviathan', 'Its fumes poison: bring Antitox.');
     }
     if (!has('wyrm')) {
       if (!owns('resonator')) return 'Craft the Resonator from the Leviathan Gland and wear it in the Frost Peaks.';
       if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), melt it in a Blast Furnace fed with Kiln carbon, add a Precision Lathe (all three extensions: L4). A Thermal Cloak keeps you alive.';
-      return summon('wyrm', 'Find 3 Wyrm Eggs on the peaks (bolts reach it in the air).');
+      return summon('wyrm', 'It flies: bring bolts.');
     }
     if (!has('queen')) {
       if (!this.base.ofKind('forge').length) return 'Build a Crystal Forge with the Wyrm Scale. Mine void crystal in the Shard Wastes with an Argentite Pick.';
-      return summon('queen', 'Raid scavenger camps for 5 Shard Totems.');
+      return summon('queen', 'Her drones come in swarms.');
     }
     return 'The hive is silent. The planet is yours — keep building.';
   }
 
   // ---------- bosses ----------
+
+  /** An Apex shows itself when you come near its lair, and leaves (keeping its wounds) when you go. */
+  private wakeApexes(): void {
+    if (this.deadFor !== null || inPocket(this.pos.x)) return;
+    for (const b of BOSS_IDS) {
+      if (this.bossesDefeated.includes(b) || this.enemies.list.some((e) => e.boss === b)) continue;
+      const lair = this.world.lairs[b];
+      if (Math.hypot(lair.x - this.pos.x, lair.z - this.pos.z) > APEX_WAKE) continue;
+      this.enemies.spawnApex(b, { event: (e) => this.onEnemyEvent(e) });
+      this.hud.showBanner(BOSS_INFO[b].name.toUpperCase());
+    }
+  }
 
   updateBeacons(): void {
     for (const b of BOSS_IDS) this.world.setBeacon(b, this.worldState.revealed.includes(b) && !this.bossesDefeated.includes(b));
@@ -1084,16 +1106,14 @@ export class Game {
       this.play('block');
       return;
     }
-    const skill: SkillId = method === 'mine' ? 'mining' : 'chopping';
     this.play('harvest');
     if (g) this.wearGear(g.uid, 1);
-    this.train(skill, 1);
     // Chips fly from the side facing the tool, about waist high.
     const toward = Math.atan2(this.pos.x - node.x, this.pos.z - node.z);
     const reach = node.def.radius * (0.7 + node.size * 0.6) * 0.8;
     const at = new THREE.Vector3(node.x + Math.sin(toward) * reach, node.y + 0.9, node.z + Math.cos(toward) * reach);
     this.fx.chips(at, this.world.nodeColor(node), 6, { power: 3, size: 0.06 });
-    const drops = this.world.damageNode(node, tool.power * damageMultiplier(this.skills, skill), this.time);
+    const drops = this.world.damageNode(node, tool.power, this.time);
     if (!drops) return;
     const copy = this.world.nodeCopy(node);
     if (method === 'chop') {
@@ -1133,6 +1153,9 @@ export class Game {
     if (!e.boss) return;
     const boss = e.boss;
     this.bossesDefeated = [...this.bossesDefeated, boss];
+    const sample = apexSample(boss);
+    this.progress = { ...this.progress, research: { ...this.progress.research, data: this.progress.research.data + sample } };
+    this.hud.message(`Apex sample uploaded: +${sample} survey data. Tier ${BOSS_IDS.indexOf(boss) + 1} research is open.`);
     this.updateBeacons();
     this.hud.setBoss(null);
     this.play('boss');
@@ -1145,7 +1168,6 @@ export class Game {
       queen: '',
     };
     if (next[boss]) this.hud.message(next[boss]);
-    this.worldState = { ...this.worldState, summoned: this.worldState.summoned.filter((b) => b !== boss) };
     if (boss === 'queen') this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1);
     this.save();
   }
@@ -1415,6 +1437,24 @@ export class Game {
       station: (a) => this.interactions.stationAction(a),
       buy: (offer) => this.trade(buy(this.progress.inventory, offer), `Bought ${itemName(offer.item)} ×${offer.qty}.`),
       sell: (item) => this.trade(sell(this.progress.inventory, item), `Sold your ${itemName(item)}.`),
+      research: (id) => {
+        this.progress = { ...this.progress, research: research(this.progress.research, id, this.bossesDefeated) };
+        this.play('craft');
+        this.hud.message(`Researched ${TECH_NODES[id].name}.`);
+        this.save();
+        this.openResearch();
+      },
+      analyse: (item) => {
+        const r = analyse(this.progress.research, this.progress.inventory, item);
+        this.progress = { ...this.progress, research: r.research, inventory: pay(this.progress.inventory, { [item]: 1 }) };
+        this.play('craft');
+        this.hud.message(`${itemName(item)} analysed: +${r.gained} data.`);
+        this.openResearch();
+      },
+      setResearchTab: (b) => {
+        this.researchTab = b;
+        this.openResearch();
+      },
     };
   }
 
@@ -1425,6 +1465,12 @@ export class Game {
     this.hud.message(done);
     this.panels.trader(this.progress.inventory, this.panelActions());
     this.save();
+  }
+
+  openResearch(): void {
+    this.mouseDown = false;
+    this.panels.research(this.progress, this.bossesDefeated, this.researchTab, this.panelActions());
+    this.releasePointer();
   }
 
   openInventory(): void {
@@ -1597,11 +1643,10 @@ export class Game {
     if (this.panels.open) return;
     if (this.riding || this.ridingBeast) return;
     if (code === 'Space' && this.grounded) {
-      const spent = spendStamina(this.vitals, JUMP_STAMINA * staminaMultiplier(this.skills, 'jumping'));
+      const spent = spendStamina(this.vitals, JUMP_STAMINA);
       if (spent) {
         this.vitals = spent;
-        this.velY = JUMP_VELOCITY * (1 + 0.15 * this.skills.jumping / 100);
-        this.train('jumping', 0.5);
+        this.velY = JUMP_VELOCITY * (hasModule(this.progress, 'servo') ? 1.15 : 1);
       }
     }
     if (code === 'KeyF') this.dodge();
@@ -1612,6 +1657,8 @@ export class Game {
     if (code === 'KeyQ') this.useMedkit();
     if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
     if (code === 'KeyB') this.building.setActive(!this.building.active);
+    if (code === 'KeyC' && !this.building.active) this.suit.scan();
+    if (code === 'KeyR' && !this.building.active) this.suit.fireGrapple();
     if (code === 'KeyT' && this.terraformerInHand()) {
       this.terraformMode = TERRAFORM_MODES[(TERRAFORM_MODES.indexOf(this.terraformMode) + 1) % TERRAFORM_MODES.length];
       this.hud.message(`Terraformer: ${this.terraformMode}`);

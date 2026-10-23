@@ -86,6 +86,7 @@ export const PIECES = {
   battery: p('Battery Bank', 'utility', { regolith: 6, chitin: 4, resin: 1 }, 120, 'device', 'Stores 1200 kJ: five minutes of a 4 kW load.', { power: { role: 'battery', capacity: 1200 } }),
   pylon: p('Power Pylon', 'utility', { regolith: 2, flint: 2, chitin: 1 }, 80, 'device', 'Links everything within 15 m into one power network.', { power: { role: 'pylon' } }),
   fabricator: p('Fabricator', 'crafting', { regolith: 6, biomass: 4 }, 150, 'device', 'Crafting station. Extensions within 6 m raise its level.'),
+  lab: p('Survey Lab', 'crafting', { regolith: 8, chitin: 6, flint: 4 }, 150, 'device', 'Research tech with survey data, and analyse specimens for more. Draws 1 kW.', { power: { role: 'consumer', demand: 1, priority: PRIORITY.industry } }),
   tool_rack: p('Tool Rack', 'crafting', { biomass: 6, flint: 4 }, 100, 'device', 'Fabricator extension: +1 level.'),
   power_coupler: p('Power Coupler', 'crafting', { duralloy: 4, regolith: 4 }, 120, 'device', 'Fabricator extension: +1 level.'),
   precision_lathe: p('Precision Lathe', 'crafting', { ironite: 4, sporewood: 4 }, 150, 'device', 'Fabricator extension: +1 level.'),
