@@ -123,7 +123,7 @@ export class Building {
     const problem = this.placementProblem(piece, y, support);
     if (problem) return g.hud.message(problem);
     g.progress = { ...g.progress, inventory: pay(g.progress.inventory, PIECES[piece.kind].cost) };
-    g.base.add(piece, PIECES[piece.kind].maxHp, y);
+    g.fx.popIn(g.base.add(piece, PIECES[piece.kind].maxHp, y).obj);
     g.grass.invalidate(piece.x, piece.z, 3);
     g.base.settle();
     g.play('place');

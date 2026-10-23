@@ -10,7 +10,7 @@ import {
   heaterLit, initialState, isProcessor, plotRipe, stepHeater, stepPlot, stepProcessor, stepStove, type PieceState,
 } from '../sim/stations';
 import type { StationLevels } from '../sim/recipes';
-import { disposeGeometry, makePiece, PIECE_PART } from './models';
+import { makePiece, PIECE_PART } from './models';
 import type { World } from './world';
 
 /** Crash pod body, its built-in fabricator, and its O2 tank. */
@@ -44,7 +44,11 @@ export interface BuiltPiece {
 export class Base {
   readonly pieces: BuiltPiece[] = [];
 
-  constructor(private readonly world: World) {
+  constructor(
+    private readonly world: World,
+    /** Takes over a removed piece's model (to animate its fall) and disposes it when done. */
+    private readonly retire: (obj: THREE.Object3D) => void,
+  ) {
     world.scene.add(makeBubble(POD_O2_RADIUS));
   }
 
@@ -75,8 +79,7 @@ export class Base {
     this.pieces.splice(i, 1);
     // Creatures may still hold a reference mid-bite; zero HP marks it gone for them.
     p.hp = 0;
-    this.world.scene.remove(p.obj);
-    disposeGeometry(p.obj);
+    this.retire(p.obj);
   }
 
   /** Returns true if the piece was destroyed. */

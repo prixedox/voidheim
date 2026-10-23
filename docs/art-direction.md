@@ -19,6 +19,16 @@ and shape (violet forests, giant fungi, glowing ores), not from cartoon colours.
 5. **The sky sets the mood.** A Preetham sky gives sunrise, day, dusk and night; fog takes the horizon's
    colour so distance melts into the sky.
 
+## Motion
+
+- The pilot uses every clip the rig has: armed and gun stances, strafing and backing off while blocking,
+  left/right jabs and a kick bare-handed, a gun shot, two hit reactions, and a reach for using things.
+- A procedural layer (`src/game/pose.ts`) adds what the clips lack: crouching (the body lowers onto planted
+  IK feet), bending down to pick things up, a dip on hard landings, and the head turning toward the camera.
+- Things break instead of vanishing (`src/game/fx.ts`): felled trees topple away from you and thud down,
+  rocks and veins burst into chips, building pieces tip, drop and sink in dust, new pieces pop into place,
+  picked plants fly into your hand, and hits throw chips or blood.
+
 ## Budgets (Intel UHD 620, 1280×720)
 
 - About 0.7 M triangles in view, about 400 draw calls, about 32 fps with bloom.

@@ -383,6 +383,47 @@ export class World {
     }
   }
 
+  /**
+   * A stand-alone copy of a node as it looks now (for felling, crumbling and picking effects), its main
+   * colour for chips, and a disposer for the materials it cloned. Geometry stays shared with the instances.
+   */
+  nodeCopy(node: ResourceNode): { obj: THREE.Group; color: THREE.Color; height: number; dispose: () => void } {
+    const obj = new THREE.Group();
+    const tint = new THREE.Color(ROCK_TINT[this.biome(node.x, node.z)]);
+    const cloned: THREE.Material[] = [];
+    for (const part of node.parts) {
+      let material = part.material;
+      if (part.tinted) {
+        const m = (part.material as THREE.MeshStandardMaterial).clone();
+        m.color.multiply(tint);
+        cloned.push(m);
+        material = m;
+      }
+      const mesh = new THREE.Mesh(part.geometry, material);
+      mesh.applyMatrix4(part.matrix);
+      mesh.castShadow = true;
+      obj.add(mesh);
+    }
+    const s = 0.7 + node.size * 0.6;
+    obj.position.set(node.x, node.y, node.z);
+    obj.rotation.y = node.rot;
+    obj.scale.setScalar(s);
+    obj.updateMatrixWorld(true);
+    const height = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3()).y;
+    return { obj, color: this.nodeColor(node), height, dispose: () => cloned.forEach((m) => m.dispose()) };
+  }
+
+  /** The colour of a node's main part, for the chips that fly off it. */
+  nodeColor(node: ResourceNode): THREE.Color {
+    const part = node.parts[0];
+    const m = part.material as THREE.MeshStandardMaterial;
+    const c = m.color ? m.color.clone() : new THREE.Color(0.5, 0.5, 0.5);
+    if (part.tinted) c.multiply(new THREE.Color(ROCK_TINT[this.biome(node.x, node.z)]));
+    // Textured surfaces read darker than their white base colour.
+    if (m.map) c.multiplyScalar(0.5);
+    return c;
+  }
+
   private writeNode(node: ResourceNode, wobble: number): void {
     const gone = node.respawnAt !== null;
     const s = gone ? 0 : 0.7 + node.size * 0.6;

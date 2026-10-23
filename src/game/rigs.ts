@@ -10,7 +10,13 @@ export const RIG_NAMES = [
 ] as const;
 export type RigName = (typeof RIG_NAMES)[number];
 
-export type Clip = 'idle' | 'move' | 'run' | 'attack' | 'hit' | 'death' | 'roll';
+export type Clip =
+  | 'idle' | 'move' | 'run' | 'attack' | 'hit' | 'death' | 'roll'
+  // The pilot's extra clips; creature rigs simply lack them.
+  | 'idle_armed' | 'idle_gun' | 'run_back' | 'run_left' | 'run_right'
+  | 'hit_2' | 'interact' | 'shoot' | 'punch_left' | 'punch_right' | 'kick';
+export type LoopClip = 'idle' | 'move' | 'run' | 'idle_armed' | 'idle_gun' | 'run_back' | 'run_left' | 'run_right';
+export type OneShotClip = 'attack' | 'hit' | 'death' | 'roll' | 'hit_2' | 'interact' | 'shoot' | 'punch_left' | 'punch_right' | 'kick';
 
 /** Clip roles matched against each model's animation names, first match wins. */
 const CLIP_PATTERNS: Record<Clip, RegExp[]> = {
@@ -22,6 +28,29 @@ const CLIP_PATTERNS: Record<Clip, RegExp[]> = {
   hit: [/hitrecieve$/i, /hit_?react/i, /hit/i],
   death: [/death/i],
   roll: [/roll/i],
+  idle_armed: [/idle_sword$/i],
+  idle_gun: [/(^|\|)idle_gun$/i],
+  run_back: [/run_back$/i],
+  run_left: [/run_left$/i],
+  run_right: [/run_right$/i],
+  hit_2: [/hitrecieve_2$/i],
+  interact: [/interact$/i],
+  shoot: [/(^|\|)gun_shoot$/i],
+  punch_left: [/punch_left$/i],
+  punch_right: [/punch_right$/i],
+  kick: [/kick_right$/i],
+};
+
+/** Each loop falls back along its chain to a clip the rig has. */
+const LOOP_CHAIN: Record<LoopClip, Clip[]> = {
+  idle: ['idle'],
+  move: ['move', 'idle'],
+  run: ['run', 'move', 'idle'],
+  idle_armed: ['idle_armed', 'idle'],
+  idle_gun: ['idle_gun', 'idle'],
+  run_back: ['run_back', 'move', 'idle'],
+  run_left: ['run_left', 'move', 'idle'],
+  run_right: ['run_right', 'move', 'idle'],
 };
 
 let templates: Map<RigName, GLTF> | null = null;
@@ -203,10 +232,9 @@ export class Animator {
     return this.actions.has(clip);
   }
 
-  /** The looping clip to settle into (idle / move / run). */
-  setLoop(clip: 'idle' | 'move' | 'run', speed = 1): void {
-    const chain: Record<'idle' | 'move' | 'run', Clip[]> = { run: ['run', 'move', 'idle'], move: ['move', 'idle'], idle: ['idle'] };
-    const target = chain[clip as 'idle' | 'move' | 'run'].find((c) => this.actions.has(c)) as Clip;
+  /** The looping clip to settle into. */
+  setLoop(clip: LoopClip, speed = 1): void {
+    const target = LOOP_CHAIN[clip].find((c) => this.actions.has(c)) as Clip;
     const action = this.actions.get(target);
     if (action) action.timeScale = speed;
     if (target === this.loop) return;
@@ -215,7 +243,7 @@ export class Animator {
   }
 
   /** Play a clip once over the loop. Death holds its last frame. */
-  play(clip: 'attack' | 'hit' | 'death' | 'roll', speed = 1): void {
+  play(clip: OneShotClip, speed = 1): void {
     if (this.dead || !this.actions.has(clip)) return;
     this.oneShot = true;
     if (clip === 'death') this.dead = true;

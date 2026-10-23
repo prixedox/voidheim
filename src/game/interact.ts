@@ -123,15 +123,22 @@ export class Interactions {
     switch (t.kind) {
       case 'cache': return this.recover(t.cache);
       case 'pick': {
+        const copy = g.world.nodeCopy(t.node);
+        g.fx.absorb(copy.obj, () => g.handPosition(), copy.dispose);
         for (const [item, qty] of g.world.pickNode(t.node, g.time)) g.gain(item, qty);
+        g.pickUp();
         g.play('pickup');
         return;
       }
-      case 'crate': return this.loot(t.rt);
+      case 'crate':
+        g.pickUp();
+        return this.loot(t.rt);
       case 'vault': return this.openVault(t.rt);
       case 'enter': return g.dungeons.enter(t.rt);
       case 'exit': return g.dungeons.leave();
-      case 'chest': return g.dungeons.openChest(t.room);
+      case 'chest':
+        g.gesture();
+        return g.dungeons.openChest(t.room);
       case 'trader': {
         g.hints.add('trader_met');
         g.mouseDown = false;
@@ -142,6 +149,7 @@ export class Interactions {
       case 'altar': return this.offer(t.boss);
       case 'beast': {
         const e = t.e;
+        g.gesture();
         if (!e.tamed || !e.def.mount) return this.feed(e);
         if (e.saddled) return g.mountBeast(e);
         if (count(g.progress.inventory, 'saddle') === 0) return g.hud.message('Craft a Saddle at the fabricator (level 2) first.');
@@ -161,6 +169,7 @@ export class Interactions {
     g.progress = r.progress;
     g.caches = r.caches;
     g.removeCacheMesh(cache.id);
+    g.pickUp();
     g.refreshGearVisuals();
     g.play('pickup');
     g.hud.message('Death cache recovered.');

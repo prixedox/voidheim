@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, PIECE_PART, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, PIECE_PART, type AstronautParts } from './models';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -17,7 +17,7 @@ import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
 import { MapView, type Marker } from '../ui/map';
 import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
 import { add, count, itemName, pay, type Item } from '../sim/items';
-import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearInstance, type Slot } from '../sim/gear';
+import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearDef, type GearInstance, type Slot } from '../sim/gear';
 import {
   activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
   type Progress, addGear,
@@ -39,6 +39,9 @@ import { Interactions } from './interact';
 import { Building } from './building';
 import { Dungeons } from './dungeon';
 import { Grass } from './grass';
+import { Fx } from './fx';
+import { PilotPose } from './pose';
+import type { LoopClip } from './rigs';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
 import { pickRaid } from '../sim/raids';
 import { fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
@@ -77,6 +80,7 @@ const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
 const HEATER_WARMTH = 8;
 const STAMINA_REGEN_DELAY = 1;
+const BLOOD = new THREE.Color(0.32, 0.05, 0.04);
 /** Far enough from the pod that the chase camera behind you never ends up inside the hull. */
 export const SPAWN_Z = 8;
 
@@ -98,6 +102,17 @@ export function newSave(): SaveData {
     stats: { deaths: 0, kills: 0, crafted: 0 },
     ...emptyExtras(),
   };
+}
+
+/** A model's main surface colour (its first mesh), for the debris it leaves. */
+function surfaceColor(obj: THREE.Object3D): THREE.Color {
+  let found: THREE.Color | null = null;
+  obj.traverse((o) => {
+    if (found || !(o instanceof THREE.Mesh)) return;
+    const m = (Array.isArray(o.material) ? o.material[0] : o.material) as THREE.MeshStandardMaterial;
+    if (m.color) found = m.color.clone().multiplyScalar(m.map ? 0.5 : 1);
+  });
+  return found ?? new THREE.Color(0.5, 0.5, 0.5);
 }
 
 function angleDiff(a: number, b: number): number {
@@ -126,6 +141,10 @@ export class Game {
   readonly building: Building;
   readonly dungeons: Dungeons;
   readonly grass: Grass;
+  readonly fx: Fx;
+  private pose!: PilotPose;
+  /** Alternates the bare-handed jab between left and right. */
+  private leftJab = false;
   progress: Progress;
   vitals: Vitals;
   skills: Skills;
@@ -223,7 +242,8 @@ export class Game {
     this.brushRing.renderOrder = 2;
     this.world.scene.add(this.brushRing);
     this.enemies = new Enemies(this.world);
-    this.base = new Base(this.world);
+    this.fx = new Fx(this.world.scene, (x, z, y) => this.base.groundHeight(x, z, y));
+    this.base = new Base(this.world, (obj) => this.fx.collapse(obj, surfaceColor(obj), () => disposeGeometry(obj)));
     this.weather = new Weather(this.world.scene);
     this.map = new MapView((x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
     this.map.onPin = (x, z, remove) => this.pin(x, z, remove);
@@ -245,6 +265,7 @@ export class Game {
     this.wasNight = this.world.isNight(this.time);
 
     this.avatar = makeAstronaut();
+    this.pose = new PilotPose(this.avatar.root);
     this.world.scene.add(this.avatar.root);
     // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
     this.headLamp.position.set(0, 2.8, 1.4);
@@ -374,6 +395,7 @@ export class Game {
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time);
+    this.fx.update(dt);
     this.updateNight();
     this.building.update();
     this.updateCamera();
@@ -438,7 +460,6 @@ export class Game {
     }
     let moving = move.lengthSq() > 0;
     const sprinting = this.isSprinting();
-    this.avatar.root.scale.y = this.crouched ? 0.8 : 1;
     if (sprinting) this.crouched = false;
     let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking || this.crouched ? WALK_SPEED * 0.5 : WALK_SPEED;
     if (this.crouched && moving && this.enemies.list.some((e) => !e.alert && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 15)) this.train('sneak', dt * 0.3);
@@ -485,7 +506,9 @@ export class Game {
     this.velY -= GRAVITY * dt;
     this.pos.y += this.velY * dt;
     const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
+    const wasAirborne = !this.grounded;
     this.grounded = this.pos.y <= ground;
+    if (this.grounded && wasAirborne && this.velY < -5) this.pose.land();
     if (this.grounded) {
       this.pos.y = ground;
       this.velY = 0;
@@ -496,11 +519,46 @@ export class Game {
     if (this.mouseDown && !this.building.active && !this.panels.open && !this.blocking && this.attackCd <= 0) this.attack(false);
 
     const anim = this.avatar.animator;
-    anim.setLoop(moving && this.dodgeT <= 0 ? (sprinting ? 'run' : 'move') : 'idle', moving ? speed / (sprinting ? SPRINT_SPEED : WALK_SPEED) : 1);
+    anim.setLoop(this.loopClip(moving && this.dodgeT <= 0, sprinting, move), moving ? speed / (sprinting ? SPRINT_SPEED : WALK_SPEED) : 1);
     anim.update(dt);
     this.placeAvatar();
+    this.pose.apply(dt, { crouched: this.crouched, look: this.camYaw + Math.PI - this.facing });
     this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 0;
     this.updateBrushRing();
+  }
+
+  /** Which looping clip fits: armed stances at rest, and strafing or backing off while the guard faces the camera. */
+  private loopClip(moving: boolean, sprinting: boolean, move: THREE.Vector3): LoopClip {
+    if (!moving) {
+      const def = this.weapon() ? GEAR[(this.weapon() as GearInstance).id] : null;
+      return def?.ammo ? 'idle_gun' : def?.damage ? 'idle_armed' : 'idle';
+    }
+    if (sprinting) return 'run';
+    // The body faces where it walks unless blocking; then the step's direction relative to the body picks the clip.
+    const rel = Math.atan2(move.x, move.z) - this.facing;
+    if (Math.cos(rel) > 0.5) return 'move';
+    if (Math.cos(rel) < -0.5) return 'run_back';
+    return Math.sin(rel) > 0 ? 'run_left' : 'run_right';
+  }
+
+  /** Reach out with a hand: chests, animals, eating. */
+  gesture(): void {
+    this.avatar.animator.play('interact', 1.4);
+  }
+
+  /** Bend down and take something from the ground. */
+  pickUp(): void {
+    this.gesture();
+    this.pose.pickup();
+  }
+
+  /** Where the right hand is, for pickups flying into it. */
+  handPosition(): THREE.Vector3 {
+    return this.avatar.tool.getWorldPosition(new THREE.Vector3());
+  }
+
+  private bleed(e: Enemy, n: number): void {
+    this.fx.chips(e.obj.position.clone().add(new THREE.Vector3(0, e.def.height * 0.6, 0)), BLOOD, n, { power: 2.5, size: 0.05 });
   }
 
   private terraformerInHand(): boolean {
@@ -871,8 +929,8 @@ export class Game {
     this.vitals = spent;
     this.attackCd = (heavyDef ? HEAVY_COOLDOWN : ATTACK_COOLDOWN) * (def?.attackSpeed ?? 1);
     this.swing = 0.3;
-    this.avatar.animator.play('attack', 1.6);
     this.facing = this.camYaw + Math.PI;
+    this.swingClip(def, heavy);
     this.play(heavyDef ? 'heavy' : 'swing');
     const range = def?.range ?? 2.2;
     const skillMult = skill ? damageMultiplier(this.skills, skill) : 1;
@@ -903,6 +961,9 @@ export class Game {
       if (g) this.wearGear(g.uid, 1);
       if (nest.nestHp <= 0) {
         this.world.setNestDestroyed(nest);
+        const at = new THREE.Vector3(nest.poi.x, this.world.height(nest.poi.x, nest.poi.z) + 0.8, nest.poi.z);
+        this.fx.chips(at, new THREE.Color(P.magenta).multiplyScalar(0.5), 30, { power: 5, size: 0.1, spread: 1 });
+        this.fx.puff(at, new THREE.Color(P.magenta), 5, 2);
         this.worldState = { ...this.worldState, nests: [...this.worldState.nests, nest.poi.id] };
         this.play('break');
         this.gain('ancient_spore', 1);
@@ -921,6 +982,16 @@ export class Game {
     if (node) this.harvest(node, g);
   }
 
+  /** Bare hands and knuckles jab left and right and kick for a heavy; anything held swings. */
+  private swingClip(def: GearDef | null, heavy: boolean): void {
+    const anim = this.avatar.animator;
+    if (!def || def.skill === 'fists') {
+      this.leftJab = !this.leftJab;
+      return anim.play(heavy ? 'kick' : this.leftJab ? 'punch_left' : 'punch_right', heavy ? 1.3 : 1.8);
+    }
+    anim.play('attack', heavy ? 1.1 : 1.6);
+  }
+
   /** A spear's heavy attack: it leaves your hand, hits hard, and lands where it stops for you to pick up. */
   private throwWeapon(g: GearInstance): void {
     const def = GEAR[g.id];
@@ -930,7 +1001,7 @@ export class Game {
     this.vitals = spent;
     this.attackCd = HEAVY_COOLDOWN;
     this.facing = this.camYaw + Math.PI;
-    this.avatar.animator.play('attack', 1.6);
+    this.avatar.animator.play('punch_right', 1.3);
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     dir.y += 0.08;
@@ -958,6 +1029,7 @@ export class Game {
     }
     const r = this.enemies.damage(e, dmg, this.pos, stagger);
     this.play(r.dealt <= 0 ? 'block' : 'hit');
+    if (r.dealt > 0) this.bleed(e, backstab ? 12 : 5);
     if (r.dealt <= 0 && e.flying) this.hud.message('Out of reach — shoot it with bolts!');
     if (!wasStaggered && e.staggered > 0) this.play('stagger');
     if (g) this.wearGear(g.uid, 1);
@@ -979,6 +1051,7 @@ export class Game {
     this.attackCd = 0.9;
     this.swing = 0.15;
     this.facing = this.camYaw + Math.PI;
+    this.avatar.animator.play('shoot', 1.4);
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     const from = new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z).addScaledVector(dir, 0.8);
@@ -987,6 +1060,7 @@ export class Game {
     this.enemies.fire('bolt', from, dir, 55, dmg, (e) => {
       const r = this.enemies.damage(e, dmg, from, 0);
       this.play('hit');
+      if (r.dealt > 0) this.bleed(e, 4);
       if (r.dealt > 0) this.train('ranged', 1);
       if (r.drops) this.onKill(e, r.drops);
     });
@@ -1006,9 +1080,20 @@ export class Game {
     this.play('harvest');
     if (g) this.wearGear(g.uid, 1);
     this.train(skill, 1);
+    // Chips fly from the side facing the tool, about waist high.
+    const toward = Math.atan2(this.pos.x - node.x, this.pos.z - node.z);
+    const reach = node.def.radius * (0.7 + node.size * 0.6) * 0.8;
+    const at = new THREE.Vector3(node.x + Math.sin(toward) * reach, node.y + 0.9, node.z + Math.cos(toward) * reach);
+    this.fx.chips(at, this.world.nodeColor(node), 6, { power: 3, size: 0.06 });
     const drops = this.world.damageNode(node, tool.power * damageMultiplier(this.skills, skill), this.time);
     if (!drops) return;
-    this.play('break');
+    const copy = this.world.nodeCopy(node);
+    if (method === 'chop') {
+      this.fx.topple(copy.obj, toward + Math.PI, copy.height, copy.color, () => this.play('break'), copy.dispose);
+    } else {
+      this.play('break');
+      this.fx.crumble(copy.obj, copy.height, copy.color, copy.dispose);
+    }
     for (const [item, qty] of drops) this.gain(item, qty);
   }
 
@@ -1085,7 +1170,7 @@ export class Game {
     });
     if (r.outcome === 'dodged') return;
     this.vitals = { ...this.vitals, health: Math.max(0, this.vitals.health - r.damage), stamina: Math.max(0, this.vitals.stamina - r.staminaCost) };
-    if (r.damage > 0 && this.vitals.health > 0) this.avatar.animator.play('hit');
+    if (r.damage > 0 && this.vitals.health > 0) this.avatar.animator.play(Math.random() < 0.5 ? 'hit' : 'hit_2');
     this.lastHitBy = by;
     if (r.outcome === 'parried') {
       this.play('parry');
@@ -1272,6 +1357,7 @@ export class Game {
       this.tonicReady.set(item, this.time + TONIC_COOLDOWN);
       this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
       this.play('eat');
+      this.gesture();
       return this.hud.message(`Drank ${itemName(item)}.`);
     }
     if (!isFood(item)) return;
@@ -1280,6 +1366,7 @@ export class Game {
     this.foods = r.foods;
     this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
     this.play('eat');
+    this.gesture();
     this.hud.message(`Ate ${itemName(item)}.`);
   }
 
