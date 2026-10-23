@@ -1,5 +1,5 @@
 // What [E] does: pick up, loot, read spires, summon bosses, feed drifters, use stations, sleep, ride, teleport.
-import { add, blocksTeleport, canAfford, count, formatCost, itemName, merge, pay, type Item } from '../sim/items';
+import { add, canAfford, count, formatCost, itemName, merge, pay, type Item } from '../sim/items';
 import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
 import { recoverCache, type DeathCache } from '../sim/death';
 import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
@@ -17,7 +17,7 @@ import type { BuiltPiece } from './base';
 import type { Enemy } from './enemies';
 import type { StationAction } from '../ui/panels';
 import { PLAYER_RADIUS, type Game } from './game';
-import { hasEffect } from '../sim/progress';
+import { hasEffect, teleportCost, TELEPORT_KG_PER_BIOMASS } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
@@ -92,7 +92,7 @@ export class Interactions {
       case 'exit': return 'Climb out';
       case 'chest': return 'Open chest';
       case 'trader': return 'Trade with the salvager';
-      case 'spire': return 'Read Data Spire';
+      case 'spire': return 'Read Signal Relay';
       case 'altar':
         if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
         return this.g.worldState.summoned.includes(t.boss) ? `Summon the ${BOSS_INFO[t.boss].name} again` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
@@ -108,7 +108,7 @@ export class Interactions {
         if (shapeOf(k) === 'door') return `${t.piece.open ? 'Close' : 'Open'} ${PIECES[k].name}`;
         if (k === 'bed') return 'Sleep / set respawn';
         if (k === 'sled') return 'Ride Hover Sled';
-        if (k === 'portal') return t.piece.state?.kind === 'portal' && t.piece.state.tag ? `Portal "${t.piece.state.tag}" — E travel, hold Shift+E to retag` : 'Tag portal';
+        if (k === 'portal') return t.piece.state?.kind === 'portal' && t.piece.state.tag ? `Teleport Pad "${t.piece.state.tag}" — E travel, hold Shift+E to retag` : 'Tag teleport pad';
         return PIECES[k].name;
       }
     }
@@ -199,8 +199,8 @@ export class Interactions {
   private readSpire(poi: Poi): void {
     const g = this.g;
     const boss = poi.reveals;
-    if (!boss) throw new Error(`Spire ${poi.id} reveals nothing`);
-    if (g.worldState.revealed.includes(boss)) return g.hud.message(`The spire repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
+    if (!boss) throw new Error(`Relay ${poi.id} reveals nothing`);
+    if (g.worldState.revealed.includes(boss)) return g.hud.message(`The relay repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
     g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
     g.updateBeacons();
     g.hud.showBanner(`LAIR REVEALED: ${BOSS_INFO[boss].name.toUpperCase()}`);
@@ -277,12 +277,13 @@ export class Interactions {
 
   private teleport(from: BuiltPiece): void {
     const g = this.g;
-    if (from.state?.kind !== 'portal') throw new Error('Not a portal');
+    if (from.state?.kind !== 'portal') throw new Error('Not a teleport pad');
     const tag = from.state.tag;
     const to = g.base.pieces.find((p) => p !== from && p.state?.kind === 'portal' && p.state.tag === tag);
-    if (!to) return g.hud.message(`No other portal is tagged "${tag}".`);
-    const blocked = blocksTeleport(g.progress.inventory);
-    if (blocked.length) return g.hud.message(`The portal rejects ${blocked.map(itemName).join(', ')}. Ore and metal travel overland.`);
+    if (!to) return g.hud.message(`No other teleport pad is tagged "${tag}".`);
+    const cost = teleportCost(g.progress);
+    if (count(g.progress.inventory, 'biomass') < cost) return g.hud.message(`The jump needs ${cost} biomass for what you carry (1 per ${TELEPORT_KG_PER_BIOMASS} kg).`);
+    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { biomass: cost }) };
     const a = (to.data.rot * Math.PI) / 2;
     const dest = g.collide(to.data.x + Math.sin(a) * 2, to.data.z + Math.cos(a) * 2, PLAYER_RADIUS, to.obj.position.y);
     g.enemies.clear();
@@ -290,7 +291,7 @@ export class Interactions {
     g.pos.y = g.base.groundHeight(dest.x, dest.z, to.obj.position.y + 0.5);
     g.velY = 0;
     g.play('portal');
-    g.hud.message(`Through the portal to "${tag}".`);
+    g.hud.message(`Through the teleport pad to "${tag}".`);
   }
 
   // ---------- crafting ----------
@@ -459,11 +460,11 @@ export class Interactions {
         break;
       }
       case 'portal_tag': {
-        if (s.kind !== 'portal') throw new Error('portal_tag on a non-portal');
+        if (s.kind !== 'portal') throw new Error('portal_tag on a non-teleport pad');
         const tag = a.tag.slice(0, 16);
         const others = g.base.pieces.filter((x) => x !== p && x.state?.kind === 'portal' && x.state.tag === tag);
         if (tag && others.length >= 1) {
-          g.hud.message(others.length > 1 ? `Two portals already use "${tag}".` : `Linked with the other "${tag}" portal.`);
+          g.hud.message(others.length > 1 ? `Two teleport pads already use "${tag}".` : `Linked with the other "${tag}" teleport pad.`);
           if (others.length > 1) break;
         }
         p.state = { ...s, tag };

@@ -100,21 +100,29 @@ Each phase can ship on its own, plays well when it lands, and gets the same chec
 `src/sim`, a Playwright run through the new loop, a screenshot of every new thing, and an fps check
 on the UHD 620.
 
-### Phase 1: Identity pass (v4.0), about 1–2 days, keeps saves
+### Phase 1: Identity pass (v4.0), about 1–2 days, keeps saves — shipped
 
-- [ ] **1.1 Rename the Norse and Valheim echoes.**
+Deviations:
+- The game keeps its name until you pick one (decision 1).
+- Internal ids keep the old words (`trophy_*`, `portal`, `*_cape`) so saves load; only what the player
+  reads changed.
+- "Raw materials stack to 200" didn't apply: the inventory has no slots or stacks, only a weight limit.
+- Ground cover keeps the existing photo textures, tinted more strongly per biome; it doesn't use new
+  textures.
+
+- [x] **1.1 Rename the Norse and Valheim echoes.**
   - HUGIN-7 → a ship AI with its own voice (e.g. *ORRA*, the Orbital Recovery & Repair Assistant).
   - Data Spires → **Signal Relays**; "keepers" → **Apex lifeforms**; "trophy" → **specimen**.
   - Atgeir → **Arc Lance**; battleaxe → **Splitter**; cape → **suit mantle**.
   - The game's title, if you choose a new one.
-- [ ] **1.2 Sky.** A ringed gas giant (a textured sphere far away, with a lit side that follows the sun), two
+- [x] **1.2 Sky.** A ringed gas giant (a textured sphere far away, with a lit side that follows the sun), two
   moons on their own orbits, an eclipse every few days, auroras, and a hint of a starfield in the daytime sky.
-- [ ] **1.3 Alien ground cover.** Grass becomes tendrils, ribbon moss and crystal shards per biome. Swap the
+- [x] **1.3 Alien ground cover.** Grass becomes tendrils, ribbon moss and crystal shards per biome. Swap the
   Earth-looking photo textures where they read as "Norway" (the forest floor, the plains grass) for
   tinted alien versions.
-- [ ] **1.4 UI voice.** HUD and menus get a suit-display style: helmet-glass edges, telemetry readouts,
+- [x] **1.4 UI voice.** HUD and menus get a suit-display style: helmet-glass edges, telemetry readouts,
   O2/power/radiation gauges. Tips speak as the ship AI with a log timestamp.
-- [ ] **1.5 Drop the worst offenders right away:**
+- [x] **1.5 Drop the worst offenders right away:**
   - No skill loss on death.
   - Raw materials stack to 200.
   - Teleport pads (ex-portals) take ore. For now they cost biomass; the power cost comes in phase 2.

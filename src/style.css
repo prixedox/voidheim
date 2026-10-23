@@ -1,12 +1,12 @@
 :root {
-  /* Riso Nebula inks — keep in step with src/game/palette.ts. */
-  --fg: #f4ebdc;
-  --muted: #a9a6b8;
-  --panel: rgba(12, 12, 20, 0.72);
-  --edge: rgba(255, 255, 255, 0.16);
+  /* Suit display: telemetry on helmet glass. Accent inks match src/game/palette.ts. */
+  --fg: #e6f4f6;
+  --muted: #8fa9b2;
+  --panel: rgba(6, 18, 24, 0.62);
+  --edge: rgba(120, 230, 240, 0.28);
+  --glow: 0 0 10px rgba(63, 245, 192, 0.18);
   --accent: #ff9f1c;
   --accent2: #3ff5c0;
-  --misprint: rgba(0, 0, 0, 0.45);
   --hp: #ff3b5c;
   --st: #ffd23f;
   --o2: #3ff5c0;
@@ -29,11 +29,10 @@ html, body {
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 
-#status { position: absolute; top: 12px; left: 16px; color: var(--fg); text-shadow: 1px 1px 0 var(--night), 2px 2px 0 var(--misprint); }
+#status { position: absolute; top: 12px; left: 16px; color: var(--fg); text-shadow: 1px 1px 0 var(--night); }
 #objective {
   position: absolute; top: 34px; left: 16px; max-width: 420px;
   color: var(--fg); background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 10px;
-  box-shadow: 3px 3px 0 var(--misprint);
 }
 
 #boss { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(520px, 70vw); text-align: center; }
@@ -42,7 +41,7 @@ html, body {
 #boss-fill { background: var(--accent); }
 
 #vitals { position: absolute; left: 16px; bottom: 16px; width: 240px; display: grid; gap: 6px; }
-.bar { position: relative; height: 16px; background: rgba(11, 10, 28, 0.7); border: 1px solid var(--edge); box-shadow: 2px 2px 0 var(--misprint); }
+.bar { position: relative; height: 16px; background: rgba(11, 10, 28, 0.7); border: 1px solid var(--edge); }
 /* A soft sheen on the bar fills. */
 .bar > div { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 60%); }
 .bar > div { height: 100%; width: 100%; transition: width 0.1s linear; }
@@ -58,7 +57,7 @@ html, body {
 .status.good { border-color: var(--accent2); }
 .status.bad { border-color: var(--hp); }
 .status small { color: var(--muted); }
-#hint { position: absolute; top: 110px; left: 16px; max-width: 380px; background: var(--panel); border: 1px solid var(--accent2); padding: 8px 10px; font-size: 13px; box-shadow: 3px 3px 0 var(--misprint); }
+#hint { position: absolute; top: 110px; left: 16px; max-width: 380px; background: var(--panel); border: 1px solid var(--accent2); padding: 8px 10px; font-size: 13px; }
 #hint b { color: var(--accent2); }
 
 #hotbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
@@ -75,9 +74,9 @@ html, body {
 .slot.broken { border-color: var(--hp); color: var(--hp); }
 .slot {
   min-width: 96px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--edge);
-  font-size: 12px; text-align: center; box-shadow: 2px 2px 0 var(--misprint);
+  font-size: 12px; text-align: center;
 }
-.slot.active { border-color: var(--accent); color: var(--accent); box-shadow: 3px 3px 0 var(--accent); }
+.slot.active { border-color: var(--accent); color: var(--accent); }
 .slot.locked { opacity: 0.35; }
 .slot .key { color: var(--muted); }
 .slot .cost { color: var(--muted); font-size: 11px; }
@@ -92,9 +91,8 @@ html, body {
 .panel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw);
   background: var(--panel); border: 1px solid var(--edge); padding: 16px 20px; backdrop-filter: blur(4px);
-  box-shadow: 5px 5px 0 var(--misprint);
 }
-.panel h2 { margin: 0 0 12px; color: var(--accent); letter-spacing: 0.2em; font-size: 16px; text-shadow: 2px 2px 0 var(--misprint); }
+.panel h2 { margin: 0 0 12px; color: var(--accent); letter-spacing: 0.2em; font-size: 16px; }
 .recipe {
   display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 10px; margin-bottom: 6px;
   border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.03); cursor: pointer; color: inherit; font: inherit; text-align: left; width: 100%;
@@ -116,7 +114,7 @@ html, body {
 #menu-buttons { display: flex; gap: 12px; margin: 20px 0; }
 #menu button {
   font: inherit; font-size: 16px; padding: 10px 24px; background: transparent; color: var(--fg);
-  border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em; box-shadow: 3px 3px 0 var(--misprint);
+  border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em;
 }
 #menu button:hover { background: var(--accent); color: var(--night); }
 .controls { color: var(--muted); font-size: 13px; line-height: 1.9; }
@@ -134,7 +132,7 @@ html, body {
 
 #banner {
   position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: clamp(20px, 3.5vw, 34px);
-  letter-spacing: 0.25em; color: var(--accent); text-shadow: 3px 3px 0 var(--misprint); text-align: center;
+  letter-spacing: 0.25em; color: var(--accent); text-align: center;
 }
 #prompt {
   position: absolute; top: 60%; left: 50%; transform: translateX(-50%);
@@ -177,3 +175,41 @@ b.burnt { color: var(--hp); }
 #victory button {
   font: inherit; font-size: 16px; padding: 10px 24px; background: transparent; color: var(--fg); border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em;
 }
+
+/* ---------- Suit display ---------- */
+
+/* Helmet glass: a faint curved rim darkening the edges, and a cool reflection across the top. */
+#hud::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 120% 95% at 50% 50%, transparent 62%, rgba(2, 10, 14, 0.55) 100%),
+    linear-gradient(170deg, rgba(160, 230, 255, 0.05), transparent 30%);
+}
+#status { letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; color: var(--accent2); text-shadow: 0 0 6px rgba(63, 245, 192, 0.5); }
+#objective, #hint, #prompt, #weight, .panel, .slot, .status, .food, #compass, #log div {
+  border: 1px solid var(--edge); box-shadow: var(--glow);
+  /* Corner brackets instead of a plain box. */
+  background-image:
+    linear-gradient(var(--accent2), var(--accent2)), linear-gradient(var(--accent2), var(--accent2)),
+    linear-gradient(var(--accent2), var(--accent2)), linear-gradient(var(--accent2), var(--accent2));
+  background-size: 8px 1px, 1px 8px, 8px 1px, 1px 8px;
+  background-position: 0 0, 0 0, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-color: var(--panel);
+}
+#objective { border-left: 1px solid var(--edge); }
+#objective::before { content: 'OBJECTIVE'; display: block; font-size: 10px; letter-spacing: 0.25em; color: var(--accent); margin-bottom: 2px; }
+#hint { border-color: rgba(63, 245, 192, 0.45); }
+#hint b { letter-spacing: 0.25em; text-shadow: 0 0 6px rgba(63, 245, 192, 0.6); }
+#hint small { color: var(--muted); font-size: 10px; margin-left: 6px; letter-spacing: 0.1em; }
+#hint-text { display: block; margin-top: 3px; }
+/* Telemetry bars: segmented, thin, with the readout above. */
+#vitals { gap: 10px; }
+.bar { height: 8px; background: rgba(4, 14, 18, 0.7); }
+.bar > div { -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); box-shadow: none; }
+.bar > span { top: -15px; left: 0; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.slot.active { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(255, 159, 28, 0.35); }
+.panel h2 { text-transform: uppercase; }
+.panel h2::before { content: '▸ '; color: var(--accent2); }
+#banner { text-shadow: 0 0 18px rgba(255, 159, 28, 0.55); }
+#crosshair { color: rgba(63, 245, 192, 0.8); text-shadow: 0 0 6px rgba(63, 245, 192, 0.6); }

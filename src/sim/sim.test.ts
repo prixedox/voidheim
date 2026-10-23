@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { biomeAt, terrainHeight, WORLD_HALF } from './terrain';
 import { lairPosition } from './bosses';
-import { add, blocksTeleport, canAfford, inventoryWeight, pay, refund } from './items';
+import { add, canAfford, inventoryWeight, pay, refund } from './items';
 import { calmInput, newVitals, spendStamina, stepVitals } from './vitals';
 import { snapPiece, samePlacement } from './build';
 
@@ -48,9 +48,8 @@ describe('inventory', () => {
     expect(() => pay({}, { ferrite: 1 })).toThrow(/cannot afford 1 Ferrite Ore/);
   });
 
-  it('weighs items and knows what blocks portals', () => {
+  it('weighs items', () => {
     expect(inventoryWeight({ regolith: 10, biomass: 4 })).toBe(12);
-    expect(blocksTeleport({ regolith: 10, ferrite: 1, duralloy: 2 })).toEqual(['ferrite', 'duralloy']);
   });
 });
 

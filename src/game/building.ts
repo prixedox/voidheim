@@ -128,7 +128,7 @@ export class Building {
     g.base.settle();
     g.play('place');
     if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore and sporewood fuel [E]. It keeps working while you explore; come back for ingots.');
-    if (piece.kind === 'portal') g.hint('portal', 'Tag two portals the same name [E] to link them. Ores and metal bars can\'t pass — haul those home.');
+    if (piece.kind === 'portal') g.hint('portal', 'Tag two teleport pads the same name [E] to link them. Anything goes through; each jump burns biomass by what you carry.');
     g.save();
   }
 

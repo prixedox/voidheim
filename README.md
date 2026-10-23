@@ -1,10 +1,10 @@
 # VOIDHEIM
 
-Valheim-inspired survival on an alien planet, in the browser (Three.js + TypeScript).
+Survival on an alien moon of a ringed gas giant, in the browser (Three.js + TypeScript).
 
 Your pod crashed. The air is poison: oxygen drains outside an O2 bubble. Five biomes ring the crash site,
 each harder than the last and each ruled by an apex creature. Gather, smelt, forge better gear, eat well,
-build a base that stands up and keeps you warm, find each lair through Data Spires, summon its keeper at
+build a base that stands up and keeps you warm, find each lair through Signal Relays, summon its Apex at
 its altar with the right offering, and work your way out to the Hive Queen.
 
 ```
@@ -38,9 +38,9 @@ npm run build   # static build in dist/
 
 ## The ladder
 
-| Biome | You find | Keeper (offering) | Its drop unlocks |
+| Biome | You find | Apex (offering) | Its drop unlocks |
 |---|---|---|---|
-| Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother (2 Drifter Trophies) | Mandible Pick: mines ferrite + stannite |
+| Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother (2 Drifter Specimens) | Mandible Pick: mines ferrite + stannite |
 | Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder (3 Ancient Spores from nests) | Spore Key: opens the Drowned Vaults |
 | Acid Marsh | Drowned Vault salvage → ironite, fossil bones, acid pools | Bloated Leviathan (6 Fossil Bones) | Resonator: reveals buried argentite |
 | Frost Peaks | argentite, obsidian, frost pelts, wyrm eggs | Frost Wyrm (3 Wyrm Eggs) — flies, so bring bolts | Wyrm Scale: builds the Crystal Forge |
@@ -55,10 +55,10 @@ Beyond the wastes the void storm tears at anything that wanders in.
   night. Twelve named **raids** unlock as bosses fall.
 - **Mounts**: tame a Bog Strider (tubers), Tusker (frostcap) or Dune Runner (ember peppers) by feeding it while
   it's calm, put a Saddle on it, and ride (W/S, A/D, E to get off).
-- **Weapons**: knives (fast, 6× backstab), the Duralloy Battleaxe (cleaves all around, fells trees), the
-  Ironite Atgeir (sweeps a full circle), the Ironite Crossbow, Shock Knuckles, and spears you can throw
+- **Weapons**: knives (fast, 6× backstab), the Duralloy Splitter (cleaves all around, fells trees), the
+  Ironite Arc Lance (sweeps a full circle), the Ironite Crossbow, Shock Knuckles, and spears you can throw
   (heavy attack; pick them up where they land).
-- **Capes** go in their own slot: hide (+5 % speed), spore (no fumes), pelt (no freezing), shard (+30 % stamina
+- **Mantles** go in their own slot: hide (+5 % speed), spore (no fumes), pelt (no freezing), shard (+30 % stamina
   regen). A **full armour set** adds a bonus (shown in the inventory).
 - **Sneaking**: Ctrl crouches. Creatures see you in front from far off, but only hear you close behind them —
   much closer when you crouch — and dungeon and ruin guards doze until something wakes them. Hit a creature
@@ -70,7 +70,7 @@ Four material sets in the build menu (Z/C switches tab): **Composite** (regolith
 carries load further), **Ironite** (reinforced — strongest, longest spans, toughest against raids) and
 **Glass** (crystal panes and skylights — fragile, short spans). Shapes: floors, walls, half walls, windows,
 doors and gates, ramps and stairs, shallow and steep roofs, beams (span an edge at wall height; floors rest on
-them) and poles. Furniture adds chairs, rugs, trophy and armour stands, torches, braziers and biome banners —
+them) and poles. Furniture adds chairs, rugs, specimen and armour stands, torches, braziers and biome banners —
 each new kind is its own comfort group. Defences: spike barricades, stake walls and the **Bolt Turret**, which
 shoots creatures within 25 m from a magazine you load with bolts. The Crystal Forge gains levels from a Void
 Anvil and a Crystal Lens.
@@ -90,9 +90,9 @@ Anvil and a Crystal Lens.
 ## Dungeons
 
 Each biome past the plains hides dungeon entrances. Inside: a seeded maze of rooms, guards, traps, chests, and
-a miniboss in the deepest room whose trophy makes one signature weapon.
+a miniboss in the deepest room whose specimen makes one signature weapon.
 
-| Dungeon | Where | Trap | Miniboss → trophy → weapon |
+| Dungeon | Where | Trap | Miniboss → specimen → weapon |
 |---|---|---|---|
 | Spore Crypt | Spore Forest | spore vents | Spore Warden → Warden Heart → Mycelial Maul |
 | Drowned Vault (Spore Key) | Acid Marsh | acid pools | Drowned Sentinel → Sentinel Core → Sentinel Harpoon |
@@ -110,7 +110,7 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Combat**: creatures resist or fear damage types, carry up to two stars, and stagger; parries and heavy
   hits stagger them for double damage. Stamina regen pauses briefly after every spend.
 - **Skills**: blades, clubs, spears, ranged, blocking, mining, chopping, running, jumping. They rise with
-  use, learn faster while Rested, and lose 5 % on death.
+  use, learn faster while Rested, and are never lost.
 - **Stations**: the Fabricator gains levels from nearby Tool Rack, Power Coupler and Precision Lathe.
   The Smelter turns ore and sporewood into ingots over time; the Stove cooks meat (and burns it if you
   forget) and makes meals; the Crystal Forge works void crystal.
@@ -118,8 +118,8 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Building**: build within 20 m of a fabricator. Support flows from the ground: the ghost shows it, and
   pieces that lose support collapse. Roofs and a lit heater make you Sheltered; staying sheltered makes you
   Rested (longer with more comfort pieces). Sleep through the night in a Bunk, which also sets your respawn.
-  Storage Crates, Grow Plots, Portals (ores can't pass), Spike Barricades and a rideable Hover Sled.
-- **World**: Data Spires reveal lairs; ruins and camps hold crates; dungeon entrances lead underground;
+  Storage Crates, Grow Plots, Teleport Pads (anything goes through; each jump burns 1 biomass per 25 kg carried), Spike Barricades and a rideable Hover Sled.
+- **World**: Signal Relays reveal lairs; ruins and camps hold crates; dungeon entrances lead underground;
   spore nests breed sporelings.
   Weather per biome (dust, spore haze, acid rain, blizzard, shard storm). Cold, freezing, wet, poison and
   encumbrance are shown as statuses. Drifters can be tamed with glowberries; fed pairs breed.
@@ -127,7 +127,9 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
 - **Terrain**: the Terraformer digs (yields regolith), raises, levels and paves the ground. Creatures can't
   climb the steep walls you dig or raise, so a moat about 2 m deep keeps raids out.
-- HUGIN-7, the pod's AI, gives one-time tips as you meet new things.
+- ORRA, the ship's AI (Orbital Recovery & Repair Assistant), logs one-time tips as you meet new things.
+- **Sky**: a ringed gas giant hangs in the north-west, two moons cross the sky, the big one eclipses the sun
+  every fifth day at noon, and auroras ripple over the cold north at night. Ground cover glows after dark.
 
 Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebuilt at ground level).
 

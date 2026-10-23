@@ -85,7 +85,7 @@ export interface SaveData {
   world: WorldState;
   tamed: TamedAnimal[];
   pins: MapPin[];
-  /** Hint ids HUGIN-7 has already shown. */
+  /** Hint ids ORRA has already logged. */
   hints: string[];
   statuses: Timed;
   /** Respawn point set by sleeping in a bed; null means the crash pod. */

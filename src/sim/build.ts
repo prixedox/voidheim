@@ -101,11 +101,11 @@ export const PIECES = {
   chair: p('Sporewood Chair', 'furniture', { sporewood: 3 }, 60, 'device', '+1 comfort.', { comfort: 'seat' }),
   rug: p('Hide Rug', 'furniture', { hide: 4 }, 40, 'device', '+1 comfort.', { comfort: 'rug' }),
   shelf: p('Shelf', 'furniture', { sporewood: 4 }, 60, 'device', 'Somewhere to put things.'),
-  trophy_stand: p('Trophy Stand', 'furniture', { sporewood: 2, resin: 1 }, 60, 'device', 'Shows off a kill. +1 comfort.', { comfort: 'display' }),
+  trophy_stand: p('Specimen Stand', 'furniture', { sporewood: 2, resin: 1 }, 60, 'device', 'Shows off a kill. +1 comfort.', { comfort: 'display' }),
   armor_stand: p('Armour Stand', 'furniture', { sporewood: 3, ferrite_bar: 1 }, 80, 'device', 'Display stand. Display comfort.', { comfort: 'display' }),
   torch: p('Standing Torch', 'furniture', { sporewood: 1, resin: 1 }, 40, 'device', 'A resin torch. Light comfort.', { comfort: 'light' }),
   brazier: p('Brazier', 'furniture', { ferrite_bar: 2, carbon: 2 }, 100, 'device', 'An open fire bowl. Light comfort.', { comfort: 'light' }),
-  portal: p('Portal', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the portal with the same tag. Ores and bars can\'t pass.'),
+  portal: p('Teleport Pad', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the teleport pad with the same tag. Each jump burns biomass by load.'),
   grow_plot: p('Grow Plot', 'utility', { regolith: 2, biomass: 4 }, 80, 'device', 'Plant spore seeds or tubers.'),
   sled: p('Hover Sled', 'utility', { ironite: 6, sporewood: 8, ooze: 4 }, 300, 'device', 'Rideable. Fast, and floats over acid.'),
 } as const satisfies Record<string, PieceDef>;

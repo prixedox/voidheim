@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GEAR, GEAR_IDS, maxDurability, scaledDamage } from './gear';
-import { addGear, carryWeight, equippedIn, isEncumbered, newProgress, toggleEquip, totalArmor, wear, type Progress } from './progress';
+import { addGear, carryWeight, equippedIn, isEncumbered, newProgress, teleportCost, toggleEquip, totalArmor, wear, type Progress } from './progress';
 import { craft, gearRecipe, RECIPES, repair, upgrade, upgradeCost, upgradeLevel, type StationLevels } from './recipes';
 import { ITEMS } from './items';
 import { PIECES } from './build';
@@ -8,7 +8,7 @@ import {
   collectStove, cookStage, newProcessor, newStove, plantProblem, plotRipe, stepHeater, stepPlot, stepProcessor, stepStove, transfer,
   COOK_SECONDS, BURN_SECONDS, PROCESSORS, type ProcessorState, type StoveState,
 } from './stations';
-import { damageMultiplier, loseOnDeath, newSkills, raiseSkill, xpForLevel } from './skills';
+import { damageMultiplier, newSkills, raiseSkill, xpForLevel } from './skills';
 import { BOSS_IDS, BOSS_INFO } from './bosses';
 
 const stations = (fabricator: number, stove = 0, forge = 0): StationLevels => ({ fabricator, stove, forge });
@@ -61,6 +61,14 @@ describe('gear & equipment', () => {
     const p = { ...newProgress(), inventory: { regolith: 299 } };
     expect(carryWeight(p)).toBe(301);
     expect(isEncumbered(p)).toBe(true);
+  });
+});
+
+describe('teleport pads', () => {
+  it('take any load and burn 1 biomass per 25 kg carried, at least 1', () => {
+    const light = { ...newProgress(), gear: [], inventory: {} };
+    expect(teleportCost(light)).toBe(1);
+    expect(teleportCost({ ...light, inventory: { ferrite: 26 } })).toBe(3);
   });
 });
 
@@ -150,12 +158,11 @@ describe('recipes & stations', () => {
 });
 
 describe('skills', () => {
-  it('raise with xp across levels, cap, and lose 5 % on death', () => {
+  it('raise with xp across levels, and cap', () => {
     let s = raiseSkill(newSkills(), 'blades', xpForLevel(0) + xpForLevel(1) / 2);
     expect(s.blades).toBeCloseTo(1.5);
     s = raiseSkill(s, 'mining', 1e9);
     expect(s.mining).toBe(100);
-    expect(loseOnDeath(s).mining).toBe(95);
     expect(damageMultiplier(s, 'mining')).toBeCloseTo(1.2);
     expect(() => raiseSkill(s, 'blades', -1)).toThrow(/negative/);
   });
