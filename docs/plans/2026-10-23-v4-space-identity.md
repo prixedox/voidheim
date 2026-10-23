@@ -253,12 +253,18 @@ Deviations:
 - [x] **6.2 Hauler drone.** It flies between tagged crates and machines within 60 m.
 - [x] **6.3 Fabricator queue.** Craft several at once while you're away; it uses the storage crates in range.
 
-### Phase 7: Combat that feels like space (v4.6)
+### Phase 7: Combat that feels like space (v4.6) — shipped
 
-- [ ] **7.1 Energy weapons.** A heat bar instead of ammo: plasma pistol, arc rifle, beam cutter (which also
+Deviations:
+- The bolt-firing Bolt Caster and Ironite Crossbow stay alongside the energy weapons.
+- Spears stay too, because throwing them is their own move.
+- Retired: knives, the Splitter (battleaxe) and Shock Knuckles. Saves turn them into blades or maces.
+- Low-gravity zones sit around void crystal nodes (22 m), so they're mostly in the Shard Wastes.
+
+- [x] **7.1 Energy weapons.** A heat bar instead of ammo: plasma pistol, arc rifle, beam cutter (which also
   mines).
-- [ ] **7.2 Aerial moves.** A jetpack dodge, a grapple strike, and low-gravity zones with longer jumps.
-- [ ] **7.3 Melee stays,** with fewer one-to-one Valheim weapon types: a blade, a hammer, the Arc Lance, a
+- [x] **7.2 Aerial moves.** A jetpack dodge, a grapple strike, and low-gravity zones with longer jumps.
+- [x] **7.3 Melee stays,** with fewer one-to-one Valheim weapon types: a blade, a hammer, the Arc Lance, a
   shield. Parry stays because it's good.
 
 ### Carried over from the v3 plan

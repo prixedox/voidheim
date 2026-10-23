@@ -96,14 +96,12 @@ export const ARMOR_TINT: Record<string, number> = {
 
 // ---------- gear ----------
 
-const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' | 'knife' | 'battleaxe' | 'polearm' | 'fist' }>> = {
-  chitin_knife: { color: P.bone, shape: 'knife' },
-  duralloy_knife: { color: P.ochre, shape: 'knife' },
-  argentite_knife: { color: P.ice, glow: true, shape: 'knife' },
-  duralloy_battleaxe: { color: P.ochre, shape: 'battleaxe' },
+const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' | 'polearm' | 'pistol' }>> = {
   ironite_atgeir: { color: P.slate, shape: 'polearm' },
   ironite_crossbow: { color: P.slate, shape: 'caster' },
-  shock_knuckles: { color: P.mint, glow: true, shape: 'fist' },
+  plasma_pistol: { color: P.mint, glow: true, shape: 'pistol' },
+  beam_cutter: { color: P.signal, glow: true, shape: 'caster' },
+  arc_rifle: { color: P.crystal, glow: true, shape: 'caster' },
   multitool: { color: P.slate, shape: 'tool' },
   terraformer: { color: P.mint, glow: true, shape: 'tool' },
   shard_club: { color: P.slate, shape: 'club' },
@@ -162,17 +160,11 @@ export function makeGearMesh(id: GearId): THREE.Object3D {
     case 'axe':
       g.add(handle(0.8), mesh(new THREE.BoxGeometry(0.3, 0.25, 0.04), head, 0.15, 0.72, 0));
       break;
-    case 'knife':
-      g.add(handle(0.2), mesh(new THREE.BoxGeometry(0.05, 0.4, 0.02), head, 0, 0.33, 0));
-      break;
-    case 'battleaxe':
-      g.add(handle(1.2), mesh(new THREE.BoxGeometry(0.5, 0.4, 0.05), head, 0.2, 1.05, 0), mesh(new THREE.BoxGeometry(0.3, 0.3, 0.05), head, -0.15, 1.05, 0));
-      break;
     case 'polearm':
       g.add(handle(1.9), mesh(new THREE.ConeGeometry(0.08, 0.6, 4), head, 0, 1.95, 0), mesh(new THREE.BoxGeometry(0.35, 0.12, 0.03), head, 0.12, 1.65, 0));
       break;
-    case 'fist':
-      g.add(mesh(new THREE.BoxGeometry(0.14, 0.1, 0.16), head, 0, 0.05, 0.05));
+    case 'pistol':
+      g.add(mesh(new THREE.BoxGeometry(0.08, 0.16, 0.08), grip, 0, 0, 0), mesh(new THREE.BoxGeometry(0.08, 0.09, 0.32), head, 0, 0.1, 0.1));
       break;
     case 'caster':
       g.add(mesh(new THREE.BoxGeometry(0.1, 0.12, 0.6), head, 0, 0.1, 0.1), mesh(new THREE.BoxGeometry(0.7, 0.05, 0.05), grip, 0, 0.12, 0.35));
@@ -394,7 +386,7 @@ export function makeStars(n: number, height: number): THREE.Group {
 
 // ---------- projectiles ----------
 
-export type ProjectileKind = 'bolt' | 'spore' | 'acid' | 'ice' | 'rock' | 'blood';
+export type ProjectileKind = 'bolt' | 'spore' | 'acid' | 'ice' | 'rock' | 'blood' | 'plasma';
 
 export function makeProjectile(kind: ProjectileKind): THREE.Mesh {
   const looks: Record<ProjectileKind, [THREE.BufferGeometry, number]> = {
@@ -404,9 +396,10 @@ export function makeProjectile(kind: ProjectileKind): THREE.Mesh {
     ice: [new THREE.OctahedronGeometry(0.3, 0), P.ice],
     rock: [new THREE.DodecahedronGeometry(0.4, 0), P.slate],
     blood: [new THREE.SphereGeometry(0.25, 6, 5), P.alarm],
+    plasma: [new THREE.SphereGeometry(0.16, 8, 6), P.mint],
   };
   const [geo, color] = looks[kind];
-  const m = new THREE.Mesh(geo, glow(color, kind === 'rock' ? 0.2 : 1.5));
+  const m = new THREE.Mesh(geo, glow(color, kind === 'rock' ? 0.2 : kind === 'plasma' ? 3 : 1.5));
   if (kind === 'bolt') m.rotation.x = Math.PI / 2;
   return m;
 }

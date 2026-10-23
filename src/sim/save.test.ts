@@ -17,6 +17,11 @@ describe('save v5', () => {
     expect(() => parseSave(bad({ pieces: [full] }))).toThrow(/cargo/);
   });
 
+  it('swaps retired weapons for their replacements', () => {
+    const s = parseSave(JSON.stringify({ ...good, progress: { ...good.progress, gear: [...good.progress.gear, { uid: 3, id: 'duralloy_knife', quality: 2, durability: 1 }], nextUid: 4 } }));
+    expect(s.progress.gear[2]).toMatchObject({ uid: 3, id: 'duralloy_blade', quality: 2 });
+  });
+
   it('rejects bad terrain edits and power states', () => {
     expect(() => parseSave(bad({ pieces: [{ kind: 'battery', x: 0, z: 0, rot: 0, hp: 5, y: 0, state: { kind: 'battery', charge: 99999 } }] }))).toThrow(/state\.charge/);
     expect(() => parseSave(bad({ world: { ...good.world, dungeonChests: ['x'] } }))).toThrow(/dungeonChests/);

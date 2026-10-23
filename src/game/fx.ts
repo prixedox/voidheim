@@ -56,6 +56,8 @@ export class Fx {
   private readonly dust: Dust[] = [];
   private readonly dustMap = dustTexture();
   private readonly motions: Motion[] = [];
+  private readonly beamGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true);
+  private readonly beamMats = new Map<number, THREE.MeshBasicMaterial>();
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly v = new THREE.Vector3();
@@ -190,6 +192,19 @@ export class Fx {
       }
       return landed && m.t > 1.8;
     });
+  }
+
+  /** A glowing line from a to b that fades out over `seconds` (beams, arcs). */
+  beam(a: THREE.Vector3, b: THREE.Vector3, color: number, seconds: number): void {
+    let mat = this.beamMats.get(color);
+    if (!mat) this.beamMats.set(color, (mat = new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    const mesh = new THREE.Mesh(this.beamGeo, mat);
+    const len = a.distanceTo(b);
+    mesh.position.copy(a).lerp(b, 0.5);
+    mesh.scale.set(1, len, 1);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    this.scene.add(mesh);
+    this.motions.push({ obj: mesh, t: 0, step: (m, dt) => (m.t += dt) >= seconds, dispose: () => undefined });
   }
 
   /** A freshly placed piece settles in with a small overshoot. */

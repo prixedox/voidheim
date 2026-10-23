@@ -224,3 +224,5 @@ b.burnt { color: var(--hp); }
 #fader { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 #fader.fade { animation: fader 1.4s ease-in-out; }
 @keyframes fader { 0% { opacity: 1; } 100% { opacity: 0; } }
+.ht > div { background-color: #ffa040; }
+.ht.venting > div { background-color: var(--hp); }

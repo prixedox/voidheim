@@ -283,6 +283,12 @@ export class World {
     for (const m of this.hiddenMeshes) m.visible = on;
   }
 
+  /** Gravity as a fraction of normal: void crystal fields pull less, so you jump further near them. */
+  gravityAt(x: number, z: number): number {
+    if (inPocket(x)) return 1;
+    return this.nodesNear(x, z, LOW_GRAVITY_RADIUS).some((n) => n.kind === 'crystal') ? LOW_GRAVITY : 1;
+  }
+
   /** Buried veins are visible (a Resonator is worn). */
   hiddenVisible(): boolean {
     return this.resonating;
@@ -923,6 +929,9 @@ export class World {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** Within this distance of void crystal, gravity drops to LOW_GRAVITY of normal. */
+const LOW_GRAVITY_RADIUS = 22;
+const LOW_GRAVITY = 0.45;
 
 /** A vertical alpha ramp: opaque at the bottom (v = 0), clear at the top. */
 function fadeUp(): THREE.Texture {

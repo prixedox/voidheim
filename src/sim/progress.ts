@@ -9,7 +9,7 @@ import { newResearch, type Research } from './research';
 /** Suit modules, fitted at a fabricator once researched. */
 export const SUIT_MODULES = {
   jetpack: { name: 'Jetpack', description: 'Hold Space in the air to thrust upward. Uses suit energy.' },
-  grapple: { name: 'Grapple', description: 'R pulls you to the ground or structure you aim at, up to 20 m. Uses suit energy.' },
+  grapple: { name: 'Grapple', description: 'R pulls you to the ground or structure you aim at, up to 20 m — or into a creature for a heavy grapple strike. Uses suit energy.' },
   deep_scanner: { name: 'Deep Scanner', description: 'The visor (C) scans twice as far and tracks Apex lifeforms through terrain.' },
   servo: { name: 'Servo Joints', description: 'Sprint 10 % faster, jump 15 % higher, sprinting tires you less.' },
 } as const;
