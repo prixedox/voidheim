@@ -19,7 +19,7 @@ import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrai
 import { add, count, itemName, pay, type Item } from '../sim/items';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearInstance, type Slot } from '../sim/gear';
 import {
-  activeGear, carryWeight, maxCarry, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
+  activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
   type Progress, addGear,
 } from '../sim/progress';
 import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
@@ -34,13 +34,13 @@ import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type Skil
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
 import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
-import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
 import { Building } from './building';
 import { Dungeons } from './dungeon';
 import { Grass } from './grass';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
+import { pickRaid } from '../sim/raids';
 import { fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, sell, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
@@ -65,6 +65,8 @@ const POD_PAD_RADIUS = 7;
 const ENV_REFRESH_SECONDS = 2;
 const MINIBOSS_BAR_RANGE = 16;
 const HEAVY_COOLDOWN = 1.0;
+const BACKSTAB_MULT = 3;
+const CAPE_TINT: Partial<Record<string, number>> = { hide_cape: 0xa07a58, spore_cape: 0x8a4f88, pelt_cape: 0xe8eef6, shard_cape: 0x9a62c8, thermal_cloak: P.ice };
 const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
 const RESPAWN_SECONDS = 3;
@@ -108,13 +110,6 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return node as T;
 }
 
-const RAID_ROSTERS: [BossId | null, CreatureKind[]][] = [
-  ['wyrm', ['shardback', 'scavenger', 'brute']],
-  ['leviathan', ['ice_stalker', 'ice_stalker', 'husk']],
-  ['elder', ['husk', 'blob', 'stalker']],
-  ['brood_mother', ['sporeling', 'stalker', 'brute', 'skitter']],
-  [null, ['skitter']],
-];
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
@@ -164,7 +159,12 @@ export class Game {
   dodgeT = 0;
   readonly dodgeDir = new THREE.Vector3();
   riding: BuiltPiece | null = null;
+  /** A tamed, saddled mount you are sitting on. */
+  ridingBeast: Enemy | null = null;
+  private beastHeading = 0;
   terraformMode: TerraformMode = 'dig';
+  /** Crouched: half speed, and creatures notice you from much closer (Ctrl toggles). */
+  crouched = false;
   /** World time each tonic can be drunk again. Not saved: a reload resets the cooldowns. */
   private readonly tonicReady = new Map<Item, number>();
   private readonly turretCooldown = new Map<BuiltPiece, number>();
@@ -402,6 +402,7 @@ export class Game {
       player: this.pos,
       playerAlive: this.deadFor === null,
       playerCalm: !this.isSprinting() && this.swing <= 0,
+      stealth: this.stealth(),
       isBreathable: (x: number, z: number) => this.base.isBreathable(x, z),
       resolveCollision: (x: number, z: number, r: number, feet: number) => this.collide(x, z, r, feet),
       pieceNear: (x: number, z: number, range: number) => this.base.nearest(x, z, range, (p) => !p.open && pieceFootprint(p.data).solid),
@@ -419,12 +420,13 @@ export class Game {
 
   isSprinting(): boolean {
     const moving = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => this.keys.has(k));
-    return this.deadFor === null && !this.riding && !this.panels.open && !this.blocking && moving && this.keys.has('ShiftLeft') &&
+    return this.deadFor === null && !this.riding && !this.ridingBeast && !this.panels.open && !this.blocking && moving && this.keys.has('ShiftLeft') &&
       this.vitals.stamina > 1 && !isEncumbered(this.progress, this.carryBonus());
   }
 
   private updatePlayer(dt: number): void {
     if (this.riding) return this.updateSled(dt);
+    if (this.ridingBeast) return this.updateBeast(dt);
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     const move = new THREE.Vector3();
@@ -436,7 +438,10 @@ export class Game {
     }
     let moving = move.lengthSq() > 0;
     const sprinting = this.isSprinting();
-    let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking ? WALK_SPEED * 0.5 : WALK_SPEED;
+    this.avatar.root.scale.y = this.crouched ? 0.8 : 1;
+    if (sprinting) this.crouched = false;
+    let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking || this.crouched ? WALK_SPEED * 0.5 : WALK_SPEED;
+    if (this.crouched && moving && this.enemies.list.some((e) => !e.alert && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 15)) this.train('sneak', dt * 0.3);
     speed *= 1 + speedModifier(this.progress);
     if (isEncumbered(this.progress, this.carryBonus())) speed *= 0.6;
     if (this.world.inAcid(this.pos.x, this.pos.z)) speed *= 0.6;
@@ -576,7 +581,7 @@ export class Game {
 
   private updateSurvival(dt: number, biome: Biome, breathable: boolean): void {
     // Hazards from where you stand.
-    const wading = this.world.inAcid(this.pos.x, this.pos.z) && !this.riding;
+    const wading = this.world.inAcid(this.pos.x, this.pos.z) && !this.riding && !this.ridingBeast;
     const filter = hasEffect(this.progress, 'filter');
     const outdoors = !inPocket(this.pos.x);
     if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
@@ -622,7 +627,7 @@ export class Game {
       ...calmInput(dt, breathable, this.isSprinting()),
       healthRegen: bonus.regen,
       healthRegenAllowed: fx.healthRegenAllowed,
-      staminaRegenMult: this.staminaPause > 0 ? 0 : fx.staminaRegenMult,
+      staminaRegenMult: this.staminaPause > 0 ? 0 : fx.staminaRegenMult * gearStaminaRegen(this.progress),
       sprintDrainMult: staminaMultiplier(this.skills, 'running'),
       dps: fx.dps,
       encumbered: isEncumbered(this.progress, this.carryBonus()),
@@ -651,7 +656,7 @@ export class Game {
   }
 
   private updateCamera(): void {
-    const dist = this.riding ? 8 : 6.5;
+    const dist = this.riding || this.ridingBeast ? 8.5 : 6.5;
     const target = new THREE.Vector3(this.pos.x, this.pos.y + 1.6, this.pos.z);
     const cp = Math.cos(this.camPitch);
     const cam = new THREE.Vector3(
@@ -694,10 +699,10 @@ export class Game {
     const atBase = this.deadFor === null && this.base.inGeneratorBubble(this.pos.x, this.pos.z);
     if (nightNo % RAID_EVERY_NIGHTS === 0 && atBase && gen) {
       const size = Math.min(12, 4 + Math.floor(nightNo / RAID_EVERY_NIGHTS));
-      const roster = RAID_ROSTERS.find(([b]) => b === null || this.bossesDefeated.includes(b))?.[1] ?? ['skitter'];
-      this.enemies.spawnRaid({ x: gen.data.x, z: gen.data.z }, size, roster);
-      this.hud.showBanner('RAID INCOMING');
-      this.hud.message(`A swarm of ${size} is heading for your base. Hold the walls.`);
+      const raid = pickRaid(this.bossesDefeated, Math.random());
+      this.enemies.spawnRaid({ x: gen.data.x, z: gen.data.z }, size, raid.roster);
+      this.hud.showBanner(`RAID: ${raid.name.toUpperCase()}`);
+      this.hud.message(`${raid.warning} (${size} of them)`);
       this.hint('raid', 'Raids come every third night while you sleep at a base with an O2 generator. Spike Barricades hurt anything that chews them.');
       this.play('alarm');
     } else {
@@ -741,7 +746,7 @@ export class Game {
     const site = this.world.siteAt(this.pos.x, this.pos.z);
     const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
     const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
-    this.hud.setStatus(`${where} · Day ${day} · ${clock}${night}${weather}`, this.objective());
+    this.hud.setStatus(`${where} · Day ${day} · ${clock}${night}${weather}${this.crouched ? ' · crouched' : ''}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
@@ -848,6 +853,7 @@ export class Game {
     const g = this.weapon();
     if (g?.id === 'terraformer' && !heavy) return this.terraform(g);
     const def = g ? GEAR[g.id] : null;
+    if (heavy && g && def?.throwable) return this.throwWeapon(g);
     if (def?.ammo) return this.shoot(g as GearInstance);
     const heavyDef = heavy ? def?.heavy : undefined;
     if (heavy && !heavyDef) return this.hud.message(def ? `${def.name} has no heavy attack.` : 'Bare hands have no heavy attack.');
@@ -863,7 +869,7 @@ export class Game {
       return;
     }
     this.vitals = spent;
-    this.attackCd = heavyDef ? HEAVY_COOLDOWN : ATTACK_COOLDOWN;
+    this.attackCd = (heavyDef ? HEAVY_COOLDOWN : ATTACK_COOLDOWN) * (def?.attackSpeed ?? 1);
     this.swing = 0.3;
     this.avatar.animator.play('attack', 1.6);
     this.facing = this.camYaw + Math.PI;
@@ -915,8 +921,41 @@ export class Game {
     if (node) this.harvest(node, g);
   }
 
-  private strike(e: Enemy, dmg: Damage, stagger: number, g: GearInstance | null, skill: SkillId | null): void {
+  /** A spear's heavy attack: it leaves your hand, hits hard, and lands where it stops for you to pick up. */
+  private throwWeapon(g: GearInstance): void {
+    const def = GEAR[g.id];
+    const skill = def.skill ?? 'spears';
+    const spent = spendStamina(this.vitals, (def.heavy?.stamina ?? 18) * staminaMultiplier(this.skills, skill));
+    if (!spent) return this.hud.message('Too exhausted to throw.');
+    this.vitals = spent;
+    this.attackCd = HEAVY_COOLDOWN;
+    this.facing = this.camYaw + Math.PI;
+    this.avatar.animator.play('attack', 1.6);
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    dir.y += 0.08;
+    const from = new THREE.Vector3(this.pos.x, this.pos.y + 1.5, this.pos.z).addScaledVector(dir, 0.8);
+    const dmg = scaleDamage(scaledDamage(def, g.quality), (def.heavy?.mult ?? 2) * damageMultiplier(this.skills, skill));
+    this.progress = removeGear(this.progress, g.uid);
+    this.refreshGearVisuals();
+    this.play('swing');
+    this.enemies.fire('bolt', from, dir, 32, dmg, (e) => this.strike(e, dmg, 1, null, skill), (at) => {
+      const id = Math.max(0, ...this.caches.map((c) => c.id)) + 1;
+      const landed: DeathCache = { id, x: at.x, z: at.z, inventory: {}, gear: [g], equipped: {} };
+      this.addCache(landed);
+    });
+    this.hint('throw', 'Thrown! Walk to where it landed (yellow marker) and press E to pick it up.');
+  }
+
+  private strike(e: Enemy, raw: Damage, stagger: number, g: GearInstance | null, skill: SkillId | null): void {
     const wasStaggered = e.staggered > 0;
+    // A creature that hasn't noticed you takes a backstab (bosses always know you're there).
+    const backstab = !e.alert && e.boss === null && e.def.behaviour !== 'miniboss';
+    const dmg = backstab ? scaleDamage(raw, (g ? GEAR[g.id].backstab : undefined) ?? BACKSTAB_MULT) : raw;
+    if (backstab) {
+      this.hud.message('Backstab!');
+      this.train('sneak', 2);
+    }
     const r = this.enemies.damage(e, dmg, this.pos, stagger);
     this.play(r.dealt <= 0 ? 'block' : 'hit');
     if (r.dealt <= 0 && e.flying) this.hud.message('Out of reach — shoot it with bolts!');
@@ -1113,7 +1152,7 @@ export class Game {
   // ---------- death ----------
 
   private die(): void {
-    if (this.riding) this.dismount();
+    if (this.riding || this.ridingBeast) this.dismount();
     this.deadFor = RESPAWN_SECONDS;
     this.stats.deaths++;
     this.avatar.animator.play('death');
@@ -1204,7 +1243,10 @@ export class Game {
     tint('head', this.avatar.helmet);
     tint('chest', this.avatar.torso);
     tint('legs', this.avatar.legs);
-    this.avatar.cloak.visible = equippedIn(this.progress, 'utility') !== null;
+    // A cape shows on your back; the Thermal Cloak (utility) still reads as one.
+    const cape = equippedIn(this.progress, 'back') ?? (equippedIn(this.progress, 'utility')?.id === 'thermal_cloak' ? equippedIn(this.progress, 'utility') : null);
+    this.avatar.cloak.visible = cape !== null;
+    if (cape) (this.avatar.cloak.material as THREE.MeshStandardMaterial).color.setHex(CAPE_TINT[cape.id] ?? P.ice);
   }
 
   toggleEquip(uid: number): void {
@@ -1311,6 +1353,49 @@ export class Game {
 
   // ---------- riding ----------
 
+  mountBeast(e: Enemy): void {
+    if (!e.def.mount) throw new Error(`${e.kind} is not a mount`);
+    this.ridingBeast = e;
+    e.ridden = true;
+    this.beastHeading = e.obj.rotation.y;
+    this.sledSpeed = 0;
+    this.hud.message(`Riding the ${e.def.name}. W/S speed, A/D steer, E to get off.`);
+  }
+
+  /** Steer a ridden mount like the sled, at its own top speed, with its legs doing the work. */
+  private updateBeast(dt: number): void {
+    const e = this.ridingBeast as Enemy;
+    if (!this.enemies.list.includes(e)) {
+      this.ridingBeast = null;
+      return;
+    }
+    const top = e.def.mount?.speed ?? 6;
+    if (!this.panels.open) {
+      if (this.keys.has('KeyA')) this.beastHeading += dt * 2;
+      if (this.keys.has('KeyD')) this.beastHeading -= dt * 2;
+      const want = this.keys.has('KeyW') ? top : this.keys.has('KeyS') ? -top * 0.3 : 0;
+      this.sledSpeed += (want - this.sledSpeed) * Math.min(1, dt * 2);
+    }
+    const h = this.beastHeading;
+    const next = this.collide(e.x + Math.sin(h) * this.sledSpeed * dt, e.z + Math.cos(h) * this.sledSpeed * dt, e.def.radius, this.pos.y);
+    const r = Math.hypot(next.x, next.z);
+    const k = r > WORLD_RADIUS - 2 && !inPocket(next.x) ? (WORLD_RADIUS - 2) / r : 1;
+    e.x = next.x * k;
+    e.z = next.z * k;
+    const ground = this.world.height(e.x, e.z);
+    e.obj.position.set(e.x, ground, e.z);
+    e.obj.rotation.y = h;
+    e.animator?.setLoop(Math.abs(this.sledSpeed) > top * 0.6 ? 'run' : Math.abs(this.sledSpeed) > 0.3 ? 'move' : 'idle');
+    e.animator?.update(dt);
+    this.pos.set(e.x, ground + e.def.height * 0.55, e.z);
+    this.facing = h;
+    this.velY = 0;
+    this.grounded = true;
+    this.avatar.animator.setLoop('idle');
+    this.avatar.animator.update(dt);
+    this.placeAvatar();
+  }
+
   mount(sled: BuiltPiece): void {
     this.riding = sled;
     this.sledSpeed = 0;
@@ -1318,6 +1403,15 @@ export class Game {
   }
 
   dismount(): void {
+    const beast = this.ridingBeast;
+    if (beast) {
+      this.ridingBeast = null;
+      beast.ridden = false;
+      this.sledSpeed = 0;
+      const off = this.collide(beast.x + beast.def.radius + 1, beast.z, PLAYER_RADIUS, this.pos.y);
+      this.pos.set(off.x, this.world.height(off.x, off.z) + 0.5, off.z);
+      return;
+    }
     const sled = this.riding;
     if (!sled) return;
     this.riding = null;
@@ -1353,11 +1447,11 @@ export class Game {
       }
       if (e.button === 1) {
         e.preventDefault();
-        if (!this.building.active && this.attackCd <= 0 && !this.riding) this.attack(true);
+        if (!this.building.active && this.attackCd <= 0 && !this.riding && !this.ridingBeast) this.attack(true);
       }
       if (e.button !== 0) return;
       if (this.building.active) this.building.place();
-      else if (!this.riding) this.mouseDown = true;
+      else if (!this.riding && !this.ridingBeast) this.mouseDown = true;
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
@@ -1400,7 +1494,7 @@ export class Game {
       return this.map.open ? this.releasePointer() : this.lockPointer();
     }
     if (this.panels.open) return;
-    if (this.riding) return;
+    if (this.riding || this.ridingBeast) return;
     if (code === 'Space' && this.grounded) {
       const spent = spendStamina(this.vitals, JUMP_STAMINA * staminaMultiplier(this.skills, 'jumping'));
       if (spent) {
@@ -1410,6 +1504,10 @@ export class Game {
       }
     }
     if (code === 'KeyF') this.dodge();
+    if (code === 'ControlLeft' || code === 'ControlRight') {
+      this.crouched = !this.crouched;
+      this.hint('sneak', 'Crouched: creatures notice you from much closer, and sleeping guards stay asleep. Hit an unaware creature for a backstab — knives deal six times their damage.');
+    }
     if (code === 'KeyQ') this.useMedkit();
     if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
     if (code === 'KeyB') this.building.setActive(!this.building.active);
@@ -1422,6 +1520,11 @@ export class Game {
     if (digit < 0) return;
     const g = this.hotbarItems()[digit];
     if (g) this.toggleEquip(g.uid);
+  }
+
+  /** How far creatures notice you, as a fraction of normal: crouching cuts it, Sneak skill cuts it further. */
+  stealth(): number {
+    return this.crouched ? 0.35 - 0.2 * (this.skills.sneak / 100) : 1;
   }
 
   /** Extra carry weight from a Burden Tonic. */

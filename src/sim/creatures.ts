@@ -10,7 +10,9 @@ export type CreatureKind =
   | 'skitter' | 'drifter' | 'sporeling' | 'brute' | 'stalker' | 'leech' | 'blob' | 'husk'
   | 'ice_stalker' | 'golem' | 'shardback' | 'scavenger'
   | 'mother' | 'elder' | 'leviathan' | 'wyrm' | 'queen'
-  | 'warden' | 'sentinel' | 'matriarch' | 'tyrant';
+  | 'warden' | 'sentinel' | 'matriarch' | 'tyrant'
+  | 'hopper' | 'dart_wasp' | 'nightfang' | 'thornfang' | 'spore_wolf' | 'bog_spitter' | 'swamp_raptor' | 'strider'
+  | 'frost_wasp' | 'glacier_stego' | 'tusker' | 'shard_wasp' | 'dune_raptor' | 'void_rex' | 'dune_runner';
 
 /**
  * melee: chase and bite. ranged: keep distance and shoot, bite if cornered. passive: graze, flee when hurt.
@@ -41,6 +43,10 @@ export interface CreatureDef {
   drops: Drop[];
   /** Ranged attack: projectile damage, speed, preferred distance. */
   ranged?: { damage: Damage; speed: number; keepAway: number; every: number };
+  /** Feed it this `feeds` times without spooking it to tame it. */
+  tame?: { food: Item; feeds: number };
+  /** Tamed and saddled, it can be ridden at this speed (m/s). */
+  mount?: { speed: number };
   /** Only moves inside acid. */
   aquatic?: true;
   /** Spawns in groups of this size. */
@@ -55,7 +61,7 @@ const trophy = (item: Item): Drop => ({ item, qty: 1, chance: 0.1 });
 export const CREATURES: Record<CreatureKind, CreatureDef> = {
   skitter: { name: 'Skitter', hp: 22, damage: { slash: 6 }, speed: 5.4, radius: 0.5, reach: 1.5, behaviour: 'melee', resist: {}, height: 1.3,
     drops: [{ item: 'chitin', qty: 1 }, { item: 'protein', qty: 1, chance: 0.5 }, trophy('trophy_skitter')] },
-  drifter: { name: 'Drifter', hp: 30, damage: {}, speed: 6.5, radius: 0.7, reach: 1.5, behaviour: 'passive', resist: {}, height: 2.4,
+  drifter: { name: 'Drifter', hp: 30, damage: {}, speed: 6.5, radius: 0.7, reach: 1.5, behaviour: 'passive', resist: {}, height: 2.4, tame: { food: 'glowberry', feeds: 4 },
     drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }, { item: 'trophy_drifter', qty: 1, chance: 0.5 }] },
   sporeling: { name: 'Sporeling', hp: 40, damage: { blunt: 6 }, speed: 4, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { plasma: 1.5, toxin: 0 }, height: 1.4,
     ranged: { damage: { toxin: 9 }, speed: 14, keepAway: 10, every: 2.6 },
@@ -89,6 +95,44 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     drops: [{ item: 'wyrm_scale', qty: 2 }, { item: 'frost_pelt', qty: 4 }] },
   queen: { name: 'Hive Queen', hp: 6000, damage: { pierce: 60 }, speed: 4.3, radius: 2.6, reach: 4.5, behaviour: 'boss', resist: { slash: 0.75, plasma: 1.5 }, height: 5.5,
     drops: [{ item: 'hive_core', qty: 1 }, { item: 'chitin', qty: 10 }] },
+  // Drift Plains
+  hopper: { name: 'Hopper', hp: 20, damage: {}, speed: 5, radius: 0.4, reach: 1, behaviour: 'passive', resist: {}, height: 0.9,
+    drops: [{ item: 'protein', qty: 1 }, { item: 'hide', qty: 1, chance: 0.4 }] },
+  dart_wasp: { name: 'Dart Wasp', hp: 18, damage: { pierce: 5 }, speed: 6, radius: 0.4, reach: 1.2, behaviour: 'ranged', resist: { blunt: 1.5 }, height: 1.6,
+    ranged: { damage: { pierce: 7 }, speed: 20, keepAway: 9, every: 2.4 }, drops: [{ item: 'chitin', qty: 1 }] },
+  nightfang: { name: 'Nightfang', hp: 35, damage: { slash: 8 }, speed: 7, radius: 0.5, reach: 1.6, behaviour: 'melee', pack: 3, resist: {}, height: 1.4,
+    drops: [{ item: 'hide', qty: 1 }, { item: 'protein', qty: 1, chance: 0.6 }] },
+  // Spore Forest
+  thornfang: { name: 'Thornfang', hp: 220, damage: { slash: 28 }, speed: 6.5, radius: 0.9, reach: 2.2, behaviour: 'melee', resist: { pierce: 0.75, toxin: 0.5 }, height: 3,
+    drops: [{ item: 'chitin', qty: 4 }, { item: 'hide', qty: 2 }, { item: 'resin', qty: 2 }] },
+  spore_wolf: { name: 'Spore Wolf', hp: 70, damage: { slash: 14, toxin: 4 }, speed: 7.5, radius: 0.6, reach: 1.8, behaviour: 'melee', pack: 3, resist: { toxin: 0 }, height: 1.8,
+    drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 1 }] },
+  // Acid Marsh
+  bog_spitter: { name: 'Bog Spitter', hp: 80, damage: { toxin: 10 }, speed: 3.5, radius: 0.7, reach: 1.6, behaviour: 'ranged', resist: { toxin: 0, blunt: 1.5 }, height: 1.6,
+    ranged: { damage: { toxin: 14 }, speed: 14, keepAway: 11, every: 2.8 }, drops: [{ item: 'ooze', qty: 2 }, { item: 'bog_rice', qty: 1, chance: 0.4 }] },
+  swamp_raptor: { name: 'Swamp Raptor', hp: 110, damage: { slash: 22 }, speed: 7, radius: 0.6, reach: 2, behaviour: 'melee', pack: 3, resist: { toxin: 0.5 }, height: 2.2,
+    drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }] },
+  strider: { name: 'Bog Strider', hp: 300, damage: { blunt: 20 }, speed: 4, radius: 1.2, reach: 2.4, behaviour: 'passive', resist: { toxin: 0 }, height: 4,
+    tame: { food: 'tuber', feeds: 5 }, mount: { speed: 9 },
+    drops: [{ item: 'hide', qty: 4 }, { item: 'protein', qty: 4 }] },
+  // Frost Peaks
+  frost_wasp: { name: 'Frost Wasp', hp: 70, damage: { pierce: 12, frost: 6 }, speed: 6.5, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { frost: 0, plasma: 1.5 }, height: 1.8,
+    ranged: { damage: { pierce: 14, frost: 12 }, speed: 22, keepAway: 12, every: 2.4 }, drops: [{ item: 'chitin', qty: 2 }, { item: 'frost_pelt', qty: 1, chance: 0.3 }] },
+  glacier_stego: { name: 'Glacier Stego', hp: 650, damage: { blunt: 50, frost: 15 }, speed: 3.2, radius: 1.6, reach: 3.4, behaviour: 'melee', resist: { frost: 0, slash: 0.6, pierce: 0.6, blunt: 1.25 }, height: 4,
+    drops: [{ item: 'frost_pelt', qty: 3 }, { item: 'obsidian', qty: 4 }, { item: 'frost_meat', qty: 3 }] },
+  tusker: { name: 'Tusker', hp: 400, damage: { blunt: 35 }, speed: 4, radius: 1.3, reach: 2.6, behaviour: 'passive', resist: { frost: 0 }, height: 3,
+    tame: { food: 'frostcap', feeds: 5 }, mount: { speed: 8.5 },
+    drops: [{ item: 'frost_pelt', qty: 3 }, { item: 'frost_meat', qty: 4 }] },
+  // Shard Wastes
+  shard_wasp: { name: 'Shard Wasp', hp: 110, damage: { pierce: 20 }, speed: 7, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { pierce: 0.5, plasma: 1.5 }, height: 1.8,
+    ranged: { damage: { pierce: 20, plasma: 10 }, speed: 24, keepAway: 13, every: 2.2 }, drops: [{ item: 'chitin', qty: 2 }, { item: 'crystal', qty: 1, chance: 0.25 }] },
+  dune_raptor: { name: 'Dune Raptor', hp: 160, damage: { slash: 30 }, speed: 8, radius: 0.6, reach: 2, behaviour: 'melee', pack: 3, resist: { plasma: 1.25 }, height: 2.2,
+    drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }, { item: 'ember_pepper', qty: 1, chance: 0.3 }] },
+  void_rex: { name: 'Void Rex', hp: 1100, damage: { pierce: 60 }, speed: 4.5, radius: 1.6, reach: 3.2, behaviour: 'melee', resist: { pierce: 0.6, slash: 0.8, plasma: 1.5 }, height: 4.5,
+    drops: [{ item: 'shardback_plate', qty: 3 }, { item: 'crystal', qty: 2 }, { item: 'protein', qty: 5 }] },
+  dune_runner: { name: 'Dune Runner', hp: 350, damage: { blunt: 25 }, speed: 5, radius: 1, reach: 2.2, behaviour: 'passive', resist: { plasma: 1.25 }, height: 3,
+    tame: { food: 'ember_pepper', feeds: 5 }, mount: { speed: 11 },
+    drops: [{ item: 'hide', qty: 3 }, { item: 'protein', qty: 3 }] },
   // Dungeon minibosses guard each dungeon's reward room.
   warden: { name: 'Spore Warden', hp: 900, damage: { blunt: 24 }, speed: 3.2, radius: 1.2, reach: 2.8, behaviour: 'miniboss', height: 3.6,
     resist: { toxin: 0, plasma: 1.5, slash: 0.75 }, slam: { radius: 5, damage: { toxin: 20, blunt: 15 }, every: 7 },
@@ -135,11 +179,20 @@ export function rollCreatureDrops(def: CreatureDef, stars: number, rand: () => n
 
 /** Weighted roster per biome; night swaps in nastier mixes. Caps are how many roam near you at once. */
 export const SPAWNS: Record<Biome, { day: [CreatureKind, number][]; night: [CreatureKind, number][]; cap: [number, number] }> = {
-  plains: { day: [['skitter', 50], ['drifter', 50]], night: [['skitter', 100]], cap: [3, 6] },
-  forest: { day: [['sporeling', 35], ['brute', 15], ['stalker', 15], ['skitter', 15], ['drifter', 20]], night: [['sporeling', 30], ['stalker', 40], ['brute', 30]], cap: [4, 7] },
-  marsh: { day: [['leech', 30], ['blob', 30], ['husk', 40]], night: [['blob', 30], ['husk', 70]], cap: [5, 8] },
-  frost: { day: [['ice_stalker', 85], ['golem', 15]], night: [['ice_stalker', 100]], cap: [4, 7] },
-  wastes: { day: [['shardback', 35], ['scavenger', 30], ['brute', 35]], night: [['shardback', 50], ['brute', 50]], cap: [6, 9] },
+  plains: { day: [['skitter', 40], ['drifter', 30], ['hopper', 20], ['dart_wasp', 10]], night: [['skitter', 50], ['nightfang', 50]], cap: [3, 6] },
+  forest: {
+    day: [['sporeling', 25], ['brute', 12], ['stalker', 12], ['skitter', 10], ['drifter', 15], ['spore_wolf', 16], ['thornfang', 5], ['hopper', 5]],
+    night: [['sporeling', 25], ['stalker', 30], ['brute', 20], ['spore_wolf', 25]], cap: [4, 7],
+  },
+  marsh: {
+    day: [['leech', 22], ['blob', 22], ['husk', 26], ['bog_spitter', 15], ['strider', 15]],
+    night: [['blob', 25], ['husk', 45], ['swamp_raptor', 30]], cap: [5, 8],
+  },
+  frost: { day: [['ice_stalker', 55], ['golem', 10], ['frost_wasp', 15], ['tusker', 15], ['glacier_stego', 5]], night: [['ice_stalker', 70], ['frost_wasp', 30]], cap: [4, 7] },
+  wastes: {
+    day: [['shardback', 25], ['scavenger', 20], ['brute', 15], ['shard_wasp', 15], ['dune_runner', 15], ['void_rex', 5], ['dune_raptor', 5]],
+    night: [['shardback', 30], ['dune_raptor', 50], ['void_rex', 20]], cap: [6, 9],
+  },
   edge: { day: [], night: [], cap: [0, 0] },
 };
 

@@ -8,7 +8,7 @@ import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
 import type { DeathCache } from './death';
 import { decodeExplored } from './explore';
 import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
-import { MAX_STARS } from './creatures';
+import { CREATURES, MAX_STARS, type CreatureKind } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
   canCook, canPlant, canProcess, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
@@ -46,8 +46,12 @@ export interface WorldState {
 }
 
 export interface TamedAnimal {
+  /** Older saves only tamed drifters. */
+  kind: CreatureKind;
   x: number;
   z: number;
+  /** Mounts carry a saddle once you put one on. */
+  saddled: boolean;
   stars: number;
   /** Seconds of being fed left. */
   fed: number;
@@ -172,6 +176,8 @@ function skills(v: unknown): Skills {
   const o = obj(v, 'skills');
   const out = newSkills();
   for (const id of SKILL_IDS) {
+    // Skills added in later versions start at zero in older saves.
+    if (o[id] === undefined) continue;
     const l = num(o[id], `skills.${id}`);
     if (l < 0 || l > MAX_SKILL) fail(`skills.${id}`, `0..${MAX_SKILL}`);
     out[id] = l;
@@ -341,7 +347,10 @@ function tamedList(v: unknown): TamedAnimal[] {
     const o = obj(t, `tamed[${i}]`);
     const stars = count(o.stars, `tamed[${i}].stars`);
     if (stars > MAX_STARS) fail(`tamed[${i}].stars`, `0..${MAX_STARS}`);
-    return { ...point(o, `tamed[${i}]`), stars, fed: num(o.fed, `tamed[${i}].fed`) };
+    const kind = o.kind === undefined ? 'drifter' : o.kind;
+    if (typeof kind !== 'string' || !(kind in CREATURES) || !CREATURES[kind as CreatureKind].tame) fail(`tamed[${i}].kind`, 'a tameable creature');
+    if (o.saddled !== undefined && typeof o.saddled !== 'boolean') fail(`tamed[${i}].saddled`, 'a boolean');
+    return { kind: kind as CreatureKind, ...point(o, `tamed[${i}]`), saddled: o.saddled === true, stars, fed: num(o.fed, `tamed[${i}].fed`) };
   });
 }
 

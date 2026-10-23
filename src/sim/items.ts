@@ -113,6 +113,7 @@ export const ITEMS = {
   relic: def('Precursor Relic', 1),
   void_pearl: def('Void Pearl', 0.5),
   grav_coil: def('Grav Coil', 1),
+  saddle: def('Saddle', 4),
   // Ammo
   flint_bolt: def('Flint Bolt', 0.1),
   ironite_bolt: def('Ironite Bolt', 0.1),
