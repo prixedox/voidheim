@@ -12,7 +12,8 @@ export type CreatureKind =
   | 'mother' | 'elder' | 'leviathan' | 'wyrm' | 'queen'
   | 'warden' | 'sentinel' | 'matriarch' | 'tyrant'
   | 'hopper' | 'dart_wasp' | 'nightfang' | 'thornfang' | 'spore_wolf' | 'bog_spitter' | 'swamp_raptor' | 'strider'
-  | 'frost_wasp' | 'glacier_stego' | 'tusker' | 'shard_wasp' | 'dune_raptor' | 'void_rex' | 'dune_runner';
+  | 'frost_wasp' | 'glacier_stego' | 'tusker' | 'shard_wasp' | 'dune_raptor' | 'void_rex' | 'dune_runner'
+  | 'lumen_hunter';
 
 /**
  * melee: chase and bite. ranged: keep distance and shoot, bite if cornered. passive: graze, flee when hurt.
@@ -130,6 +131,9 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }, { item: 'ember_pepper', qty: 1, chance: 0.3 }] },
   void_rex: { name: 'Void Rex', hp: 1100, damage: { pierce: 60 }, speed: 4.5, radius: 1.6, reach: 3.2, behaviour: 'melee', resist: { pierce: 0.6, slash: 0.8, plasma: 1.5 }, height: 4.5,
     drops: [{ item: 'shardback_plate', qty: 3 }, { item: 'crystal', qty: 2 }, { item: 'protein', qty: 5 }] },
+  // Events: out only on hunters' nights, when both moons are dark.
+  lumen_hunter: { name: 'Lumen Hunter', hp: 60, damage: { slash: 12 }, speed: 7.5, radius: 0.6, reach: 1.7, behaviour: 'melee', pack: 3, resist: { plasma: 0.75 }, height: 1.6,
+    drops: [{ item: 'lumen_gland', qty: 1, chance: 0.6 }, { item: 'protein', qty: 1 }] },
   dune_runner: { name: 'Dune Runner', hp: 350, damage: { blunt: 25 }, speed: 5, radius: 1, reach: 2.2, behaviour: 'passive', resist: { plasma: 1.25 }, height: 3,
     tame: { food: 'ember_pepper', feeds: 5 }, mount: { speed: 11 },
     drops: [{ item: 'hide', qty: 3 }, { item: 'protein', qty: 3 }] },

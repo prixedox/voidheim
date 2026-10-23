@@ -195,17 +195,26 @@ Deviations:
 - [x] **3.5 Skills shrink.** Skills now cover only weapon handling. Mining, chopping, running and jumping
   become suit and tool upgrades.
 
-### Phase 4: Space events (v4.3)
+### Phase 4: Space events (v4.3) — shipped
 
-- [ ] **4.1 Meteor shower.**
+Deviations:
+- Events are planned per day from the seed, so nothing about them needs saving except meteorites. About half
+  the days from day 3 on have one.
+- Meteorites hold ferrite and stannite, not a new metal.
+- Flares last 18 s and ion storms 29 s, not 3 minutes, because a whole day is 6 minutes.
+- Life support is hardened against ion storms, so a habitat doesn't suffocate you.
+- Hunters' night doesn't make the night longer. It's a normal-length night when lumen hunters spawn.
+- Swarms replace the old raids every third night.
+
+- [x] **4.1 Meteor shower.**
   - A one-day warning on the HUD.
   - Impact craters hold rare metal (the only early source of the next tier).
   - The impacts themselves damage whatever is under them.
-- [ ] **4.2 Solar flare.** Radiation outside shielded rooms for 3 minutes. Shielding is a habitat upgrade.
-- [ ] **4.3 Ion storm.** Electronics go dark (turrets, teleports, lights). Melee and preparation matter.
-- [ ] **4.4 Eclipse night.** A rare long night when the bioluminescent hunters come out. It's dangerous, and
+- [x] **4.2 Solar flare.** Radiation outside shielded rooms for 3 minutes. Shielding is a habitat upgrade.
+- [x] **4.3 Ion storm.** Electronics go dark (turrets, teleports, lights). Melee and preparation matter.
+- [x] **4.4 Eclipse night.** A rare long night when the bioluminescent hunters come out. It's dangerous, and
   their glands are a valuable resource.
-- [ ] **4.5 Swarms.** A noise score from drills, smelters and generators. A swarm attacks only bases above a
+- [x] **4.5 Swarms.** A noise score from drills, smelters and generators. A swarm attacks only bases above a
   threshold, with a one-day warning, and only while you are within 150 m.
 
 ### Phase 5: Vehicles and the orbital hub (v4.4)

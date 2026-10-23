@@ -1,7 +1,7 @@
 // Status effects: timed buffs/debuffs plus conditions derived from the environment each frame. Pure.
 
 export type TimedStatus = 'morale' | 'poisoned' | 'wet' | 'antitox' | 'vigor' | 'frost_ward' | 'unburdened';
-export type DerivedStatus = 'pressurised' | 'cold' | 'freezing' | 'encumbered' | 'void';
+export type DerivedStatus = 'pressurised' | 'cold' | 'freezing' | 'encumbered' | 'void' | 'irradiated';
 export type StatusId = TimedStatus | DerivedStatus;
 
 export const STATUS_INFO: Record<StatusId, { name: string; icon: string; good: boolean; text: string }> = {
@@ -16,6 +16,7 @@ export const STATUS_INFO: Record<StatusId, { name: string; icon: string; good: b
   cold: { name: 'Cold', icon: '❄', good: false, text: 'No health regen, stamina regen −40 %. Wear a Thermal Cloak, stand by a powered heater, or get inside a habitat.' },
   freezing: { name: 'Freezing', icon: '❆', good: false, text: 'Losing health. Wear a Thermal Cloak, stand by a powered heater, or get inside a habitat.' },
   encumbered: { name: 'Encumbered', icon: '⚖', good: false, text: 'Carrying too much: can\'t sprint, slow, stamina drains.' },
+  irradiated: { name: 'Irradiated', icon: '☢', good: false, text: 'A solar flare: losing health. Get inside a shielded habitat or underground.' },
   void: { name: 'Void Storm', icon: '✸', good: false, text: 'The storm tears at you. Turn back!' },
 };
 
@@ -24,6 +25,7 @@ export type Timed = Partial<Record<TimedStatus, number>>;
 export const POISON_DPS = 3;
 export const FREEZING_DPS = 2;
 export const VOID_DPS = 12;
+export const FLARE_DPS = 4;
 export const WET_LINGER = 60;
 /** Seconds inside a pressurised habitat before Morale lifts. */
 export const MORALE_DELAY = 20;
@@ -56,6 +58,8 @@ export interface Environment {
   pressurised: boolean;
   encumbered: boolean;
   inVoid: boolean;
+  /** Out in a solar flare, unshielded. */
+  irradiated: boolean;
 }
 
 export function derived(env: Environment): DerivedStatus[] {
@@ -64,6 +68,7 @@ export function derived(env: Environment): DerivedStatus[] {
   if (env.frost && !env.warm) out.push(env.night || env.blizzard ? 'freezing' : 'cold');
   if (env.encumbered) out.push('encumbered');
   if (env.inVoid) out.push('void');
+  if (env.irradiated) out.push('irradiated');
   return out;
 }
 
@@ -91,5 +96,6 @@ export function effects(timed: Timed, active: DerivedStatus[]): StatusEffects {
   }
   if (active.includes('freezing')) dps += FREEZING_DPS;
   if (active.includes('void')) dps += VOID_DPS;
+  if (active.includes('irradiated')) dps += FLARE_DPS;
   return { staminaRegenMult, healthRegenAllowed, dps, xpMult: (timed.morale ?? 0) > 0 ? 1.5 : 1 };
 }

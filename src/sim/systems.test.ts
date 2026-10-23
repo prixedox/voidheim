@@ -207,7 +207,7 @@ describe('statuses', () => {
     t = stepTimed(t, 6);
     expect(t).toEqual({});
     expect(applyTimed({ antitox: 10 }, 'poisoned', 5)).toEqual({ antitox: 10 });
-    const env = { frost: true, night: false, blizzard: false, warm: false, pressurised: false, encumbered: false, inVoid: false };
+    const env = { frost: true, night: false, blizzard: false, warm: false, pressurised: false, encumbered: false, inVoid: false, irradiated: false };
     expect(derived(env)).toEqual(['cold']);
     expect(derived({ ...env, night: true })).toEqual(['freezing']);
     expect(derived({ ...env, night: true, warm: true })).toEqual([]);

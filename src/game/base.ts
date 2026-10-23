@@ -10,7 +10,7 @@ import {
 import {
   burnerLit, initialState, isProcessor, plotRipe, processorBusy, stepBurner, stepPlot, stepProcessor, stepStove, type PieceState,
 } from '../sim/stations';
-import { drawEnergy, solarOutput, stepPower, type NetworkSummary, type PowerNode } from '../sim/power';
+import { drawEnergy, PRIORITY, solarOutput, stepPower, type NetworkSummary, type PowerNode } from '../sim/power';
 import { findRooms, inRoom, roomAt, type Room } from '../sim/habitat';
 import type { StationLevels } from '../sim/recipes';
 import { makePiece, PIECE_PART } from './models';
@@ -58,6 +58,8 @@ export class Base {
   private powerNodes: PowerNode[] = [];
   private networkIds: number[] = [];
   networks: NetworkSummary[] = [];
+  /** An ion storm is blacking out electronics. */
+  ionStorm = false;
 
   constructor(
     private readonly world: World,
@@ -183,6 +185,11 @@ export class Base {
     return room.sealed && this.piecesIn(room).some((p) => p.data.kind === 'generator' && p.powered);
   }
 
+  /** A pressurised room with a powered Radiation Shield in it keeps out a solar flare. */
+  shielded(room: Room): boolean {
+    return this.piecesIn(room).some((p) => p.data.kind === 'shield_emitter' && p.powered);
+  }
+
   pressurisedRoomAt(x: number, feetY: number, z: number): Room | null {
     const room = this.roomAt(x, feetY, z);
     return room && this.pressurised(room) ? room : null;
@@ -226,10 +233,14 @@ export class Base {
 
   // ---------- simulation ----------
 
-  /** Run the power networks, then advance stations. `daylight` 0 … 1 drives solar; crops grow in daylight. */
-  step(dt: number, daylight: number): void {
+  /**
+   * Run the power networks, then advance stations. `daylight` 0 … 1 drives solar; crops grow in daylight.
+   * In an `ionStorm` everything but life support goes dark.
+   */
+  step(dt: number, daylight: number, ionStorm: boolean): void {
     // The first frame after a pause or load can carry no time at all.
     if (dt <= 0) return;
+    this.ionStorm = ionStorm;
     this.stepPower(dt, daylight);
     for (const p of this.pieces) {
       const s = p.state;
@@ -261,7 +272,10 @@ export class Base {
     this.networkIds = r.network;
     this.networks = r.networks;
     this.powerPieces.forEach((p, i) => {
-      p.powered = r.powered[i];
+      const spec = PIECES[p.data.kind].power;
+      // Life support is hardened against ion storms; everything else drops out.
+      const hardened = spec?.role === 'consumer' && spec.priority === PRIORITY.lifeSupport;
+      p.powered = r.powered[i] && (!this.ionStorm || hardened);
       this.powerNodes[i].charge = r.charge[i];
       if (p.state?.kind === 'battery') p.state = { ...p.state, charge: r.charge[i] };
     });
@@ -276,7 +290,7 @@ export class Base {
   /** Spend `amount` kJ from the batteries on a piece's network. False if they don't hold that much. */
   spendEnergy(p: BuiltPiece, amount: number): boolean {
     const i = this.powerPieces.indexOf(p);
-    if (i < 0) return false;
+    if (i < 0 || this.ionStorm) return false;
     const after = drawEnergy(this.powerNodes, this.networkIds, this.networkIds[i], amount);
     if (!after) return false;
     this.powerPieces.forEach((q, j) => {

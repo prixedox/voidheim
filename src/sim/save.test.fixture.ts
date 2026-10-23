@@ -34,7 +34,7 @@ const good: SaveData = {
   foods: [{ item: 'ration', remaining: 120 }],
   explored: encodeExplored(newExplored()),
   stats: { deaths: 1, kills: 4, crafted: 2 },
-  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40] },
+  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40], meteorites: [{ id: 1, x: 50, z: 60, hp: 40 }] },
   tamed: [{ kind: 'drifter', x: 3, z: 4, saddled: false, stars: 1, fed: 100 }, { kind: 'tusker', x: 5, z: 4, saddled: true, stars: 0, fed: 0 }],
   pins: [{ x: 10, z: 20, label: 'iron' }],
   hints: ['start'],

@@ -263,6 +263,7 @@ export class Interactions {
     const tag = from.state.tag;
     const to = g.base.pieces.find((p) => p !== from && p.state?.kind === 'portal' && p.state.tag === tag);
     if (!to) return g.hud.message(`No other teleport pad is tagged "${tag}".`);
+    if (g.base.ionStorm) return g.hud.message('The ion storm has the pads dark. Wait it out.');
     const cost = teleportEnergy(g.progress);
     if (!g.base.spendEnergy(from, cost)) {
       const stored = Math.round(g.base.networkOf(from)?.stored ?? 0);

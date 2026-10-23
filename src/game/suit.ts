@@ -82,7 +82,7 @@ export class Suit {
   /** Thrust while Space is held in the air. Call before gravity is applied. */
   thrust(dt: number): void {
     const g = this.g;
-    if (!hasModule(g.progress, 'jetpack') || g.grounded || !g.keys.has('Space') || g.velY > JET_MAX_RISE) return;
+    if (!hasModule(g.progress, 'jetpack') || g.grounded || !g.keys.has('Space') || g.velY > JET_MAX_RISE || g.director.ion) return;
     if (!this.spend(JET_DRAIN * dt)) return;
     g.velY += JET_THRUST * dt;
     if (Math.random() < dt * 30) g.fx.puff(g.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Color(0.9, 0.7, 0.5), 1, 0.5);
@@ -93,6 +93,7 @@ export class Suit {
   fireGrapple(): void {
     const g = this.g;
     if (!hasModule(g.progress, 'grapple') || this.grapple) return;
+    if (g.director.ion) return g.hud.message('Ion storm: the grapple is offline.');
     const dir = new THREE.Vector3();
     g.camera.getWorldDirection(dir);
     const from = g.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
@@ -144,6 +145,7 @@ export class Suit {
   scan(): void {
     const g = this.g;
     if (this.scanCd > 0) return;
+    if (g.director.ion) return g.hud.message('Ion storm: the visor is offline.');
     if (!this.spend(SCAN_COST)) return g.hud.message('Suit cell too low to scan.');
     this.scanCd = SCAN_COOLDOWN;
     const deep = hasModule(g.progress, 'deep_scanner');

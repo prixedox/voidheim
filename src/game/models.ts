@@ -364,6 +364,7 @@ const CREATURE_RIGS: Partial<Record<CreatureKind, { rig: RigName } & RigOptions>
   dune_raptor: { rig: 'raptor', size: 3.2, tint: tint(1.0, 0.75, 0.5) },
   void_rex: { rig: 'trex', size: 6, tint: tint(0.35, 0.3, 0.5), glow: tint(0.35, 0.1, 0.55) },
   dune_runner: { rig: 'parasaurolophus', size: 4.5, tint: tint(1.0, 0.85, 0.65) },
+  lumen_hunter: { rig: 'raptor', size: 2.2, tint: tint(0.15, 0.25, 0.3), glow: tint(0.2, 1, 0.85) },
 };
 
 /** A creature's scene object, and its animator when it wears a rig. */
@@ -883,6 +884,38 @@ export function makeVaultDoor(): THREE.Group {
   panel.name = PIECE_PART.panel;
   g.add(panel, mesh(new THREE.TorusGeometry(0.5, 0.08, 5, 12), glow(P.acid, 1.5), 0, 1.7, 0.22));
   return g;
+}
+
+const meteorMats = {
+  crust: std(0x2a2226, { ...ROCK, roughness: 0.9 }),
+  vein: glow(0xff7a2a, 1.6),
+  scorch: new THREE.MeshBasicMaterial({ color: 0x120c0a, transparent: true, opacity: 0.6, depthWrite: false }),
+};
+
+/** A meteorite in its crater: a charred lump with glowing ore veins. Shares materials (disposeGeometry). */
+export function makeMeteorite(): THREE.Group {
+  const g = new THREE.Group();
+  const rock = mesh(new THREE.DodecahedronGeometry(0.9, 0), meteorMats.crust, 0, 0.45, 0);
+  rock.scale.set(1.2, 0.8, 1);
+  g.add(rock);
+  for (let i = 0; i < 5; i++) {
+    const vein = mesh(new THREE.BoxGeometry(0.6, 0.06, 0.06), meteorMats.vein, Math.cos(i * 1.3) * 0.5, 0.5 + (i % 2) * 0.2, Math.sin(i * 1.3) * 0.5);
+    vein.rotation.set(i, i * 0.7, 0.3);
+    g.add(vein);
+  }
+  // The scorched ring of the crater.
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 2.4, 20), meteorMats.scorch);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(ring);
+  return g;
+}
+
+/** A meteor on its way down: a white-hot head. Shares materials (disposeGeometry). */
+export function makeMeteor(): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), meteorMats.vein);
+  m.castShadow = false;
+  return m;
 }
 
 export function makeCache(): THREE.Group {
