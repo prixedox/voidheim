@@ -305,6 +305,8 @@ export class Base {
     const lit = p.obj.getObjectByName(PIECE_PART.lit);
     if (lit) {
       if (s?.kind === 'burner') lit.visible = burnerLit(s);
+      // The rover's headlights are the driver's business (Game.updateSled).
+      else if (s?.kind === 'sled') return;
       else if (s?.kind === 'battery') lit.scale.x = Math.max(0.02, s.charge / (PIECES.battery.power as { capacity: number }).capacity);
       else lit.visible = p.powered;
     }

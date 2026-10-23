@@ -45,7 +45,8 @@ export interface CreatureDef {
   /** Ranged attack: projectile damage, speed, preferred distance. */
   ranged?: { damage: Damage; speed: number; keepAway: number; every: number };
   /** Feed it this `feeds` times without spooking it to tame it. */
-  tame?: { food: Item; feeds: number };
+  /** Fed its food enough times, it's yours: it guards your base and forages into nearby crates. */
+  tame?: { food: Item; feeds: number; forage: Partial<Record<Item, number>> };
   /** Tamed and saddled, it can be ridden at this speed (m/s). */
   mount?: { speed: number };
   /** Only moves inside acid. */
@@ -62,7 +63,7 @@ const trophy = (item: Item): Drop => ({ item, qty: 1, chance: 0.1 });
 export const CREATURES: Record<CreatureKind, CreatureDef> = {
   skitter: { name: 'Skitter', hp: 22, damage: { slash: 6 }, speed: 5.4, radius: 0.5, reach: 1.5, behaviour: 'melee', resist: {}, height: 1.3,
     drops: [{ item: 'chitin', qty: 1 }, { item: 'protein', qty: 1, chance: 0.5 }, trophy('trophy_skitter')] },
-  drifter: { name: 'Drifter', hp: 30, damage: {}, speed: 6.5, radius: 0.7, reach: 1.5, behaviour: 'passive', resist: {}, height: 2.4, tame: { food: 'glowberry', feeds: 4 },
+  drifter: { name: 'Drifter', hp: 30, damage: {}, speed: 6.5, radius: 0.7, reach: 1.5, behaviour: 'passive', resist: {}, height: 2.4, tame: { food: 'glowberry', feeds: 4, forage: { biomass: 2, glowberry: 1 } },
     drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }, { item: 'trophy_drifter', qty: 1, chance: 0.5 }] },
   sporeling: { name: 'Sporeling', hp: 40, damage: { blunt: 6 }, speed: 4, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { plasma: 1.5, toxin: 0 }, height: 1.4,
     ranged: { damage: { toxin: 9 }, speed: 14, keepAway: 10, every: 2.6 },
@@ -114,7 +115,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   swamp_raptor: { name: 'Swamp Raptor', hp: 110, damage: { slash: 22 }, speed: 7, radius: 0.6, reach: 2, behaviour: 'melee', pack: 3, resist: { toxin: 0.5 }, height: 2.2,
     drops: [{ item: 'hide', qty: 2 }, { item: 'protein', qty: 2 }] },
   strider: { name: 'Bog Strider', hp: 300, damage: { blunt: 20 }, speed: 4, radius: 1.2, reach: 2.4, behaviour: 'passive', resist: { toxin: 0 }, height: 4,
-    tame: { food: 'tuber', feeds: 5 }, mount: { speed: 9 },
+    tame: { food: 'tuber', feeds: 5, forage: { tuber: 1, bog_moss: 2 } },
     drops: [{ item: 'hide', qty: 4 }, { item: 'protein', qty: 4 }] },
   // Frost Peaks
   frost_wasp: { name: 'Frost Wasp', hp: 70, damage: { pierce: 12, frost: 6 }, speed: 6.5, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { frost: 0, plasma: 1.5 }, height: 1.8,
@@ -122,7 +123,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   glacier_stego: { name: 'Glacier Stego', hp: 650, damage: { blunt: 50, frost: 15 }, speed: 3.2, radius: 1.6, reach: 3.4, behaviour: 'melee', resist: { frost: 0, slash: 0.6, pierce: 0.6, blunt: 1.25 }, height: 4,
     drops: [{ item: 'frost_pelt', qty: 3 }, { item: 'obsidian', qty: 4 }, { item: 'frost_meat', qty: 3 }] },
   tusker: { name: 'Tusker', hp: 400, damage: { blunt: 35 }, speed: 4, radius: 1.3, reach: 2.6, behaviour: 'passive', resist: { frost: 0 }, height: 3,
-    tame: { food: 'frostcap', feeds: 5 }, mount: { speed: 8.5 },
+    tame: { food: 'frostcap', feeds: 5, forage: { frostcap: 1, frost_pelt: 1 } },
     drops: [{ item: 'frost_pelt', qty: 3 }, { item: 'frost_meat', qty: 4 }] },
   // Shard Wastes
   shard_wasp: { name: 'Shard Wasp', hp: 110, damage: { pierce: 20 }, speed: 7, radius: 0.5, reach: 1.4, behaviour: 'ranged', resist: { pierce: 0.5, plasma: 1.5 }, height: 1.8,
@@ -135,7 +136,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   lumen_hunter: { name: 'Lumen Hunter', hp: 60, damage: { slash: 12 }, speed: 7.5, radius: 0.6, reach: 1.7, behaviour: 'melee', pack: 3, resist: { plasma: 0.75 }, height: 1.6,
     drops: [{ item: 'lumen_gland', qty: 1, chance: 0.6 }, { item: 'protein', qty: 1 }] },
   dune_runner: { name: 'Dune Runner', hp: 350, damage: { blunt: 25 }, speed: 5, radius: 1, reach: 2.2, behaviour: 'passive', resist: { plasma: 1.25 }, height: 3,
-    tame: { food: 'ember_pepper', feeds: 5 }, mount: { speed: 11 },
+    tame: { food: 'ember_pepper', feeds: 5, forage: { ember_pepper: 1 } }, mount: { speed: 11 },
     drops: [{ item: 'hide', qty: 3 }, { item: 'protein', qty: 3 }] },
   // Dungeon minibosses guard each dungeon's reward room.
   warden: { name: 'Spore Warden', hp: 900, damage: { blunt: 24 }, speed: 3.2, radius: 1.2, reach: 2.8, behaviour: 'miniboss', height: 3.6,

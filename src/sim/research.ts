@@ -77,7 +77,7 @@ export const TECH = {
     'ironite_floor', 'ironite_wall', 'ironite_half_wall', 'ironite_gate', 'ironite_beam', 'ironite_pole', 'ironite_roof',
   ]),
   bolt_turret: n('Bolt Turret', 'habitat', 2, C[2], ['defences', 'polearms_bows'], [], ['turret']),
-  hover_sled: n('Hover Sled', 'habitat', 2, C[2], ['ironite_construction'], [], ['sled']),
+  hover_sled: n('Rover', 'habitat', 1, C[1], ['alloys'], [], ['sled']),
   crystal_glass: n('Crystal Glass', 'habitat', 4, C[4], ['ironite_construction', 'crystal_forge'], [], ['glass_wall', 'glass_roof', 'glass_floor']),
   // Industry
   workshop: n('Workshop', 'industry', 0, 0, [], ['multitool', 'terraformer'], ['fabricator', 'tool_rack', 'stove', 'lab']),
@@ -89,6 +89,8 @@ export const TECH = {
   ironite_tools: n('Ironite Tools', 'industry', 2, C[2], ['alloys'], ['ironite_pick'], ['precision_lathe', 'kiln']),
   blast_furnace: n('Blast Furnace', 'industry', 3, C[3], ['ironite_tools'], ['argentite_pick'], ['blast_furnace']),
   crystal_forge: n('Crystal Forge', 'industry', 4, C[4], ['blast_furnace'], [], ['forge', 'void_anvil', 'crystal_lens']),
+  shuttle_repair: n('Shuttle Repair', 'industry', 2, C[2], ['ironite_tools'], ['fuel_cell'], ['landing_beacon']),
+  jump_drive: n('Jump Drive Theory', 'industry', 4, C[4], ['crystal_forge', 'shuttle_repair'], []),
 } satisfies Record<string, TechNode>;
 
 export type TechId = keyof typeof TECH;
@@ -206,7 +208,7 @@ export function scan(r: Research, t: ScanTarget): { research: Research; gained: 
 
 /** An Apex's sample, uploaded when it dies. */
 export function apexSample(boss: BossId): number {
-  return 120 + 60 * BOSS_IDS.indexOf(boss);
+  return 140 + 60 * BOSS_IDS.indexOf(boss);
 }
 
 /** Specimens a Lab can take apart for data: creature specimens, and the relics bosses used to be summoned with. */

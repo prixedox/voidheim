@@ -13,7 +13,7 @@ import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { CREATURES, MAX_STARS, type CreatureKind } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
-  BURNER_MAX_FUEL, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
+  BURNER_MAX_FUEL, ROVER_CARGO_KINDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
@@ -53,6 +53,8 @@ export interface WorldState {
   cleared: number[];
   /** Meteorites from showers, still waiting to be mined. */
   meteorites: Meteorite[];
+  /** The crashed shuttle by the pod has been repaired. */
+  shuttleRepaired: boolean;
 }
 
 export interface Meteorite {
@@ -253,7 +255,7 @@ function placed(v: unknown, path: string): PlacedPiece {
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
-  stove: 'stove', chest: 'chest', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
+  stove: 'stove', chest: 'chest', landing_beacon: 'beacon', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
@@ -322,8 +324,16 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
       if (typeof o.tag !== 'string' || o.tag.length > PORTAL_TAG_MAX) fail(`${path}.tag`, `a string of at most ${PORTAL_TAG_MAX} characters`);
       return { kind: 'portal', tag: o.tag };
     }
-    case 'sled':
-      return { kind: 'sled', heading: num(o.heading, `${path}.heading`) };
+    case 'sled': {
+      // Hover sleds from before the rover had no cargo hold.
+      const cargo = o.cargo === undefined ? {} : inventory(o.cargo, `${path}.cargo`);
+      if (Object.keys(cargo).length > ROVER_CARGO_KINDS) fail(`${path}.cargo`, `at most ${ROVER_CARGO_KINDS} kinds of item`);
+      return { kind: 'sled', heading: num(o.heading, `${path}.heading`), cargo };
+    }
+    case 'beacon': {
+      if (typeof o.tag !== 'string' || o.tag.length > PORTAL_TAG_MAX) fail(`${path}.tag`, `a string of at most ${PORTAL_TAG_MAX} characters`);
+      return { kind: 'beacon', tag: o.tag };
+    }
     default:
       return fail(path, 'absent for this piece');
   }
@@ -401,7 +411,9 @@ function worldState(v: unknown): WorldState {
     if (hp <= 0 || hp > METEORITE_HP) fail(`world.meteorites[${i}].hp`, `in (0, ${METEORITE_HP}]`);
     return { id: count(mo.id, `world.meteorites[${i}].id`), ...point(mo, `world.meteorites[${i}]`), hp };
   });
-  return { ...base, depleted, dungeonChests, cleared: idList(o.cleared, 'world.cleared'), meteorites };
+  // v6 saves from before the shuttle have it still wrecked.
+  if (o.shuttleRepaired !== undefined && typeof o.shuttleRepaired !== 'boolean') fail('world.shuttleRepaired', 'a boolean');
+  return { ...base, depleted, dungeonChests, cleared: idList(o.cleared, 'world.cleared'), meteorites, shuttleRepaired: o.shuttleRepaired === true };
 }
 
 function tamedList(v: unknown): TamedAnimal[] {
@@ -439,7 +451,7 @@ function timedStatuses(v: unknown): Timed {
   return out;
 }
 
-const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [], meteorites: [] };
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [], meteorites: [], shuttleRepaired: false };
 
 /** Fresh-world defaults for everything v4 tracks that older saves don't. */
 export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {

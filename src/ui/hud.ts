@@ -35,6 +35,7 @@ export class Hud {
   private readonly suit = el('en-fill');
   private readonly suitBar = el('en-bar');
   private readonly scanLine = el('scanline');
+  private readonly fader = el('fader');
   private readonly o2Label = el('o2-label');
   private readonly weight = el('weight');
   private readonly statuses = el('statuses');
@@ -158,6 +159,13 @@ export class Hud {
     this.hint.hidden = false;
     if (this.hintTimer) clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => (this.hint.hidden = true), 12000);
+  }
+
+  /** A quick fade to black and back, covering a flight. */
+  fade(): void {
+    this.fader.classList.remove('fade');
+    void this.fader.offsetWidth;
+    this.fader.classList.add('fade');
   }
 
   /** The visor sweep: a bright line running down the helmet glass. */

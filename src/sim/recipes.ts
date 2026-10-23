@@ -65,7 +65,7 @@ export const RECIPES: Recipe[] = [
   gear('duralloy_battleaxe', 'fabricator', 2, { duralloy: 10, sporewood: 4 }),
   gear('shock_knuckles', 'fabricator', 2, { duralloy: 4, stannite_bar: 2 }),
   gear('spore_cape', 'fabricator', 2, { hide: 3, resin: 4, ancient_spore: 1 }),
-  item('saddle', 'Saddle', 'Lets you ride a tamed Strider, Tusker or Dune Runner.', 'fabricator', 2, { hide: 6, ferrite_bar: 2, resin: 2 }),
+  item('saddle', 'Saddle', 'Lets you ride a tamed Dune Runner.', 'fabricator', 2, { hide: 6, ferrite_bar: 2, resin: 2 }),
   gear('duralloy_mace', 'fabricator', 2, { duralloy: 8, sporewood: 4 }),
   gear('mycelial_maul', 'fabricator', 2, { duralloy: 6, sporewood: 6, warden_heart: 1 }),
   gear('duralloy_buckler', 'fabricator', 2, { duralloy: 6, sporewood: 6 }),
@@ -93,6 +93,7 @@ export const RECIPES: Recipe[] = [
   gear('resonator', 'fabricator', 3, { leviathan_gland: 1, ironite: 4 }),
   item('ironite_bolt', 'Ironite Bolts ×10', 'Heavy ammo for the Bolt Caster.', 'fabricator', 3, { ironite: 1, sporewood: 2 }, 10),
   tank(2, { ironite: 6, ooze: 6 }, 3),
+  item('fuel_cell', 'Fuel Cells ×2', 'Shuttle fuel: one per flight on the surface, two to reach orbit.', 'fabricator', 3, { biomass: 6, resin: 2, ooze: 2 }, 2),
   suitModule('grapple', 3, { ironite: 6, hide: 4, resin: 2 }),
   suitModule('deep_scanner', 3, { ironite: 2, ooze: 4, chitin: 6 }),
   // Fabricator L4 — frost

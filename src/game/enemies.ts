@@ -36,6 +36,10 @@ const MAX_SUMMONED = 6;
 const SLAM_INK: Partial<Record<CreatureKind, number>> = { warden: P.magenta, sentinel: P.acid, matriarch: P.ice, tyrant: P.crystal };
 const DESPAWN_RANGE = 90;
 const BOSS_LEASH_RANGE = 80;
+/** Companions go for hostiles this close to them. */
+const GUARD_RANGE = 14;
+/** A fed companion forages this often. */
+const FORAGE_EVERY = 90;
 /** Seconds of being walled off before a creature starts tearing at the wall. */
 const FRUSTRATION = 0.8;
 const STAGGER_TIME = 2;
@@ -88,6 +92,10 @@ export interface Enemy {
   /** Seconds left of being fed (tamed animals breed while fed). */
   fed: number;
   breedCd: number;
+  /** A tamed creature's guard duty: the intruder it's after, its next bite, and its next forage. */
+  guarding: Enemy | null;
+  guardCd: number;
+  forageCd: number;
   nestId: number | null;
   /** Dungeon guards carry "poiId:room:index"; they stay put while you are underground. */
   dungeonGuard: string | null;
@@ -133,6 +141,8 @@ export interface EnemyContext {
   hitPlayer: (damage: Damage, by: string, attacker: Enemy | null) => void;
   poisonPlayer: (seconds: number) => void;
   event: (e: EnemyEvent, at: { x: number; z: number }) => void;
+  /** A fed companion brings in what it found; the game puts it in a nearby crate (or loses it). */
+  forage: (e: Enemy, items: Partial<Record<Item, number>>) => void;
 }
 
 interface Projectile {
@@ -385,7 +395,7 @@ export class Enemies {
       kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
-      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
+      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, guarding: null, guardCd: 0, forageCd: FORAGE_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
       alert: boss !== null, asleep: false, saddled: false, ridden: false,
     };
     this.list.push(e);
@@ -491,7 +501,26 @@ export class Enemies {
     }
     if (e.alert && e.boss === null && dist > aggro * 1.5) e.alert = false;
     const chasing = hostile && ctx.playerAlive && e.alert && (dist < aggro || (e.boss !== null && dist < BOSS_LEASH_RANGE));
-    if (def.behaviour === 'passive' || e.tamed) {
+    const guard = e.tamed ? this.guardTarget(e) : null;
+    if (guard) {
+      // A companion goes for anything hostile near it.
+      const gx = guard.x - e.x;
+      const gz = guard.z - e.z;
+      const gd = Math.hypot(gx, gz) || 1;
+      dirX = gx / gd;
+      dirZ = gz / gd;
+      e.guardCd -= ctx.dt;
+      if (gd < def.reach + guard.def.radius + e.def.radius) {
+        speed = 0;
+        if (e.guardCd <= 0) {
+          e.guardCd = 1.2;
+          e.animator?.play('attack');
+          const r = this.damage(guard, { blunt: Math.max(8, Math.round(def.hp / 15)) }, new THREE.Vector3(e.x, 0, e.z), 1);
+          if (r.drops) e.guarding = null;
+        }
+      }
+      if (e.tamed) this.stepTamed(e, ctx);
+    } else if (def.behaviour === 'passive' || e.tamed) {
       if (e.fleeing > 0) {
         dirX = -dx / (dist || 1);
         dirZ = -dz / (dist || 1);
@@ -609,9 +638,22 @@ export class Enemies {
     ctx.event('bite', e);
   }
 
+  /** The hostile a companion is after: anything wild within GUARD_RANGE of it. Re-picked when that one is gone. */
+  private guardTarget(e: Enemy): Enemy | null {
+    if (e.guarding && this.list.includes(e.guarding) && Math.hypot(e.guarding.x - e.x, e.guarding.z - e.z) < GUARD_RANGE * 1.5) return e.guarding;
+    e.guarding = this.list.find((o) => !o.tamed && o.def.behaviour !== 'passive' && Math.hypot(o.x - e.x, o.z - e.z) < GUARD_RANGE) ?? null;
+    return e.guarding;
+  }
+
   private stepTamed(e: Enemy, ctx: EnemyContext): void {
     e.fed -= ctx.dt;
     if (e.fed <= 0) return;
+    e.forageCd -= ctx.dt;
+    const forage = e.def.tame?.forage;
+    if (e.forageCd <= 0 && forage) {
+      e.forageCd = FORAGE_EVERY;
+      ctx.forage(e, forage);
+    }
     e.breedCd -= ctx.dt;
     if (e.breedCd > 0 || this.tamed().length >= MAX_TAMED) return;
     const mate = this.tamed().find((o) => o !== e && o.kind === e.kind && o.fed > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 8);

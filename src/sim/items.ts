@@ -112,6 +112,8 @@ export const ITEMS = {
   void_pearl: def('Void Pearl', 0.5),
   // Events
   lumen_gland: def('Lumen Gland', 0.3),
+  // Travel
+  fuel_cell: def('Fuel Cell', 2),
   grav_coil: def('Grav Coil', 1),
   saddle: def('Saddle', 4),
   // Ammo

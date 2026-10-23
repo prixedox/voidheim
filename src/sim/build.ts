@@ -115,7 +115,8 @@ export const PIECES = {
   armor_stand: p('Armour Stand', 'furniture', { sporewood: 3, ferrite_bar: 1 }, 80, 'device', 'Display stand. Display comfort.', { comfort: 'display' }),
   portal: p('Teleport Pad', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the teleport pad with the same tag. Each jump draws stored power by load: 60 kJ per 25 kg.', { power: { role: 'consumer', demand: 0.1, priority: PRIORITY.comfort } }),
   grow_plot: p('Grow Plot', 'utility', { regolith: 2, biomass: 4 }, 80, 'device', 'Plant spore seeds or tubers.'),
-  sled: p('Hover Sled', 'utility', { ironite: 6, sporewood: 8, ooze: 4 }, 300, 'device', 'Rideable. Fast, and floats over acid.'),
+  sled: p('Rover', 'utility', { duralloy: 6, ferrite_bar: 4, regolith: 10, chitin: 4 }, 300, 'device', 'Drive it (E): fast, hovers over acid, headlights at night. Shift+E opens its 4-kind cargo hold.'),
+  landing_beacon: p('Landing Beacon', 'utility', { regolith: 4, ironite: 2, glowberry: 3 }, 100, 'device', 'Tag it (E) and the repaired shuttle can land here. E again calls the shuttle home.'),
 } as const satisfies Record<string, PieceDef>;
 
 export type PieceKind = keyof typeof PIECES;
