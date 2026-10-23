@@ -1,10 +1,10 @@
 // Build mode: ghost placement with support preview, categories, dismantle and repair, collapse handling.
 import * as THREE from 'three';
 import { P } from './palette';
-import { canAfford, formatCost, merge, pay, refund, type Inventory, type Item } from '../sim/items';
+import { canAfford, formatCost, merge, pay, refund } from '../sim/items';
 import { CATEGORY_ORDER, MIN_SUPPORT, PIECES, snapPiece, type PieceCategory, type PieceKind, type PlacedPiece } from '../sim/build';
 import { WORLD_RADIUS } from '../sim/terrain';
-import { isProcessor, PROCESSORS } from '../sim/stations';
+import { stateContents } from '../sim/stations';
 import { disposeGeometry, makePiece } from './models';
 import type { BuiltPiece } from './base';
 import { piecesIn } from '../ui/hud';
@@ -37,7 +37,7 @@ export class Building {
     if (!on) this.g.hud.setBuildBar(false, this.category, this.piece, {}, '');
     if (on) {
       this.makeGhost();
-      this.g.hint('build', 'Build mode. Pieces need a fabricator within 20 m. Floors and walls must connect to the ground: the ghost turns red when support runs out.');
+      this.g.hint('build', 'Build mode. Pieces need a fabricator within 20 m and must connect to the ground (the ghost turns red when support runs out). Air needs power: Solar Panel + Battery Bank feed an O2 Generator. Seal it in a room — floor plates, walls, a roof, an Airlock — and you breathe free inside.');
     }
   }
 
@@ -127,7 +127,7 @@ export class Building {
     g.grass.invalidate(piece.x, piece.z, 3);
     g.base.settle();
     g.play('place');
-    if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore and sporewood fuel [E]. It keeps working while you explore; come back for ingots.');
+    if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore [E]. It needs power (3 kW) while it works, and keeps going while you explore; come back for ingots.');
     if (piece.kind === 'portal') g.hint('portal', 'Tag two teleport pads the same name [E] to link them. Anything goes through; each jump burns biomass by what you carry.');
     g.save();
   }
@@ -155,7 +155,7 @@ export class Building {
     const best = this.pieceAtGhost();
     if (!best) return g.hud.message('Nothing to dismantle there.');
     if (best === g.riding) return g.hud.message('Get off the sled first.');
-    g.progress = { ...g.progress, inventory: merge(refund(g.progress.inventory, PIECES[best.data.kind].cost), contents(best)) };
+    g.progress = { ...g.progress, inventory: merge(refund(g.progress.inventory, PIECES[best.data.kind].cost), stateContents(best.state)) };
     g.base.remove(best);
     g.play('break');
     g.hud.message(`${PIECES[best.data.kind].name} dismantled. Materials refunded.`);
@@ -187,7 +187,7 @@ export class Building {
     const collapsed = g.base.settle();
     for (const p of [...destroyed, ...collapsed]) {
       if (p === g.riding) g.dismount();
-      const inv = contents(p);
+      const inv = stateContents(p.state);
       if (Object.keys(inv).length === 0) continue;
       g.addCache({ id: Math.max(0, ...g.caches.map((c) => c.id)) + 1, x: p.data.x, z: p.data.z, inventory: inv, gear: [], equipped: {} });
     }
@@ -196,26 +196,4 @@ export class Building {
       g.hud.message(`${collapsed.length} unsupported piece${collapsed.length > 1 ? 's' : ''} collapsed.`);
     }
   }
-}
-
-/** Items stored in a piece (chest contents, smelter ore/fuel/output, stove food, heater fuel, a planted seed). */
-function contents(p: BuiltPiece): Inventory {
-  const s = p.state;
-  let inv: Inventory = {};
-  const put = (item: Item, n: number) => {
-    if (n > 0) inv = merge(inv, { [item]: n });
-  };
-  if (!s) return inv;
-  if (s.kind === 'chest') inv = merge(inv, s.inventory);
-  if (isProcessor(s)) {
-    for (const input of s.queue) put(input, 1);
-    const fuel = PROCESSORS[s.kind].fuel;
-    if (fuel) put(fuel, s.fuel);
-    inv = merge(inv, s.output);
-  }
-  if (s.kind === 'stove') for (const c of s.slots) put(c.item, 1);
-  if (s.kind === 'heater') put('biomass', s.fuel);
-  if (s.kind === 'turret') inv = merge(inv, s.ammo);
-  if (s.kind === 'plot' && s.crop) put(s.crop, 1);
-  return inv;
 }

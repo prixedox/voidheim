@@ -127,25 +127,37 @@ Deviations:
   - Raw materials stack to 200.
   - Teleport pads (ex-portals) take ore. For now they cost biomass; the power cost comes in phase 2.
 
-### Phase 2: Air and power (v4.1), the new core loop, new world
+### Phase 2: Air and power (v4.1), the new core loop, new world — shipped
 
-- [ ] **2.1 Power grid (sim).** Sources (solar by sun elevation, a biomass burner, battery storage),
+Deviations:
+- Power pieces link automatically within 4 m, as well as through pylons.
+- A burner burns its biomass whatever the load.
+- The blast furnace keeps carbon, as flux.
+- A generator sealed in a room no longer makes an outdoor bubble.
+- Sleeping needs a pressurised habitat.
+- Equipped gear stays on you when you die.
+- The drone flies from home (the bunk, or the pod), not from "any powered base", and doesn't go underground.
+- Landing on the new world resets bosses and the map; the old base's costs and contents, plus old caches,
+  come back as one salvage crate by the pod.
+- Torches and braziers are gone.
+
+- [x] **2.1 Power grid (sim).** Sources (solar by sun elevation, a biomass burner, battery storage),
   consumers, and pylons with a 15 m range forming networks. Pure functions with tests (balance per tick,
   brownouts switch off consumers by priority).
-- [ ] **2.2 Sealed habitats (sim).**
+- [x] **2.2 Sealed habitats (sim).**
   - Room detection over the build grid: a flood fill from inside, sealed if walls, floors, roof, doors and
     windows close it.
   - An airlock piece; a room counts as pressurised when it's sealed and a powered O2 generator is in it.
   - Tests for leaks: an open door, a missing panel, a broken window.
-- [ ] **2.3 Morale replaces Rested and comfort.** Pressurised, lit, warm and decorated raise Morale. Morale
+- [x] **2.3 Morale replaces Rested and comfort.** Pressurised, lit, warm and decorated raise Morale. Morale
   speeds up research and suit-energy regen.
-- [ ] **2.4 Fuel-free machines.**
+- [x] **2.4 Fuel-free machines.**
   - Smelter, kiln, furnace and fermenter run on power instead of sporewood and carbon fuel. Carbon stays
     as a recipe ingredient.
   - Lights and heaters need power; there are no torches.
-- [ ] **2.5 Recovery beacon replaces the corpse run.** The drone carries the cache home at 6 m/s. A beacon on
+- [x] **2.5 Recovery beacon replaces the corpse run.** The drone carries the cache home at 6 m/s. A beacon on
   the map shows it.
-- [ ] **2.6 Save v5.** New world, the character and inventory carry over (decision 2).
+- [x] **2.6 Save v5.** New world, the character and inventory carry over (decision 2).
 
 ### Phase 3: The suit and research (v4.2)
 

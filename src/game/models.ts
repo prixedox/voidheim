@@ -426,13 +426,15 @@ const pieceMats = {
   fire: glow(P.signal, 2),
   lamp: glow(P.mint, 2),
   soil: std(P.plum),
+  solar: std(0x10182a, { roughness: 0.15, metalness: 0.6 }),
+  frame: std(0xc8ccd4, { roughness: 0.35, metalness: 0.8 }),
   portal: toon({ color: P.crystal, emissive: P.violet, emissiveIntensity: 1.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
   rust: std(P.rust, { ...RUST }),
   crystalGlass: new THREE.MeshPhysicalMaterial({ color: 0xd8c8ff, roughness: 0.05, metalness: 0, transmission: 0.85, thickness: 0.1, transparent: true, opacity: 0.55 }),
 };
 
-/** The child that animates or changes per state: door panel, heater flame, plot crop, portal surface. */
-export const PIECE_PART = { panel: 'panel', flame: 'flame', crop: 'crop', surface: 'surface', head: 'head' } as const;
+/** The child that animates or changes per state: door panel, the part lit while powered, plot crop, portal surface. */
+export const PIECE_PART = { panel: 'panel', lit: 'lit', crop: 'crop', surface: 'surface', head: 'head' } as const;
 
 /** How each building material looks: wall, floor and roof surfaces, framing, and an optional trim stripe. */
 const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material; floor: THREE.Material; roof: THREE.Material; frame: THREE.Material; trim: THREE.Material | null }> = {
@@ -497,6 +499,14 @@ function makeStructure(kind: PieceKind): THREE.Group {
       panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, W - 0.3, 0.12), look.wall, (GRID - 0.4) / 2, (W - 0.3) / 2, 0));
       if (look.trim) panel.add(mesh(new THREE.BoxGeometry(0.5, 0.1, 0.14), look.trim, (GRID - 0.4) / 2, 1.3, 0));
       if (def.material === 'ironite') for (let i = 0; i < 3; i++) panel.add(mesh(new THREE.BoxGeometry(0.08, W - 0.4, 0.16), look.frame, 0.3 + i * 0.5, (W - 0.3) / 2, 0));
+      if (kind === 'airlock') {
+        // A pressure seal: a glowing gasket round the frame and a porthole in the hatch.
+        g.add(mesh(new THREE.BoxGeometry(GRID - 0.3, 0.06, 0.4), pieceMats.o2, 0, W - 0.33, 0));
+        for (const x of [-GRID / 2 + 0.23, GRID / 2 - 0.23]) g.add(mesh(new THREE.BoxGeometry(0.06, W - 0.4, 0.4), pieceMats.o2, x, (W - 0.4) / 2, 0));
+        const port = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 16), pieceMats.glass, (GRID - 0.4) / 2, 1.7, 0);
+        port.rotation.x = Math.PI / 2;
+        panel.add(port);
+      }
       g.add(panel);
       break;
     }
@@ -592,19 +602,42 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.25), MATERIAL_LOOK.ironite.wall, 0, 1.15, 0));
       g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 10), pieceMats.timber, 0, 0.03, 0));
       break;
-    case 'torch': {
-      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), pieceMats.timber, 0, 0.8, 0));
-      const flame = mesh(new THREE.ConeGeometry(0.12, 0.3, 6), pieceMats.fire, 0, 1.75, 0);
-      flame.castShadow = false;
-      g.add(flame);
+    case 'solar_panel': {
+      g.add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.0, 6), pieceMats.dark, 0, 0.5, 0));
+      // A dark cell array tilted toward the sun's path, in a light frame.
+      const array = new THREE.Group();
+      array.position.y = 1.05;
+      array.rotation.x = -0.5;
+      array.add(mesh(new THREE.BoxGeometry(1.7, 0.05, 1.2), pieceMats.solar, 0, 0, 0));
+      array.add(mesh(new THREE.BoxGeometry(1.76, 0.04, 0.05), pieceMats.frame, 0, 0, 0.62), mesh(new THREE.BoxGeometry(1.76, 0.04, 0.05), pieceMats.frame, 0, 0, -0.62));
+      for (const x of [-0.43, 0, 0.43]) array.add(mesh(new THREE.BoxGeometry(0.02, 0.055, 1.2), pieceMats.frame, x, 0, 0));
+      g.add(array);
       break;
     }
-    case 'brazier': {
-      g.add(mesh(new THREE.CylinderGeometry(0.45, 0.25, 0.4, 10), MATERIAL_LOOK.ironite.frame, 0, 0.9, 0));
-      for (const a of [0, 2.1, 4.2]) g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 6), MATERIAL_LOOK.ironite.frame, Math.cos(a) * 0.25, 0.4, Math.sin(a) * 0.25));
-      const flame = mesh(new THREE.ConeGeometry(0.3, 0.6, 7), pieceMats.fire, 0, 1.35, 0);
-      flame.castShadow = false;
-      g.add(flame);
+    case 'biomass_burner': {
+      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.6, 1.0, 10), MATERIAL_LOOK.ironite.frame, 0, 0.5, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 8), pieceMats.dark, 0.25, 1.5, 0));
+      const fire = mesh(new THREE.BoxGeometry(0.4, 0.25, 0.08), pieceMats.fire, 0, 0.45, 0.56);
+      fire.name = PIECE_PART.lit;
+      fire.castShadow = false;
+      g.add(fire);
+      break;
+    }
+    case 'battery': {
+      g.add(mesh(new THREE.BoxGeometry(1.0, 0.8, 0.6), pieceMats.dark, 0, 0.4, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.02, 0.06, 0.62), pieceMats.stripe, 0, 0.7, 0));
+      // The charge gauge: Base scales it with the stored energy.
+      const gauge = mesh(new THREE.BoxGeometry(0.7, 0.12, 0.02), pieceMats.screen, 0, 0.4, 0.31);
+      gauge.name = PIECE_PART.lit;
+      g.add(gauge);
+      break;
+    }
+    case 'pylon': {
+      g.add(mesh(new THREE.CylinderGeometry(0.06, 0.12, 4, 6), pieceMats.frame, 0, 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.9, 0.06, 0.06), pieceMats.frame, 0, 3.6, 0));
+      const beacon = mesh(new THREE.SphereGeometry(0.1, 8, 6), pieceMats.o2, 0, 4.05, 0);
+      beacon.name = PIECE_PART.lit;
+      g.add(beacon);
       break;
     }
     case 'banner_forest':
@@ -687,17 +720,22 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.6, 0.12, 0.35), pieceMats.fabric, 0, 0.6, -0.6));
       break;
     case 'heater': {
-      g.add(mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.7, 8), pieceMats.dark, 0, 0.35, 0));
-      const flame = mesh(new THREE.ConeGeometry(0.3, 0.7, 6), pieceMats.fire, 0, 1.0, 0);
-      flame.name = PIECE_PART.flame;
-      flame.castShadow = false;
-      g.add(flame);
+      // A radiator cabinet with glowing coils behind a grille.
+      g.add(mesh(new THREE.BoxGeometry(0.9, 1.1, 0.4), pieceMats.dark, 0, 0.55, 0));
+      const coils = new THREE.Group();
+      coils.name = PIECE_PART.lit;
+      for (let i = 0; i < 4; i++) coils.add(mesh(new THREE.BoxGeometry(0.7, 0.05, 0.04), pieceMats.fire, 0, 0.3 + i * 0.18, 0.2));
+      g.add(coils);
       break;
     }
-    case 'lamp':
+    case 'lamp': {
       g.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.8, 5), pieceMats.dark, 0, 0.9, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.22, 8, 6), pieceMats.lamp, 0, 1.9, 0));
+      const bulb = mesh(new THREE.SphereGeometry(0.22, 8, 6), pieceMats.lamp, 0, 1.9, 0);
+      bulb.name = PIECE_PART.lit;
+      g.add(bulb);
+      g.add(mesh(new THREE.SphereGeometry(0.24, 8, 6), pieceMats.glass, 0, 1.9, 0));
       break;
+    }
     case 'table':
       g.add(mesh(new THREE.BoxGeometry(1.2, 0.08, 0.8), pieceMats.floor, 0, 0.8, 0));
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.8, 0.08), pieceMats.dark, x * 0.5, 0.4, z * 0.3));
@@ -850,6 +888,21 @@ export function makeCache(): THREE.Group {
 }
 
 /** Ground ring that grows to warn of an area attack. */
+/** The recovery drone: a flat body on four rotor arms, with a mint beacon. Rotors spin via the `rotor` parts. Shares materials: dispose with disposeGeometry. */
+export function makeDrone(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.7, 0.18, 0.7), pieceMats.dark, 0, 0, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.1, 8, 6), pieceMats.o2, 0, 0.14, 0));
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    g.add(mesh(new THREE.BoxGeometry(0.5, 0.05, 0.06), pieceMats.frame, x * 0.35, 0.05, z * 0.35));
+    g.children[g.children.length - 1].rotation.y = x * z > 0 ? Math.PI / 4 : -Math.PI / 4;
+    const rotor = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.06), pieceMats.frame, x * 0.5, 0.12, z * 0.5);
+    rotor.name = 'rotor';
+    g.add(rotor);
+  }
+  return g;
+}
+
 export function makeWarningRing(radius: number, color: number = P.alarm): THREE.Mesh {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(Math.max(0.1, radius - 0.3), radius, 32),

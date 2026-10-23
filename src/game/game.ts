@@ -23,7 +23,7 @@ import {
   type Progress, addGear,
 } from '../sim/progress';
 import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
-import { emptyExtras, SAVE_VERSION, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
+import { emptyExtras, NEW_WORLD_TIME, SALVAGE_SPOT, SAVE_VERSION, SPAWN_Z, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
 import { eat, foodBonus, isFood, stepFoods, type ActiveFood } from '../sim/food';
 import { incomingDamage, PARRY_WINDOW, scaleDamage } from '../sim/combat';
 import { dropOnDeath, type DeathCache } from '../sim/death';
@@ -31,8 +31,8 @@ import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import type { Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
-import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
-import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
+import { applyTimed, derived, effects, stepTimed, WET_LINGER, MORALE_DELAY, moraleDuration, type DerivedStatus, type Timed } from '../sim/status';
+import { GENERATOR_RADIUS, isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
 import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
@@ -40,6 +40,7 @@ import { Building } from './building';
 import { Dungeons } from './dungeon';
 import { Grass } from './grass';
 import { Fx } from './fx';
+import { RecoveryDrones } from './drones';
 import { PilotPose } from './pose';
 import type { LoopClip } from './rigs';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
@@ -78,11 +79,8 @@ const RAID_EVERY_NIGHTS = 3;
 const MOUSE_SCALE = 0.0025;
 const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
-const HEATER_WARMTH = 8;
 const STAMINA_REGEN_DELAY = 1;
 const BLOOD = new THREE.Color(0.32, 0.05, 0.04);
-/** Far enough from the pod that the chase camera behind you never ends up inside the hull. */
-export const SPAWN_Z = 8;
 
 export function newSave(): SaveData {
   return {
@@ -94,7 +92,7 @@ export function newSave(): SaveData {
     },
     skills: Object.fromEntries(Object.keys(SKILLS).map((s) => [s, 0])) as Skills,
     pieces: [],
-    time: DAY_LENGTH * 0.3,
+    time: NEW_WORLD_TIME,
     bossesDefeated: [],
     caches: [],
     foods: [],
@@ -142,6 +140,7 @@ export class Game {
   readonly dungeons: Dungeons;
   readonly grass: Grass;
   readonly fx: Fx;
+  private readonly drones = new RecoveryDrones(this);
   private pose!: PilotPose;
   /** Alternates the bare-handed jab between left and right. */
   private leftJab = false;
@@ -190,7 +189,8 @@ export class Game {
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
   private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
-  private restTimer = 0;
+  /** Seconds spent in a pressurised habitat since Morale last lifted. */
+  private moraleTimer = 0;
   /** Stamina regen pauses briefly after any spend (Valheim), so you can't swing forever. */
   private staminaPause = 0;
   private lastStamina = 100;
@@ -305,7 +305,9 @@ export class Game {
     addEventListener('beforeunload', () => this.save());
     this.hud.show();
     this.hud.message('Pod systems online. Oxygen bubble active.');
-    this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]. The pod fabricator [E] turns them into weapons and armor.');
+    const salvage = this.caches.find((c) => c.x === SALVAGE_SPOT.x && c.z === SALVAGE_SPOT.z);
+    if (salvage) this.hint('landing', 'New landing site, pilot. Your old base didn\'t survive the move: its materials are in the salvage crate beside the pod [E]. Habitats now run on power and need sealing.');
+    else this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]. The pod fabricator [E] turns them into weapons and armor.');
   }
 
   start(): void {
@@ -394,10 +396,10 @@ export class Game {
 
     const biome = this.world.biome(this.pos.x, this.pos.z);
     // Dungeons still have air: their old scrubbers run (a plan deviation; see the phase 1 notes).
-    const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z);
+    const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z, this.pos.y);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
 
-    this.base.step(dt, !this.world.isNight(this.time));
+    this.base.step(dt, this.world.sunlight);
     this.stepTurrets(dt);
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
     this.dungeons.update(dt);
@@ -406,6 +408,7 @@ export class Game {
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
+    this.drones.update(dt, this.time);
     this.updateNight();
     this.building.update();
     this.updateCamera();
@@ -435,7 +438,7 @@ export class Game {
       playerAlive: this.deadFor === null,
       playerCalm: !this.isSprinting() && this.swing <= 0,
       stealth: this.stealth(),
-      isBreathable: (x: number, z: number) => this.base.isBreathable(x, z),
+      isBreathable: (x: number, z: number) => this.base.isBreathable(x, z, this.world.height(x, z)),
       resolveCollision: (x: number, z: number, r: number, feet: number) => this.collide(x, z, r, feet),
       pieceNear: (x: number, z: number, range: number) => this.base.nearest(x, z, range, (p) => !p.open && pieceFootprint(p.data).solid),
       hitPiece: (p: BuiltPiece, dmg: number, attacker: Enemy) => this.hitPiece(p, dmg, attacker),
@@ -655,27 +658,27 @@ export class Game {
     if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
     if (wading && !filter) this.poison(2, false);
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
-    const warm = hasEffect(this.progress, 'thermal') || (this.timed.frost_ward ?? 0) > 0 || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
-    const covered = this.base.covered(this.pos.x, this.pos.y, this.pos.z);
-    const sheltered = covered && this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
+    const room = this.base.pressurisedRoomAt(this.pos.x, this.pos.y, this.pos.z);
+    const warm = hasEffect(this.progress, 'thermal') || (this.timed.frost_ward ?? 0) > 0 || room !== null || this.base.warmHeaterNear(this.pos.x, this.pos.z) !== null;
     const night = this.world.isNight(this.time);
     this.activeStatuses = derived({
-      frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, sheltered,
+      frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, pressurised: room !== null,
       encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
-      this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, or stand by a lit heater.');
+      this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, stand by a powered heater, or get inside a pressurised habitat.');
     }
     if (this.activeStatuses.includes('encumbered')) this.hint('encumbered', 'Overloaded: no sprinting and stamina drains. Stash materials in a Storage Crate.');
-    // Resting: stay sheltered by a lit heater to become Rested.
-    this.restTimer = sheltered ? this.restTimer + dt : 0;
-    if (this.restTimer >= REST_DELAY) {
-      const fresh = (this.timed.rested ?? 0) < 30;
-      this.timed = applyTimed(this.timed, 'rested', restedDuration(this.base.comfort(this.pos.x, this.pos.z)));
-      this.restTimer = 0;
+    // Morale: time inside a pressurised habitat lifts it; working comfort pieces in the room make it last.
+    this.moraleTimer = room ? this.moraleTimer + dt : 0;
+    if (room && this.moraleTimer >= MORALE_DELAY) {
+      const fresh = (this.timed.morale ?? 0) < 30;
+      const comfort = this.base.comfort(room);
+      this.timed = applyTimed(this.timed, 'morale', moraleDuration(comfort));
+      this.moraleTimer = 0;
       if (fresh) {
-        this.hud.message(`Rested (comfort ${this.base.comfort(this.pos.x, this.pos.z)}). Stamina regen and learning boosted.`);
-        this.hint('rested', 'Rested! Comfort pieces nearby (bed, table, lamp, banner, heater) make it last longer.');
+        this.hud.message(`Morale up (comfort ${comfort}). Stamina regen and learning boosted.`);
+        this.hint('morale', 'Morale! Powered comfort pieces in the room (bunk, table, lamp, banner, heater, rug…) make it last longer.');
       }
     }
     this.timed = stepTimed(this.timed, dt);
@@ -761,10 +764,10 @@ export class Game {
       this.hud.message('Dawn. The creatures retreat.');
       return;
     }
-    this.hint('night', 'Night: more creatures, and nastier ones. Sleep through it in a Bunk under a roof with a lit heater.');
+    this.hint('night', 'Night: more creatures, and nastier ones. Solar panels stop; batteries carry you. Sleep through it in a Bunk inside a pressurised habitat.');
     const nightNo = Math.floor(this.time / DAY_LENGTH) + 1;
     const gen = this.base.nearest(this.pos.x, this.pos.z, Infinity, (p) => p.data.kind === 'generator');
-    const atBase = this.deadFor === null && this.base.inGeneratorBubble(this.pos.x, this.pos.z);
+    const atBase = this.deadFor === null && gen !== null && Math.hypot(this.pos.x - gen.data.x, this.pos.z - gen.data.z) < GENERATOR_RADIUS;
     if (nightNo % RAID_EVERY_NIGHTS === 0 && atBase && gen) {
       const size = Math.min(12, 4 + Math.floor(nightNo / RAID_EVERY_NIGHTS));
       const raid = pickRaid(this.bossesDefeated, Math.random());
@@ -1202,6 +1205,7 @@ export class Game {
     for (const t of this.base.ofKind('turret')) {
       const s = t.state;
       if (s?.kind !== 'turret') throw new Error('turret without turret state');
+      if (!t.powered) continue;
       const cd = (this.turretCooldown.get(t) ?? 0) - dt;
       this.turretCooldown.set(t, cd);
       const from = t.obj.position.clone().add(new THREE.Vector3(0, 1.5, 0));
@@ -1288,7 +1292,7 @@ export class Game {
     }
     this.avatar.animator.revive();
     el('dead').hidden = true;
-    this.hud.message(this.caches.length ? 'Body re-printed. Your items wait in a death cache — follow the yellow marker.' : 'Body re-printed.');
+    this.hud.message(this.caches.length ? 'Body re-printed. A recovery drone is bringing what you dropped home (yellow marker).' : 'Body re-printed.');
   }
 
   addCache(c: DeathCache): void {
@@ -1297,6 +1301,12 @@ export class Game {
     mesh.position.set(c.x, this.world.height(c.x, c.z), c.z);
     this.world.scene.add(mesh);
     this.cacheMeshes.set(c.id, mesh);
+  }
+
+  /** Move a cache (a drone carrying it); `y` null sets it on the ground. */
+  moveCache(id: number, x: number, z: number, y: number | null): void {
+    this.caches = this.caches.map((c) => (c.id === id ? { ...c, x, z } : c));
+    this.cacheMeshes.get(id)?.position.set(x, y ?? this.world.height(x, z), z);
   }
 
   removeCacheMesh(id: number): void {

@@ -82,11 +82,12 @@ export function carryWeight(p: Progress): number {
   return inventoryWeight(p.inventory) + p.gear.reduce((w, g) => w + GEAR[g.id].weight, 0);
 }
 
-/** Kilograms carried per biomass a teleport pad burns. Anything can go through; heavy loads cost more. */
-export const TELEPORT_KG_PER_BIOMASS = 25;
+/** A teleport jump draws this much stored energy (kJ) per 25 kg carried. Anything can go through. */
+export const TELEPORT_KJ_PER_LOAD = 60;
+export const TELEPORT_LOAD_KG = 25;
 
-export function teleportCost(p: Progress): number {
-  return Math.max(1, Math.ceil(carryWeight(p) / TELEPORT_KG_PER_BIOMASS));
+export function teleportEnergy(p: Progress): number {
+  return TELEPORT_KJ_PER_LOAD * Math.max(1, Math.ceil(carryWeight(p) / TELEPORT_LOAD_KG));
 }
 
 export const CARGO_BELT_CARRY = 150;

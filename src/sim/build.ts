@@ -1,5 +1,6 @@
 // Buildable base pieces: catalogue, grid snapping, footprints, structural support, comfort. Pure.
 import type { Cost } from './items';
+import { PRIORITY, type PowerSpec } from './power';
 
 export const GRID = 2;
 export const WALL_HEIGHT = 2.6;
@@ -23,8 +24,10 @@ export interface PieceDef {
   cost: Cost;
   maxHp: number;
   material: Material;
-  /** Comfort category it provides (one point per distinct category nearby). */
+  /** Comfort category it provides (one point per distinct category in the room). */
   comfort?: Comfort;
+  /** How it takes part in a power network. */
+  power?: PowerSpec;
   description: string;
 }
 
@@ -65,6 +68,7 @@ export const PIECES = {
   ironite_wall: st('wall', 'ironite', 'Ironite Wall', { ironite: 2, regolith: 3 }, 500, 'Reinforced wall: shrugs off raids.'),
   ironite_half_wall: st('half_wall', 'ironite', 'Ironite Parapet', { ironite: 1, regolith: 2 }, 300, 'Reinforced waist-high wall.'),
   ironite_gate: st('door', 'ironite', 'Ironite Gate', { ironite: 3, regolith: 2 }, 450, 'Heavy gate. Opens with E.'),
+  airlock: st('door', 'composite', 'Airlock', { regolith: 6, chitin: 4, flint: 2 }, 200, 'A door that cycles: walk through without venting the room.'),
   ironite_beam: st('beam', 'ironite', 'Ironite Girder', { ironite: 1 }, 300, 'Stiff span at wall height.'),
   ironite_pole: st('pillar', 'ironite', 'Ironite Column', { ironite: 2 }, 400, 'The strongest support.'),
   ironite_roof: st('roof', 'ironite', 'Ironite Roof', { ironite: 1, regolith: 2 }, 250, 'Reinforced cover.'),
@@ -75,25 +79,29 @@ export const PIECES = {
   // Defence
   spike_wall: { ...st('spikes', 'composite', 'Spike Barricade', { regolith: 2, flint: 4 }, 250, 'Creatures that chew it get hurt.'), category: 'defence' },
   timber_stakes: { ...st('spikes', 'timber', 'Stake Wall', { sporewood: 4 }, 300, 'Sharpened trunks: creatures that chew it get hurt.'), category: 'defence' },
-  turret: p('Bolt Turret', 'defence', { ironite: 4, ferrite_bar: 4, regolith: 6 }, 250, 'device', 'Shoots bolts from its magazine at creatures within 25 m.'),
-  generator: p('O2 Generator', 'utility', { regolith: 6, chitin: 4, biomass: 6 }, 150, 'device', '12 m breathable bubble. Raids target it.'),
+  turret: p('Bolt Turret', 'defence', { ironite: 4, ferrite_bar: 4, regolith: 6 }, 250, 'device', 'Shoots bolts from its magazine at creatures within 25 m. Draws 1 kW.', { power: { role: 'consumer', demand: 1, priority: PRIORITY.defence } }),
+  generator: p('O2 Generator', 'utility', { regolith: 6, chitin: 4, biomass: 6 }, 150, 'device', 'Draws 2 kW. Pressurises the sealed room it stands in; outdoors, an 8 m bubble. Raids target it.', { power: { role: 'consumer', demand: 2, priority: PRIORITY.lifeSupport } }),
+  solar_panel: p('Solar Panel', 'utility', { regolith: 4, flint: 4, chitin: 2 }, 100, 'device', 'Up to 4 kW in full sun, nothing at night.', { power: { role: 'source', output: 4 } }),
+  biomass_burner: p('Biomass Burner', 'utility', { regolith: 6, flint: 2 }, 150, 'device', '5 kW while it burns biomass (one per 45 s), day or night.', { power: { role: 'source', output: 5 } }),
+  battery: p('Battery Bank', 'utility', { regolith: 6, chitin: 4, resin: 1 }, 120, 'device', 'Stores 1200 kJ: five minutes of a 4 kW load.', { power: { role: 'battery', capacity: 1200 } }),
+  pylon: p('Power Pylon', 'utility', { regolith: 2, flint: 2, chitin: 1 }, 80, 'device', 'Links everything within 15 m into one power network.', { power: { role: 'pylon' } }),
   fabricator: p('Fabricator', 'crafting', { regolith: 6, biomass: 4 }, 150, 'device', 'Crafting station. Extensions within 6 m raise its level.'),
   tool_rack: p('Tool Rack', 'crafting', { biomass: 6, flint: 4 }, 100, 'device', 'Fabricator extension: +1 level.'),
   power_coupler: p('Power Coupler', 'crafting', { duralloy: 4, regolith: 4 }, 120, 'device', 'Fabricator extension: +1 level.'),
   precision_lathe: p('Precision Lathe', 'crafting', { ironite: 4, sporewood: 4 }, 150, 'device', 'Fabricator extension: +1 level.'),
-  smelter: p('Smelter', 'crafting', { regolith: 12, resin: 3 }, 200, 'device', 'Ore + sporewood → ingots, over time.'),
+  smelter: p('Smelter', 'crafting', { regolith: 12, resin: 3 }, 200, 'device', 'Ore → ingots over time. Draws 3 kW while working.', { power: { role: 'consumer', demand: 3, priority: PRIORITY.industry } }),
   stove: p('Stove', 'crafting', { regolith: 4, biomass: 2 }, 120, 'device', 'Cooks raw meat and simple meals.'),
   cooking_pot: p('Cooking Pot', 'crafting', { regolith: 4, ferrite_bar: 2, resin: 2 }, 100, 'device', 'Stove extension: hearty meals and brew bases.'),
-  fermenter: p('Fermenter', 'crafting', { sporewood: 8, resin: 4, ferrite_bar: 2 }, 150, 'device', 'Brew bases ferment into tonics, 90 s each.'),
-  kiln: p('Kiln', 'crafting', { regolith: 10, flint: 6 }, 150, 'device', 'Chars sporewood into carbon.'),
-  blast_furnace: p('Blast Furnace', 'crafting', { ironite: 8, obsidian: 6, regolith: 10 }, 250, 'device', 'Burns carbon hot enough to melt argentite ore.'),
+  fermenter: p('Fermenter', 'crafting', { sporewood: 8, resin: 4, ferrite_bar: 2 }, 150, 'device', 'Brew bases ferment into tonics, 90 s each. Draws 1 kW while working.', { power: { role: 'consumer', demand: 1, priority: PRIORITY.industry } }),
+  kiln: p('Kiln', 'crafting', { regolith: 10, flint: 6 }, 150, 'device', 'Chars sporewood into carbon. Draws 2 kW while working.', { power: { role: 'consumer', demand: 2, priority: PRIORITY.industry } }),
+  blast_furnace: p('Blast Furnace', 'crafting', { ironite: 8, obsidian: 6, regolith: 10 }, 250, 'device', 'Melts argentite ore with carbon flux. Draws 5 kW while working.', { power: { role: 'consumer', demand: 5, priority: PRIORITY.industry } }),
   forge: p('Crystal Forge', 'crafting', { crystal: 6, argentite: 4, wyrm_scale: 1 }, 250, 'device', 'Works void crystal. Extensions within 6 m raise its level.'),
   void_anvil: p('Void Anvil', 'crafting', { argentite: 4, obsidian: 6 }, 200, 'device', 'Forge extension: +1 level.'),
   crystal_lens: p('Crystal Lens', 'crafting', { crystal: 6, argentite: 2 }, 150, 'device', 'Forge extension: +1 level.'),
   chest: p('Storage Crate', 'furniture', { regolith: 4, biomass: 2 }, 100, 'device', 'Stores up to 16 kinds of item.'),
   bed: p('Bunk', 'furniture', { hide: 3, biomass: 6 }, 100, 'device', 'Sleep through the night; sets your respawn point.', { comfort: 'rest' }),
-  heater: p('Heater', 'furniture', { regolith: 4, flint: 2 }, 120, 'device', 'Burns biomass. Warmth and light: needed to rest.', { comfort: 'heat' }),
-  lamp: p('Glow Lamp', 'furniture', { regolith: 2, glowberry: 5 }, 60, 'device', 'Light. +1 comfort.', { comfort: 'light' }),
+  heater: p('Electric Heater', 'furniture', { regolith: 4, flint: 2 }, 120, 'device', 'Warmth within 8 m while powered. Draws 2 kW. Comfort.', { comfort: 'heat', power: { role: 'consumer', demand: 2, priority: PRIORITY.comfort } }),
+  lamp: p('Glow Lamp', 'furniture', { regolith: 2, glowberry: 5 }, 60, 'device', 'Light while powered. Draws 0.3 kW. Comfort.', { comfort: 'light', power: { role: 'consumer', demand: 0.3, priority: PRIORITY.comfort } }),
   table: p('Table', 'furniture', { regolith: 4, biomass: 2 }, 80, 'device', '+1 comfort.', { comfort: 'table' }),
   banner: p('Banner', 'furniture', { hide: 2, biomass: 2 }, 60, 'device', '+1 comfort.', { comfort: 'banner' }),
   banner_forest: p('Spore Banner', 'furniture', { hide: 2, resin: 2 }, 60, 'device', 'Banner of the Spore Forest. Banner comfort.', { comfort: 'banner' }),
@@ -103,9 +111,7 @@ export const PIECES = {
   shelf: p('Shelf', 'furniture', { sporewood: 4 }, 60, 'device', 'Somewhere to put things.'),
   trophy_stand: p('Specimen Stand', 'furniture', { sporewood: 2, resin: 1 }, 60, 'device', 'Shows off a kill. +1 comfort.', { comfort: 'display' }),
   armor_stand: p('Armour Stand', 'furniture', { sporewood: 3, ferrite_bar: 1 }, 80, 'device', 'Display stand. Display comfort.', { comfort: 'display' }),
-  torch: p('Standing Torch', 'furniture', { sporewood: 1, resin: 1 }, 40, 'device', 'A resin torch. Light comfort.', { comfort: 'light' }),
-  brazier: p('Brazier', 'furniture', { ferrite_bar: 2, carbon: 2 }, 100, 'device', 'An open fire bowl. Light comfort.', { comfort: 'light' }),
-  portal: p('Teleport Pad', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the teleport pad with the same tag. Each jump burns biomass by load.'),
+  portal: p('Teleport Pad', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the teleport pad with the same tag. Each jump draws stored power by load: 60 kJ per 25 kg.', { power: { role: 'consumer', demand: 0.1, priority: PRIORITY.comfort } }),
   grow_plot: p('Grow Plot', 'utility', { regolith: 2, biomass: 4 }, 80, 'device', 'Plant spore seeds or tubers.'),
   sled: p('Hover Sled', 'utility', { ironite: 6, sporewood: 8, ooze: 4 }, 300, 'device', 'Rideable. Fast, and floats over acid.'),
 } as const satisfies Record<string, PieceDef>;
@@ -124,13 +130,12 @@ export interface PlacedPiece {
 }
 
 /** Breathable radius around an O2 generator (the crash pod uses POD_O2_RADIUS). */
-export const GENERATOR_RADIUS = 12;
+export const GENERATOR_RADIUS = 8;
 export const POD_O2_RADIUS = 14;
 /** Crafting requires standing this close to a station (or the crash pod's fabricator). */
 export const CRAFT_RADIUS = 6;
 /** Extensions count for fabricators within this distance. */
 export const EXTENSION_RADIUS = 6;
-export const COMFORT_RADIUS = 10;
 
 export const shapeOf = (k: PieceKind): Shape => PIECE_DEFS[k].shape;
 const EDGE_SHAPES: Shape[] = ['wall', 'half_wall', 'window', 'door', 'spikes', 'beam'];
@@ -181,7 +186,8 @@ export function pieceHeight(k: PieceKind): number {
     case 'beam': return BEAM_THICKNESS;
     case 'pillar': case 'wall': case 'window': case 'door': case 'spikes': return WALL_HEIGHT;
     case 'object':
-      return ['bed', 'table', 'chest', 'grow_plot', 'sled', 'chair', 'rug', 'shelf'].includes(k) ? 0.9 : 1.8;
+      if (k === 'pylon') return 4;
+      return ['bed', 'table', 'chest', 'grow_plot', 'sled', 'chair', 'rug', 'shelf', 'battery'].includes(k) ? 0.9 : 1.8;
   }
 }
 
@@ -211,7 +217,8 @@ export function pieceFootprint(pc: PlacedPiece): { hx: number; hz: number; solid
   if (k === 'sled') return { hx: 0.9, hz: 0.9, solid: false };
   if (k === 'bed') return pc.rot % 2 === 0 ? { hx: 0.6, hz: 1.0, solid: true } : { hx: 1.0, hz: 0.6, solid: true };
   if (k === 'portal') return pc.rot % 2 === 0 ? { hx: 1.0, hz: 0.3, solid: true } : { hx: 0.3, hz: 1.0, solid: true };
-  if (['lamp', 'banner', 'banner_forest', 'banner_frost', 'torch', 'trophy_stand'].includes(k)) return { hx: 0.25, hz: 0.25, solid: true };
+  if (['lamp', 'banner', 'banner_forest', 'banner_frost', 'trophy_stand', 'pylon'].includes(k)) return { hx: 0.25, hz: 0.25, solid: true };
+  if (k === 'solar_panel') return { hx: 0.9, hz: 0.9, solid: true };
   return { hx: 0.6, hz: 0.6, solid: true };
 }
 
@@ -312,12 +319,12 @@ export function computeSupport(nodes: SupportNode[]): number[] {
 
 // ---------- comfort ----------
 
-/** 1 + one point per distinct comfort category within COMFORT_RADIUS. */
-export function comfortLevel(pieces: PlacedPiece[], x: number, z: number): number {
+/** 1 + one point per distinct comfort category among `pieces` (the working pieces in a room). */
+export function comfortLevel(pieces: PlacedPiece[]): number {
   const kinds = new Set<string>();
   for (const pc of pieces) {
     const c = PIECE_DEFS[pc.kind].comfort;
-    if (c && Math.hypot(pc.x - x, pc.z - z) <= COMFORT_RADIUS) kinds.add(c);
+    if (c) kinds.add(c);
   }
   return 1 + kinds.size;
 }

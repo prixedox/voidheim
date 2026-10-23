@@ -8,7 +8,7 @@ import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
 import { BUYS, CURRENCY, SHOP, type Offer } from '../sim/trader';
 import {
-  BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, HEATER_MAX_FUEL, plotRipe,
+  BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, BURNER_MAX_FUEL, BURNER_BURN_SECONDS, plotRipe,
   PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, TURRET_RANGE, turretAmmo, type PieceState,
 } from '../sim/stations';
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
@@ -39,7 +39,7 @@ export type StationAction =
   | { kind: 'chest_take'; item: Item }
   | { kind: 'plant'; item: Item }
   | { kind: 'harvest' }
-  | { kind: 'heater_fuel' }
+  | { kind: 'burner_fuel' }
   | { kind: 'turret_load'; item: Item }
   | { kind: 'portal_tag'; tag: string };
 
@@ -190,18 +190,30 @@ export class Panels {
 
   // ---------- stations ----------
 
-  station(state: PieceState, inv: Inventory, a: PanelActions): void {
+  /** A station's panel, with `notes` (power and room status) at the top. */
+  station(state: PieceState, inv: Inventory, a: PanelActions, notes: string[]): void {
+    this.stationBody(state, inv, a);
+    this.body.prepend(...notes.map((n) => row(n)));
+  }
+
+  /** A piece with nothing to load or take: just what it is and how it's doing. */
+  device(title: string, description: string, notes: string[]): void {
+    this.show('station', title, 'E or Esc to close');
+    this.body.append(row(description), ...notes.map((n) => row(n)));
+  }
+
+  private stationBody(state: PieceState, inv: Inventory, a: PanelActions): void {
     switch (state.kind) {
       case 'smelter':
       case 'kiln':
       case 'furnace':
       case 'fermenter': {
         const def = PROCESSORS[state.kind];
-        const fuelText = def.fuel ? ` and ${ITEMS[def.fuel].name} as fuel` : '';
-        this.show('station', def.name, `${def.seconds}s per item${fuelText}. Keeps working while you explore (not while the game is closed).`);
+        const fuelText = def.fuel ? `, with ${ITEMS[def.fuel].name} as flux` : '';
+        this.show('station', def.name, `${def.seconds}s per item while powered${fuelText}. Keeps working while you explore (not while the game is closed).`);
         const running = state.queue.length > 0 && (def.fuel === null || state.fuel > 0);
         const progress = running ? ` · next in ${Math.ceil(def.seconds - state.timer)}s` : '';
-        this.body.append(row(`Queued: <b>${state.queue.length}/${def.maxQueue}</b>${def.fuel ? ` · Fuel: <b>${state.fuel}/${def.maxFuel}</b>` : ''}${progress}`));
+        this.body.append(row(`Queued: <b>${state.queue.length}/${def.maxQueue}</b>${def.fuel ? ` · Flux: <b>${state.fuel}/${def.maxFuel}</b>` : ''}${progress}`));
         const inputs = (Object.keys(inv) as Item[]).filter((i) => canProcess(state.kind, i));
         if (inputs.length === 0) this.body.append(row(`<span class="hint">Nothing it takes: ${Object.keys(def.recipes).map((i) => ITEMS[i as Item].name).join(', ')}.</span>`));
         for (const item of inputs) {
@@ -209,7 +221,7 @@ export class Panels {
         }
         if (def.fuel) {
           const fuel = def.fuel;
-          this.body.append(row(`${ITEMS[fuel].name} ×${count(inv, fuel)}`, button('Add fuel ×5', () => a.station({ kind: 'process_fuel' }), count(inv, fuel) === 0 || state.fuel >= def.maxFuel)));
+          this.body.append(row(`${ITEMS[fuel].name} ×${count(inv, fuel)}`, button('Add flux ×5', () => a.station({ kind: 'process_fuel' }), count(inv, fuel) === 0 || state.fuel >= def.maxFuel)));
         }
         const out = (Object.keys(state.output) as Item[]).map((i) => `${ITEMS[i].name} ×${state.output[i]}`).join(', ');
         this.body.append(row(`Output: ${out || '<span class="hint">nothing yet</span>'}`, button('Collect', () => a.station({ kind: 'process_collect' }), !out)));
@@ -255,13 +267,17 @@ export class Panels {
         }
         return;
       }
-      case 'heater': {
-        this.show('station', 'Heater', 'Burns one biomass a minute. A lit heater under a roof lets you rest.');
-        this.body.append(row(`Fuel: <b>${state.fuel}/${HEATER_MAX_FUEL}</b>${state.burn > 0 ? ` · burning ${Math.ceil(state.burn)}s` : ' · out'}`, button('Add biomass ×5', () => a.station({ kind: 'heater_fuel' }), count(inv, 'biomass') === 0 || state.fuel >= HEATER_MAX_FUEL)));
+      case 'burner': {
+        this.show('station', 'Biomass Burner', `Makes power day and night: one biomass every ${BURNER_BURN_SECONDS} s.`);
+        this.body.append(row(`Fuel: <b>${state.fuel}/${BURNER_MAX_FUEL}</b>${state.burn > 0 ? ` · burning ${Math.ceil(state.burn)}s` : ' · out'}`, button('Add biomass ×5', () => a.station({ kind: 'burner_fuel' }), count(inv, 'biomass') === 0 || state.fuel >= BURNER_MAX_FUEL)));
         return;
       }
+      case 'battery':
+        this.show('station', 'Battery Bank', 'Charges from surplus power and feeds the network when the sources fall short.');
+        this.body.append(row(`Stored: <b>${Math.round(state.charge)} kJ</b>`));
+        return;
       case 'portal': {
-        this.show('station', 'Teleport Pad', 'Two teleport pads with the same tag link. Each jump burns biomass: 1 per 25 kg you carry.');
+        this.show('station', 'Teleport Pad', 'Two teleport pads with the same tag link. Each jump draws 60 kJ per 25 kg you carry from the pad\'s batteries.');
         const input = document.createElement('input');
         input.maxLength = PORTAL_TAG_MAX;
         input.value = state.tag;

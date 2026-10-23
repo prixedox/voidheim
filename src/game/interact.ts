@@ -6,23 +6,23 @@ import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
-  canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, isProcessor, plantProblem, plotRipe,
+  BURNER_FUEL, BURNER_MAX_FUEL, canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, isProcessor, plantProblem, plotRipe,
   loadTurret, PROCESSORS, STOVE_SLOTS, transfer,
 } from '../sim/stations';
 import { PIECES, shapeOf, type PieceKind } from '../sim/build';
 import { GEAR } from '../sim/gear';
-import { applyTimed, restedDuration } from '../sim/status';
+import { applyTimed, moraleDuration } from '../sim/status';
 import { DAY_LENGTH, type PoiRuntime, type ResourceNode } from './world';
 import type { BuiltPiece } from './base';
 import type { Enemy } from './enemies';
 import type { StationAction } from '../ui/panels';
 import { PLAYER_RADIUS, type Game } from './game';
-import { hasEffect, teleportCost, TELEPORT_KG_PER_BIOMASS } from '../sim/progress';
+import { hasEffect, teleportEnergy } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
 const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot', 'void_anvil', 'crystal_lens'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'heater', 'portal', 'turret'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }
@@ -70,7 +70,7 @@ export class Interactions {
     for (const e of g.enemies.list) if (e.def.tame) consider(e.x, e.z, { kind: 'beast', e }, INTERACT_RANGE + e.def.radius);
     for (const p of g.base.pieces) {
       const k = p.data.kind;
-      if (shapeOf(k) !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k)) continue;
+      if (shapeOf(k) !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k) && !PIECES[k].power) continue;
       if (Math.abs(p.obj.position.y - g.pos.y) > 1.6) continue;
       consider(p.data.x, p.data.z, { kind: 'piece', piece: p }, k === 'sled' || k === 'bed' ? 2.8 : INTERACT_RANGE);
     }
@@ -263,13 +263,16 @@ export class Interactions {
     const g = this.g;
     g.spawn = { x: bed.data.x, z: bed.data.z };
     if (!g.world.isNight(g.time)) return g.hud.message('Respawn point set. You can only sleep at night.');
-    if (!g.base.covered(bed.data.x, bed.obj.position.y, bed.data.z)) return g.hud.message('Respawn point set. Too exposed to sleep: put a roof over the bunk.');
-    if (!g.base.litHeaterNear(bed.data.x, bed.data.z, 8)) return g.hud.message('Respawn point set. Too cold to sleep: light a heater nearby.');
+    const room = g.base.roomAt(bed.data.x, bed.obj.position.y, bed.data.z);
+    if (!room || !g.base.pressurised(room)) {
+      const why = !room ? 'stand it on floor plates inside walls and a roof' : !room.sealed ? (room.leak ?? '') : 'the room needs a powered O2 generator';
+      return g.hud.message(`Respawn point set. To sleep, the bunk must be in a pressurised habitat: ${why}`);
+    }
     if (g.enemies.list.some((e) => !e.tamed && e.def.behaviour !== 'passive' && Math.hypot(e.x - g.pos.x, e.z - g.pos.z) < 25)) return g.hud.message('You can\'t sleep with enemies nearby.');
     const day = Math.floor(g.time / DAY_LENGTH);
     const phase = (g.time % DAY_LENGTH) / DAY_LENGTH;
     g.time = (phase > 0.5 ? day + 1 : day) * DAY_LENGTH + DAY_LENGTH * 0.27;
-    g.timed = applyTimed(g.timed, 'rested', restedDuration(g.base.comfort(bed.data.x, bed.data.z)));
+    g.timed = applyTimed(g.timed, 'morale', moraleDuration(g.base.comfort(room)));
     g.play('sleep');
     g.hud.showBanner('GOOD MORNING');
     g.save();
@@ -281,9 +284,11 @@ export class Interactions {
     const tag = from.state.tag;
     const to = g.base.pieces.find((p) => p !== from && p.state?.kind === 'portal' && p.state.tag === tag);
     if (!to) return g.hud.message(`No other teleport pad is tagged "${tag}".`);
-    const cost = teleportCost(g.progress);
-    if (count(g.progress.inventory, 'biomass') < cost) return g.hud.message(`The jump needs ${cost} biomass for what you carry (1 per ${TELEPORT_KG_PER_BIOMASS} kg).`);
-    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { biomass: cost }) };
+    const cost = teleportEnergy(g.progress);
+    if (!g.base.spendEnergy(from, cost)) {
+      const stored = Math.round(g.base.networkOf(from)?.stored ?? 0);
+      return g.hud.message(`The jump needs ${cost} kJ stored for what you carry; this pad's batteries hold ${stored} kJ.`);
+    }
     const a = (to.data.rot * Math.PI) / 2;
     const dest = g.collide(to.data.x + Math.sin(a) * 2, to.data.z + Math.cos(a) * 2, PLAYER_RADIUS, to.obj.position.y);
     g.enemies.clear();
@@ -356,8 +361,30 @@ export class Interactions {
   renderStation(): void {
     const g = this.g;
     const p = g.openStation;
-    if (!p || !g.base.pieces.includes(p) || !p.state) return g.closePanels();
-    g.panels.station(p.state, g.progress.inventory, g.panelActions());
+    if (!p || !g.base.pieces.includes(p)) return g.closePanels();
+    const notes = [this.powerNote(p), this.roomNote(p)].filter((n): n is string => n !== null);
+    if (p.state) return g.panels.station(p.state, g.progress.inventory, g.panelActions(), notes);
+    const def = PIECES[p.data.kind];
+    g.panels.device(def.name, def.description, notes);
+  }
+
+  /** How a power piece and its network are doing. */
+  private powerNote(p: BuiltPiece): string | null {
+    const spec = PIECES[p.data.kind].power;
+    const net = this.g.base.networkOf(p);
+    if (!spec || !net) return null;
+    const status = spec.role === 'consumer' ? (p.powered ? '<b class="done">Powered</b> · ' : '<b class="burnt">No power</b> · ') : '';
+    const stored = net.capacity > 0 ? `batteries ${Math.round((100 * net.stored) / net.capacity)} %` : 'no battery';
+    return `${status}Network: makes ${net.supply.toFixed(1)} kW, feeds ${net.served.toFixed(1)} of ${net.demand.toFixed(1)} kW wanted, ${stored}.`;
+  }
+
+  /** For an O2 generator: whether its room holds air, and if not, why. */
+  private roomNote(p: BuiltPiece): string | null {
+    if (p.data.kind !== 'generator') return null;
+    const room = this.g.base.roomAt(p.data.x, p.obj.position.y, p.data.z);
+    if (!room) return 'Outdoors: an 8 m bubble while powered. Put it in a sealed room to pressurise the room.';
+    if (!room.sealed) return `Room not sealed: ${room.leak}`;
+    return this.g.base.pressurised(room) ? `<b class="done">Room pressurised</b> (${room.cells.length} floor plates).` : 'Room sealed; it pressurises once the generator has power.';
   }
 
   stationAction(a: StationAction): void {
@@ -444,11 +471,11 @@ export class Interactions {
         g.play('pickup');
         break;
       }
-      case 'heater_fuel': {
-        if (s.kind !== 'heater') throw new Error('heater_fuel on a non-heater');
-        const n = Math.min(count(inv, HEATER_FUEL), 5, HEATER_MAX_FUEL - s.fuel);
+      case 'burner_fuel': {
+        if (s.kind !== 'burner') throw new Error('burner_fuel on a non-burner');
+        const n = Math.min(count(inv, BURNER_FUEL), 5, BURNER_MAX_FUEL - s.fuel);
         if (n <= 0) break;
-        take(HEATER_FUEL, n);
+        take(BURNER_FUEL, n);
         p.state = { ...s, fuel: s.fuel + n };
         break;
       }

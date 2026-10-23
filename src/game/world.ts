@@ -99,8 +99,10 @@ export class World {
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   readonly heavens: Heavens;
-  /** 0 at night (or underground, or in an eclipse) … 1 in full day. */
+  /** 0 at night (or underground, or in an eclipse) … 1 in full day, as the player sees it. */
   daylight = 1;
+  /** Sunlight on the surface, wherever the player is: what solar panels get. */
+  sunlight = 1;
   private readonly sky = new Sky();
   /** The same sky, small, alone in a scene: the source of image-based lighting and fog colour. */
   private readonly envScene = new THREE.Scene();
@@ -294,7 +296,8 @@ export class World {
     }
     // The big moon over the sun: the light drains out of the day.
     const lit = 1 - 0.85 * this.heavens.eclipse;
-    this.daylight = inside ? 0 : daylight * lit;
+    this.sunlight = daylight * lit;
+    this.daylight = inside ? 0 : this.sunlight;
     // The sky (and the fog sampled from it) darkens as if the sun had set.
     const skySun = this.sky.material.uniforms.sunPosition.value as THREE.Vector3;
     skySun.copy(this.sunDir);

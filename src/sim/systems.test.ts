@@ -72,14 +72,16 @@ describe('combat', () => {
 describe('death caches', () => {
   const carrying = (): Progress => ({ ...newProgress(), inventory: { ferrite: 3, biomass: 2 } });
 
-  it('drops everything, gear included, and recovery re-equips it', () => {
-    const r = dropOnDeath(carrying(), [], { x: 10, z: 20 }, 1);
+  it('drops what you carry but keeps what you wear; recovery brings it back', () => {
+    const p = addGear(carrying(), 'shard_club');
+    const r = dropOnDeath(p, [], { x: 10, z: 20 }, 1);
     expect(r.progress.inventory).toEqual({});
-    expect(r.progress.gear).toEqual([]);
-    expect(r.caches[0].gear.map((g) => g.id)).toEqual(['multitool']);
+    expect(r.progress.gear.map((g) => g.id)).toEqual(['multitool']);
+    expect(equippedIn(r.progress, 'hand')?.id).toBe('multitool');
+    expect(r.caches[0].gear.map((g) => g.id)).toEqual(['shard_club']);
     const back = recoverCache(r.progress, r.caches, 1);
     expect(back.progress.inventory).toEqual({ ferrite: 3, biomass: 2 });
-    expect(equippedIn(back.progress, 'hand')?.id).toBe('multitool');
+    expect(back.progress.gear.map((g) => g.id)).toEqual(['multitool', 'shard_club']);
   });
 
   it('dying empty-handed makes no cache', () => {
@@ -87,7 +89,7 @@ describe('death caches', () => {
   });
 
   it('renumbers recovered gear so it never clashes with gear made since', () => {
-    const first = dropOnDeath(carrying(), [], { x: 10, z: 20 }, 1);
+    const first = dropOnDeath(addGear(carrying(), 'shard_club'), [], { x: 10, z: 20 }, 1);
     const crafted = addGear(first.progress, 'shard_club');
     const back = recoverCache(crafted, first.caches, 1);
     expect(new Set(back.progress.gear.map((g) => g.uid)).size).toBe(back.progress.gear.length);
@@ -150,14 +152,13 @@ describe('building', () => {
     expect(lone[0]).toBe(0);
   });
 
-  it('comfort counts distinct comfort pieces nearby', () => {
+  it('comfort counts distinct comfort categories among the pieces given', () => {
     const pcs = [
       { kind: 'heater' as const, x: 0, z: 0, rot: 0 },
       { kind: 'heater' as const, x: 2, z: 0, rot: 0 },
       { kind: 'bed' as const, x: 4, z: 0, rot: 0 },
-      { kind: 'table' as const, x: 40, z: 0, rot: 0 },
     ];
-    expect(comfortLevel(pcs, 0, 0)).toBe(3);
+    expect(comfortLevel(pcs)).toBe(3);
   });
 });
 
@@ -206,10 +207,11 @@ describe('statuses', () => {
     t = stepTimed(t, 6);
     expect(t).toEqual({});
     expect(applyTimed({ antitox: 10 }, 'poisoned', 5)).toEqual({ antitox: 10 });
-    const env = { frost: true, night: false, blizzard: false, warm: false, sheltered: false, encumbered: false, inVoid: false };
+    const env = { frost: true, night: false, blizzard: false, warm: false, pressurised: false, encumbered: false, inVoid: false };
     expect(derived(env)).toEqual(['cold']);
     expect(derived({ ...env, night: true })).toEqual(['freezing']);
     expect(derived({ ...env, night: true, warm: true })).toEqual([]);
-    expect(effects({ rested: 10 }, []).xpMult).toBe(1.5);
+    expect(effects({ morale: 10 }, []).xpMult).toBe(1.5);
+    expect(derived({ ...env, warm: true, pressurised: true })).toEqual(['pressurised']);
   });
 });

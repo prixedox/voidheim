@@ -1,27 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { parseSave, SAVE_VERSION } from './save';
+import { parseSave, SALVAGE_SPOT, SAVE_VERSION } from './save';
 import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
 const badProgress = (patch: object) => bad({ progress: { ...good.progress, ...patch } });
 
-describe('save v4', () => {
+describe('save v5', () => {
   it('round-trips', () => {
     expect(parseSave(JSON.stringify(good))).toEqual(good);
   });
 
-  it('hands back argentite ore queued in an old smelter', () => {
-    const smelter = { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['argentite_ore', 'ferrite'], fuel: 3, timer: 0, output: {} } };
-    const s = parseSave(bad({ pieces: [smelter] }));
-    expect(s.pieces[0].state).toEqual({ kind: 'smelter', queue: ['ferrite'], fuel: 3, timer: 0, output: { argentite_ore: 1 } });
-  });
-
-  it('reads v3 saves as having untouched terrain; rejects bad terrain edits', () => {
-    const { terrain: _, ...v3 } = good;
-    const old = parseSave(JSON.stringify({ ...v3, version: 3 }));
-    expect(old.terrain).toEqual({ d: [], p: [] });
-    expect(old.world.depleted).toEqual([]);
-    expect(old.world.dungeonChests).toEqual([]);
+  it('rejects bad terrain edits and power states', () => {
+    expect(() => parseSave(bad({ pieces: [{ kind: 'battery', x: 0, z: 0, rot: 0, hp: 5, y: 0, state: { kind: 'battery', charge: 99999 } }] }))).toThrow(/state\.charge/);
     expect(() => parseSave(bad({ world: { ...good.world, dungeonChests: ['x'] } }))).toThrow(/dungeonChests/);
     expect(() => parseSave(bad({ terrain: { d: [1, 2, 3], p: [] } }))).toThrow(/pairs/);
     expect(() => parseSave(bad({ terrain: { d: [], p: [-1] } }))).toThrow(/paved key/);
@@ -53,7 +43,52 @@ describe('save v4', () => {
   });
 });
 
-describe('migration', () => {
+describe('landing on a new world (saves before v5)', () => {
+  const v4 = {
+    ...good,
+    version: 4,
+    pieces: [
+      { kind: 'wall', x: 1, z: 2, rot: 1, hp: 150, y: 2.8 },
+      { kind: 'torch', x: 2, z: 2, rot: 0, hp: 40, y: 0 },
+      { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['ferrite', 'argentite_ore'], fuel: 3, timer: 2, output: { ferrite_bar: 1 } } },
+      { kind: 'heater', x: 6, z: 5, rot: 0, hp: 120, y: 0, state: { kind: 'heater', fuel: 4, burn: 10 } },
+      { kind: 'chest', x: 7, z: 5, rot: 0, hp: 100, y: 0, state: { kind: 'chest', inventory: { biomass: 9 } } },
+    ],
+    statuses: { rested: 300 },
+  };
+
+  it('keeps the character, resets the world, and refunds the old base and caches into one salvage crate', () => {
+    const s = parseSave(JSON.stringify(v4));
+    expect(s.version).toBe(SAVE_VERSION);
+    expect(s.seed).not.toBe(v4.seed);
+    expect(s.progress.inventory).toEqual(good.progress.inventory);
+    expect(s.progress.equipped).toEqual(good.progress.equipped);
+    expect(s.skills.blades).toBe(12.5);
+    expect(s.stats).toEqual(good.stats);
+    expect(s.pieces).toEqual([]);
+    expect(s.bossesDefeated).toEqual([]);
+    expect(s.world.revealed).toEqual([]);
+    expect(s.spawn).toBeNull();
+    expect(s.statuses).toEqual({});
+    expect(s.caches).toHaveLength(1);
+    const [crate] = s.caches;
+    expect({ x: crate.x, z: crate.z }).toEqual(SALVAGE_SPOT);
+    // Wall (3 regolith, 1 biomass) + torch (1 sporewood, 1 resin) + smelter (12 regolith, 3 resin) + its queue,
+    // sporewood fuel and output + heater (4 regolith, 2 flint) and its biomass + chest (4 regolith, 2 biomass)
+    // and its contents + the old death cache's ferrite.
+    expect(crate.inventory).toEqual({
+      regolith: 3 + 12 + 4 + 4, biomass: 1 + 4 + 2 + 9, sporewood: 1 + 3, resin: 1 + 3, flint: 2,
+      ferrite: 1 + 2, argentite_ore: 1, ferrite_bar: 1,
+    });
+    // The cache's club comes along with a uid after the carried gear.
+    expect(crate.gear).toEqual([{ uid: 3, id: 'shard_club', quality: 1, durability: 10 }]);
+    expect(s.progress.nextUid).toBe(4);
+  });
+
+  it('rejects unknown pieces even on the way out', () => {
+    expect(() => parseSave(JSON.stringify({ ...v4, pieces: [{ kind: 'castle', x: 0, z: 0, rot: 0 }] }))).toThrow(/pieces\[0\]\.kind/);
+  });
+
   const v1 = {
     version: 1,
     seed: 7,
@@ -64,39 +99,27 @@ describe('migration', () => {
     queenDefeated: true,
   };
 
-  it('v1: tools become gear, pieces get full HP at ground level, a beaten queen finishes the ladder', () => {
+  it('v1: tools become gear; the base comes back as salvage', () => {
     const s = parseSave(JSON.stringify(v1));
-    expect(s.version).toBe(SAVE_VERSION);
     expect(s.progress.gear.map((g) => g.id)).toEqual(['multitool', 'crystal_lance']);
     expect(s.progress.equipped).toEqual({ hand: 2 });
     expect(s.progress.inventory).toEqual({ regolith: 3, hive_core: 1 });
-    expect(s.pieces).toEqual([{ kind: 'generator', x: 11, z: 13, rot: 0, hp: 150, y: null }]);
-    expect(s.bossesDefeated).toEqual(['brood_mother', 'elder', 'leviathan', 'wyrm', 'queen']);
-    expect(s.player).toEqual({ x: 1, y: null, z: 2 });
-    expect(s.world.revealed).toEqual(['brood_mother', 'elder', 'leviathan', 'wyrm', 'queen']);
-    expect(s.spawn).toBeNull();
+    expect(s.caches[0].inventory).toEqual({ regolith: 6, chitin: 4, biomass: 6 });
+    expect(s.player).toEqual({ x: 0, y: null, z: 8 });
   });
 
-  it('v2: keeps caches, food, stats; the mother stays beaten; the map resets', () => {
+  it('v2: keeps stats and cache contents', () => {
     const v2 = {
       ...v1,
       version: 2,
-      player: { x: 1, y: 2, z: 2 },
       progress: { inventory: { ferrite: 4 }, tools: ['multitool', 'ferrite_drill'], equipped: 'ferrite_drill', o2Tanks: 1 },
-      pieces: [{ kind: 'wall', x: 1, z: 2, rot: 1, hp: 20, y: 2.8 }],
-      bossesDefeated: ['brood_mother'],
+      pieces: [],
       caches: [{ id: 1, x: 5, z: 6, inventory: { ferrite: 2 } }],
-      foods: [{ item: 'ration', remaining: 120 }],
-      explored: 'AAAA',
       stats: { deaths: 1, kills: 4, crafted: 2 },
     };
     const s = parseSave(JSON.stringify(v2));
     expect(s.progress.gear.map((g) => g.id)).toEqual(['multitool', 'mandible_pick']);
-    expect(s.pieces[0]).toEqual({ kind: 'wall', x: 1, z: 2, rot: 1, hp: 200, y: null });
-    expect(s.bossesDefeated).toEqual(['brood_mother']);
-    expect(s.caches[0].gear).toEqual([]);
-    expect(s.foods).toEqual([{ item: 'ration', remaining: 120 }]);
-    expect(s.explored).toBe('');
+    expect(s.caches[0].inventory).toEqual({ ferrite: 2 });
     expect(s.stats.kills).toBe(4);
   });
 });

@@ -1,4 +1,5 @@
-// The player's built structures: placement heights, stacking, support, collision, stations, comfort, O2 bubbles.
+// The player's built structures: placement heights, stacking, support, collision, stations, power networks,
+// sealed rooms, comfort and O2.
 import * as THREE from 'three';
 import { P } from './palette';
 import {
@@ -7,8 +8,10 @@ import {
   type PieceKind, type PlacedPiece, type SupportNode,
 } from '../sim/build';
 import {
-  heaterLit, initialState, isProcessor, plotRipe, stepHeater, stepPlot, stepProcessor, stepStove, type PieceState,
+  burnerLit, initialState, isProcessor, plotRipe, processorBusy, stepBurner, stepPlot, stepProcessor, stepStove, type PieceState,
 } from '../sim/stations';
+import { drawEnergy, solarOutput, stepPower, type NetworkSummary, type PowerNode } from '../sim/power';
+import { findRooms, inRoom, roomAt, type Room } from '../sim/habitat';
 import type { StationLevels } from '../sim/recipes';
 import { makePiece, PIECE_PART } from './models';
 import type { World } from './world';
@@ -39,10 +42,22 @@ export interface BuiltPiece {
   /** 0..1 structural support, refreshed whenever the base changes. */
   support: number;
   light: THREE.PointLight | null;
+  /** Consumers: fed by their network this tick. Everything else: true. */
+  powered: boolean;
 }
+
+/** Warmth reaches this far from a powered heater. */
+export const HEATER_WARMTH = 8;
 
 export class Base {
   readonly pieces: BuiltPiece[] = [];
+  /** Recomputed when pieces or doors change. */
+  private roomCache: Room[] | null = null;
+  /** The last power tick: which pieces took part, their network ids, and each network's totals. */
+  private powerPieces: BuiltPiece[] = [];
+  private powerNodes: PowerNode[] = [];
+  private networkIds: number[] = [];
+  networks: NetworkSummary[] = [];
 
   constructor(
     private readonly world: World,
@@ -58,7 +73,11 @@ export class Base {
     const groundFeet = this.world.height(data.x, data.z) + 0.5;
     obj.position.set(data.x, y ?? this.supportHeight(data, groundFeet), data.z);
     obj.rotation.y = (data.rot * Math.PI) / 2;
-    if (data.kind === 'generator') obj.add(makeBubble(GENERATOR_RADIUS));
+    if (data.kind === 'generator') {
+      const bubble = makeBubble(GENERATOR_RADIUS);
+      bubble.name = PIECE_PART.surface;
+      obj.add(bubble);
+    }
     let light: THREE.PointLight | null = null;
     if (data.kind === 'heater' || data.kind === 'lamp') {
       light = new THREE.PointLight(data.kind === 'heater' ? P.signal : P.mint, data.kind === 'heater' ? 6 : 3, 14, 1.6);
@@ -66,8 +85,9 @@ export class Base {
       obj.add(light);
     }
     this.world.scene.add(obj);
-    const piece: BuiltPiece = { data, obj, hp, open: false, state: state ?? initialState(data.kind), support: 1, light };
+    const piece: BuiltPiece = { data, obj, hp, open: false, state: state ?? initialState(data.kind), support: 1, light, powered: PIECES[data.kind].power?.role !== 'consumer' };
     this.pieces.push(piece);
+    this.roomCache = null;
     this.refreshVisuals(piece);
     return piece;
   }
@@ -77,6 +97,7 @@ export class Base {
     const i = this.pieces.indexOf(p);
     if (i < 0) return;
     this.pieces.splice(i, 1);
+    this.roomCache = null;
     // Creatures may still hold a reference mid-bite; zero HP marks it gone for them.
     p.hp = 0;
     this.retire(p.obj);
@@ -94,6 +115,7 @@ export class Base {
 
   toggleDoor(p: BuiltPiece): void {
     p.open = !p.open;
+    this.roomCache = null;
     const panel = p.obj.getObjectByName(PIECE_PART.panel);
     if (!panel) throw new Error('door model has no "panel" child');
     panel.rotation.y = p.open ? -Math.PI / 2 : 0;
@@ -126,12 +148,44 @@ export class Base {
     return this.ofKind('generator');
   }
 
-  isBreathable(x: number, z: number): boolean {
-    return Math.hypot(x, z) < POD_O2_RADIUS || this.inGeneratorBubble(x, z);
+  /** Air at (x, z) for something standing at `feetY`: the pod's bubble, a running generator's, or a pressurised room. */
+  isBreathable(x: number, z: number, feetY: number): boolean {
+    return Math.hypot(x, z) < POD_O2_RADIUS || this.inGeneratorBubble(x, z) || this.pressurisedRoomAt(x, feetY, z) !== null;
   }
 
+  /** Inside a running O2 generator's outdoor bubble (one sealed in a room keeps its air in the room). */
   inGeneratorBubble(x: number, z: number): boolean {
-    return this.generators().some((g) => Math.hypot(x - g.data.x, z - g.data.z) < GENERATOR_RADIUS);
+    return this.generators().some((g) => this.bubbleUp(g) && Math.hypot(x - g.data.x, z - g.data.z) < GENERATOR_RADIUS);
+  }
+
+  private bubbleUp(generator: BuiltPiece): boolean {
+    return generator.powered && !this.roomAt(generator.data.x, generator.obj.position.y, generator.data.z)?.sealed;
+  }
+
+  // ---------- sealed rooms ----------
+
+  rooms(): Room[] {
+    this.roomCache ??= findRooms(this.pieces.map((p) => ({ piece: p.data, y: p.obj.position.y, open: p.open })));
+    return this.roomCache;
+  }
+
+  roomAt(x: number, feetY: number, z: number): Room | null {
+    return roomAt(this.rooms(), x, z, feetY);
+  }
+
+  /** Pieces standing inside a room. */
+  piecesIn(room: Room): BuiltPiece[] {
+    return this.pieces.filter((p) => inRoom(room, p.data, p.obj.position.y));
+  }
+
+  /** A sealed room with a running O2 generator in it holds air. */
+  pressurised(room: Room): boolean {
+    return room.sealed && this.piecesIn(room).some((p) => p.data.kind === 'generator' && p.powered);
+  }
+
+  pressurisedRoomAt(x: number, feetY: number, z: number): Room | null {
+    const room = this.roomAt(x, feetY, z);
+    return room && this.pressurised(room) ? room : null;
   }
 
   // ---------- stations & comfort ----------
@@ -161,48 +215,90 @@ export class Base {
     return this.stationLevels(x, z).fabricator > 0;
   }
 
-  litHeaterNear(x: number, z: number, r: number): BuiltPiece | null {
-    return this.nearest(x, z, r, (p) => p.state?.kind === 'heater' && heaterLit(p.state));
+  warmHeaterNear(x: number, z: number): BuiltPiece | null {
+    return this.nearest(x, z, HEATER_WARMTH, (p) => p.data.kind === 'heater' && p.powered);
   }
 
-  /** A floor or roof overhead (between head height and a storey and a half above). */
-  covered(x: number, feetY: number, z: number): boolean {
-    return this.pieces.some((p) => {
-      if (shapeOf(p.data.kind) !== 'floor' && !isRoof(p.data.kind)) return false;
-      if (Math.abs(x - p.data.x) > GRID / 2 || Math.abs(z - p.data.z) > GRID / 2) return false;
-      const bottom = p.obj.position.y;
-      return bottom > feetY + 1.6 && bottom < feetY + WALL_HEIGHT * 1.6;
-    });
-  }
-
-  comfort(x: number, z: number): number {
-    return comfortLevel(this.pieces.map((p) => p.data), x, z);
+  /** 1 + one point per distinct comfort category among the room's working pieces. */
+  comfort(room: Room): number {
+    return comfortLevel(this.piecesIn(room).filter((p) => p.powered).map((p) => p.data));
   }
 
   // ---------- simulation ----------
 
-  /** Advance stations; crops grow only while `daylight`. */
-  step(dt: number, daylight: boolean): void {
+  /** Run the power networks, then advance stations. `daylight` 0 … 1 drives solar; crops grow in daylight. */
+  step(dt: number, daylight: number): void {
+    // The first frame after a pause or load can carry no time at all.
+    if (dt <= 0) return;
+    this.stepPower(dt, daylight);
     for (const p of this.pieces) {
       const s = p.state;
       if (!s) continue;
-      if (isProcessor(s)) p.state = stepProcessor(s, dt);
+      if (isProcessor(s)) p.state = stepProcessor(s, dt, p.powered);
       else if (s.kind === 'stove') p.state = stepStove(s, dt);
-      else if (s.kind === 'heater') p.state = stepHeater(s, dt);
-      else if (s.kind === 'plot') p.state = stepPlot(s, dt, daylight);
+      else if (s.kind === 'burner') p.state = stepBurner(s, dt);
+      else if (s.kind === 'plot') p.state = stepPlot(s, dt, daylight > 0.3);
       else continue;
-      this.refreshVisuals(p);
     }
+    for (const p of this.powerPieces) this.refreshVisuals(p);
+    for (const p of this.pieces) if (p.state?.kind === 'plot') this.refreshVisuals(p);
+  }
+
+  private stepPower(dt: number, daylight: number): void {
+    this.powerPieces = this.pieces.filter((p) => PIECES[p.data.kind].power);
+    this.powerNodes = this.powerPieces.map((p): PowerNode => {
+      const spec = PIECES[p.data.kind].power;
+      if (!spec) throw new Error(`${p.data.kind} has no power spec`);
+      const s = p.state;
+      let supply = 0;
+      let demand = 0;
+      if (spec.role === 'source') supply = p.data.kind === 'solar_panel' ? solarOutput(spec.output, daylight) : s?.kind === 'burner' && burnerLit(s) ? spec.output : 0;
+      // Machines draw only while working.
+      if (spec.role === 'consumer') demand = s && isProcessor(s) && !processorBusy(s) ? 0 : spec.demand;
+      return { x: p.data.x, z: p.data.z, spec, supply, demand, charge: s?.kind === 'battery' ? s.charge : 0 };
+    });
+    const r = stepPower(this.powerNodes, dt);
+    this.networkIds = r.network;
+    this.networks = r.networks;
+    this.powerPieces.forEach((p, i) => {
+      p.powered = r.powered[i];
+      this.powerNodes[i].charge = r.charge[i];
+      if (p.state?.kind === 'battery') p.state = { ...p.state, charge: r.charge[i] };
+    });
+  }
+
+  /** The totals of the network a power piece belongs to (from the last tick), or null. */
+  networkOf(p: BuiltPiece): NetworkSummary | null {
+    const i = this.powerPieces.indexOf(p);
+    return i < 0 ? null : this.networks[this.networkIds[i]];
+  }
+
+  /** Spend `amount` kJ from the batteries on a piece's network. False if they don't hold that much. */
+  spendEnergy(p: BuiltPiece, amount: number): boolean {
+    const i = this.powerPieces.indexOf(p);
+    if (i < 0) return false;
+    const after = drawEnergy(this.powerNodes, this.networkIds, this.networkIds[i], amount);
+    if (!after) return false;
+    this.powerPieces.forEach((q, j) => {
+      this.powerNodes[j].charge = after[j];
+      if (q.state?.kind === 'battery') q.state = { ...q.state, charge: after[j] };
+    });
+    return true;
   }
 
   refreshVisuals(p: BuiltPiece): void {
     const s = p.state;
-    if (s?.kind === 'heater') {
-      const lit = heaterLit(s);
-      const flame = p.obj.getObjectByName(PIECE_PART.flame);
-      if (!flame) throw new Error('heater model has no flame');
-      flame.visible = lit;
-      if (p.light) p.light.intensity = lit ? 6 : 0;
+    const lit = p.obj.getObjectByName(PIECE_PART.lit);
+    if (lit) {
+      if (s?.kind === 'burner') lit.visible = burnerLit(s);
+      else if (s?.kind === 'battery') lit.scale.x = Math.max(0.02, s.charge / (PIECES.battery.power as { capacity: number }).capacity);
+      else lit.visible = p.powered;
+    }
+    if (p.light) p.light.intensity = p.powered ? (p.data.kind === 'heater' ? 6 : 3) : 0;
+    if (p.data.kind === 'generator') {
+      const bubble = p.obj.getObjectByName(PIECE_PART.surface);
+      if (!bubble) throw new Error('generator has no bubble');
+      bubble.visible = this.bubbleUp(p);
     }
     if (s?.kind === 'plot') {
       const crop = p.obj.getObjectByName(PIECE_PART.crop);

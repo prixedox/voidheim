@@ -70,10 +70,23 @@ Four material sets in the build menu (Z/C switches tab): **Composite** (regolith
 carries load further), **Ironite** (reinforced — strongest, longest spans, toughest against raids) and
 **Glass** (crystal panes and skylights — fragile, short spans). Shapes: floors, walls, half walls, windows,
 doors and gates, ramps and stairs, shallow and steep roofs, beams (span an edge at wall height; floors rest on
-them) and poles. Furniture adds chairs, rugs, specimen and armour stands, torches, braziers and biome banners —
+them) and poles. Furniture adds chairs, rugs, specimen and armour stands, lamps and biome banners —
 each new kind is its own comfort group. Defences: spike barricades, stake walls and the **Bolt Turret**, which
 shoots creatures within 25 m from a magazine you load with bolts. The Crystal Forge gains levels from a Void
 Anvil and a Crystal Lens.
+
+## Power and habitats
+
+- **Power**: Solar Panels (up to 4 kW, by daylight), Biomass Burners (5 kW while fed, day or night) and
+  Battery Banks (1200 kJ). Power pieces within 4 m of each other share a network; a **Power Pylon** links
+  everything within 15 m. Machines, lamps, heaters, turrets, teleport pads and O2 generators draw power;
+  when it runs short, life support stays on and industry goes dark first. E on any power piece shows its
+  network.
+- **Habitats**: floor plates, walls (windows count), a roof and an **Airlock** make a sealed room. A powered
+  O2 Generator inside pressurises it: free air, warmth, and **Morale** after 20 s (stamina regen and learning
+  +50 %, longer with powered comfort pieces in the room). Ordinary doors vent the room while open; airlocks
+  don't. E on the generator tells you why a room leaks. Outdoors a running generator gives an 8 m bubble.
+- **Sleeping** needs a Bunk inside a pressurised habitat.
 
 ## Economy, food and brewing
 
@@ -103,27 +116,30 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 
 ## Systems
 
-- **Oxygen**: drains outside the pod's bubble or an O2 generator's; O2 tanks (three tiers) and canisters extend it.
+- **Oxygen**: drains outside the pod's bubble, a running generator's bubble or a pressurised habitat; O2 tanks
+  (three tiers) and canisters extend it.
 - **Gear**: weapons by damage type (slash, blunt, pierce, plasma, frost), shields, three armor slots and a
   utility slot (Filter Mask, Thermal Cloak, Resonator). Gear wears out; repair it free at its station,
   upgrade it to ★4 with a higher-level station.
 - **Combat**: creatures resist or fear damage types, carry up to two stars, and stagger; parries and heavy
   hits stagger them for double damage. Stamina regen pauses briefly after every spend.
 - **Skills**: blades, clubs, spears, ranged, blocking, mining, chopping, running, jumping. They rise with
-  use, learn faster while Rested, and are never lost.
+  use, learn faster with Morale, and are never lost.
 - **Stations**: the Fabricator gains levels from nearby Tool Rack, Power Coupler and Precision Lathe.
-  The Smelter turns ore and sporewood into ingots over time; the Stove cooks meat (and burns it if you
+  The Smelter turns ore into ingots on power; the Blast Furnace also needs carbon flux; the Stove cooks meat (and burns it if you
   forget) and makes meals; the Crystal Forge works void crystal.
 - **Food**: three slots; each raises max health/stamina and adds regen while it digests.
 - **Building**: build within 20 m of a fabricator. Support flows from the ground: the ghost shows it, and
-  pieces that lose support collapse. Roofs and a lit heater make you Sheltered; staying sheltered makes you
-  Rested (longer with more comfort pieces). Sleep through the night in a Bunk, which also sets your respawn.
-  Storage Crates, Grow Plots, Teleport Pads (anything goes through; each jump burns 1 biomass per 25 kg carried), Spike Barricades and a rideable Hover Sled.
+  pieces that lose support collapse. A Bunk sets your respawn. Storage Crates, Grow Plots, Teleport Pads
+  (anything goes through; each jump draws 60 kJ per 25 kg carried from the pad's batteries), Spike
+  Barricades and a rideable Hover Sled.
 - **World**: Signal Relays reveal lairs; ruins and camps hold crates; dungeon entrances lead underground;
   spore nests breed sporelings.
   Weather per biome (dust, spore haze, acid rain, blizzard, shard storm). Cold, freezing, wet, poison and
   encumbrance are shown as statuses. Drifters can be tamed with glowberries; fed pairs breed.
-- **Death**: everything you carry drops in a cache where you fell (yellow marker); you respawn at your bunk.
+- **Death**: what you wear and hold stays on you; everything else drops in a cache where you fell. A
+  recovery drone flies it home (beside your bunk, or the pod) at 6 m/s; meet it on the way if you like.
+  Caches in dungeons wait for you. You respawn at your bunk.
 - **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
 - **Terrain**: the Terraformer digs (yields regolith), raises, levels and paves the ground. Creatures can't
   climb the steep walls you dig or raise, so a moat about 2 m deep keeps raids out.
@@ -131,7 +147,8 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Sky**: a ringed gas giant hangs in the north-west, two moons cross the sky, the big one eclipses the sun
   every fifth day at noon, and auroras ripple over the cold north at night. Ground cover glows after dark.
 
-Progress autosaves to localStorage; v1 and v2 saves are migrated (bases are rebuilt at ground level).
+Progress autosaves to localStorage. Saves from before 4.1 land on a new world: your character, gear, inventory and
+skills come along, and the old base's materials wait in a salvage crate beside the pod.
 
 ## Code layout
 
