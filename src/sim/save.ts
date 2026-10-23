@@ -1,5 +1,5 @@
 // Save format + validation. The JSON comes from localStorage, so treat it as untrusted.
-import { isItem, type Inventory, type Item } from './items';
+import { isItem, merge, type Cost, type Inventory, type Item } from './items';
 import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
 import { MAX_O2_TANKS, type Progress } from './progress';
 import { PIECES, shapeOf, type PieceKind, type PlacedPiece } from './build';
@@ -11,12 +11,19 @@ import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { CREATURES, MAX_STARS, type CreatureKind } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
-  canCook, canPlant, canProcess, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
+  BURNER_MAX_FUEL, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+
+/** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
+export const SPAWN_Z = 8;
+/** A fresh world starts in the morning (0.3 of a 360 s day). */
+export const NEW_WORLD_TIME = 108;
+/** Where an old base's materials wait after landing on a new world (see `landOnNewWorld`). */
+export const SALVAGE_SPOT = { x: 4, z: 5 };
 
 /** `y` is the height the piece was built at; null for v1 pieces, which the game re-derives at ground level. */
 /** `open` is set only on open doors. */
@@ -195,7 +202,7 @@ function placed(v: unknown, path: string): PlacedPiece {
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
-  stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
+  stove: 'stove', chest: 'chest', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
@@ -212,14 +219,11 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
     case 'furnace':
     case 'fermenter': {
       const def = PROCESSORS[expected];
-      let output = inventory(o.output, `${path}.output`);
-      const queue: Item[] = [];
-      arr(o.queue, `${path}.queue`).forEach((q, i) => {
+      const output = inventory(o.output, `${path}.output`);
+      const queue = arr(o.queue, `${path}.queue`).map((q, i) => {
         const it = item(q, `${path}.queue[${i}]`);
-        // Before v3.2 smelters took argentite ore; it now needs a blast furnace, so hand it back via the output.
-        if (expected === 'smelter' && it === 'argentite_ore') output = { ...output, argentite_ore: (output.argentite_ore ?? 0) + 1 };
-        else if (!canProcess(expected, it)) fail(`${path}.queue[${i}]`, `something a ${def.name} processes`);
-        else queue.push(it);
+        if (!canProcess(expected, it)) fail(`${path}.queue[${i}]`, `something a ${def.name} processes`);
+        return it;
       });
       if (queue.length > def.maxQueue) fail(`${path}.queue`, `at most ${def.maxQueue} items`);
       const fuel = count(o.fuel, `${path}.fuel`);
@@ -247,10 +251,16 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
       if (Object.keys(inv).length > CHEST_MAX_KINDS) fail(`${path}.inventory`, `at most ${CHEST_MAX_KINDS} kinds of item`);
       return { kind: 'chest', inventory: inv };
     }
-    case 'heater': {
+    case 'burner': {
       const fuel = count(o.fuel, `${path}.fuel`);
-      if (fuel > HEATER_MAX_FUEL) fail(`${path}.fuel`, `0..${HEATER_MAX_FUEL}`);
-      return { kind: 'heater', fuel, burn: num(o.burn, `${path}.burn`) };
+      if (fuel > BURNER_MAX_FUEL) fail(`${path}.fuel`, `0..${BURNER_MAX_FUEL}`);
+      return { kind: 'burner', fuel, burn: num(o.burn, `${path}.burn`) };
+    }
+    case 'battery': {
+      const capacity = (PIECES.battery.power as { capacity: number }).capacity;
+      const charge = num(o.charge, `${path}.charge`);
+      if (charge < 0 || charge > capacity) fail(`${path}.charge`, `0..${capacity}`);
+      return { kind: 'battery', charge };
     }
     case 'plot': {
       const crop = o.crop === null ? null : item(o.crop, `${path}.crop`);
@@ -317,7 +327,7 @@ function idList(v: unknown, path: string): number[] {
   return arr(v, path).map((x, i) => count(x, `${path}[${i}]`));
 }
 
-function worldState(v: unknown, v3: boolean): WorldState {
+function worldState(v: unknown): WorldState {
   const o = obj(v, 'world');
   const revealed = arr(o.revealed, 'world.revealed').map((b, i) => {
     if (!BOSS_IDS.includes(b as BossId)) fail(`world.revealed[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
@@ -333,8 +343,6 @@ function worldState(v: unknown, v3: boolean): WorldState {
     return [count(pair[0], `world.depleted[${i}][0]`), num(pair[1], `world.depleted[${i}][1]`)];
   });
   const base = { revealed, looted: idList(o.looted, 'world.looted'), nests: idList(o.nests, 'world.nests'), vaults: idList(o.vaults, 'world.vaults'), summoned };
-  // v3 worlds had vault salvage on the surface: node indices moved underground, so depletion restarts.
-  if (v3) return { ...base, depleted: [], dungeonChests: [], cleared: [] };
   const dungeonChests = arr(o.dungeonChests, 'world.dungeonChests').map((k, i) => {
     if (typeof k !== 'string' || !/^\d+:\d+$/.test(k)) fail(`world.dungeonChests[${i}]`, '"poiId:room"');
     return k;
@@ -364,7 +372,7 @@ function pinList(v: unknown): MapPin[] {
   return pins;
 }
 
-const TIMED_IDS: TimedStatus[] = ['rested', 'poisoned', 'wet', 'antitox'];
+const TIMED_IDS: TimedStatus[] = ['morale', 'poisoned', 'wet', 'antitox'];
 
 function timedStatuses(v: unknown): Timed {
   const out: Timed = {};
@@ -392,9 +400,9 @@ function terrainEdits(v: unknown): SavedEdits {
   return saved;
 }
 
-// ---------- migration from v1 / v2 ----------
+// ---------- landing on a new world (saves before v5) ----------
 
-/** v1/v2 tools, mapped to the closest v3 gear. */
+/** v1/v2 tools, mapped to the closest current gear. */
 const OLD_TOOLS: Record<string, GearInstance['id']> = {
   multitool: 'multitool',
   ferrite_drill: 'mandible_pick',
@@ -415,53 +423,81 @@ function oldProgress(v: unknown): Progress {
   return { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: { hand: tools.indexOf(p.equipped) + 1 }, o2Tanks, nextUid: gear.length + 1 };
 }
 
-/** Old bases were laid out for the old terrain: rebuild them at ground level with full HP. */
-function oldPieces(v: unknown): SavedPiece[] {
-  return arr(v, 'pieces').map((p, i) => {
-    const piece = placed(p, `pieces[${i}]`);
-    return { ...piece, hp: PIECES[piece.kind].maxHp, y: null };
-  });
+/** Pieces that no longer exist, with what they cost to build. */
+const RETIRED_PIECES: Record<string, Cost> = {
+  torch: { sporewood: 1, resin: 1 },
+  brazier: { ferrite_bar: 2, carbon: 2 },
+};
+
+/** What fuel each old fuelled station held. */
+const OLD_FUEL: Record<string, Item> = { smelter: 'sporewood', furnace: 'carbon', heater: 'biomass' };
+
+/** Items held in an old piece's state, read leniently by field: crates, machine queues and output, fuel, stove food, ammo, crops. */
+function oldContents(v: unknown, path: string): Inventory {
+  if (v === undefined) return {};
+  const o = obj(v, path);
+  let inv: Inventory = {};
+  const put = (it: Item, n: number) => {
+    if (n > 0) inv = merge(inv, { [it]: n });
+  };
+  if (o.inventory !== undefined) inv = merge(inv, inventory(o.inventory, `${path}.inventory`));
+  if (o.output !== undefined) inv = merge(inv, inventory(o.output, `${path}.output`));
+  if (o.ammo !== undefined) inv = merge(inv, inventory(o.ammo, `${path}.ammo`));
+  if (o.queue !== undefined) arr(o.queue, `${path}.queue`).forEach((q, i) => put(item(q, `${path}.queue[${i}]`), 1));
+  if (o.slots !== undefined) arr(o.slots, `${path}.slots`).forEach((c, i) => put(item(obj(c, `${path}.slots[${i}]`).item, `${path}.slots[${i}].item`), 1));
+  if (typeof o.crop === 'string') put(item(o.crop, `${path}.crop`), 1);
+  const fuel = typeof o.kind === 'string' ? OLD_FUEL[o.kind] : undefined;
+  if (fuel && o.fuel !== undefined) put(fuel, count(o.fuel, `${path}.fuel`));
+  return inv;
 }
 
-function migrate(root: Record<string, unknown>): SaveData {
-  // v1 had a single queen flag; v2 a list of two bosses. Beating the old final boss finishes the new ladder too.
-  const queenDone = root.version === 1 ? root.queenDefeated === true : arr(root.bossesDefeated, 'bossesDefeated').includes('queen');
-  const motherDone = root.version === 2 && arr(root.bossesDefeated, 'bossesDefeated').includes('brood_mother');
-  const caches = root.version === 2
-    ? arr(root.caches, 'caches').map((c, i): DeathCache => {
-        const o = obj(c, `caches[${i}]`);
-        return { id: count(o.id, `caches[${i}].id`), ...point(o, `caches[${i}]`), inventory: inventory(o.inventory, `caches[${i}].inventory`), gear: [], equipped: {} };
-      })
-    : [];
+/**
+ * v5 brought power and sealed habitats, which old bases weren't built for: you land on a new world. The
+ * character comes along (gear, inventory, skills, stats); the old base's build costs and contents and any
+ * death caches wait in one salvage crate beside the pod.
+ */
+function landOnNewWorld(root: Record<string, unknown>): SaveData {
+  const legacy = root.version === 1 || root.version === 2;
+  const carried = legacy ? oldProgress(root.progress) : progress(root.progress);
+  let salvage: Inventory = {};
+  arr(root.pieces, 'pieces').forEach((p, i) => {
+    const o = obj(p, `pieces[${i}]`);
+    if (typeof o.kind !== 'string') fail(`pieces[${i}].kind`, 'a piece name');
+    const cost = o.kind in PIECES ? PIECES[o.kind as PieceKind].cost : RETIRED_PIECES[o.kind];
+    if (!cost) fail(`pieces[${i}].kind`, 'a known piece');
+    salvage = merge(merge(salvage, cost), oldContents(o.state, `pieces[${i}].state`));
+  });
+  let nextUid = carried.nextUid;
+  const gear: GearInstance[] = [];
+  arr(root.caches ?? [], 'caches').forEach((c, i) => {
+    const o = obj(c, `caches[${i}]`);
+    salvage = merge(salvage, inventory(o.inventory, `caches[${i}].inventory`));
+    // Gear in caches gets fresh uids after the carried ones.
+    if (o.gear !== undefined) for (const g of gearList(o.gear, `caches[${i}].gear`)) gear.push({ ...g, uid: nextUid++ });
+  });
+  const hasSalvage = Object.keys(salvage).length > 0 || gear.length > 0;
   return {
     version: SAVE_VERSION,
-    seed: num(root.seed, 'seed'),
-    player: { ...point(root.player, 'player'), y: null },
-    progress: oldProgress(root.progress),
-    skills: newSkills(),
-    pieces: oldPieces(root.pieces),
-    time: num(root.time, 'time'),
-    bossesDefeated: queenDone ? [...BOSS_IDS] : motherDone ? ['brood_mother'] : [],
-    caches,
-    foods: root.version === 2 ? foodList(root.foods) : [],
-    // The world is bigger now; old fog grids no longer line up.
+    // A new world, but still derived from the old one.
+    seed: (Math.abs(Math.floor(num(root.seed, 'seed'))) * 7919 + 104729) % 1_000_000_007,
+    player: { x: 0, y: null, z: SPAWN_Z },
+    progress: { ...carried, nextUid },
+    skills: legacy ? newSkills() : skills(root.skills),
+    pieces: [],
+    time: NEW_WORLD_TIME,
+    bossesDefeated: [],
+    caches: hasSalvage ? [{ id: 1, ...SALVAGE_SPOT, inventory: salvage, gear, equipped: {} }] : [],
+    foods: [],
     explored: '',
-    stats: root.version === 2 ? statsOf(root.stats) : { deaths: 0, kills: 0, crafted: 0 },
-    // A finished old game has seen every lair.
+    stats: root.version === 1 ? { deaths: 0, kills: 0, crafted: 0 } : statsOf(root.stats),
     ...emptyExtras(),
-    world: { ...NEW_WORLD, revealed: queenDone ? [...BOSS_IDS] : [] },
   };
 }
 
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
-  if (root.version === 1) {
-    if (typeof root.queenDefeated !== 'boolean') fail('queenDefeated', 'a boolean');
-    return migrate(root);
-  }
-  if (root.version === 2) return migrate(root);
-  // v3 is v4 without terrain edits.
-  if (root.version !== 3 && root.version !== SAVE_VERSION) fail('version', `1, 2, 3 or ${SAVE_VERSION}`);
+  if (root.version === 1 || root.version === 2 || root.version === 3 || root.version === 4) return landOnNewWorld(root);
+  if (root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -499,7 +535,7 @@ export function parseSave(json: string): SaveData {
     foods: foodList(root.foods),
     explored: explored(root.explored),
     stats: statsOf(root.stats),
-    world: worldState(root.world, root.version === 3),
+    world: worldState(root.world),
     tamed: tamedList(root.tamed),
     pins: pinList(root.pins),
     hints: arr(root.hints, 'hints').map((h, i) => {
@@ -508,6 +544,6 @@ export function parseSave(json: string): SaveData {
     }),
     statuses: timedStatuses(root.statuses),
     spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
-    terrain: root.version === 3 ? { d: [], p: [] } : terrainEdits(root.terrain),
+    terrain: terrainEdits(root.terrain),
   };
 }

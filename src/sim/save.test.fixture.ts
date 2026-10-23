@@ -1,4 +1,4 @@
-// A complete, valid v4 save used by several tests.
+// A complete, valid current-version save used by several tests.
 import { SAVE_VERSION, type SaveData } from './save';
 import { encodeExplored, newExplored } from './explore';
 import { newSkills } from './skills';
@@ -18,7 +18,10 @@ const good: SaveData = {
   pieces: [
     { kind: 'wall', x: 1, z: 2, rot: 1, hp: 150, y: 2.8 },
     { kind: 'door', x: 3, z: 2, rot: 1, hp: 150, y: 0, open: true },
-    { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['ferrite'], fuel: 3, timer: 2, output: { ferrite_bar: 1 } } },
+    { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['ferrite'], fuel: 0, timer: 2, output: { ferrite_bar: 1 } } },
+    { kind: 'battery', x: 5, z: 7, rot: 0, hp: 120, y: 0, state: { kind: 'battery', charge: 600 } },
+    { kind: 'biomass_burner', x: 7, z: 7, rot: 0, hp: 150, y: 0, state: { kind: 'burner', fuel: 4, burn: 12 } },
+    { kind: 'airlock', x: 3, z: 4, rot: 1, hp: 200, y: 0, open: true },
     { kind: 'chest', x: 7, z: 5, rot: 0, hp: 100, y: 0, state: { kind: 'chest', inventory: { biomass: 9 } } },
     { kind: 'portal', x: 9, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'portal', tag: 'home' } },
   ],
@@ -32,7 +35,7 @@ const good: SaveData = {
   tamed: [{ kind: 'drifter', x: 3, z: 4, saddled: false, stars: 1, fed: 100 }, { kind: 'tusker', x: 5, z: 4, saddled: true, stars: 0, fed: 0 }],
   pins: [{ x: 10, z: 20, label: 'iron' }],
   hints: ['start'],
-  statuses: { rested: 300 },
+  statuses: { morale: 300 },
   spawn: { x: 4, z: 5 },
   terrain: { d: [1000, -20, 1001, 7], p: [1000] },
 };

@@ -1,4 +1,5 @@
-// Timed processing stations (smelter, kiln, blast furnace, fermenter, stove), plots and chests. Pure.
+// Timed processing stations (smelter, kiln, blast furnace, fermenter, stove), plots, chests, and the state of
+// power pieces (burners, batteries). Machines run only while their power network feeds them. Pure.
 import { add, count, type Inventory, type Item } from './items';
 
 // ---------- processors: smelter, kiln, blast furnace, fermenter ----------
@@ -9,7 +10,7 @@ export interface ProcessorDef {
   name: string;
   /** Input → output and how many each input makes. */
   recipes: Partial<Record<Item, [Item, number]>>;
-  /** Burned once per input; null runs without fuel. */
+  /** Consumed once per input on top of power (the furnace's carbon flux); null needs only power. */
   fuel: Item | null;
   seconds: number;
   maxQueue: number;
@@ -18,12 +19,12 @@ export interface ProcessorDef {
 
 export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   smelter: {
-    name: 'Smelter', fuel: 'sporewood', seconds: 15, maxQueue: 10, maxFuel: 20,
+    name: 'Smelter', fuel: null, seconds: 15, maxQueue: 10, maxFuel: 0,
     recipes: { ferrite: ['ferrite_bar', 1], stannite: ['stannite_bar', 1], salvage: ['ironite', 1] },
   },
   // Charring sporewood makes the carbon a blast furnace burns.
   kiln: { name: 'Kiln', fuel: null, seconds: 8, maxQueue: 20, maxFuel: 0, recipes: { sporewood: ['carbon', 1] } },
-  // Argentite melts only in a blast furnace fed with carbon.
+  // Argentite melts only in a blast furnace, with carbon as flux.
   furnace: { name: 'Blast Furnace', fuel: 'carbon', seconds: 20, maxQueue: 10, maxFuel: 20, recipes: { argentite_ore: ['argentite', 1] } },
   fermenter: {
     name: 'Fermenter', fuel: null, seconds: 90, maxQueue: 3, maxFuel: 0,
@@ -54,9 +55,16 @@ export function canProcess(kind: ProcessorKind, item: Item): boolean {
   return item in PROCESSORS[kind].recipes;
 }
 
-export function stepProcessor(s: ProcessorState, dt: number): ProcessorState {
+/** Has work and flux to do it with: it draws power. */
+export function processorBusy(s: ProcessorState): boolean {
+  return s.queue.length > 0 && (PROCESSORS[s.kind].fuel === null || s.fuel > 0);
+}
+
+/** Advance a machine; without power it holds its progress. */
+export function stepProcessor(s: ProcessorState, dt: number, powered: boolean): ProcessorState {
   const def = PROCESSORS[s.kind];
   const fuelled = (fuel: number) => def.fuel === null || fuel > 0;
+  if (!powered) return s;
   if (s.queue.length === 0 || !fuelled(s.fuel)) return s.timer === 0 ? s : { ...s, timer: 0 };
   let timer = s.timer + dt;
   let { queue, fuel, output } = s;
@@ -159,36 +167,38 @@ export function transfer(
   return { ok: true, from: nextFrom, to: add(to, item, qty) };
 }
 
-// ---------- heater ----------
+// ---------- power pieces ----------
 
-export const HEATER_FUEL: Item = 'biomass';
-export const HEATER_MAX_FUEL = 20;
+export const BURNER_FUEL: Item = 'biomass';
+export const BURNER_MAX_FUEL = 20;
 /** One unit of biomass burns this long. */
-export const HEATER_BURN_SECONDS = 60;
+export const BURNER_BURN_SECONDS = 45;
 
-export interface HeaterState {
-  kind: 'heater';
+export interface BurnerState {
+  kind: 'burner';
   fuel: number;
   /** Seconds left on the unit currently burning. */
   burn: number;
 }
 
-export function newHeater(): HeaterState {
-  return { kind: 'heater', fuel: 2, burn: 0 };
+export function burnerLit(b: BurnerState): boolean {
+  return b.burn > 0 || b.fuel > 0;
 }
 
-export function heaterLit(h: HeaterState): boolean {
-  return h.burn > 0 || h.fuel > 0;
-}
-
-export function stepHeater(h: HeaterState, dt: number): HeaterState {
-  let { fuel, burn } = h;
+export function stepBurner(b: BurnerState, dt: number): BurnerState {
+  let { fuel, burn } = b;
   burn -= dt;
   while (burn <= 0 && fuel > 0) {
     fuel -= 1;
-    burn += HEATER_BURN_SECONDS;
+    burn += BURNER_BURN_SECONDS;
   }
-  return { ...h, fuel, burn: Math.max(0, burn) };
+  return { ...b, fuel, burn: Math.max(0, burn) };
+}
+
+export interface BatteryState {
+  kind: 'battery';
+  /** Stored energy, kJ. */
+  charge: number;
 }
 
 // ---------- grow plot ----------
@@ -296,7 +306,7 @@ export interface SledState {
   heading: number;
 }
 
-export type PieceState = ProcessorState | StoveState | ChestState | HeaterState | PlotState | PortalState | SledState | TurretState;
+export type PieceState = ProcessorState | StoveState | ChestState | BurnerState | BatteryState | PlotState | PortalState | SledState | TurretState;
 
 /** The state a freshly built piece starts with, or undefined for stateless pieces. */
 export function initialState(kind: string): PieceState | undefined {
@@ -307,11 +317,33 @@ export function initialState(kind: string): PieceState | undefined {
     case 'fermenter': return newProcessor('fermenter');
     case 'stove': return newStove();
     case 'chest': return newChest();
-    case 'heater': return newHeater();
+    case 'biomass_burner': return { kind: 'burner', fuel: 2, burn: 0 };
+    case 'battery': return { kind: 'battery', charge: 0 };
     case 'grow_plot': return newPlot();
     case 'portal': return { kind: 'portal', tag: '' };
     case 'turret': return { kind: 'turret', ammo: {} };
     case 'sled': return { kind: 'sled', heading: 0 };
     default: return undefined;
   }
+}
+
+/** Items a piece holds (crate contents, machine input, flux and output, stove food, burner fuel, a planted seed). */
+export function stateContents(s: PieceState | undefined): Inventory {
+  let inv: Inventory = {};
+  const put = (item: Item, n: number) => {
+    if (n > 0) inv = add(inv, item, n);
+  };
+  if (!s) return inv;
+  if (s.kind === 'chest') for (const [item, n] of Object.entries(s.inventory) as [Item, number][]) put(item, n);
+  if (isProcessor(s)) {
+    for (const input of s.queue) put(input, 1);
+    const fuel = PROCESSORS[s.kind].fuel;
+    if (fuel) put(fuel, s.fuel);
+    for (const [item, n] of Object.entries(s.output) as [Item, number][]) put(item, n);
+  }
+  if (s.kind === 'stove') for (const c of s.slots) put(c.item, 1);
+  if (s.kind === 'burner') put(BURNER_FUEL, s.fuel);
+  if (s.kind === 'turret') for (const [item, n] of Object.entries(s.ammo) as [Item, number][]) put(item, n);
+  if (s.kind === 'plot' && s.crop) put(s.crop, 1);
+  return inv;
 }

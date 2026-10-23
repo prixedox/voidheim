@@ -45,9 +45,9 @@ describe('building sets', () => {
   });
 
   it('new comfort groups count once each', () => {
-    const pieces = (['chair', 'rug', 'trophy_stand', 'armor_stand', 'torch', 'lamp'] as PieceKind[]).map((kind, i) => ({ kind, x: i, z: 0, rot: 0 }));
-    // seat, rug, display (stands share it), light (torch and lamp share it).
-    expect(comfortLevel(pieces, 0, 0)).toBe(1 + 4);
+    const pieces = (['chair', 'rug', 'trophy_stand', 'armor_stand', 'lamp', 'lamp'] as PieceKind[]).map((kind, i) => ({ kind, x: i, z: 0, rot: 0 }));
+    // seat, rug, display (stands share it), light (two lamps count once).
+    expect(comfortLevel(pieces)).toBe(1 + 4);
   });
 });
 
