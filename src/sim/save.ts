@@ -154,8 +154,20 @@ function inventory(v: unknown, path: string): Inventory {
   return inv;
 }
 
+/** Weapons retired in 4.6 (too close to Valheim's), and what each became. */
+const RETIRED_GEAR: Record<string, GearInstance['id']> = {
+  chitin_knife: 'shard_club',
+  duralloy_knife: 'duralloy_blade',
+  argentite_knife: 'argentite_blade',
+  duralloy_battleaxe: 'duralloy_mace',
+  shock_knuckles: 'duralloy_mace',
+};
+
 function gearInstance(v: unknown, path: string): GearInstance {
-  const o = obj(v, path);
+  const raw = obj(v, path);
+  // A retired weapon comes back as its replacement, at full durability.
+  const retired = typeof raw.id === 'string' ? RETIRED_GEAR[raw.id] : undefined;
+  const o = retired ? { ...raw, id: retired, durability: maxDurability(GEAR[retired], count(raw.quality, `${path}.quality`)) } : raw;
   if (typeof o.id !== 'string' || !isGear(o.id)) fail(`${path}.id`, 'known gear');
   const def = GEAR[o.id];
   const quality = count(o.quality, `${path}.quality`);

@@ -72,11 +72,11 @@ describe('save migration', () => {
   it('older saves without the new skills or tamed kinds still load', async () => {
     const { default: fixture } = await import('./save.test.fixture');
     const old = JSON.parse(JSON.stringify(fixture));
-    delete old.skills.knives;
+    delete old.skills.polearms;
     delete old.skills.sneak;
     old.tamed = [{ x: 1, z: 2, stars: 0, fed: 5 }];
     const s = parseSave(JSON.stringify(old));
-    expect(s.skills.knives).toBe(0);
+    expect(s.skills.polearms).toBe(0);
     expect(s.tamed[0]).toEqual({ kind: 'drifter', x: 1, z: 2, saddled: false, stars: 0, fed: 5 });
   });
 });

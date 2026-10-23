@@ -32,16 +32,19 @@ const C = [10, 20, 30, 50, 70];
 
 export const TECH = {
   // Weapons
-  improvised_arms: n('Improvised Arms', 'weapons', 0, 0, [], ['shard_club', 'flint_spear', 'chitin_knife']),
+  improvised_arms: n('Improvised Arms', 'weapons', 0, 0, [], ['shard_club', 'flint_spear']),
   bolt_caster: n('Bolt Caster', 'weapons', 0, C[0], ['improvised_arms'], ['bolt_caster', 'flint_bolt']),
-  duralloy_edges: n('Duralloy Edges', 'weapons', 1, C[1], ['improvised_arms', 'alloys'], ['duralloy_blade', 'duralloy_knife', 'duralloy_mace']),
-  heavy_duralloy: n('Heavy Duralloy', 'weapons', 1, C[1], ['duralloy_edges'], ['duralloy_battleaxe', 'shock_knuckles', 'duralloy_buckler']),
+  duralloy_edges: n('Duralloy Edges', 'weapons', 1, C[1], ['improvised_arms', 'alloys'], ['duralloy_blade', 'duralloy_mace']),
+  heavy_duralloy: n('Duralloy Buckler', 'weapons', 1, C[1], ['duralloy_edges'], ['duralloy_buckler']),
+  plasma_pistol: n('Plasma Pistol', 'weapons', 1, C[1], ['bolt_caster', 'alloys'], ['plasma_pistol']),
+  beam_cutter: n('Beam Cutter', 'weapons', 2, C[2], ['plasma_pistol', 'ironite_tools'], ['beam_cutter']),
+  arc_rifle: n('Arc Rifle', 'weapons', 3, C[3], ['beam_cutter', 'blast_furnace'], ['arc_rifle']),
   mycelial_maul: n('Mycelial Maul', 'weapons', 1, C[1], ['duralloy_edges'], ['mycelial_maul']),
   ironite_arms: n('Ironite Arms', 'weapons', 2, C[2], ['duralloy_edges', 'ironite_tools'], ['ironite_sword', 'ironite_maul', 'ironite_lance']),
   polearms_bows: n('Polearms and Crossbows', 'weapons', 2, C[2], ['ironite_arms', 'bolt_caster'], ['ironite_atgeir', 'ironite_crossbow', 'ironite_bolt']),
   sentinel_harpoon: n('Sentinel Harpoon', 'weapons', 2, C[2], ['ironite_arms'], ['sentinel_harpoon']),
   tower_shield: n('Tower Shield', 'weapons', 2, C[2], ['heavy_duralloy', 'ironite_arms'], ['tower_shield']),
-  argentite_arms: n('Argentite Arms', 'weapons', 3, C[3], ['ironite_arms', 'blast_furnace'], ['argentite_blade', 'argentite_knife', 'fang_blade']),
+  argentite_arms: n('Argentite Arms', 'weapons', 3, C[3], ['ironite_arms', 'blast_furnace'], ['argentite_blade', 'fang_blade']),
   void_weapons: n('Void Weapons', 'weapons', 4, C[4], ['argentite_arms', 'crystal_forge'], ['crystal_lance', 'void_blade', 'tyrant_aegis']),
   // Suit
   hide_lining: n('Hide Suit Lining', 'suit', 0, 0, [], ['hide_hood', 'hide_vest', 'hide_leggings', 'hide_cape']),
@@ -210,7 +213,7 @@ export function scan(r: Research, t: ScanTarget): { research: Research; gained: 
 
 /** An Apex's sample, uploaded when it dies. */
 export function apexSample(boss: BossId): number {
-  return 160 + 60 * BOSS_IDS.indexOf(boss);
+  return 180 + 60 * BOSS_IDS.indexOf(boss);
 }
 
 /** Specimens a Lab can take apart for data: creature specimens, and the relics bosses used to be summoned with. */

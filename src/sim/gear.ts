@@ -39,10 +39,13 @@ export interface GearDef {
   effect?: GearEffect;
   /** Movement speed modifier while worn (heavy armor is negative). */
   speed?: number;
-  /** Seconds between swings, as a multiple of the default (knives are quick, crossbows slow). */
+  /** Seconds between swings, as a multiple of the default (crossbows are slow). */
   attackSpeed?: number;
-  /** Damage multiplier on an unaware creature (default 3). */
-  backstab?: number;
+  /**
+   * Energy weapons heat up instead of using ammo: `heat` per shot (per second for a beam). `bolt` fires a
+   * plasma bolt, `arc` a bolt that jumps to a second target, `beam` a continuous cutting beam that also mines.
+   */
+  energy?: { kind: 'bolt' | 'arc' | 'beam'; heat: number };
   /** Heavy attack throws it; it lands where it hits, to be picked up again. */
   throwable?: true;
 }
@@ -64,9 +67,10 @@ const GEAR_TABLE = {
     damage: { blunt: 14 }, skill: 'clubs', stamina: 7, range: 2.5, block: 6, parry: 2, heavy: { mult: 2.5, stamina: 20 } }),
   flint_spear: hand({ name: 'Flint Spear', weight: 2, durability: 100, description: 'Pierce. Long reach.',
     damage: { pierce: 15 }, skill: 'spears', stamina: 7, range: 3.2, block: 4, parry: 1.5, heavy: { mult: 2, stamina: 18 }, throwable: true }),
-  chitin_knife: hand({ name: 'Chitin Knife', weight: 0.5, durability: 100, description: 'Quick slash. Six times the damage on a creature that hasn\'t noticed you.',
-    damage: { slash: 9 }, skill: 'knives', stamina: 4, range: 2, block: 3, parry: 2, attackSpeed: 0.6, backstab: 6, heavy: { mult: 2, stamina: 12 } }),
   hide_cape: { name: 'Hide Mantle', slot: 'back', weight: 1, durability: 200, maxQuality: 1, description: 'Light and warm enough: +5 % speed.', speed: 0.05 },
+  plasma_pistol: hand({ name: 'Plasma Pistol', weight: 1, durability: 200,
+    description: 'Fast plasma bolts. No ammo: it heats with each shot and must cool if it overheats.',
+    damage: { plasma: 16 }, skill: 'ranged', stamina: 0, range: 50, attackSpeed: 0.45, energy: { kind: 'bolt', heat: 11 } }),
   bolt_caster: hand({ name: 'Bolt Caster', weight: 2, durability: 100, twoHanded: true, description: 'Fires bolts. Two-handed.',
     damage: { pierce: 18 }, skill: 'ranged', stamina: 5, range: 60, ammo: ['ironite_bolt', 'flint_bolt'] }),
   hide_hood: armor('head', 'Hide Hood', 2, 1, 200),
@@ -86,13 +90,6 @@ const GEAR_TABLE = {
   mycelial_maul: hand({ name: 'Mycelial Maul', weight: 5, durability: 240, twoHanded: true,
     description: 'Grown around a Warden Heart. Two-handed blunt; heavy attack bursts all around you.',
     damage: { blunt: 40, toxin: 8 }, skill: 'clubs', stamina: 12, range: 2.8, block: 14, parry: 1.5, heavy: { mult: 1.8, stamina: 28, aoe: 4 } }),
-  duralloy_knife: hand({ name: 'Duralloy Knife', weight: 0.6, durability: 160, description: 'Quick slash; deadly from behind.',
-    damage: { slash: 22 }, skill: 'knives', stamina: 4, range: 2, block: 4, parry: 2, attackSpeed: 0.6, backstab: 6, heavy: { mult: 2, stamina: 12 } }),
-  duralloy_battleaxe: hand({ name: 'Duralloy Splitter', weight: 4, durability: 220, twoHanded: true, description: 'Two-handed slash; heavy attack cleaves all around. Fells trees too.',
-    damage: { slash: 40 }, skill: 'axes', stamina: 12, range: 2.8, block: 12, parry: 1.5, heavy: { mult: 1.5, stamina: 26, aoe: 3.5 },
-    harvest: { chop: { tier: 1, power: 35 } } }),
-  shock_knuckles: hand({ name: 'Shock Knuckles', weight: 1, durability: 180, description: 'Fists with a charge in them: blunt + plasma, very fast.',
-    damage: { blunt: 16, plasma: 6 }, skill: 'fists', stamina: 4, range: 1.8, block: 6, parry: 2, attackSpeed: 0.55, heavy: { mult: 2.2, stamina: 14 } }),
   spore_cape: { name: 'Spore Mantle', slot: 'back', weight: 1, durability: 250, maxQuality: 1, description: 'Woven mycelium filters the air: no Poisoned from fumes.', effect: 'filter' },
   duralloy_buckler: { name: 'Duralloy Buckler', slot: 'offhand', weight: 3, durability: 200, maxQuality: 4,
     description: 'Small shield. Great parry.', block: 25, parry: 2.5 },
@@ -110,6 +107,9 @@ const GEAR_TABLE = {
     damage: { pierce: 50 }, skill: 'spears', stamina: 9, range: 3.4, block: 10, parry: 1.5, heavy: { mult: 2, stamina: 20 }, throwable: true }),
   ironite_atgeir: hand({ name: 'Ironite Arc Lance', weight: 4, durability: 260, twoHanded: true, description: 'Two-handed polearm; heavy attack sweeps a full circle.',
     damage: { pierce: 48 }, skill: 'polearms', stamina: 10, range: 3.4, block: 14, parry: 1.5, heavy: { mult: 1.3, stamina: 24, aoe: 4.5 } }),
+  beam_cutter: hand({ name: 'Beam Cutter', weight: 2, durability: 300, twoHanded: true,
+    description: 'Hold to cut: a plasma beam that burns creatures and mines ore up to tier 2. Heats while it fires.',
+    damage: { plasma: 30 }, skill: 'ranged', stamina: 0, range: 12, energy: { kind: 'beam', heat: 32 }, harvest: { mine: { tier: 2, power: 26 } } }),
   ironite_crossbow: hand({ name: 'Ironite Crossbow', weight: 3, durability: 250, twoHanded: true, description: 'Slow, heavy-hitting bolts. Two-handed.',
     damage: { pierce: 45 }, skill: 'ranged', stamina: 3, range: 60, attackSpeed: 1.8, ammo: ['ironite_bolt', 'flint_bolt'] }),
   sentinel_harpoon: hand({ name: 'Sentinel Harpoon', weight: 3, durability: 280, description: 'Pierce + toxin, driven by a Sentinel Core. Longest reach.',
@@ -130,9 +130,10 @@ const GEAR_TABLE = {
     damage: { slash: 55, frost: 25 }, skill: 'blades', stamina: 8, range: 2.6, block: 18, parry: 2, heavy: { mult: 2.5, stamina: 20 } }),
   fang_blade: hand({ name: 'Fang Blade', weight: 1.2, durability: 320, description: 'The Matriarch\'s fang on an argentite hilt. Fast slash + frost.',
     damage: { slash: 60, frost: 35 }, skill: 'blades', stamina: 7, range: 2.6, block: 18, parry: 2.5, heavy: { mult: 2.5, stamina: 18 } }),
-  argentite_knife: hand({ name: 'Argentite Knife', weight: 0.6, durability: 260, description: 'Slash + frost; deadly from behind.',
-    damage: { slash: 38, frost: 12 }, skill: 'knives', stamina: 4, range: 2, block: 6, parry: 2.5, attackSpeed: 0.6, backstab: 6, heavy: { mult: 2, stamina: 12 } }),
   pelt_cape: { name: 'Pelt Mantle', slot: 'back', weight: 1.5, durability: 300, maxQuality: 1, description: 'Frost pelt: no Freezing.', effect: 'thermal' },
+  arc_rifle: hand({ name: 'Arc Rifle', weight: 3, durability: 300, twoHanded: true,
+    description: 'A heavy plasma bolt whose arc jumps to a second creature nearby. Heats fast.',
+    damage: { plasma: 46 }, skill: 'ranged', stamina: 0, range: 60, attackSpeed: 1.1, energy: { kind: 'arc', heat: 26 } }),
   argentite_pick: hand({ name: 'Argentite Pick', weight: 3, durability: 300, description: 'Mines void crystal.',
     damage: { pierce: 26 }, skill: 'clubs', stamina: 8, range: 2.5, harvest: { mine: { tier: 4, power: 50 } } }),
   thermal_cloak: { name: 'Thermal Cloak', slot: 'utility', weight: 1, durability: 400, maxQuality: 1,

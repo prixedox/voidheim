@@ -7,6 +7,7 @@ import { NODE_DEFS } from '../sim/nodes';
 import { POI_NAMES } from '../sim/poi';
 import { inPocket } from '../sim/dungeon';
 import type { Game } from './game';
+import type { Enemy } from './enemies';
 
 export const SUIT_ENERGY = 100;
 const REGEN = 12;
@@ -15,6 +16,7 @@ const REGEN_DELAY = 1;
 const JET_THRUST = 28;
 const JET_DRAIN = 26;
 const JET_MAX_RISE = 7;
+const DASH_COST = 20;
 const GRAPPLE_RANGE = 20;
 const GRAPPLE_SPEED = 16;
 const GRAPPLE_COST = 22;
@@ -56,7 +58,8 @@ export class Suit {
   energy = SUIT_ENERGY;
   private pause = 0;
   private scanCd = 0;
-  private grapple: { target: THREE.Vector3; t: number } | null = null;
+  /** The hook's anchor, and the creature it's sunk into for a grapple strike. */
+  private grapple: { target: THREE.Vector3; t: number; strike: Enemy | null } | null = null;
   private readonly rope: THREE.Line;
   private readonly pings: Ping[] = [];
 
@@ -86,7 +89,20 @@ export class Suit {
     if (!this.spend(JET_DRAIN * dt)) return;
     g.velY += JET_THRUST * dt;
     if (Math.random() < dt * 30) g.fx.puff(g.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Color(0.9, 0.7, 0.5), 1, 0.5);
-    g.hint('jetpack', 'Jetpack: hold Space in the air. It drains the suit cell (cyan bar); the cell refills when you stop.');
+    g.hint('jetpack', 'Jetpack: hold Space in the air; F in the air dashes. Both drain the suit cell (cyan bar), which refills when you stop.');
+  }
+
+  /** A jetpack dash in the air (the dodge key). False if there's no jetpack or not enough cell. */
+  dash(): boolean {
+    const g = this.g;
+    if (!hasModule(g.progress, 'jetpack') || g.director.ion) return false;
+    if (!this.spend(DASH_COST)) {
+      g.hud.message('Suit cell too low to dash.');
+      return false;
+    }
+    g.velY = Math.max(g.velY, 1.5);
+    g.fx.puff(g.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), new THREE.Color(0.9, 0.7, 0.5), 3, 0.8);
+    return true;
   }
 
   /** Fire the grapple at what the camera aims at. */
@@ -97,6 +113,25 @@ export class Suit {
     const dir = new THREE.Vector3();
     g.camera.getWorldDirection(dir);
     const from = g.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+    // A creature on the line: the hook bites and the pull ends in a strike.
+    let prey: Enemy | null = null;
+    let preyT = GRAPPLE_RANGE;
+    for (const e of g.enemies.list) {
+      if (e.tamed) continue;
+      const c = new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.5, e.z);
+      const t = c.clone().sub(from).dot(dir);
+      if (t < 1 || t > preyT) continue;
+      if (from.clone().addScaledVector(dir, t).distanceTo(c) < e.def.radius + 0.6) {
+        prey = e;
+        preyT = t;
+      }
+    }
+    if (prey) {
+      if (!this.spend(GRAPPLE_COST)) return g.hud.message('Suit cell too low to fire the grapple.');
+      this.grapple = { target: new THREE.Vector3(prey.x, prey.obj.position.y, prey.z), t: 0, strike: prey };
+      g.play('shoot');
+      return;
+    }
     const p = new THREE.Vector3();
     for (let d = 1; d <= GRAPPLE_RANGE; d += 0.4) {
       p.copy(from).addScaledVector(dir, d);
@@ -104,7 +139,7 @@ export class Suit {
       if (p.y > ground) continue;
       if (!this.spend(GRAPPLE_COST)) return g.hud.message('Suit cell too low to fire the grapple.');
       p.y = ground;
-      this.grapple = { target: p.clone(), t: 0 };
+      this.grapple = { target: p.clone(), t: 0, strike: null };
       g.play('shoot');
       return;
     }
@@ -117,11 +152,15 @@ export class Suit {
     const gr = this.grapple;
     if (!gr) return false;
     gr.t += dt;
+    // A hooked creature drags the anchor with it.
+    if (gr.strike && g.enemies.list.includes(gr.strike)) gr.target.set(gr.strike.x, gr.strike.obj.position.y, gr.strike.z);
     const to = gr.target.clone().sub(g.pos).add(new THREE.Vector3(0, 0.2, 0));
     const d = to.length();
-    if (d < 1.2 || gr.t > 2) {
+    const arrive = gr.strike ? gr.strike.def.radius + 1.3 : 1.2;
+    if (d < arrive || gr.t > 2) {
       this.grapple = null;
       this.rope.visible = false;
+      if (gr.strike && d < arrive && g.enemies.list.includes(gr.strike)) g.grappleStrike(gr.strike);
       // A small hop so you land on the ledge rather than slide off it.
       g.velY = 3;
       return false;

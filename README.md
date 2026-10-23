@@ -74,14 +74,20 @@ Beyond the wastes the void storm tears at anything that wanders in.
 - **Companions**: tame a Drifter (glowberries), Bog Strider (tubers), Tusker (frostcap) or Dune Runner (ember
   peppers) by feeding it while it's calm. Fed companions fight anything hostile near them and forage into a
   Storage Crate within 25 m every 90 s. Only the Dune Runner takes a Saddle and a rider (W/S, A/D, E off).
-- **Weapons**: knives (fast, 6× backstab), the Duralloy Splitter (cleaves all around, fells trees), the
-  Ironite Arc Lance (sweeps a full circle), the Ironite Crossbow, Shock Knuckles, and spears you can throw
-  (heavy attack; pick them up where they land).
+- **Melee**: blades, maces and mauls (hammers), spears you can throw (heavy attack; pick them up where they
+  land), the Ironite Arc Lance (sweeps a full circle) and shields. Parry stays king.
+- **Energy weapons** heat up instead of using ammo (orange bar; overheat and they vent down to a third before
+  firing again): the **Plasma Pistol** (fast bolts), the **Beam Cutter** (hold to cut — it burns creatures and
+  mines ore up to tier 2) and the **Arc Rifle** (a heavy bolt that jumps to a second creature). The Bolt Caster
+  and Ironite Crossbow still shoot bolts.
+- **Aerial moves**: with a jetpack, F in the air is a dash; the grapple (R) fired at a creature pulls you in
+  for a heavy, staggering **grapple strike**. Near void crystal fields gravity drops to under half: you jump
+  more than twice as high and fall slowly.
 - **Mantles** go in their own slot: hide (+5 % speed), spore (no fumes), pelt (no freezing), shard (+30 % stamina
   regen). A **full armour set** adds a bonus (shown in the inventory).
 - **Sneaking**: Ctrl crouches. Creatures see you in front from far off, but only hear you close behind them —
   much closer when you crouch — and dungeon and ruin guards doze until something wakes them. Hit a creature
-  that hasn't noticed you for a **backstab** (3×, knives 6×).
+  that hasn't noticed you for a **backstab** (3×).
 
 ## Building
 
@@ -196,7 +202,8 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Sky**: a ringed gas giant hangs in the north-west, two moons cross the sky, the big one eclipses the sun
   every fifth day at noon, and auroras ripple over the cold north at night. Ground cover glows after dark.
 
-Progress autosaves to localStorage. Saves from before 4.1 land on a new world: your character, gear, inventory and
+Progress autosaves to localStorage. Knives, the Splitter and Shock Knuckles were retired in 4.6; saves carrying
+them get a blade or a mace instead. Saves from before 4.1 land on a new world: your character, gear, inventory and
 skills come along, and the old base's materials wait in a salvage crate beside the pod.
 
 ## Code layout

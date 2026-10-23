@@ -6,10 +6,8 @@ export const SKILLS = {
   spears: 'Spears',
   ranged: 'Ranged',
   blocking: 'Blocking',
-  knives: 'Knives',
   polearms: 'Polearms',
   axes: 'Axes',
-  fists: 'Fists',
   sneak: 'Sneak',
 } as const;
 

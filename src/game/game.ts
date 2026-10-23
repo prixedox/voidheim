@@ -44,6 +44,7 @@ import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
 import { Haulers } from './haulers';
 import { Suit, SUIT_ENERGY } from './suit';
+import { coldHeat, coolHeat, fireHeat, type Heat } from '../sim/heat';
 import { EventDirector } from './director';
 import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
 import { PilotPose } from './pose';
@@ -212,6 +213,10 @@ export class Game {
   private exploreTimer = 0;
   private resonatorTimer = 0;
   private exhaustedMsgAt = -10;
+  /** The hand weapon's heat (energy weapons). */
+  heat: Heat = coldHeat();
+  /** This frame's step, for things that act per frame from event handlers (a held beam). */
+  private frameDt = 0;
   private wasNight: boolean;
   private panelRefresh = 0;
   craftTab: CraftTab = 'craft';
@@ -402,6 +407,9 @@ export class Game {
 
   private update(dt: number): void {
     this.time += dt;
+    this.frameDt = dt;
+    // A held beam keeps firing, so it doesn't cool while it does.
+    if (!(this.mouseDown && GEAR[this.weapon()?.id ?? 'multitool'].energy?.kind === 'beam')) this.heat = coolHeat(this.heat, dt);
     if (this.deadFor !== null) {
       this.deadFor -= dt;
       if (this.deadFor <= 0) this.respawn();
@@ -543,7 +551,7 @@ export class Game {
     }
 
     this.suit.thrust(dt);
-    this.velY -= GRAVITY * dt;
+    this.velY -= GRAVITY * this.world.gravityAt(this.pos.x, this.pos.z) * dt;
     this.pos.y += this.velY * dt;
     const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
     const wasAirborne = !this.grounded;
@@ -571,7 +579,7 @@ export class Game {
   private loopClip(moving: boolean, sprinting: boolean, move: THREE.Vector3): LoopClip {
     if (!moving) {
       const def = this.weapon() ? GEAR[(this.weapon() as GearInstance).id] : null;
-      return def?.ammo ? 'idle_gun' : def?.damage ? 'idle_armed' : 'idle';
+      return def?.ammo || def?.energy ? 'idle_gun' : def?.damage ? 'idle_armed' : 'idle';
     }
     if (sprinting) return 'run';
     // The body faces where it walks unless blocking; then the step's direction relative to the body picks the clip.
@@ -817,6 +825,7 @@ export class Game {
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
     if (spire) this.hint('spire', 'A Signal Relay. Read it [E] to mark a boss lair on your map.');
+    if (this.world.gravityAt(this.pos.x, this.pos.z) < 1) this.hint('lowgrav', 'Low gravity: void crystal fields pull less. You jump much further here, and fall slowly.');
     const den = BOSS_IDS.find((b) => !this.bossesDefeated.includes(b) && Math.hypot(this.world.lairs[b].x - this.pos.x, this.world.lairs[b].z - this.pos.z) < APEX_WAKE + 10);
     if (den) this.hint('apex', `Apex territory: the ${BOSS_INFO[den].name} hunts here. Its sample, uploaded when it dies, unlocks the next tier of research.`);
     const drifter = this.enemies.list.find((e) => e.kind === 'drifter' && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 20);
@@ -826,6 +835,8 @@ export class Game {
   updateHud(breathable: boolean, biome: Biome): void {
     this.hud.vitals(this.vitals, breathable);
     this.hud.setSuitEnergy(this.suit.hasEnergyUse(), this.suit.energy, SUIT_ENERGY);
+    const held = this.weapon();
+    this.hud.setHeat(held !== null && GEAR[held.id].energy !== undefined, this.heat);
     this.hud.setWeight(carryWeight(this.progress), maxCarry(this.progress, this.carryBonus()));
     this.hud.setStatuses(this.timed, this.activeStatuses);
     this.hud.setFoods(this.foods);
@@ -971,6 +982,7 @@ export class Game {
     if (g?.id === 'terraformer' && !heavy) return this.terraform(g);
     const def = g ? GEAR[g.id] : null;
     if (heavy && g && def?.throwable) return this.throwWeapon(g);
+    if (def?.energy) return this.fireEnergy(g as GearInstance, def.energy);
     if (def?.ammo) return this.shoot(g as GearInstance);
     const heavyDef = heavy ? def?.heavy : undefined;
     if (heavy && !heavyDef) return this.hud.message(def ? `${def.name} has no heavy attack.` : 'Bare hands have no heavy attack.');
@@ -1055,10 +1067,10 @@ export class Game {
     if (node) this.harvest(node, g);
   }
 
-  /** Bare hands and knuckles jab left and right and kick for a heavy; anything held swings. */
+  /** Bare hands jab left and right and kick for a heavy; anything held swings. */
   private swingClip(def: GearDef | null, heavy: boolean): void {
     const anim = this.avatar.animator;
-    if (!def || def.skill === 'fists') {
+    if (!def) {
       this.leftJab = !this.leftJab;
       return anim.play(heavy ? 'kick' : this.leftJab ? 'punch_left' : 'punch_right', heavy ? 1.3 : 1.8);
     }
@@ -1095,7 +1107,7 @@ export class Game {
     const wasStaggered = e.staggered > 0;
     // A creature that hasn't noticed you takes a backstab (bosses always know you're there).
     const backstab = !e.alert && e.boss === null && e.def.behaviour !== 'miniboss';
-    const dmg = backstab ? scaleDamage(raw, (g ? GEAR[g.id].backstab : undefined) ?? BACKSTAB_MULT) : raw;
+    const dmg = backstab ? scaleDamage(raw, BACKSTAB_MULT) : raw;
     if (backstab) {
       this.hud.message('Backstab!');
       this.train('sneak', 2);
@@ -1108,6 +1120,123 @@ export class Game {
     if (g) this.wearGear(g.uid, 1);
     if (skill && r.dealt > 0) this.train(skill, 1);
     if (r.drops) this.onKill(e, r.drops);
+  }
+
+  /** Energy weapons: plasma bolts, an arc that jumps, or a held cutting beam. They heat instead of using ammo. */
+  private fireEnergy(g: GearInstance, energy: NonNullable<GearDef['energy']>): void {
+    const def = GEAR[g.id];
+    const beam = energy.kind === 'beam';
+    // A beam is held: each frame it fires a slice of its per-second heat and damage.
+    const slice = beam ? this.frameDt : 1;
+    const next = fireHeat(this.heat, energy.heat * slice);
+    if (!next) {
+      if (this.time - this.exhaustedMsgAt > 2) {
+        this.exhaustedMsgAt = this.time;
+        this.hud.message(`${def.name} is venting heat.`);
+      }
+      this.attackCd = 0.2;
+      return;
+    }
+    this.heat = next;
+    if (next.venting) {
+      this.play('burst');
+      this.hint('overheat', 'Overheated! Energy weapons vent down to a third before they fire again. Fire in bursts.');
+    }
+    this.facing = this.camYaw + Math.PI;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const from = new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z).addScaledVector(dir, 0.6);
+    const dmg = scaleDamage(scaleDamage(scaledDamage(def, g.quality), damageMultiplier(this.skills, 'ranged')), slice);
+    if (beam) return this.cutBeam(g, from, dir, dmg, slice);
+    this.attackCd = ATTACK_COOLDOWN * (def.attackSpeed ?? 1);
+    this.avatar.animator.play('shoot', 1.6);
+    this.play('shoot');
+    this.wearGear(g.uid, 1);
+    this.enemies.fire('plasma', from, dir, 60, dmg, (e) => {
+      const r = this.enemies.damage(e, dmg, from, 1);
+      this.play('hit');
+      this.fx.chips(new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.6, e.z), new THREE.Color(0.4, 1, 0.85), 6, { power: 3, size: 0.05 });
+      if (r.dealt > 0) this.train('ranged', 1);
+      if (r.drops) this.onKill(e, r.drops);
+      if (energy.kind !== 'arc') return;
+      // The arc jumps to the nearest other creature within 7 m for half the damage.
+      const next = this.enemies.list.filter((o) => o !== e && !o.tamed && Math.hypot(o.x - e.x, o.z - e.z) < 7).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+      if (!next) return;
+      const a = new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.6, e.z);
+      const b = new THREE.Vector3(next.x, next.obj.position.y + next.def.height * 0.6, next.z);
+      this.fx.beam(a, b, 0xb98cff, 0.25);
+      const jr = this.enemies.damage(next, scaleDamage(dmg, 0.5), a, 1);
+      if (jr.drops) this.onKill(next, jr.drops);
+    });
+  }
+
+  /** The end of a grapple pull into a creature: a heavy, staggering hit with whatever you hold. */
+  grappleStrike(e: Enemy): void {
+    const g = this.weapon();
+    const def = g ? GEAR[g.id] : null;
+    const skill = def?.skill ?? null;
+    const dmg = scaleDamage(g ? scaledDamage(GEAR[g.id], g.quality) : UNARMED, 2 * (skill ? damageMultiplier(this.skills, skill) : 1));
+    this.facing = Math.atan2(e.x - this.pos.x, e.z - this.pos.z);
+    this.avatar.animator.play('kick', 1.4);
+    this.play('heavy');
+    this.hud.message('Grapple strike!');
+    this.strike(e, dmg, 2, g, skill);
+  }
+
+  /** A held beam: burns the first creature on its line, or mines what it touches, up to the weapon's range. */
+  private cutBeam(g: GearInstance, from: THREE.Vector3, dir: THREE.Vector3, dmg: Damage, slice: number): void {
+    const def = GEAR[g.id];
+    this.attackCd = 0;
+    this.swing = 0.1;
+    this.avatar.animator.setLoop('idle_gun');
+    const range = def.range ?? 12;
+    let end = from.clone().addScaledVector(dir, range);
+    // The nearest creature whose body the line passes through.
+    let hit: Enemy | null = null;
+    let hitT = range;
+    for (const e of this.enemies.list) {
+      if (e.tamed) continue;
+      const c = new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.5, e.z);
+      const t = c.clone().sub(from).dot(dir);
+      if (t < 0 || t > hitT) continue;
+      if (from.clone().addScaledVector(dir, t).distanceTo(c) < e.def.radius + 0.4) {
+        hit = e;
+        hitT = t;
+      }
+    }
+    // Otherwise the ground (or a node standing on it) stops it.
+    if (!hit) {
+      for (let t = 0.5; t <= range; t += 0.5) {
+        const p = from.clone().addScaledVector(dir, t);
+        if (p.y <= this.base.groundHeight(p.x, p.z, p.y)) {
+          end = p;
+          break;
+        }
+      }
+      const tool = def.harvest?.mine;
+      const node = tool && this.world.nodesNear(end.x, end.z, 2.2).find((n) => n.def.method === 'mine' && n.def.tier <= tool.tier && (!n.def.hidden || this.world.hiddenVisible()));
+      if (node && tool) {
+        const drops = this.world.damageNode(node, tool.power * slice, this.time);
+        if (Math.random() < slice * 20) this.fx.chips(end.clone().add(new THREE.Vector3(0, 0.5, 0)), this.world.nodeColor(node), 2, { power: 2.5, size: 0.05 });
+        if (drops) {
+          const copy = this.world.nodeCopy(node);
+          this.play('break');
+          this.fx.crumble(copy.obj, copy.height, copy.color, copy.dispose);
+          for (const [item, qty] of drops) this.gain(item, qty);
+          this.wearGear(g.uid, 1);
+        }
+      }
+    } else {
+      end = from.clone().addScaledVector(dir, hitT);
+      const r = this.enemies.damage(hit, dmg, from, 0);
+      if (Math.random() < slice * 15) this.fx.chips(end, new THREE.Color(1, 0.6, 0.3), 2, { power: 2, size: 0.04 });
+      if (r.drops) {
+        this.onKill(hit, r.drops);
+        this.wearGear(g.uid, 1);
+      }
+      if (r.dealt > 0) this.train('ranged', slice);
+    }
+    this.fx.beam(from, end, 0xffa040, 0.06);
   }
 
   private shoot(g: GearInstance): void {
@@ -1733,7 +1862,7 @@ export class Game {
     if (code === 'KeyF') this.dodge();
     if (code === 'ControlLeft' || code === 'ControlRight') {
       this.crouched = !this.crouched;
-      this.hint('sneak', 'Crouched: creatures notice you from much closer, and sleeping guards stay asleep. Hit an unaware creature for a backstab — knives deal six times their damage.');
+      this.hint('sneak', 'Crouched: creatures notice you from much closer, and sleeping guards stay asleep. Hit an unaware creature for a backstab: three times the damage.');
     }
     if (code === 'KeyQ') this.useMedkit();
     if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
@@ -1779,10 +1908,15 @@ export class Game {
   }
 
   private dodge(): void {
-    if (this.dodgeT > 0 || !this.grounded) return;
-    const spent = spendStamina(this.vitals, DODGE_STAMINA);
-    if (!spent) return this.hud.message('Too exhausted to dodge.');
-    this.vitals = spent;
+    if (this.dodgeT > 0) return;
+    // In the air, a jetpack turns the roll into a dash on the suit cell.
+    if (!this.grounded) {
+      if (!this.suit.dash()) return;
+    } else {
+      const spent = spendStamina(this.vitals, DODGE_STAMINA);
+      if (!spent) return this.hud.message('Too exhausted to dodge.');
+      this.vitals = spent;
+    }
     this.dodgeT = DODGE_TIME;
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));

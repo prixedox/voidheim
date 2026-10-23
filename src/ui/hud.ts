@@ -7,6 +7,7 @@ import { GEAR, maxDurability, type GearInstance } from '../sim/gear';
 import { STATUS_INFO, type DerivedStatus, type Timed, type TimedStatus } from '../sim/status';
 import type { Vitals } from '../sim/vitals';
 import { pieceUnlocked, type Research } from '../sim/research';
+import { HEAT_MAX, type Heat } from '../sim/heat';
 
 export function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -35,6 +36,8 @@ export class Hud {
   private readonly suit = el('en-fill');
   private readonly suitBar = el('en-bar');
   private readonly scanLine = el('scanline');
+  private readonly heatBar = el('ht-bar');
+  private readonly heatFill = el('ht-fill');
   private readonly fader = el('fader');
   private readonly o2Label = el('o2-label');
   private readonly weight = el('weight');
@@ -174,6 +177,14 @@ export class Hud {
     // Restart the animation even when scans come back to back.
     void this.scanLine.offsetWidth;
     this.scanLine.classList.add('sweep');
+  }
+
+  /** The energy weapon's heat; red while it vents. */
+  setHeat(visible: boolean, heat: Heat): void {
+    this.heatBar.hidden = !visible;
+    if (!visible) return;
+    this.heatFill.style.width = pct(heat.value, HEAT_MAX);
+    this.heatBar.classList.toggle('venting', heat.venting);
   }
 
   setSuitEnergy(visible: boolean, energy: number, max: number): void {
