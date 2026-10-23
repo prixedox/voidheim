@@ -16,6 +16,10 @@ npm run build   # static build in dist/
 
 ## Controls
 
+Every key below except Esc, the hotbar digits and build-mode keys can be rebound in Settings. A gamepad works
+too (standard mapping: sticks move and look, RT attack, LT block, A jump, B dodge, X interact, Y inventory, LB scan,
+RB heavy, d-pad build / medkit / grapple / next gear, Start pauses).
+
 | Action | Key |
 |---|---|
 | Move / sprint / jump | WASD / Shift / Space |
@@ -202,7 +206,9 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Sky**: a ringed gas giant hangs in the north-west, two moons cross the sky, the big one eclipses the sun
   every fifth day at noon, and auroras ripple over the cold north at night. Ground cover glows after dark.
 
-Progress autosaves to localStorage. Knives, the Splitter and Shock Knuckles were retired in 4.6; saves carrying
+Progress autosaves to localStorage, in three world slots; a new world can take a seed (a number or any word).
+Music is generative and changes with where you are, night, events and Apex fights; it has its own volume, and the
+interface can be scaled in Settings. Knives, the Splitter and Shock Knuckles were retired in 4.6; saves carrying
 them get a blade or a mace instead. Saves from before 4.1 land on a new world: your character, gear, inventory and
 skills come along, and the old base's materials wait in a salvage crate beside the pod.
 

@@ -1,9 +1,9 @@
 import './style.css';
-import { Game, SAVE_KEY, el, newSave } from './game/game';
+import { Game, SAVE_SLOTS, el, newSave, saveKey } from './game/game';
 import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
 import { parseSave, type SaveData, type Stats } from './sim/save';
-import { parseSettings, type Settings } from './sim/settings';
+import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, rebind, type Action, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
 
 const SETTINGS_KEY = 'voidheim.settings.v1';
@@ -30,33 +30,84 @@ function loadSettings(): Settings {
 }
 
 let settings = loadSettings();
-const sfx = new Sfx(settings.volume);
+const sfx = new Sfx(settings.volume, settings.music);
+document.documentElement.style.setProperty('--ui-scale', String(settings.uiScale));
 
 function saveSettings(): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  sfx.setVolume(settings.volume);
+  sfx.setMusicVolume(settings.music);
+  document.documentElement.style.setProperty('--ui-scale', String(settings.uiScale));
   game?.applySettings(settings);
+}
+
+/** A readable name for a key code ("KeyE" → "E", "ShiftLeft" → "Shift Left"). */
+function keyName(code: string): string {
+  return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+/** The key list: click a key, press the new one. Esc cancels. */
+function renderKeys(): void {
+  const list = el('set-keys');
+  list.replaceChildren(
+    ...ACTION_IDS.map((a: Action) => {
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      const label = document.createElement('span');
+      label.textContent = ACTIONS[a];
+      row.append(label, button(keyName(settings.keys[a]), () => captureKey(a, row.lastElementChild as HTMLButtonElement)));
+      return row;
+    }),
+  );
+}
+
+function captureKey(action: Action, b: HTMLButtonElement): void {
+  b.textContent = 'press a key…';
+  const onKey = (e: KeyboardEvent) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    removeEventListener('keydown', onKey, true);
+    if (e.code !== 'Escape' && bindable(e.code)) {
+      settings = { ...settings, keys: rebind(settings.keys, action, e.code) };
+      saveSettings();
+    }
+    renderKeys();
+  };
+  addEventListener('keydown', onKey, true);
 }
 
 function bindSettings(): void {
   const sens = el<HTMLInputElement>('set-sensitivity');
   const fov = el<HTMLInputElement>('set-fov');
   const vol = el<HTMLInputElement>('set-volume');
+  const music = el<HTMLInputElement>('set-music');
+  const ui = el<HTMLInputElement>('set-ui');
   const inv = el<HTMLInputElement>('set-invert');
   const fx = el<HTMLInputElement>('set-effects');
   const sync = () => {
     sens.value = String(settings.sensitivity);
     fov.value = String(settings.fov);
     vol.value = String(settings.volume);
+    music.value = String(settings.music);
+    ui.value = String(settings.uiScale);
     inv.checked = settings.invertY;
     fx.checked = settings.effects;
   };
   sync();
+  renderKeys();
   const update = () => {
-    settings = { sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), invertY: inv.checked, effects: fx.checked };
-    sfx.setVolume(settings.volume);
+    settings = {
+      ...settings, sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), music: Number(music.value),
+      uiScale: Number(ui.value), invertY: inv.checked, effects: fx.checked,
+    };
     saveSettings();
   };
-  for (const input of [sens, fov, vol, inv, fx]) input.addEventListener('input', update);
+  for (const input of [sens, fov, vol, music, ui, inv, fx]) input.addEventListener('input', update);
+  el('keys-reset').addEventListener('click', () => {
+    settings = { ...settings, keys: { ...DEFAULT_BINDINGS } };
+    saveSettings();
+    renderKeys();
+  });
   el('settings-close').addEventListener('click', () => {
     settingsPanel.hidden = true;
     menu.hidden = false;
@@ -68,14 +119,15 @@ function openSettings(): void {
   settingsPanel.hidden = false;
 }
 
-function loadSave(): SaveData | null {
-  const raw = localStorage.getItem(SAVE_KEY);
+function loadSave(slot: number): SaveData | null {
+  const key = saveKey(slot);
+  const raw = localStorage.getItem(key);
   if (raw === null) return null;
   try {
     return parseSave(raw);
   } catch (err) {
-    localStorage.setItem(`${SAVE_KEY}.corrupt`, raw);
-    showError(`Could not load your save (${(err as Error).message}). A copy was kept under "${SAVE_KEY}.corrupt"; starting fresh.`);
+    localStorage.setItem(`${key}.corrupt`, raw);
+    showError(`Could not load slot ${slot} (${(err as Error).message}). A copy was kept under "${key}.corrupt"; the slot starts fresh.`);
     return null;
   }
 }
@@ -109,29 +161,51 @@ function showVictory(stats: Stats, days: number, ending: Ending): void {
   victory.hidden = false;
 }
 
-function begin(save: SaveData): void {
+function begin(save: SaveData, slot: number): void {
   sfx.unlock();
   menu.hidden = true;
   menuError.hidden = true;
-  game = new Game(canvas, save, settings, sfx, showVictory, requestPause);
+  game = new Game(canvas, save, saveKey(slot), settings, sfx, showVictory, requestPause);
   // Dev-only handle for poking at state from the browser console / automated checks.
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
   game.start();
   game.lockPointer();
 }
 
+/** The seed typed in the menu, or null for a random world. Any text works: it's hashed to a number. */
+function seedFrom(text: string): number | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (/^\d+$/.test(t)) return Number(t) % 1_000_000_007;
+  let h = 2166136261;
+  for (const ch of t) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return (h >>> 0) % 1_000_000_007;
+}
+
 function showMainMenu(): void {
-  const existing = loadSave();
-  const list: HTMLButtonElement[] = [];
-  if (existing) list.push(button('CONTINUE', () => begin(existing)));
-  list.push(
-    button('NEW GAME', () => {
-      if (existing && !confirm('Start a new world? Your current world will be overwritten.')) return;
-      begin(newSave());
-    }),
-    button('SETTINGS', openSettings),
-  );
-  buttons.replaceChildren(...list);
+  const seed = document.createElement('input');
+  seed.className = 'seed';
+  seed.placeholder = 'world seed (blank: random)';
+  const rows: HTMLElement[] = [];
+  for (let slot = 1; slot <= SAVE_SLOTS; slot++) {
+    const save = loadSave(slot);
+    const row = document.createElement('div');
+    row.className = 'slot-row';
+    const info = document.createElement('span');
+    info.innerHTML = save
+      ? `<b>World ${slot}</b> <small class="hint">day ${Math.floor(save.time / 360) + 1} · seed ${save.seed} · ${save.bossesDefeated.length}/5 Apex</small>`
+      : `<b>World ${slot}</b> <small class="hint">empty</small>`;
+    row.append(info);
+    if (save) row.append(button('CONTINUE', () => begin(save, slot)));
+    else row.append(document.createElement('span'));
+    row.append(button('NEW', () => {
+      if (save && !confirm(`Start a new world in slot ${slot}? World ${slot} will be overwritten.`)) return;
+      begin(newSave(seedFrom(seed.value)), slot);
+    }));
+    rows.push(row);
+  }
+  buttons.replaceChildren(...rows, seed, button('SETTINGS', openSettings));
+  buttons.style.flexDirection = 'column';
 }
 
 function requestPause(): void {
@@ -142,6 +216,7 @@ function requestPause(): void {
     document.exitPointerLock();
   }
   menu.hidden = false;
+  buttons.style.flexDirection = '';
   buttons.replaceChildren(
     button('RESUME', () => {
       if (!game) return;

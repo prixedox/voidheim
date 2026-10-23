@@ -267,6 +267,19 @@ Deviations:
 - [x] **7.3 Melee stays,** with fewer one-to-one Valheim weapon types: a blade, a hammer, the Arc Lance, a
   shield. Parry stays because it's good.
 
+### Presentation (v4.7) — shipped
+
+- [x] Music: generative ambient per biome, night, dungeon and orbit, with a pulse for events and Apex fights.
+  It's synthesized like the sound effects and has its own volume.
+- [x] Rebindable keys (Settings), with a clash swapping the two keys. The build-mode keys, the hotbar digits
+  and Esc stay fixed.
+- [x] Gamepad support (standard mapping).
+- [x] Three world slots, and a seed entry for new worlds.
+- [x] Interface size setting.
+
+Not done: colour-blind palettes, several characters per world, and a performance pass toward 60 fps on the
+UHD 620.
+
 ### Carried over from the v3 plan
 
 - **Presentation** (old phase 7): music per region and event, rebindable keys and a controller, several

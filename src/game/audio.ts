@@ -60,8 +60,28 @@ export class Sfx {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private drone: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private music: GainNode | null = null;
 
-  constructor(private volume: number) {}
+  constructor(
+    private volume: number,
+    private musicVolume: number,
+  ) {}
+
+  /** The audio context and the music's own volume bus, once audio is unlocked. */
+  musicBus(): { ctx: AudioContext; out: GainNode } | null {
+    if (!this.ctx || !this.master) return null;
+    if (!this.music) {
+      this.music = this.ctx.createGain();
+      this.music.gain.value = this.musicVolume;
+      this.music.connect(this.master);
+    }
+    return { ctx: this.ctx, out: this.music };
+  }
+
+  setMusicVolume(v: number): void {
+    this.musicVolume = v;
+    if (this.music) this.music.gain.value = v;
+  }
 
   /** Browsers only allow audio after a user gesture; call from one. */
   unlock(): void {
