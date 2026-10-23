@@ -10,6 +10,13 @@ describe('save v5', () => {
     expect(parseSave(JSON.stringify(good))).toEqual(good);
   });
 
+  it('reads hover sleds from before the rover as empty rovers, and caps rover cargo', () => {
+    const sled = { kind: 'sled', x: 0, z: 0, rot: 0, hp: 300, y: 0, state: { kind: 'sled', heading: 0 } };
+    expect(parseSave(bad({ pieces: [sled] })).pieces[0].state).toEqual({ kind: 'sled', heading: 0, cargo: {} });
+    const full = { ...sled, state: { kind: 'sled', heading: 0, cargo: { ferrite: 1, regolith: 1, biomass: 1, flint: 1, hide: 1 } } };
+    expect(() => parseSave(bad({ pieces: [full] }))).toThrow(/cargo/);
+  });
+
   it('rejects bad terrain edits and power states', () => {
     expect(() => parseSave(bad({ pieces: [{ kind: 'battery', x: 0, z: 0, rot: 0, hp: 5, y: 0, state: { kind: 'battery', charge: 99999 } }] }))).toThrow(/state\.charge/);
     expect(() => parseSave(bad({ world: { ...good.world, dungeonChests: ['x'] } }))).toThrow(/dungeonChests/);

@@ -7,7 +7,7 @@ import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
   BURNER_FUEL, BURNER_MAX_FUEL, canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, isProcessor, plantProblem, plotRipe,
-  loadTurret, PROCESSORS, STOVE_SLOTS, transfer,
+  loadTurret, PROCESSORS, ROVER_CARGO_KINDS, STOVE_SLOTS, transfer,
 } from '../sim/stations';
 import { PIECES, shapeOf, type PieceKind } from '../sim/build';
 import { GEAR } from '../sim/gear';
@@ -17,12 +17,13 @@ import type { BuiltPiece } from './base';
 import type { Enemy } from './enemies';
 import type { StationAction } from '../ui/panels';
 import { PLAYER_RADIUS, type Game } from './game';
+import { CONSOLES, SHUTTLE_SPOT, type Console } from './orbit';
 import { hasEffect, teleportEnergy } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
 const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot', 'void_anvil', 'crystal_lens'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret', 'landing_beacon'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }
@@ -36,7 +37,9 @@ export type Target =
   | { kind: 'spire'; rt: PoiRuntime }
   | { kind: 'beast'; e: Enemy }
   | { kind: 'piece'; piece: BuiltPiece }
-  | { kind: 'pod' };
+  | { kind: 'pod' }
+  | { kind: 'shuttle' }
+  | { kind: 'console'; console: Console };
 
 export class Interactions {
   constructor(private readonly g: Game) {}
@@ -73,6 +76,9 @@ export class Interactions {
       consider(p.data.x, p.data.z, { kind: 'piece', piece: p }, k === 'sled' || k === 'bed' ? 2.8 : INTERACT_RANGE);
     }
     consider(POD_FAB.x, POD_FAB.z, { kind: 'pod' }, 3);
+    consider(SHUTTLE_SPOT.x, SHUTTLE_SPOT.z, { kind: 'shuttle' }, 4.5);
+    const console = g.flight.consoleNear(x, z);
+    if (console) consider(x, z, { kind: 'console', console });
     near.sort((a, b) => a[0] - b[0]);
     return near[0]?.[1] ?? null;
   }
@@ -98,11 +104,14 @@ export class Interactions {
         return e.tamed ? `Feed tame ${e.def.name} (${itemName(tame.food)})` : `Feed ${e.def.name} (${e.tameness}/${tame.feeds} ${itemName(tame.food)})`;
       }
       case 'pod': return 'Pod fabricator';
+      case 'shuttle': return this.g.flight.repaired ? 'Fly the shuttle' : 'Wrecked shuttle — repair';
+      case 'console': return CONSOLES[t.console].name;
       case 'piece': {
         const k = t.piece.data.kind;
         if (shapeOf(k) === 'door') return `${t.piece.open ? 'Close' : 'Open'} ${PIECES[k].name}`;
         if (k === 'bed') return 'Sleep / set respawn';
-        if (k === 'sled') return 'Ride Hover Sled';
+        if (k === 'sled') return 'Drive the Rover — Shift+E cargo';
+        if (k === 'landing_beacon') return t.piece.state?.kind === 'beacon' && t.piece.state.tag ? `Beacon "${t.piece.state.tag}" — E call the shuttle home, Shift+E rename` : 'Tag landing beacon';
         if (k === 'portal') return t.piece.state?.kind === 'portal' && t.piece.state.tag ? `Teleport Pad "${t.piece.state.tag}" — E travel, hold Shift+E to retag` : 'Tag teleport pad';
         return PIECES[k].name;
       }
@@ -137,8 +146,7 @@ export class Interactions {
       case 'trader': {
         g.hints.add('trader_met');
         g.mouseDown = false;
-        g.panels.trader(g.progress.inventory, g.panelActions());
-        return g.releasePointer();
+        return g.openTrader(false);
       }
       case 'spire': return this.readSpire(t.rt.poi);
       case 'beast': {
@@ -153,6 +161,8 @@ export class Interactions {
         return g.hud.message(`Saddled. Press E to ride the ${e.def.name}.`);
       }
       case 'pod': return this.openCraft();
+      case 'shuttle': return g.flight.useShuttle();
+      case 'console': return g.flight.useConsole(t.console);
       case 'piece': return this.usePiece(t.piece);
     }
   }
@@ -225,12 +235,13 @@ export class Interactions {
       return g.play('door');
     }
     if (k === 'bed') return this.sleep(p);
-    if (k === 'sled') return g.mount(p);
+    if (k === 'sled' && !g.keys.has('ShiftLeft')) return g.mount(p);
+    if (k === 'landing_beacon' && p.state?.kind === 'beacon' && p.state.tag && !g.keys.has('ShiftLeft')) return g.flight.callHome();
     if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.keys.has('ShiftLeft')) return this.teleport(p);
     if (CRAFT_PIECES.includes(k)) return this.openCraft();
     if (k === 'lab') {
       if (!p.powered) return g.hud.message('The Survey Lab needs power (1 kW).');
-      return g.openResearch();
+      return g.openResearch(false);
     }
     g.openStation = p;
     g.mouseDown = false;
@@ -419,16 +430,25 @@ export class Interactions {
       }
       case 'chest_put':
       case 'chest_take': {
-        if (s.kind !== 'chest') throw new Error('chest action on a non-chest');
+        // Crates and the rover's cargo hold work the same way, with different room.
+        if (s.kind !== 'chest' && s.kind !== 'sled') throw new Error('chest action on a non-container');
+        const held = s.kind === 'chest' ? s.inventory : s.cargo;
         const putting = a.kind === 'chest_put';
-        const from = putting ? inv : s.inventory;
-        const r = transfer(from, putting ? s.inventory : inv, a.item, count(from, a.item), putting ? CHEST_MAX_KINDS : Infinity);
+        const from = putting ? inv : held;
+        const r = transfer(from, putting ? held : inv, a.item, count(from, a.item), putting ? (s.kind === 'chest' ? CHEST_MAX_KINDS : ROVER_CARGO_KINDS) : Infinity);
         if (!r.ok) {
           g.hud.message(r.reason);
           break;
         }
         g.progress = { ...g.progress, inventory: putting ? r.from : r.to };
-        p.state = { ...s, inventory: putting ? r.to : r.from };
+        const after = putting ? r.to : r.from;
+        p.state = s.kind === 'chest' ? { ...s, inventory: after } : { ...s, cargo: after };
+        break;
+      }
+      case 'beacon_tag': {
+        if (s.kind !== 'beacon') throw new Error('beacon_tag on a non-beacon');
+        p.state = { ...s, tag: a.tag.slice(0, 16) };
+        g.hud.message(a.tag ? `Beacon "${a.tag}" ready: the shuttle can land here.` : 'Beacon untagged.');
         break;
       }
       case 'plant': {

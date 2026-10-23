@@ -18,14 +18,15 @@ describe('bestiary', () => {
     for (const r of RAIDS) for (const k of r.roster) expect(k in CREATURES).toBe(true);
   });
 
-  it('each biome past the plains has a mount you can tame with a local crop', () => {
-    const mounts = (Object.entries(CREATURES) as [CreatureKind, (typeof CREATURES)[CreatureKind]][]).filter(([, d]) => d.mount);
-    expect(mounts.map(([k]) => k).sort()).toEqual(['dune_runner', 'strider', 'tusker']);
-    for (const [, d] of mounts) {
-      expect(d.tame).toBeDefined();
+  it('tameable creatures forage real items; only the Dune Runner is ridden', () => {
+    const tame = (Object.entries(CREATURES) as [CreatureKind, (typeof CREATURES)[CreatureKind]][]).filter(([, d]) => d.tame);
+    expect(tame.map(([k]) => k).sort()).toEqual(['drifter', 'dune_runner', 'strider', 'tusker']);
+    for (const [, d] of tame) {
       expect(d.behaviour).toBe('passive');
       expect(d.tame && d.tame.food in ITEMS).toBe(true);
+      for (const item of Object.keys(d.tame?.forage ?? {})) expect(item in ITEMS).toBe(true);
     }
+    expect(tame.filter(([, d]) => d.mount).map(([k]) => k)).toEqual(['dune_runner']);
   });
 
   it('drops are real items', () => {

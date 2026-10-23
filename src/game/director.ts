@@ -69,7 +69,7 @@ export class EventDirector {
     // The forecast for tomorrow comes once the morning is under way.
     const tomorrow = eventFor(g.world.seed, day + 1);
     if (tomorrow && phase > 0.3 && this.once(`${day + 1}:forecast`)) {
-      g.hud.showHint(`Forecast: ${EVENTS[tomorrow].forecast}`, `D${day + 1} ${'--:--'}`);
+      g.hud.showHint(`Forecast: ${EVENTS[tomorrow].forecast}`, `D${g.day()} ${g.clock()}`);
       g.hud.message(`ORRA forecast for tomorrow: ${EVENTS[tomorrow].name}.`);
     }
     const now = today && eventProgress(today, phase) !== null ? today : null;

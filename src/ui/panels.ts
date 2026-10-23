@@ -11,15 +11,15 @@ import { PIECES } from '../sim/build';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
 import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
-import { BUYS, CURRENCY, SHOP, type Offer } from '../sim/trader';
+import { BUYS, CURRENCY, UPLINK_DATA_PER_CHIP, type Offer } from '../sim/trader';
 import {
   BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, BURNER_MAX_FUEL, BURNER_BURN_SECONDS, plotRipe,
-  PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, TURRET_RANGE, turretAmmo, type PieceState,
+  PORTAL_TAG_MAX, PROCESSORS, ROVER_CARGO_KINDS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, TURRET_RANGE, turretAmmo, type PieceState,
 } from '../sim/stations';
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
 
-export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader' | 'research';
+export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader' | 'research' | 'travel' | 'ending';
 export type CraftTab = 'craft' | 'upgrade' | 'repair';
 
 export interface PanelActions {
@@ -35,6 +35,9 @@ export interface PanelActions {
   research(id: TechId): void;
   analyse(item: Item): void;
   setResearchTab(branch: Branch): void;
+  uplink(): void;
+  fly(destination: string): void;
+  ending(choice: 'home' | 'stay'): void;
 }
 
 export type StationAction =
@@ -49,7 +52,8 @@ export type StationAction =
   | { kind: 'harvest' }
   | { kind: 'burner_fuel' }
   | { kind: 'turret_load'; item: Item }
-  | { kind: 'portal_tag'; tag: string };
+  | { kind: 'portal_tag'; tag: string }
+  | { kind: 'beacon_tag'; tag: string };
 
 const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', back: 'Mantle', utility: 'Utility' };
 
@@ -210,6 +214,20 @@ export class Panels {
     this.body.prepend(...notes.map((n) => row(n)));
   }
 
+  /** Your items beside a container's, each stack a click away from moving across. */
+  private transferColumns(inv: Inventory, held: Inventory, name: string, a: PanelActions): HTMLDivElement {
+    const cols = document.createElement('div');
+    cols.className = 'chest-cols';
+    const mine = document.createElement('div');
+    const theirs = document.createElement('div');
+    mine.append(heading('You'));
+    theirs.append(heading(name));
+    for (const item of (Object.keys(inv) as Item[]).filter((i) => count(inv, i) > 0)) mine.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('→', () => a.station({ kind: 'chest_put', item }))));
+    for (const item of Object.keys(held) as Item[]) theirs.append(row(`${ITEMS[item].name} ×${count(held, item)}`, button('←', () => a.station({ kind: 'chest_take', item }))));
+    cols.append(mine, theirs);
+    return cols;
+  }
+
   /** A piece with nothing to load or take: just what it is and how it's doing. */
   device(title: string, description: string, notes: string[]): void {
     this.show('station', title, 'E or Esc to close');
@@ -253,20 +271,14 @@ export class Panels {
         this.body.append(row('', button('Take finished', () => a.station({ kind: 'cook_collect' }), !state.slots.some((c) => cookStage(c) !== 'raw'))));
         return;
       }
-      case 'chest': {
+      case 'chest':
         this.show('station', `Storage Crate — ${Object.keys(state.inventory).length}/${CHEST_MAX_KINDS} kinds`, 'Click to move the whole stack.');
-        const cols = document.createElement('div');
-        cols.className = 'chest-cols';
-        const mine = document.createElement('div');
-        const theirs = document.createElement('div');
-        mine.append(heading('You'));
-        theirs.append(heading('Crate'));
-        for (const item of (Object.keys(inv) as Item[]).filter((i) => count(inv, i) > 0)) mine.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('→', () => a.station({ kind: 'chest_put', item }))));
-        for (const item of Object.keys(state.inventory) as Item[]) theirs.append(row(`${ITEMS[item].name} ×${count(state.inventory, item)}`, button('←', () => a.station({ kind: 'chest_take', item }))));
-        cols.append(mine, theirs);
-        this.body.append(cols);
+        this.body.append(this.transferColumns(inv, state.inventory, 'Crate', a));
         return;
-      }
+      case 'sled':
+        this.show('station', `Rover cargo — ${Object.keys(state.cargo).length}/${ROVER_CARGO_KINDS} kinds`, 'Click to move the whole stack. E drives.');
+        this.body.append(this.transferColumns(inv, state.cargo, 'Cargo hold', a));
+        return;
       case 'plot': {
         this.show('station', 'Grow Plot', 'Crops grow in daylight only, even while you explore. Frostcap grows only in the Frost Peaks; nothing else survives there.');
         if (state.crop) {
@@ -310,17 +322,32 @@ export class Panels {
         }
         return;
       }
-      case 'sled':
-        throw new Error('The sled has no panel; mount it with E');
+      case 'beacon': {
+        this.show('station', 'Landing Beacon', 'Tag it, and the repaired shuttle can land here. E on a tagged beacon calls the shuttle home.');
+        const input = document.createElement('input');
+        input.maxLength = PORTAL_TAG_MAX;
+        input.value = state.tag;
+        input.placeholder = 'name';
+        input.addEventListener('keydown', (e) => e.stopPropagation());
+        this.body.append(row('Name:', button('Set', () => a.station({ kind: 'beacon_tag', tag: input.value.trim() }))));
+        this.body.lastElementChild?.insertBefore(input, this.body.lastElementChild.lastChild);
+        input.focus();
+        return;
+      }
     }
   }
 
   // ---------- research ----------
 
   /** The Survey Lab: the tech tree, one branch at a time, and specimens to analyse for more data. */
-  research(p: Progress, apexSampled: BossId[], tab: Branch, a: PanelActions): void {
+  /** `uplink` is the orbital station's console, which also turns data chips into data. */
+  research(p: Progress, apexSampled: BossId[], tab: Branch, a: PanelActions, uplink: boolean): void {
     const r = p.research;
-    this.show('research', `Survey Lab — ${r.data} data`, 'E or Esc to close · scan (C) new things for data · Apex samples open each tier');
+    this.show('research', `${uplink ? 'Research uplink' : 'Survey Lab'} — ${r.data} data`, 'E or Esc to close · scan (C) new things for data · Apex samples open each tier');
+    if (uplink) {
+      const chips = count(p.inventory, CURRENCY);
+      this.body.append(row(`Data chips ×${chips} <small class="hint">${UPLINK_DATA_PER_CHIP} data each</small>`, button('Upload all', () => a.uplink(), chips === 0)));
+    }
     for (const b of Object.keys(BRANCH_NAMES) as Branch[]) {
       const btn = button(BRANCH_NAMES[b], () => a.setResearchTab(b));
       if (b === tab) btn.className = 'active';
@@ -344,12 +371,26 @@ export class Panels {
     for (const item of specimens) this.body.append(row(`${ITEMS[item].name} ×${count(p.inventory, item)}`, button(`Analyse (+${specimenValue(item)})`, () => a.analyse(item))));
   }
 
+  // ---------- spaceflight ----------
+
+  travel(destinations: { id: string; name: string; fuel: number }[], fuel: number, a: PanelActions): void {
+    this.show('travel', `Shuttle — ${fuel} fuel cell${fuel === 1 ? '' : 's'}`, 'E or Esc to close · tag Landing Beacons to add destinations');
+    for (const d of destinations) this.body.append(row(`${d.name} <small class="hint">${d.fuel} fuel</small>`, button('Fly', () => a.fly(d.id), fuel < d.fuel)));
+    if (destinations.length === 1) this.body.append(row('<span class="hint">No tagged Landing Beacons yet.</span>'));
+  }
+
+  ending(a: PanelActions): void {
+    this.show('ending', 'The jump drive hums', 'Choose');
+    this.body.append(row('The drive is charged. One jump takes you home, out past the gas giant and the void beyond. Or you could stay: this moon is yours now.'));
+    this.body.append(row('', button('Jump home', () => a.ending('home')), button('Stay', () => a.ending('stay'))));
+  }
+
   // ---------- trader ----------
 
-  trader(inv: Inventory, a: PanelActions): void {
-    this.show('trader', `Salvager — you have ${count(inv, CURRENCY)} data chips`, 'Data chips come from ruins and dungeons. The salvager buys relics and void pearls.');
+  trader(inv: Inventory, a: PanelActions, shop: Offer[], name: string): void {
+    this.show('trader', `${name} — you have ${count(inv, CURRENCY)} data chips`, 'Data chips come from ruins and dungeons. Relics and void pearls sell well.');
     this.body.append(heading('Buy'));
-    for (const o of SHOP) {
+    for (const o of shop) {
       this.body.append(row(`${ITEMS[o.item].name} ×${o.qty} <small class="hint">${o.price} chips</small>`, button('Buy', () => a.buy(o), count(inv, CURRENCY) < o.price)));
     }
     this.body.append(heading('Sell'));

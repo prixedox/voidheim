@@ -773,11 +773,30 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(crop);
       break;
     }
-    case 'sled':
-      g.add(mesh(new THREE.BoxGeometry(1.4, 0.3, 2.4), pieceMats.dark, 0, 0.55, 0));
-      g.add(mesh(new THREE.BoxGeometry(1.0, 0.5, 0.8), pieceMats.floor, 0, 0.9, -0.5));
-      g.add(mesh(new THREE.BoxGeometry(1.5, 0.08, 2.5), pieceMats.o2, 0, 0.3, 0));
+    case 'sled': {
+      // The rover: a low chassis on four fat wheels, an open seat behind a glass-domed cab, a cargo rack, and
+      // headlights (the `lit` part) that come on when driven at night.
+      g.add(mesh(new THREE.BoxGeometry(1.6, 0.35, 2.6), pieceMats.dark, 0, 0.55, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.4, 0.5, 0.9), MATERIAL_LOOK.ironite.wall, 0, 0.95, 0.6));
+      g.add(mesh(new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pieceMats.glass, 0, 1.2, 0.6));
+      g.add(mesh(new THREE.BoxGeometry(1.5, 0.25, 0.9), pieceMats.frame, 0, 0.85, -0.85));
+      for (const [x, z] of [[-0.85, 0.85], [0.85, 0.85], [-0.85, -0.85], [0.85, -0.85]]) {
+        const wheel = mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14), pieceMats.dark, x, 0.38, z);
+        wheel.rotation.z = Math.PI / 2;
+        g.add(wheel);
+      }
+      g.add(mesh(new THREE.BoxGeometry(1.62, 0.06, 2.62), pieceMats.stripe, 0, 0.74, 0));
+      const lights = new THREE.Group();
+      lights.name = PIECE_PART.lit;
+      for (const x of [-0.5, 0.5]) lights.add(mesh(new THREE.BoxGeometry(0.25, 0.12, 0.05), pieceMats.lamp, x, 0.8, 1.31));
+      const beam = new THREE.SpotLight(0xfff2dc, 40, 30, 0.5, 0.5, 1.2);
+      beam.position.set(0, 0.9, 1.3);
+      beam.target.position.set(0, 0, 12);
+      lights.add(beam, beam.target);
+      lights.visible = false;
+      g.add(lights);
       break;
+    }
   }
   return g;
 }

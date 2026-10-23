@@ -17,6 +17,7 @@ import { sceneModel } from './rigs';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, P } from './palette';
 import { Heavens } from './sky';
+import { inStation } from './orbit';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import {
   makeAltar, makeBeam, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
@@ -294,12 +295,15 @@ export class World {
     this.sunDir.set(Math.sin(phase) * 60, elevation * 80, 30).normalize();
     this.sky.position.copy(focus);
     // Underground: no sky or sun, short dark fog; the head lamp and glowing fixtures do the rest.
-    const inside = inPocket(focus.x);
-    this.inside = inside;
-    this.sky.visible = !inside;
+    // In orbit (the station, also in pocket space): no atmosphere, just space, the giant and the moons.
+    const orbit = inStation(focus.x, focus.z);
+    const inside = inPocket(focus.x) && !orbit;
+    // Neither place samples the surface sky for its fog and reflections.
+    this.inside = inPocket(focus.x);
+    this.sky.visible = !inPocket(focus.x);
     this.heavens.setVisible(!inside);
     if (!inside) {
-      this.heavens.update(time, time / DAY_LENGTH, focus, this.sunDir, daylight, AURORA[this.biome(focus.x, focus.z)], this.fogDensity);
+      this.heavens.update(time, time / DAY_LENGTH, focus, this.sunDir, orbit ? 0 : daylight, orbit ? 0 : AURORA[this.biome(focus.x, focus.z)], orbit ? 0 : this.fogDensity);
     }
     // The big moon over the sun: the light drains out of the day.
     const lit = 1 - 0.85 * this.heavens.eclipse;
@@ -320,6 +324,14 @@ export class World {
       this.fog.color.setHex(0x05040a);
       this.fog.near = 6;
       this.fog.far = 42;
+    }
+    if (orbit) {
+      this.fog.color.setHex(0x000000);
+      this.fog.near = 2000;
+      this.fog.far = 8000;
+      this.sun.intensity = 1.6;
+      this.hemi.intensity = 0.15;
+      this.scene.environmentIntensity = 0.3;
     }
     // Sun orbits around the focus so shadows stay crisp near the player.
     this.sun.position.set(focus.x + Math.sin(phase) * 60, focus.y + Math.max(elevation, 0.15) * 80, focus.z + 30);
@@ -572,7 +584,8 @@ export class World {
 
   // ---------- points of interest ----------
 
-  private addBox(x: number, z: number, hx: number, hz: number, rot: number): BoxCollider {
+  /** A solid box (walls). Public so the orbital station can add its own. */
+  addBox(x: number, z: number, hx: number, hz: number, rot: number): BoxCollider {
     const b: BoxCollider = { x, z, hx, hz, rot, enabled: true };
     this.boxes.push(b);
     return b;

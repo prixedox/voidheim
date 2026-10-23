@@ -217,17 +217,27 @@ Deviations:
 - [x] **4.5 Swarms.** A noise score from drills, smelters and generators. A swarm attacks only bases above a
   threshold, with a one-day warning, and only while you are within 150 m.
 
-### Phase 5: Vehicles and the orbital hub (v4.4)
+### Phase 5: Vehicles and the orbital hub (v4.4) — shipped
 
-- [ ] **5.1 Rover.** Built at the fabricator. It carries cargo (4 slots), its headlights run on its own
+Deviations:
+- The rover is the old hover sled piece reworked, so saves keep it. Its 4 cargo slots are 4 kinds of item,
+  with any amount of each.
+- The shuttle is a fixed wreck by the pod that you repair. Flights land at beacons; from a beacon, E calls
+  it back home. There's no flying from beacon to beacon.
+- The forest salvager stays; the orbital trader adds to it rather than replacing it.
+- The research uplink also turns data chips into data.
+- The game's ending moved from the Hive Queen's death to the jump drive, with a choice of ending.
+- Companions forage into crates (nothing goes on the ground) and fight hostiles within 14 m.
+
+- [x] **5.1 Rover.** Built at the fabricator. It carries cargo (4 slots), its headlights run on its own
   battery, and it climbs reasonable slopes. It replaces the hover sled and the mounts' hauling role.
-- [ ] **5.2 Landing beacons and the shuttle.** Repairing the shuttle (a research goal) lets you fly between
+- [x] **5.2 Landing beacons and the shuttle.** Repairing the shuttle (a research goal) lets you fly between
   beacons you've placed. It's quick travel that costs fuel.
-- [ ] **5.3 Orbital station.**
+- [x] **5.3 Orbital station.**
   - A small hub you reach by shuttle: the orbital trader (replaces the trader ship) and the research uplink.
   - The final goal is repairing the jump drive. The ending is going home, or staying as the planet's
     overseer.
-- [ ] **5.4 Mounts become companions.** Taming stays (people love it), but tamed creatures guard and forage
+- [x] **5.4 Mounts become companions.** Taming stays (people love it), but tamed creatures guard and forage
   around the base. Riding is only for the fast Dune Runner.
 
 ### Phase 6: Automation (v4.5)

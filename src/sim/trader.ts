@@ -22,6 +22,17 @@ export const SHOP: Offer[] = [
   { item: 'ironite_bolt', qty: 20, price: 15 },
 ];
 
+/** The orbital station's trader carries the salvager's stock plus spacefaring goods. */
+export const ORBIT_SHOP: Offer[] = [
+  ...SHOP,
+  { item: 'fuel_cell', qty: 2, price: 10 },
+  { item: 'crystal', qty: 3, price: 45 },
+  { item: 'argentite', qty: 2, price: 40 },
+];
+
+/** Survey data the station's uplink gives per data chip. */
+export const UPLINK_DATA_PER_CHIP = 6;
+
 /** What the trader pays per unit. */
 export const BUYS: Partial<Record<Item, number>> = { relic: 15, void_pearl: 40 };
 

@@ -16,7 +16,7 @@ import { Hud } from '../ui/hud';
 import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
 import { MapView, type Marker } from '../ui/map';
 import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
-import { add, count, itemName, pay, type Item } from '../sim/items';
+import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearDef, type GearInstance, type Slot } from '../sim/gear';
 import {
   activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
@@ -44,11 +44,12 @@ import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
 import { Suit, SUIT_ENERGY } from './suit';
 import { EventDirector } from './director';
+import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
 import { PilotPose } from './pose';
 import type { LoopClip } from './rigs';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
-import { fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
-import { buy, sell, type TradeResult } from '../sim/trader';
+import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
+import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
@@ -80,6 +81,10 @@ const EXPLORE_RADIUS = 40;
 const MOUSE_SCALE = 0.0025;
 const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
+/** Companions forage into crates this close to them. */
+const FORAGE_CRATE_RANGE = 25;
+/** Steepest climb (rise over run) the rover's wheels take. */
+const ROVER_MAX_SLOPE = 0.9;
 const STAMINA_REGEN_DELAY = 1;
 const BLOOD = new THREE.Color(0.32, 0.05, 0.04);
 
@@ -142,6 +147,7 @@ export class Game {
   private readonly drones = new RecoveryDrones(this);
   suit!: Suit;
   director!: EventDirector;
+  flight!: Spaceflight;
   private pose!: PilotPose;
   /** Alternates the bare-handed jab between left and right. */
   private leftJab = false;
@@ -208,6 +214,8 @@ export class Game {
   private panelRefresh = 0;
   craftTab: CraftTab = 'craft';
   researchTab: Branch = 'suit';
+  private researchUplink = false;
+  private tradingInOrbit = false;
   /** Station piece whose panel is open (smelter, chest…). */
   openStation: BuiltPiece | null = null;
   paused = false;
@@ -219,7 +227,7 @@ export class Game {
     save: SaveData,
     private settings: Settings,
     private readonly sfx: Sfx,
-    private readonly onVictory: (stats: Stats, days: number) => void,
+    private readonly onVictory: (stats: Stats, days: number, ending: Ending) => void,
     private readonly onPause: () => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -270,6 +278,7 @@ export class Game {
     this.pose = new PilotPose(this.avatar.root);
     this.suit = new Suit(this);
     this.director = new EventDirector(this);
+    this.flight = new Spaceflight(this);
     this.world.scene.add(this.avatar.root);
     // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
     this.headLamp.position.set(0, 2.8, 1.4);
@@ -377,12 +386,12 @@ export class Game {
     this.hud.showHint(text, `D${this.day()} ${this.clock()}`);
   }
 
-  private day(): number {
+  day(): number {
     return Math.floor(this.time / DAY_LENGTH) + 1;
   }
 
   /** Local time on the planet's 24-hour clock. */
-  private clock(): string {
+  clock(): string {
     const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
     return `${String(Math.floor(phase * 24)).padStart(2, '0')}:${String(Math.floor((phase * 24 * 60) % 60)).padStart(2, '0')}`;
   }
@@ -452,6 +461,7 @@ export class Game {
       hitPlayer: (dmg: Damage, by: string, attacker: Enemy | null) => this.hitPlayer(dmg, by, attacker),
       poisonPlayer: (s: number) => this.poison(s, true),
       event: (e: EnemyEvent) => this.onEnemyEvent(e),
+      forage: (e: Enemy, items: Partial<Record<Item, number>>) => this.storeForage(e, items),
     };
   }
 
@@ -649,7 +659,16 @@ export class Game {
       this.sledSpeed += (want - this.sledSpeed) * Math.min(1, dt * 1.5);
     }
     const h = sled.state.heading;
-    const next = this.collide(sled.data.x + Math.sin(h) * this.sledSpeed * dt, sled.data.z + Math.cos(h) * this.sledSpeed * dt, 1.1, sled.obj.position.y);
+    let next = this.collide(sled.data.x + Math.sin(h) * this.sledSpeed * dt, sled.data.z + Math.cos(h) * this.sledSpeed * dt, 1.1, sled.obj.position.y);
+    // Wheels take reasonable slopes, not cliffs.
+    const climb = this.world.height(next.x, next.z) - this.world.height(sled.data.x, sled.data.z);
+    const run = Math.hypot(next.x - sled.data.x, next.z - sled.data.z);
+    if (run > 1e-4 && climb / run > ROVER_MAX_SLOPE) {
+      next = { x: sled.data.x, z: sled.data.z };
+      this.sledSpeed *= 0.5;
+    }
+    const lights = sled.obj.getObjectByName(PIECE_PART.lit);
+    if (lights) lights.visible = this.world.isNight(this.time) || inPocket(this.pos.x);
     const r = Math.hypot(next.x, next.z);
     const k = r > WORLD_RADIUS - 2 ? (WORLD_RADIUS - 2) / r : 1;
     sled.data = { ...sled.data, x: next.x * k, z: next.z * k };
@@ -670,7 +689,7 @@ export class Game {
     const outdoors = !inPocket(this.pos.x);
     if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
     if (wading && !filter) this.poison(2, false);
-    if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
+    if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Rover hovers over it.');
     const room = this.base.pressurisedRoomAt(this.pos.x, this.pos.y, this.pos.z);
     const shielded = room !== null && this.base.shielded(room);
     if (this.director.flare && outdoors && !shielded) this.hint('flare', 'Radiation! Get underground, or inside a pressurised habitat with a powered Radiation Shield.');
@@ -752,9 +771,11 @@ export class Game {
       target.z + Math.cos(this.camYaw) * cp * dist,
     );
     cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
-    // Underground the camera stays inside the rooms: pull it toward the player until it clears walls and ceiling.
-    if (this.world.siteAt(this.pos.x, this.pos.z)) {
-      const free = (p: THREE.Vector3) => !this.world.wallAt(p.x, p.z, 0.35);
+    // Underground, and on the station, the camera stays inside the rooms: pull it toward the player until it
+    // clears walls and ceiling.
+    const station = inStation(this.pos.x, this.pos.z);
+    if (this.world.siteAt(this.pos.x, this.pos.z) || station) {
+      const free = (p: THREE.Vector3) => (station ? insideStation(p.x, p.z, 0.35) : !this.world.wallAt(p.x, p.z, 0.35));
       const step = new THREE.Vector3().subVectors(cam, target).divideScalar(20);
       const probe = target.clone();
       for (let i = 0; i < 20; i++) {
@@ -765,7 +786,7 @@ export class Game {
         }
       }
       cam.copy(probe);
-      cam.y = Math.min(cam.y, WALL_HEIGHT_DUNGEON - 0.4);
+      cam.y = Math.min(cam.y, (station ? STATION_CEILING : WALL_HEIGHT_DUNGEON) - 0.4);
     }
     this.camera.position.copy(cam);
     this.camera.lookAt(target);
@@ -815,7 +836,7 @@ export class Game {
     const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
     const site = this.world.siteAt(this.pos.x, this.pos.z);
     const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
-    const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
+    const where = site ? DUNGEONS[site.kind].name : inStation(this.pos.x, this.pos.z) ? 'Orbital Station' : BIOME_NAMES[biome];
     this.hud.setStatus(`${where} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}${this.director.outlook()}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
@@ -886,10 +907,23 @@ export class Game {
       if (!this.base.ofKind('forge').length) return 'Build a Crystal Forge with the Wyrm Scale. Mine void crystal in the Shard Wastes with an Argentite Pick.';
       return summon('queen', 'Her drones come in swarms.');
     }
-    return 'The hive is silent. The planet is yours — keep building.';
+    if (!this.flight.repaired) return 'Repair the wrecked shuttle by the pod (research Shuttle Repair), then fly up to the orbital station.';
+    return 'Take the Hive Core up to the orbital station and restart the jump drive. Then choose: home, or stay.';
   }
 
   // ---------- bosses ----------
+
+  /** A companion's finds go into the nearest crate within reach that has room for them. */
+  private storeForage(e: Enemy, items: Partial<Record<Item, number>>): void {
+    const crate = this.base.nearest(e.x, e.z, FORAGE_CRATE_RANGE, (p) => {
+      if (p.state?.kind !== 'chest') return false;
+      const kinds = new Set([...Object.keys(p.state.inventory), ...Object.keys(items)]);
+      return kinds.size <= CHEST_MAX_KINDS;
+    });
+    if (!crate || crate.state?.kind !== 'chest') return;
+    crate.state = { ...crate.state, inventory: merge(crate.state.inventory, items) };
+    this.hint('forage', `Your ${e.def.name} foraged into a crate. Fed companions forage every minute and a half, and fight off anything that comes near.`);
+  }
 
   /** An Apex shows itself when you come near its lair, and leaves (keeping its wounds) when you go. */
   private wakeApexes(): void {
@@ -1174,7 +1208,7 @@ export class Game {
       queen: '',
     };
     if (next[boss]) this.hud.message(next[boss]);
-    if (boss === 'queen') this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1);
+    if (boss === 'queen') this.hud.message('The Hive Queen is dead. Her Hive Core can restart the jump drive on the orbital station.');
     this.save();
   }
 
@@ -1461,6 +1495,17 @@ export class Game {
         this.researchTab = b;
         this.openResearch();
       },
+      uplink: () => {
+        const gained = this.flight.uplink();
+        this.hud.message(`Uploaded: +${gained} survey data.`);
+        this.save();
+        this.openResearch();
+      },
+      fly: (id) => this.flight.fly(id),
+      ending: (choice) => {
+        this.closePanels();
+        this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1, choice);
+      },
     };
   }
 
@@ -1469,13 +1514,35 @@ export class Game {
     this.progress = { ...this.progress, inventory: r.inventory };
     this.play('pickup');
     this.hud.message(done);
-    this.panels.trader(this.progress.inventory, this.panelActions());
+    this.openTrader(this.tradingInOrbit);
     this.save();
   }
 
-  openResearch(): void {
+  /** The salvager in the forest, or the orbital trader with its spacefaring stock. */
+  openTrader(orbit: boolean): void {
     this.mouseDown = false;
-    this.panels.research(this.progress, this.bossesDefeated, this.researchTab, this.panelActions());
+    this.tradingInOrbit = orbit;
+    this.panels.trader(this.progress.inventory, this.panelActions(), orbit ? ORBIT_SHOP : SHOP, orbit ? 'Orbital trader' : 'Salvager');
+    this.releasePointer();
+  }
+
+  /** The Survey Lab, or the station's uplink (which also takes data chips). */
+  openResearch(uplink = this.researchUplink): void {
+    this.mouseDown = false;
+    this.researchUplink = uplink;
+    this.panels.research(this.progress, this.bossesDefeated, this.researchTab, this.panelActions(), uplink);
+    this.releasePointer();
+  }
+
+  openTravel(): void {
+    this.mouseDown = false;
+    this.panels.travel(this.flight.destinations(), count(this.progress.inventory, 'fuel_cell'), this.panelActions());
+    this.releasePointer();
+  }
+
+  openEnding(): void {
+    this.mouseDown = false;
+    this.panels.ending(this.panelActions());
     this.releasePointer();
   }
 
@@ -1552,7 +1619,7 @@ export class Game {
   mount(sled: BuiltPiece): void {
     this.riding = sled;
     this.sledSpeed = 0;
-    this.hud.message('Riding the Hover Sled. W/S throttle, A/D steer, E to get off.');
+    this.hud.message('Driving the Rover. W/S throttle, A/D steer, E to get out.');
   }
 
   dismount(): void {
@@ -1568,6 +1635,8 @@ export class Game {
     const sled = this.riding;
     if (!sled) return;
     this.riding = null;
+    const lights = sled.obj.getObjectByName(PIECE_PART.lit);
+    if (lights) lights.visible = false;
     this.sledSpeed = 0;
     const off = this.collide(sled.data.x + 1.6, sled.data.z, PLAYER_RADIUS, this.pos.y);
     this.pos.set(off.x, this.world.height(off.x, off.z) + 0.5, off.z);

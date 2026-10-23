@@ -47,7 +47,7 @@ npm run build   # static build in dist/
 | Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder | tier 2 | Spore Key: opens the Drowned Vaults |
 | Acid Marsh | Drowned Vault salvage → ironite, acid pools | Bloated Leviathan | tier 3 | Leviathan Gland: the Resonator reveals argentite |
 | Frost Peaks | argentite, obsidian, frost pelts | Frost Wyrm — flies, so bring bolts | tier 4 | Wyrm Scale: builds the Crystal Forge |
-| Shard Wastes | void crystal, scavenger camps | Hive Queen | — | victory |
+| Shard Wastes | void crystal, scavenger camps | Hive Queen | — | Hive Core: restarts the jump drive |
 
 Each Apex prowls a territory around its den. A Signal Relay in its biome marks the territory on your map with
 a sky beacon; it shows itself when you come within 45 m, and a kill uploads its sample as survey data.
@@ -71,8 +71,9 @@ Beyond the wastes the void storm tears at anything that wanders in.
 - **About 36 creatures**: every biome has grazers, pack hunters (nightfangs, spore wolves, swamp and dune
   raptors), ranged wasps and spitters, and elites (thornfang, glacier stego, void rex), with nastier mixes at
   night. Twelve named **raids** unlock as bosses fall.
-- **Mounts**: tame a Bog Strider (tubers), Tusker (frostcap) or Dune Runner (ember peppers) by feeding it while
-  it's calm, put a Saddle on it, and ride (W/S, A/D, E to get off).
+- **Companions**: tame a Drifter (glowberries), Bog Strider (tubers), Tusker (frostcap) or Dune Runner (ember
+  peppers) by feeding it while it's calm. Fed companions fight anything hostile near them and forage into a
+  Storage Crate within 25 m every 90 s. Only the Dune Runner takes a Saddle and a rider (W/S, A/D, E off).
 - **Weapons**: knives (fast, 6× backstab), the Duralloy Splitter (cleaves all around, fells trees), the
   Ironite Arc Lance (sweeps a full circle), the Ironite Crossbow, Shock Knuckles, and spears you can throw
   (heavy attack; pick them up where they land).
@@ -92,6 +93,15 @@ them) and poles. Furniture adds chairs, rugs, specimen and armour stands, lamps 
 each new kind is its own comfort group. Defences: spike barricades, stake walls and the **Bolt Turret**, which
 shoots creatures within 25 m from a magazine you load with bolts. The Crystal Forge gains levels from a Void
 Anvil and a Crystal Lens.
+
+## Shuttle, station and the way home
+
+- **The shuttle** lies wrecked beside the pod. Research Shuttle Repair and bring ironite, duralloy and stannite
+  ingots to fix it. Then it flies to any tagged **Landing Beacon** (1 fuel cell) or up to the **orbital
+  station** (2). From a beacon, E calls it home.
+- **The station**: the orbital trader, a research uplink (research there, and upload data chips at 6 data
+  each), a docking port back down, and the dead **jump drive**. Research Jump Drive Theory and bring void
+  crystal, argentite, ironite and the Hive Queen's core to restart it — then choose: jump home, or stay.
 
 ## Power and habitats
 
@@ -115,8 +125,9 @@ Anvil and a Crystal Lens.
 - **Farming**: Grow Plots take glowberries, sunroot, spore seeds, violet beans, tubers, bog rice, frostcap and
   ember peppers (each found in its biome). Crops grow only in daylight; only frostcap survives the Frost Peaks.
 - **Metals**: a **Kiln** chars sporewood into carbon; argentite ore melts only in a carbon-fed **Blast Furnace**.
-- **Trader**: a salvager ship parks in the Spore Forest. It buys relics and void pearls for data chips (found in
-  ruins and dungeons) and sells seeds, supplies and the Grav Coil that makes a Cargo Belt (+150 carry).
+- **Trader**: a salvager ship parks in the Spore Forest, and the orbital station has a trader with fuel cells,
+  crystal and argentite too. Both buy relics and void pearls for data chips (found in ruins and dungeons) and
+  sell seeds, supplies and the Grav Coil that makes a Cargo Belt (+150 carry).
 
 ## Dungeons
 
@@ -150,7 +161,8 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Building**: build within 20 m of a fabricator. Support flows from the ground: the ghost shows it, and
   pieces that lose support collapse. A Bunk sets your respawn. Storage Crates, Grow Plots, Teleport Pads
   (anything goes through; each jump draws 60 kJ per 25 kg carried from the pad's batteries), Spike
-  Barricades and a rideable Hover Sled.
+  Barricades and the **Rover** (drive it with E: fast, hovers over acid, headlights at night, takes slopes but
+  not cliffs; Shift+E opens its 4-kind cargo hold).
 - **World**: Signal Relays reveal lairs; ruins and camps hold crates; dungeon entrances lead underground;
   spore nests breed sporelings.
   Weather per biome (dust, spore haze, acid rain, blizzard, shard storm). Cold, freezing, wet, poison and

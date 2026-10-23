@@ -1,5 +1,6 @@
 import './style.css';
 import { Game, SAVE_KEY, el, newSave } from './game/game';
+import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
 import { parseSave, type SaveData, type Stats } from './sim/save';
 import { parseSettings, type Settings } from './sim/settings';
@@ -86,10 +87,17 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
   return b;
 }
 
-function showVictory(stats: Stats, days: number): void {
+const ENDINGS: Record<Ending, [string, string]> = {
+  home: ['HOME', 'The drive folds space around the station. The gas giant, the two moons and the moon you tamed shrink to a point. Somewhere ahead, home.'],
+  stay: ['OVERSEER', 'You let the drive spin down. Below, your habitats glow on the night side. This moon is yours now, and it is home.'],
+};
+
+function showVictory(stats: Stats, days: number, ending: Ending): void {
   if (!game) return;
   game.pause();
   document.exitPointerLock();
+  el('victory-title').textContent = ENDINGS[ending][0];
+  el('victory-tag').textContent = ENDINGS[ending][1];
   el('victory-stats').innerHTML = [
     ['Days survived', days],
     ['Deaths', stats.deaths],

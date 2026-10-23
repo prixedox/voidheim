@@ -301,12 +301,20 @@ export interface PortalState {
   tag: string;
 }
 
+/** The rover (the piece is still called sled in saves): which way it points and its cargo hold. */
 export interface SledState {
   kind: 'sled';
   heading: number;
+  cargo: Inventory;
+}
+export const ROVER_CARGO_KINDS = 4;
+
+export interface BeaconState {
+  kind: 'beacon';
+  tag: string;
 }
 
-export type PieceState = ProcessorState | StoveState | ChestState | BurnerState | BatteryState | PlotState | PortalState | SledState | TurretState;
+export type PieceState = ProcessorState | StoveState | ChestState | BurnerState | BatteryState | PlotState | PortalState | SledState | TurretState | BeaconState;
 
 /** The state a freshly built piece starts with, or undefined for stateless pieces. */
 export function initialState(kind: string): PieceState | undefined {
@@ -322,7 +330,8 @@ export function initialState(kind: string): PieceState | undefined {
     case 'grow_plot': return newPlot();
     case 'portal': return { kind: 'portal', tag: '' };
     case 'turret': return { kind: 'turret', ammo: {} };
-    case 'sled': return { kind: 'sled', heading: 0 };
+    case 'sled': return { kind: 'sled', heading: 0, cargo: {} };
+    case 'landing_beacon': return { kind: 'beacon', tag: '' };
     default: return undefined;
   }
 }
@@ -345,5 +354,6 @@ export function stateContents(s: PieceState | undefined): Inventory {
   if (s.kind === 'burner') put(BURNER_FUEL, s.fuel);
   if (s.kind === 'turret') for (const [item, n] of Object.entries(s.ammo) as [Item, number][]) put(item, n);
   if (s.kind === 'plot' && s.crop) put(s.crop, 1);
+  if (s.kind === 'sled') for (const [item, n] of Object.entries(s.cargo) as [Item, number][]) put(item, n);
   return inv;
 }
