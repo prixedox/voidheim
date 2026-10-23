@@ -189,6 +189,7 @@ const nodeMats = {
   treeStalk: std(0x9a8aa8, { ...STALK }),
   treeCap: capMat(0x8a3f78, 0x5a1050),
   gills: std(0x3a2a35, { roughness: 0.9, side: THREE.DoubleSide }),
+  frostcap: capMat(0xbfe2ff, 0x2a6aa0),
   rock: std(0xffffff, { ...ROCK }),
   vein: (c: number) => glow(c, 1.2),
   crystal: toon({ color: P.crystal, emissive: P.magenta, emissiveIntensity: 1.4, transparent: true, opacity: 0.85 }),
@@ -294,6 +295,10 @@ export function nodeParts(kind: NodeKind): NodePart[] {
       return [part(new THREE.ConeGeometry(0.25, 0.7, 5), nodeMats.leaf, 0, 0.35), part(new THREE.SphereGeometry(0.2, 6, 4), nodeMats.tuber, 0, 0.05)];
     case 'egg':
       return [part(new THREE.SphereGeometry(0.45, 9, 7), nodeMats.egg, 0, 0.55, 0, 0, 0, 0, 1)];
+    case 'frostcap':
+      return [...mushroom(0.55, 0.06, 0.32, 0.18, nodeMats.stalk, nodeMats.frostcap), ...mushroom(0.35, 0.04, 0.2, 0.12, nodeMats.stalk, nodeMats.frostcap).map((p) => ({
+        ...p, matrix: new THREE.Matrix4().makeTranslation(0.3, 0, 0.15),
+      }))];
     case 'bone':
       return [part(new THREE.CylinderGeometry(0.08, 0.1, 1, 5), nodeMats.bone, 0, 0.1, 0, 0, 0, Math.PI / 2), part(new THREE.SphereGeometry(0.14, 5, 4), nodeMats.bone, 0.5, 0.1)];
   }
@@ -477,6 +482,36 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.CylinderGeometry(0.6, 0.75, 1.8, 8), pieceMats.dark, 0, 0.9, 0));
       g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), pieceMats.fire, 0, 0.4, 0.68));
       g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 6), pieceMats.dark, 0.3, 2.2, 0));
+      break;
+    case 'kiln':
+      // A squat clay dome with a glowing mouth.
+      g.add(mesh(new THREE.SphereGeometry(0.85, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), pieceMats.spike, 0, 0, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), pieceMats.fire, 0, 0.2, 0.78));
+      g.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 8), pieceMats.dark, 0, 1.0, 0));
+      break;
+    case 'blast_furnace':
+      g.add(mesh(new THREE.CylinderGeometry(0.7, 1.0, 2.6, 10), pieceMats.rust, 0, 1.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.4, 0.1), pieceMats.fire, 0, 0.5, 0.95));
+      g.add(mesh(new THREE.TorusGeometry(0.85, 0.08, 6, 16), pieceMats.dark, 0, 1.8, 0));
+      g.children[2].rotation.x = Math.PI / 2;
+      g.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.4, 8), pieceMats.dark, 0, 3.2, 0));
+      break;
+    case 'fermenter':
+      // A banded barrel on a cradle.
+      g.add(mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 14), pieceMats.timber, 0, 0.85, 0));
+      for (const y of [0.4, 1.3]) g.add(mesh(new THREE.TorusGeometry(0.56, 0.04, 6, 18), pieceMats.dark, 0, y, 0));
+      g.children[1].rotation.x = Math.PI / 2;
+      g.children[2].rotation.x = Math.PI / 2;
+      g.add(mesh(new THREE.BoxGeometry(1.2, 0.2, 0.3), pieceMats.dark, 0, 0.1, 0));
+      break;
+    case 'cooking_pot':
+      g.add(mesh(new THREE.SphereGeometry(0.45, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), pieceMats.dark, 0, 0.75, 0));
+      for (const a of [0, 2.1, 4.2]) {
+        const leg = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), pieceMats.dark, Math.cos(a) * 0.4, 0.45, Math.sin(a) * 0.4);
+        leg.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
+        g.add(leg);
+      }
+      g.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 14), pieceMats.fire, 0, 0.74, 0));
       break;
     case 'stove':
       g.add(mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), pieceMats.dark, 0, 0.4, 0));

@@ -77,19 +77,24 @@ piece and UI panel below takes its colours from `src/game/palette.ts` and its su
   "ore can't teleport" loop).
 - [ ] **2.6 Save migration v3 → v4.** Character, skills and inventory carry over; the world regenerates.
 
-## Phase 3 — Economy, food and brewing (v3.2)
+## Phase 3 — Economy, food and brewing (v3.2) — shipped
 
-- [ ] **3.1 Trader.** A wandering salvager drone that lands at one of three seeded spots. Currency:
+Deviations: the Cooking Pot is a stove extension rather than its own station; farming keeps Grow Plots (no
+cultivator) and gains five biome crops, daylight-only growth and frost rules; of the processing stations only
+the Kiln and Blast Furnace were built — the loom and windpump wait for the capes and flour they would feed.
+Tonic cooldowns are not saved.
+
+- [x] **3.1 Trader.** A wandering salvager drone that lands at one of three seeded spots. Currency:
   data chips found in dungeons and crates. Sells utility (belt for carry weight, sled upgrades, a fishing
   rod, seeds, ammo) and buys treasure items.
-- [ ] **3.2 Food tiers.** Three foods per biome (health, stamina, balanced), 20 dishes total, so each
+- [x] **3.2 Food tiers.** Three foods per biome (health, stamina, balanced), 20 dishes total, so each
   biome makes the previous biome's food obsolete, as in Valheim. Cooking pot station for multi-step meals.
-- [ ] **3.3 Brewing.** Fermenter station: brew bases from the stove ferment over time into potions.
+- [x] **3.3 Brewing.** Fermenter station: brew bases from the stove ferment over time into potions.
   At least: minor/medium healing, stamina, frost resistance, poison resistance, fire resistance,
   carry-weight, and a tasty "rest" brew.
-- [ ] **3.4 Farming depth.** Cultivator tool; plant on cultivated ground anywhere (not only plots);
+- [x] **3.4 Farming depth.** Cultivator tool; plant on cultivated ground anywhere (not only plots);
   6 more crops gated by biome (seeds found in the wild); crops need daylight and die in the frost.
-- [ ] **3.5 Processing stations.** Kiln (sporewood → carbon), blast furnace for frost/wastes metals,
+- [x] **3.5 Processing stations.** Kiln (sporewood → carbon), blast furnace for frost/wastes metals,
   spinning loom (fibre → cloth for capes), windpump for flour-like processing.
 
 ## Phase 4 — New biomes and bosses (v3.3)

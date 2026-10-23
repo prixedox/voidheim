@@ -1,50 +1,74 @@
-// Timed processing stations (smelter, stove) and storage chests. Pure state + step functions.
+// Timed processing stations (smelter, kiln, blast furnace, fermenter, stove), plots and chests. Pure.
 import { add, count, type Inventory, type Item } from './items';
 
-// ---------- smelter ----------
+// ---------- processors: smelter, kiln, blast furnace, fermenter ----------
 
-export const SMELTS: Partial<Record<Item, Item>> = {
-  ferrite: 'ferrite_bar',
-  stannite: 'stannite_bar',
-  salvage: 'ironite',
-  argentite_ore: 'argentite',
+export type ProcessorKind = 'smelter' | 'kiln' | 'furnace' | 'fermenter';
+
+export interface ProcessorDef {
+  name: string;
+  /** Input → output and how many each input makes. */
+  recipes: Partial<Record<Item, [Item, number]>>;
+  /** Burned once per input; null runs without fuel. */
+  fuel: Item | null;
+  seconds: number;
+  maxQueue: number;
+  maxFuel: number;
+}
+
+export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
+  smelter: {
+    name: 'Smelter', fuel: 'sporewood', seconds: 15, maxQueue: 10, maxFuel: 20,
+    recipes: { ferrite: ['ferrite_bar', 1], stannite: ['stannite_bar', 1], salvage: ['ironite', 1] },
+  },
+  // Charring sporewood makes the carbon a blast furnace burns.
+  kiln: { name: 'Kiln', fuel: null, seconds: 8, maxQueue: 20, maxFuel: 0, recipes: { sporewood: ['carbon', 1] } },
+  // Argentite melts only in a blast furnace fed with carbon.
+  furnace: { name: 'Blast Furnace', fuel: 'carbon', seconds: 20, maxQueue: 10, maxFuel: 20, recipes: { argentite_ore: ['argentite', 1] } },
+  fermenter: {
+    name: 'Fermenter', fuel: null, seconds: 90, maxQueue: 3, maxFuel: 0,
+    recipes: {
+      base_healing: ['healing_tonic', 3], base_greater: ['greater_tonic', 3], base_vigor: ['vigor_tonic', 3],
+      base_frost: ['frost_ward', 3], base_antitox: ['antitox', 3], base_burden: ['burden_tonic', 3],
+    },
+  },
 };
-export const SMELT_SECONDS = 15;
-export const SMELTER_MAX_ORE = 10;
-export const SMELTER_MAX_FUEL = 20;
-/** Sporewood burns hot enough to smelt; one log per ore. */
-export const SMELTER_FUEL: Item = 'sporewood';
 
-export interface SmelterState {
-  kind: 'smelter';
+export interface ProcessorState {
+  kind: ProcessorKind;
   queue: Item[];
   fuel: number;
   timer: number;
   output: Inventory;
 }
 
-export function newSmelter(): SmelterState {
-  return { kind: 'smelter', queue: [], fuel: 0, timer: 0, output: {} };
+export function newProcessor(kind: ProcessorKind): ProcessorState {
+  return { kind, queue: [], fuel: 0, timer: 0, output: {} };
 }
 
-export function canSmelt(item: Item): boolean {
-  return item in SMELTS;
+export function isProcessor(s: { kind: string }): s is ProcessorState {
+  return s.kind in PROCESSORS;
 }
 
-export function stepSmelter(s: SmelterState, dt: number): SmelterState {
-  if (s.queue.length === 0 || s.fuel <= 0) return s.timer === 0 ? s : { ...s, timer: 0 };
+export function canProcess(kind: ProcessorKind, item: Item): boolean {
+  return item in PROCESSORS[kind].recipes;
+}
+
+export function stepProcessor(s: ProcessorState, dt: number): ProcessorState {
+  const def = PROCESSORS[s.kind];
+  const fuelled = (fuel: number) => def.fuel === null || fuel > 0;
+  if (s.queue.length === 0 || !fuelled(s.fuel)) return s.timer === 0 ? s : { ...s, timer: 0 };
   let timer = s.timer + dt;
   let { queue, fuel, output } = s;
-  while (timer >= SMELT_SECONDS && queue.length > 0 && fuel > 0) {
-    timer -= SMELT_SECONDS;
-    const ore = queue[0];
-    const bar = SMELTS[ore];
-    if (!bar) throw new Error(`stepSmelter: ${ore} is not smeltable`);
+  while (timer >= def.seconds && queue.length > 0 && fuelled(fuel)) {
+    timer -= def.seconds;
+    const made = def.recipes[queue[0]];
+    if (!made) throw new Error(`${def.name}: ${queue[0]} is not something it processes`);
     queue = queue.slice(1);
-    fuel -= 1;
-    output = add(output, bar, 1);
+    if (def.fuel !== null) fuel -= 1;
+    output = add(output, made[0], made[1]);
   }
-  if (queue.length === 0 || fuel <= 0) timer = 0;
+  if (queue.length === 0 || !fuelled(fuel)) timer = 0;
   return { ...s, queue, fuel, timer, output };
 }
 
@@ -169,11 +193,33 @@ export function stepHeater(h: HeaterState, dt: number): HeaterState {
 
 // ---------- grow plot ----------
 
-export const CROPS: Partial<Record<Item, { yield: Item; qty: number; seconds: number }>> = {
-  tuber: { yield: 'tuber', qty: 3, seconds: 360 },
-  spore_seed: { yield: 'spore_seed', qty: 3, seconds: 360 },
-  glowberry: { yield: 'glowberry', qty: 6, seconds: 300 },
+export interface CropDef {
+  yield: Item;
+  qty: number;
+  seconds: number;
+  /** Frostcap grows only in the frost; every other crop dies there. */
+  frost: boolean;
+}
+
+export const CROPS: Partial<Record<Item, CropDef>> = {
+  glowberry: { yield: 'glowberry', qty: 6, seconds: 300, frost: false },
+  sunroot: { yield: 'sunroot', qty: 3, seconds: 300, frost: false },
+  spore_seed: { yield: 'spore_seed', qty: 3, seconds: 360, frost: false },
+  violet_bean: { yield: 'violet_bean', qty: 4, seconds: 360, frost: false },
+  tuber: { yield: 'tuber', qty: 3, seconds: 360, frost: false },
+  bog_rice: { yield: 'bog_rice', qty: 4, seconds: 420, frost: false },
+  frostcap: { yield: 'frostcap', qty: 3, seconds: 420, frost: true },
+  ember_pepper: { yield: 'ember_pepper', qty: 3, seconds: 480, frost: false },
 };
+
+/** Why a crop can't go in the ground here, or null if it can. */
+export function plantProblem(item: Item, inFrost: boolean): string | null {
+  const crop = CROPS[item];
+  if (!crop) return `${item} is not a crop`;
+  if (crop.frost && !inFrost) return 'Frostcap only grows in the cold of the Frost Peaks.';
+  if (!crop.frost && inFrost) return 'Too cold here: only frostcap grows in the Frost Peaks.';
+  return null;
+}
 
 export interface PlotState {
   kind: 'plot';
@@ -189,8 +235,9 @@ export function canPlant(item: Item): boolean {
   return item in CROPS;
 }
 
-export function stepPlot(s: PlotState, dt: number): PlotState {
-  return s.crop === null ? s : { ...s, t: s.t + dt };
+/** Crops grow only in daylight. */
+export function stepPlot(s: PlotState, dt: number, daylight: boolean): PlotState {
+  return s.crop === null || !daylight ? s : { ...s, t: s.t + dt };
 }
 
 export function plotRipe(s: PlotState): boolean {
@@ -214,12 +261,15 @@ export interface SledState {
   heading: number;
 }
 
-export type PieceState = SmelterState | StoveState | ChestState | HeaterState | PlotState | PortalState | SledState;
+export type PieceState = ProcessorState | StoveState | ChestState | HeaterState | PlotState | PortalState | SledState;
 
 /** The state a freshly built piece starts with, or undefined for stateless pieces. */
 export function initialState(kind: string): PieceState | undefined {
   switch (kind) {
-    case 'smelter': return newSmelter();
+    case 'smelter': return newProcessor('smelter');
+    case 'kiln': return newProcessor('kiln');
+    case 'blast_furnace': return newProcessor('furnace');
+    case 'fermenter': return newProcessor('fermenter');
     case 'stove': return newStove();
     case 'chest': return newChest();
     case 'heater': return newHeater();

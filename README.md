@@ -46,6 +46,18 @@ npm run build   # static build in dist/
 
 Beyond the wastes the void storm tears at anything that wanders in.
 
+## Economy, food and brewing
+
+- **Food tiers**: every biome has a health, a stamina and a balanced dish, each tier better than the last.
+  A stove cooks the simple ones; a **Cooking Pot** next to it (stove level 2) the hearty ones and brew bases.
+- **Brewing**: brew bases ferment in a **Fermenter** into three tonics each — Healing, Greater Healing,
+  Vigor (stamina regen), Frost Ward (no cold), Antitox, Burden (+150 carry). One minute between two of a kind.
+- **Farming**: Grow Plots take glowberries, sunroot, spore seeds, violet beans, tubers, bog rice, frostcap and
+  ember peppers (each found in its biome). Crops grow only in daylight; only frostcap survives the Frost Peaks.
+- **Metals**: a **Kiln** chars sporewood into carbon; argentite ore melts only in a carbon-fed **Blast Furnace**.
+- **Trader**: a salvager ship parks in the Spore Forest. It buys relics and void pearls for data chips (found in
+  ruins and dungeons) and sells seeds, supplies and the Grav Coil that makes a Cargo Belt (+150 carry).
+
 ## Dungeons
 
 Each biome past the plains hides dungeon entrances. Inside: a seeded maze of rooms, guards, traps, chests, and

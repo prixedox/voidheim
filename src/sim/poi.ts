@@ -5,7 +5,7 @@ import type { Inventory, Item } from './items';
 import { mulberry32 } from './rng';
 import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terrain';
 
-export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive';
+export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive' | 'trader';
 
 /** Entrances and the dungeon each leads into. The vault's door needs the Spore Key first. */
 export const POI_DUNGEON: Partial<Record<PoiKind, DungeonKind>> = { crypt: 'crypt', vault: 'drowned', icecave: 'icecave', hive: 'hive' };
@@ -25,7 +25,7 @@ export interface Poi {
 /** Half-size of a vault's square footprint. */
 export const VAULT_HALF = 5;
 export const NEST_HP = 150;
-export const POI_CLEAR_RADIUS: Record<PoiKind, number> = { spire: 4, ruin: 8, vault: 8, nest: 4, camp: 10, crypt: 6, icecave: 6, hive: 6 };
+export const POI_CLEAR_RADIUS: Record<PoiKind, number> = { spire: 4, ruin: 8, vault: 8, nest: 4, camp: 10, crypt: 6, icecave: 6, hive: 6, trader: 10 };
 
 const COUNTS: { kind: PoiKind; biome: Biome; n: number }[] = [
   { kind: 'ruin', biome: 'plains', n: 3 },
@@ -39,6 +39,8 @@ const COUNTS: { kind: PoiKind; biome: Biome; n: number }[] = [
   { kind: 'crypt', biome: 'forest', n: 4 },
   { kind: 'icecave', biome: 'frost', n: 3 },
   { kind: 'hive', biome: 'wastes', n: 3 },
+  // The salvager sets down in the forest, as Valheim's trader does.
+  { kind: 'trader', biome: 'forest', n: 1 },
 ];
 const SPIRES_PER_BOSS = 2;
 
@@ -73,17 +75,17 @@ export function generatePois(seed: number, lairs: Record<BossId, { x: number; z:
 }
 
 export const RUIN_LOOT: Partial<Record<Biome, [Item, number, number][]>> = {
-  plains: [['flint', 3, 6], ['chitin', 2, 4], ['hide', 1, 3], ['medkit', 1, 1], ['flint_bolt', 10, 20]],
-  forest: [['resin', 2, 4], ['stannite', 2, 4], ['oxyfern', 2, 4], ['ancient_spore', 1, 1], ['medkit', 1, 2]],
-  frost: [['obsidian', 2, 4], ['frost_pelt', 1, 3], ['ironite_bolt', 10, 20], ['o2_canister', 1, 1]],
-  wastes: [['crystal', 1, 3], ['obsidian', 2, 4], ['shard_totem', 1, 1], ['ironite_bolt', 10, 20]],
+  plains: [['flint', 3, 6], ['chitin', 2, 4], ['hide', 1, 3], ['medkit', 1, 1], ['flint_bolt', 10, 20], ['relic', 1, 1], ['data_chip', 2, 4]],
+  forest: [['resin', 2, 4], ['stannite', 2, 4], ['oxyfern', 2, 4], ['ancient_spore', 1, 1], ['medkit', 1, 2], ['relic', 1, 2], ['data_chip', 3, 6]],
+  frost: [['obsidian', 2, 4], ['frost_pelt', 1, 3], ['ironite_bolt', 10, 20], ['o2_canister', 1, 1], ['relic', 1, 2], ['void_pearl', 1, 1]],
+  wastes: [['crystal', 1, 3], ['obsidian', 2, 4], ['shard_totem', 1, 1], ['ironite_bolt', 10, 20], ['void_pearl', 1, 2], ['data_chip', 4, 8]],
 };
 
 /** What a POI's crate holds. Deterministic per seed and POI. */
 export function crateLoot(seed: number, poi: Poi): Inventory {
   const rand = mulberry32(seed * 31 + poi.id * 7777);
   const roll = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
-  if (poi.kind === 'camp') return { shard_totem: 1, crystal: roll(1, 2), shardback_plate: roll(1, 2) };
+  if (poi.kind === 'camp') return { shard_totem: 1, crystal: roll(1, 2), shardback_plate: roll(1, 2), ember_pepper: roll(2, 3), void_pearl: 1 };
   const table = RUIN_LOOT[poi.biome];
   if (!table) throw new Error(`No ruin loot for the ${poi.biome}`);
   const inv: Inventory = {};

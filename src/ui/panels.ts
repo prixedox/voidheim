@@ -5,14 +5,16 @@ import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, tot
 import { isEquipped, type Progress } from '../sim/progress';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
 import { FOODS, isFood } from '../sim/food';
+import { isTonic } from '../sim/tonics';
+import { BUYS, CURRENCY, SHOP, type Offer } from '../sim/trader';
 import {
-  BURN_SECONDS, canCook, canPlant, canSmelt, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, HEATER_MAX_FUEL, plotRipe,
-  PORTAL_TAG_MAX, SMELT_SECONDS, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS, type PieceState,
+  BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, HEATER_MAX_FUEL, plotRipe,
+  PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, type PieceState,
 } from '../sim/stations';
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
 
-export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills';
+export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader';
 export type CraftTab = 'craft' | 'upgrade' | 'repair';
 
 export interface PanelActions {
@@ -23,12 +25,14 @@ export interface PanelActions {
   repair(uid: number): void;
   setCraftTab(tab: CraftTab): void;
   station(action: StationAction): void;
+  buy(offer: Offer): void;
+  sell(item: Item): void;
 }
 
 export type StationAction =
-  | { kind: 'smelt_add'; item: Item }
-  | { kind: 'smelt_fuel' }
-  | { kind: 'smelt_collect' }
+  | { kind: 'process_add'; item: Item }
+  | { kind: 'process_fuel' }
+  | { kind: 'process_collect' }
   | { kind: 'cook'; item: Item }
   | { kind: 'cook_collect' }
   | { kind: 'chest_put'; item: Item }
@@ -128,11 +132,11 @@ export class Panels {
     const noTp = new Set(blocksTeleport(p.inventory));
     for (const item of items) {
       const def = ITEMS[item];
-      const usable = item === 'medkit' || item === 'o2_canister' || item === 'antitox' || isFood(item);
+      const usable = item === 'medkit' || item === 'o2_canister' || isTonic(item) || isFood(item);
       const food = isFood(item) ? ` <small class="hint">+${FOODS[item].health} hp / +${FOODS[item].stamina} st / ${FOODS[item].regen} regen</small>` : '';
       const tags = noTp.has(item) ? ' <small class="warn" title="Ores and metals cannot pass through portals">⊘ portal</small>' : '';
       this.body.append(row(`${def.name} ×${count(p.inventory, item)}${food}${tags} <small class="hint">${(def.weight * count(p.inventory, item)).toFixed(1)} kg</small>`,
-        ...(usable ? [button(isFood(item) ? 'Eat' : 'Use', () => a.useItem(item))] : [])));
+        ...(usable ? [button(isFood(item) ? 'Eat' : isTonic(item) ? 'Drink' : 'Use', () => a.useItem(item))] : [])));
     }
   }
 
@@ -186,16 +190,27 @@ export class Panels {
 
   station(state: PieceState, inv: Inventory, a: PanelActions): void {
     switch (state.kind) {
-      case 'smelter': {
-        this.show('station', 'Smelter', `Ore + sporewood → ingots, ${SMELT_SECONDS}s each. Keeps working while you explore (not while the game is closed).`);
-        const progress = state.queue.length && state.fuel ? ` · next in ${Math.ceil(SMELT_SECONDS - state.timer)}s` : '';
-        this.body.append(row(`Ore queued: <b>${state.queue.length}/${SMELTER_MAX_ORE}</b> · Fuel: <b>${state.fuel}/${SMELTER_MAX_FUEL}</b>${progress}`));
-        for (const item of (Object.keys(inv) as Item[]).filter(canSmelt)) {
-          this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Add', () => a.station({ kind: 'smelt_add', item }), state.queue.length >= SMELTER_MAX_ORE)));
+      case 'smelter':
+      case 'kiln':
+      case 'furnace':
+      case 'fermenter': {
+        const def = PROCESSORS[state.kind];
+        const fuelText = def.fuel ? ` and ${ITEMS[def.fuel].name} as fuel` : '';
+        this.show('station', def.name, `${def.seconds}s per item${fuelText}. Keeps working while you explore (not while the game is closed).`);
+        const running = state.queue.length > 0 && (def.fuel === null || state.fuel > 0);
+        const progress = running ? ` · next in ${Math.ceil(def.seconds - state.timer)}s` : '';
+        this.body.append(row(`Queued: <b>${state.queue.length}/${def.maxQueue}</b>${def.fuel ? ` · Fuel: <b>${state.fuel}/${def.maxFuel}</b>` : ''}${progress}`));
+        const inputs = (Object.keys(inv) as Item[]).filter((i) => canProcess(state.kind, i));
+        if (inputs.length === 0) this.body.append(row(`<span class="hint">Nothing it takes: ${Object.keys(def.recipes).map((i) => ITEMS[i as Item].name).join(', ')}.</span>`));
+        for (const item of inputs) {
+          this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Add', () => a.station({ kind: 'process_add', item }), state.queue.length >= def.maxQueue)));
         }
-        this.body.append(row(`Sporewood ×${count(inv, 'sporewood')}`, button('Add fuel ×5', () => a.station({ kind: 'smelt_fuel' }), count(inv, 'sporewood') === 0 || state.fuel >= SMELTER_MAX_FUEL)));
+        if (def.fuel) {
+          const fuel = def.fuel;
+          this.body.append(row(`${ITEMS[fuel].name} ×${count(inv, fuel)}`, button('Add fuel ×5', () => a.station({ kind: 'process_fuel' }), count(inv, fuel) === 0 || state.fuel >= def.maxFuel)));
+        }
         const out = (Object.keys(state.output) as Item[]).map((i) => `${ITEMS[i].name} ×${state.output[i]}`).join(', ');
-        this.body.append(row(`Output: ${out || '<span class="hint">nothing yet</span>'}`, button('Collect', () => a.station({ kind: 'smelt_collect' }), !out)));
+        this.body.append(row(`Output: ${out || '<span class="hint">nothing yet</span>'}`, button('Collect', () => a.station({ kind: 'process_collect' }), !out)));
         return;
       }
       case 'stove': {
@@ -225,7 +240,7 @@ export class Panels {
         return;
       }
       case 'plot': {
-        this.show('station', 'Grow Plot', 'Crops grow over about a day of play, even while you explore.');
+        this.show('station', 'Grow Plot', 'Crops grow in daylight only, even while you explore. Frostcap grows only in the Frost Peaks; nothing else survives there.');
         if (state.crop) {
           const crop = CROPS[state.crop];
           if (!crop) throw new Error(`${state.crop} is not a crop`);
@@ -233,7 +248,7 @@ export class Panels {
           this.body.append(row(`${ITEMS[state.crop].name}: ${ripe ? '<b class="done">ripe</b>' : `growing, ${mmss(crop.seconds - state.t)} left`}`, button('Harvest', () => a.station({ kind: 'harvest' }), !ripe)));
         } else {
           const seeds = (Object.keys(inv) as Item[]).filter(canPlant);
-          if (seeds.length === 0) this.body.append(row('<span class="hint">Nothing to plant: spore seeds, tubers or glowberries.</span>'));
+          if (seeds.length === 0) this.body.append(row(`<span class="hint">Nothing to plant: ${Object.keys(CROPS).map((i) => ITEMS[i as Item].name).join(', ')}.</span>`));
           for (const item of seeds) this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Plant', () => a.station({ kind: 'plant', item }))));
         }
         return;
@@ -257,6 +272,21 @@ export class Panels {
       }
       case 'sled':
         throw new Error('The sled has no panel; mount it with E');
+    }
+  }
+
+  // ---------- trader ----------
+
+  trader(inv: Inventory, a: PanelActions): void {
+    this.show('trader', `Salvager — you have ${count(inv, CURRENCY)} data chips`, 'Data chips come from ruins and dungeons. The salvager buys relics and void pearls.');
+    this.body.append(heading('Buy'));
+    for (const o of SHOP) {
+      this.body.append(row(`${ITEMS[o.item].name} ×${o.qty} <small class="hint">${o.price} chips</small>`, button('Buy', () => a.buy(o), count(inv, CURRENCY) < o.price)));
+    }
+    this.body.append(heading('Sell'));
+    for (const [item, price] of Object.entries(BUYS) as [Item, number][]) {
+      const n = count(inv, item);
+      this.body.append(row(`${ITEMS[item].name} ×${n} <small class="hint">${price} chips each</small>`, button('Sell all', () => a.sell(item), n === 0)));
     }
   }
 

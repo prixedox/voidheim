@@ -18,7 +18,7 @@ import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdit
 import { BOSS_INK, css, P } from './palette';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import {
-  makeAltar, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
+  makeAltar, makeBeam, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
   nodeParts, PIECE_PART, type NodePart,
 } from './models';
 
@@ -576,6 +576,18 @@ export class World {
         // Behind the door, a hatch leads down into the Drowned Vault.
         root.add(makeHatch(P.acid));
         rt.entrance = { x: poi.x, z: poi.z };
+        break;
+      }
+      case 'trader': {
+        // The salvager's ship, set down on its landing struts; you trade at its nose.
+        const ship = sceneModel('trader_ship', 11);
+        root.add(ship);
+        const beacon = makeBeam(P.signal, 40);
+        beacon.position.set(0, 0, 0);
+        root.add(beacon);
+        const hull = world(0, 0);
+        this.circles.push({ x: hull.x, z: hull.z, r: 3.2 });
+        rt.entrance = world(0, 5.5);
         break;
       }
       case 'crypt':

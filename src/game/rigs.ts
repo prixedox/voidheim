@@ -54,7 +54,7 @@ export async function loadProps(onLoaded: () => void): Promise<void> {
 }
 
 /** Multi-part Quaternius scenes placed once each (crash pod, generators, crates). */
-export const SCENE_NAMES = ['escape_pod', 'lander', 'fuel_tank', 'crate'] as const;
+export const SCENE_NAMES = ['escape_pod', 'lander', 'fuel_tank', 'crate', 'trader_ship'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
 const scenes = new Map<SceneName, THREE.Group>();
 

@@ -5,8 +5,8 @@ import { craft, gearRecipe, RECIPES, repair, upgrade, upgradeCost, upgradeLevel,
 import { ITEMS } from './items';
 import { PIECES } from './build';
 import {
-  collectStove, cookStage, newSmelter, newStove, plotRipe, stepHeater, stepPlot, stepSmelter, stepStove, transfer,
-  COOK_SECONDS, BURN_SECONDS, SMELT_SECONDS, type SmelterState, type StoveState,
+  collectStove, cookStage, newProcessor, newStove, plantProblem, plotRipe, stepHeater, stepPlot, stepProcessor, stepStove, transfer,
+  COOK_SECONDS, BURN_SECONDS, PROCESSORS, type ProcessorState, type StoveState,
 } from './stations';
 import { damageMultiplier, loseOnDeath, newSkills, raiseSkill, xpForLevel } from './skills';
 import { BOSS_IDS, BOSS_INFO } from './bosses';
@@ -99,12 +99,24 @@ describe('recipes & stations', () => {
   });
 
   it('smelter turns ore into ingots one fuel each', () => {
-    let s: SmelterState = { ...newSmelter(), queue: ['ferrite', 'salvage', 'ferrite'], fuel: 2 };
-    s = stepSmelter(s, SMELT_SECONDS * 3 + 1);
+    let s: ProcessorState = { ...newProcessor('smelter'), queue: ['ferrite', 'salvage', 'ferrite'], fuel: 2 };
+    s = stepProcessor(s, PROCESSORS.smelter.seconds * 3 + 1);
     expect(s.output).toEqual({ ferrite_bar: 1, ironite: 1 });
     expect(s.queue).toEqual(['ferrite']);
     expect(s.fuel).toBe(0);
-    expect(stepSmelter(s, 100).output).toEqual(s.output);
+    expect(stepProcessor(s, 100).output).toEqual(s.output);
+  });
+
+  it('kiln needs no fuel; the blast furnace burns carbon; the fermenter makes three tonics a base', () => {
+    const kiln = stepProcessor({ ...newProcessor('kiln'), queue: ['sporewood', 'sporewood'] }, PROCESSORS.kiln.seconds * 2 + 0.1);
+    expect(kiln.output).toEqual({ carbon: 2 });
+    const cold = stepProcessor({ ...newProcessor('furnace'), queue: ['argentite_ore'] }, 999);
+    expect(cold.output).toEqual({});
+    const hot = stepProcessor({ ...newProcessor('furnace'), queue: ['argentite_ore'], fuel: 1 }, PROCESSORS.furnace.seconds + 0.1);
+    expect(hot.output).toEqual({ argentite: 1 });
+    const brew = stepProcessor({ ...newProcessor('fermenter'), queue: ['base_healing'] }, PROCESSORS.fermenter.seconds + 0.1);
+    expect(brew.output).toEqual({ healing_tonic: 3 });
+    expect(() => stepProcessor({ ...newProcessor('kiln'), queue: ['ferrite'] }, 99)).toThrow(/not something it processes/);
   });
 
   it('stove cooks, then burns', () => {
@@ -121,8 +133,13 @@ describe('recipes & stations', () => {
     const h = stepHeater({ kind: 'heater', fuel: 2, burn: 0 }, 1);
     expect(h.fuel).toBe(1);
     expect(stepHeater(h, 200).fuel).toBe(0);
-    expect(plotRipe(stepPlot({ kind: 'plot', crop: 'tuber', t: 0 }, 400))).toBe(true);
-    expect(plotRipe(stepPlot({ kind: 'plot', crop: null, t: 0 }, 400))).toBe(false);
+    expect(plotRipe(stepPlot({ kind: 'plot', crop: 'tuber', t: 0 }, 400, true))).toBe(true);
+    expect(plotRipe(stepPlot({ kind: 'plot', crop: 'tuber', t: 0 }, 400, false))).toBe(false);
+    expect(plotRipe(stepPlot({ kind: 'plot', crop: null, t: 0 }, 400, true))).toBe(false);
+    expect(plantProblem('tuber', false)).toBeNull();
+    expect(plantProblem('tuber', true)).toMatch(/Too cold/);
+    expect(plantProblem('frostcap', false)).toMatch(/only grows/);
+    expect(plantProblem('frostcap', true)).toBeNull();
   });
 
   it('chest transfer respects kind cap', () => {

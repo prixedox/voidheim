@@ -11,7 +11,7 @@ import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { MAX_STARS } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
-  canCook, canPlant, canSmelt, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS,
+  canCook, canPlant, canProcess, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS,
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
@@ -188,7 +188,8 @@ function placed(v: unknown, path: string): PlacedPiece {
 }
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
-  smelter: 'smelter', stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled',
+  smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
+  stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
@@ -200,16 +201,24 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
   const o = obj(v, path);
   if (o.kind !== expected) fail(`${path}.kind`, expected ?? 'absent for this piece');
   switch (expected) {
-    case 'smelter': {
-      const queue = arr(o.queue, `${path}.queue`).map((q, i) => {
+    case 'smelter':
+    case 'kiln':
+    case 'furnace':
+    case 'fermenter': {
+      const def = PROCESSORS[expected];
+      let output = inventory(o.output, `${path}.output`);
+      const queue: Item[] = [];
+      arr(o.queue, `${path}.queue`).forEach((q, i) => {
         const it = item(q, `${path}.queue[${i}]`);
-        if (!canSmelt(it)) fail(`${path}.queue[${i}]`, 'a smeltable ore');
-        return it;
+        // Before v3.2 smelters took argentite ore; it now needs a blast furnace, so hand it back via the output.
+        if (expected === 'smelter' && it === 'argentite_ore') output = { ...output, argentite_ore: (output.argentite_ore ?? 0) + 1 };
+        else if (!canProcess(expected, it)) fail(`${path}.queue[${i}]`, `something a ${def.name} processes`);
+        else queue.push(it);
       });
-      if (queue.length > SMELTER_MAX_ORE) fail(`${path}.queue`, `at most ${SMELTER_MAX_ORE} ores`);
+      if (queue.length > def.maxQueue) fail(`${path}.queue`, `at most ${def.maxQueue} items`);
       const fuel = count(o.fuel, `${path}.fuel`);
-      if (fuel > SMELTER_MAX_FUEL) fail(`${path}.fuel`, `0..${SMELTER_MAX_FUEL}`);
-      return { kind: 'smelter', queue, fuel, timer: num(o.timer, `${path}.timer`), output: inventory(o.output, `${path}.output`) };
+      if (fuel > def.maxFuel) fail(`${path}.fuel`, `0..${def.maxFuel}`);
+      return { kind: expected, queue, fuel, timer: num(o.timer, `${path}.timer`), output };
     }
     case 'stove': {
       const slots = arr(o.slots, `${path}.slots`).map((c, i) => {
