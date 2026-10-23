@@ -42,6 +42,7 @@ import { Dungeons } from './dungeon';
 import { Grass } from './grass';
 import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
+import { Haulers } from './haulers';
 import { Suit, SUIT_ENERGY } from './suit';
 import { EventDirector } from './director';
 import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
@@ -145,6 +146,7 @@ export class Game {
   readonly grass: Grass;
   readonly fx: Fx;
   private readonly drones = new RecoveryDrones(this);
+  private readonly haulers = new Haulers(this);
   suit!: Suit;
   director!: EventDirector;
   flight!: Spaceflight;
@@ -425,6 +427,7 @@ export class Game {
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
     this.drones.update(dt, this.time);
+    this.haulers.update(dt, this.time);
     this.updateNight();
     this.building.update();
     this.updateCamera();
@@ -1502,6 +1505,9 @@ export class Game {
         this.openResearch();
       },
       fly: (id) => this.flight.fly(id),
+      queue: (id, n) => this.interactions.queueRecipe(id, n),
+      collectQueue: () => this.interactions.collectQueue(),
+      clearQueue: () => this.interactions.clearQueue(),
       ending: (choice) => {
         this.closePanels();
         this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1, choice);

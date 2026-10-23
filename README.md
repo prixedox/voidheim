@@ -94,6 +94,15 @@ each new kind is its own comfort group. Defences: spike barricades, stake walls 
 shoots creatures within 25 m from a magazine you load with bolts. The Crystal Forge gains levels from a Void
 Anvil and a Crystal Lens.
 
+## Automation
+
+- **Ore Drill**: build it beside a boulder or a vein (tier 2 at most): on power (3 kW) it fills its hopper with one
+  ore every 30 s, up to 30. It's loud, so swarms will notice.
+- **Hauler Drone Pad**: within 60 m its drone empties drill hoppers, machine outputs and fabricator queues into
+  the nearest Storage Crate with room, and feeds smelters, kilns, furnaces and fermenters from crates.
+- **Production queues**: a built Fabricator's Queue tab makes materials (bars, bolts, medkits, fuel cells…) one
+  every 8 s from the crates within 20 m, even while you're away.
+
 ## Shuttle, station and the way home
 
 - **The shuttle** lies wrecked beside the pod. Research Shuttle Repair and bring ironite, duralloy and stannite

@@ -1,6 +1,7 @@
 // Timed processing stations (smelter, kiln, blast furnace, fermenter, stove), plots, chests, and the state of
 // power pieces (burners, batteries). Machines run only while their power network feeds them. Pure.
 import { add, count, type Inventory, type Item } from './items';
+import type { DrillState, FabQueueState } from './automation';
 
 // ---------- processors: smelter, kiln, blast furnace, fermenter ----------
 
@@ -314,7 +315,9 @@ export interface BeaconState {
   tag: string;
 }
 
-export type PieceState = ProcessorState | StoveState | ChestState | BurnerState | BatteryState | PlotState | PortalState | SledState | TurretState | BeaconState;
+export type PieceState =
+  | ProcessorState | StoveState | ChestState | BurnerState | BatteryState | PlotState | PortalState | SledState | TurretState | BeaconState
+  | DrillState | FabQueueState;
 
 /** The state a freshly built piece starts with, or undefined for stateless pieces. */
 export function initialState(kind: string): PieceState | undefined {
@@ -332,6 +335,8 @@ export function initialState(kind: string): PieceState | undefined {
     case 'turret': return { kind: 'turret', ammo: {} };
     case 'sled': return { kind: 'sled', heading: 0, cargo: {} };
     case 'landing_beacon': return { kind: 'beacon', tag: '' };
+    case 'drill': return { kind: 'drill', node: null, hopper: {}, t: 0 };
+    case 'fabricator': return { kind: 'fabqueue', queue: [], t: 0, output: {} };
     default: return undefined;
   }
 }
@@ -355,5 +360,7 @@ export function stateContents(s: PieceState | undefined): Inventory {
   if (s.kind === 'turret') for (const [item, n] of Object.entries(s.ammo) as [Item, number][]) put(item, n);
   if (s.kind === 'plot' && s.crop) put(s.crop, 1);
   if (s.kind === 'sled') for (const [item, n] of Object.entries(s.cargo) as [Item, number][]) put(item, n);
+  if (s.kind === 'drill') for (const [item, n] of Object.entries(s.hopper) as [Item, number][]) put(item, n);
+  if (s.kind === 'fabqueue') for (const [item, n] of Object.entries(s.output) as [Item, number][]) put(item, n);
   return inv;
 }

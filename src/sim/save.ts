@@ -3,7 +3,9 @@ import { isItem, merge, type Cost, type Inventory, type Item } from './items';
 import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
 import { MAX_O2_TANKS, SUIT_MODULE_IDS, type Progress, type SuitModule } from './progress';
 import { newResearch, recipeTech, TECH_IDS, type Research, type TechId } from './research';
-import { gearRecipe } from './recipes';
+import { gearRecipe, RECIPES } from './recipes';
+import { canQueue, FAB_QUEUE_MAX } from './automation';
+import { NODE_DEFS, type NodeKind } from './nodes';
 import { PIECES, shapeOf, type PieceKind, type PlacedPiece } from './build';
 import { BOSS_IDS, type BossId } from './bosses';
 import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
@@ -255,12 +257,14 @@ function placed(v: unknown, path: string): PlacedPiece {
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
-  stove: 'stove', chest: 'chest', landing_beacon: 'beacon', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
+  stove: 'stove', chest: 'chest', landing_beacon: 'beacon', drill: 'drill', fabricator: 'fabqueue', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
   const expected = STATE_KIND[kind] ?? null;
   if (v === undefined) {
+    // Fabricators had no state before production queues.
+    if (expected === 'fabqueue') return { kind: 'fabqueue', queue: [], t: 0, output: {} };
     if (expected) fail(path, `${expected} state`);
     return undefined;
   }
@@ -329,6 +333,20 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
       const cargo = o.cargo === undefined ? {} : inventory(o.cargo, `${path}.cargo`);
       if (Object.keys(cargo).length > ROVER_CARGO_KINDS) fail(`${path}.cargo`, `at most ${ROVER_CARGO_KINDS} kinds of item`);
       return { kind: 'sled', heading: num(o.heading, `${path}.heading`), cargo };
+    }
+    case 'drill': {
+      const node = o.node === null ? null : o.node;
+      if (node !== null && (typeof node !== 'string' || !(node in NODE_DEFS))) fail(`${path}.node`, 'a deposit kind or null');
+      const hopper = inventory(o.hopper, `${path}.hopper`);
+      return { kind: 'drill', node: node as NodeKind | null, hopper, t: num(o.t, `${path}.t`) };
+    }
+    case 'fabqueue': {
+      const queue = arr(o.queue, `${path}.queue`).map((r, i) => {
+        if (typeof r !== 'string' || !RECIPES.some((x) => x.id === r) || !canQueue(r)) fail(`${path}.queue[${i}]`, 'a queueable recipe');
+        return r;
+      });
+      if (queue.length > FAB_QUEUE_MAX) fail(`${path}.queue`, `at most ${FAB_QUEUE_MAX} recipes`);
+      return { kind: 'fabqueue', queue, t: num(o.t, `${path}.t`), output: inventory(o.output, `${path}.output`) };
     }
     case 'beacon': {
       if (typeof o.tag !== 'string' || o.tag.length > PORTAL_TAG_MAX) fail(`${path}.tag`, `a string of at most ${PORTAL_TAG_MAX} characters`);

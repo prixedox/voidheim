@@ -5,6 +5,8 @@ import { canAfford, formatCost, merge, pay, refund } from '../sim/items';
 import { CATEGORY_ORDER, MIN_SUPPORT, PIECES, snapPiece, type PieceCategory, type PieceKind, type PlacedPiece } from '../sim/build';
 import { WORLD_RADIUS } from '../sim/terrain';
 import { stateContents } from '../sim/stations';
+import { DRILL_REACH, drillYield } from '../sim/automation';
+import type { NodeKind } from '../sim/nodes';
 import { disposeGeometry, makePiece } from './models';
 import type { BuiltPiece } from './base';
 import { piecesIn } from '../ui/hud';
@@ -99,6 +101,7 @@ export class Building {
     }
     if (p.kind !== 'sled' && g.world.inAcid(p.x, p.z)) return 'Nothing stands in acid.';
     if (p.kind !== 'sled' && support < MIN_SUPPORT) return 'Not enough support — connect it to something on the ground.';
+    if (p.kind === 'drill' && !this.deposit(p.x, p.z)) return 'A drill needs a deposit: build it beside a boulder or a vein (tier 2 at most).';
     return null;
   }
 
@@ -129,13 +132,21 @@ export class Building {
     const problem = this.placementProblem(piece, y, support);
     if (problem) return g.hud.message(problem);
     g.progress = { ...g.progress, inventory: pay(g.progress.inventory, PIECES[piece.kind].cost) };
-    g.fx.popIn(g.base.add(piece, PIECES[piece.kind].maxHp, y).obj);
+    const built = g.base.add(piece, PIECES[piece.kind].maxHp, y);
+    g.fx.popIn(built.obj);
+    if (built.state?.kind === 'drill') built.state = { ...built.state, node: this.deposit(piece.x, piece.z) };
     g.grass.invalidate(piece.x, piece.z, 3);
     g.base.settle();
     g.play('place');
     if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore [E]. It needs power (3 kW) while it works, and keeps going while you explore; come back for ingots.');
     if (piece.kind === 'portal') g.hint('portal', 'Tag two teleport pads the same name [E] to link them. Anything goes through; each jump burns biomass by what you carry.');
     g.save();
+  }
+
+  /** The deposit a drill at (x, z) would tap: the nearest drillable node in reach. */
+  private deposit(x: number, z: number): NodeKind | null {
+    const n = this.g.world.nodesNear(x, z, DRILL_REACH).filter((d) => drillYield(d.kind) !== null).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    return n?.kind ?? null;
   }
 
   /** The built piece the ghost points at, preferring the one at the ghost's height. */

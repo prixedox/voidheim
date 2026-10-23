@@ -9,7 +9,7 @@ import {
   BURNER_FUEL, BURNER_MAX_FUEL, canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, isProcessor, plantProblem, plotRipe,
   loadTurret, PROCESSORS, ROVER_CARGO_KINDS, STOVE_SLOTS, transfer,
 } from '../sim/stations';
-import { PIECES, shapeOf, type PieceKind } from '../sim/build';
+import { CRAFT_RADIUS, PIECES, shapeOf, type PieceKind } from '../sim/build';
 import { GEAR } from '../sim/gear';
 import { applyTimed, moraleDuration } from '../sim/status';
 import { DAY_LENGTH, type PoiRuntime, type ResourceNode } from './world';
@@ -17,13 +17,14 @@ import type { BuiltPiece } from './base';
 import type { Enemy } from './enemies';
 import type { StationAction } from '../ui/panels';
 import { PLAYER_RADIUS, type Game } from './game';
+import { canQueue, FAB_QUEUE_MAX } from '../sim/automation';
 import { CONSOLES, SHUTTLE_SPOT, type Console } from './orbit';
 import { hasEffect, teleportEnergy } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
 const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot', 'void_anvil', 'crystal_lens'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret', 'landing_beacon'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret', 'landing_beacon', 'drill'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }
@@ -302,7 +303,45 @@ export class Interactions {
 
   renderCraft(): void {
     const g = this.g;
-    g.panels.craft(g.progress, g.base.stationLevels(g.pos.x, g.pos.z), g.craftTab, g.panelActions());
+    const fab = this.queueFabricator();
+    g.panels.craft(g.progress, g.base.stationLevels(g.pos.x, g.pos.z), g.craftTab, g.panelActions(), fab?.state?.kind === 'fabqueue' ? fab.state : null);
+  }
+
+  /** The built fabricator in reach whose production queue the craft panel shows. */
+  queueFabricator(): BuiltPiece | null {
+    const g = this.g;
+    return g.base.nearest(g.pos.x, g.pos.z, CRAFT_RADIUS, (p) => p.data.kind === 'fabricator');
+  }
+
+  queueRecipe(recipeId: string, n: number): void {
+    const fab = this.queueFabricator();
+    const s = fab?.state;
+    if (!fab || s?.kind !== 'fabqueue') throw new Error('Queueing with no built fabricator in reach');
+    if (!canQueue(recipeId)) throw new Error(`${recipeId} can't be queued`);
+    const room = FAB_QUEUE_MAX - s.queue.length;
+    if (room <= 0) this.g.hud.message('The queue is full.');
+    fab.state = { ...s, queue: [...s.queue, ...Array<string>(Math.min(n, room)).fill(recipeId)] };
+    this.renderCraft();
+  }
+
+  collectQueue(): void {
+    const g = this.g;
+    const fab = this.queueFabricator();
+    const s = fab?.state;
+    if (!fab || s?.kind !== 'fabqueue') throw new Error('Collecting with no built fabricator in reach');
+    g.progress = { ...g.progress, inventory: merge(g.progress.inventory, s.output) };
+    fab.state = { ...s, output: {} };
+    g.play('pickup');
+    g.save();
+    this.renderCraft();
+  }
+
+  clearQueue(): void {
+    const fab = this.queueFabricator();
+    const s = fab?.state;
+    if (!fab || s?.kind !== 'fabqueue') throw new Error('Clearing with no built fabricator in reach');
+    fab.state = { ...s, queue: [], t: 0 };
+    this.renderCraft();
   }
 
   private apply(r: CraftResult, done: string): boolean {
@@ -443,6 +482,13 @@ export class Interactions {
         g.progress = { ...g.progress, inventory: putting ? r.from : r.to };
         const after = putting ? r.to : r.from;
         p.state = s.kind === 'chest' ? { ...s, inventory: after } : { ...s, cargo: after };
+        break;
+      }
+      case 'drill_collect': {
+        if (s.kind !== 'drill') throw new Error('drill_collect on a non-drill');
+        g.progress = { ...g.progress, inventory: merge(g.progress.inventory, s.hopper) };
+        p.state = { ...s, hopper: {} };
+        g.play('pickup');
         break;
       }
       case 'beacon_tag': {

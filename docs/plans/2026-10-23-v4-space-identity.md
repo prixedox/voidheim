@@ -240,11 +240,18 @@ Deviations:
 - [x] **5.4 Mounts become companions.** Taming stays (people love it), but tamed creatures guard and forage
   around the base. Riding is only for the fast Dune Runner.
 
-### Phase 6: Automation (v4.5)
+### Phase 6: Automation (v4.5) — shipped
 
-- [ ] **6.1 Drill.** On a mapped ore deposit, it slowly fills its own hopper. It needs power and makes noise.
-- [ ] **6.2 Hauler drone.** It flies between tagged crates and machines within 60 m.
-- [ ] **6.3 Fabricator queue.** Craft several at once while you're away; it uses the storage crates in range.
+Deviations:
+- Drills tap any boulder or vein up to tier 2 beside them; the deposit doesn't need to be mapped first.
+- Haulers serve every crate and machine within 60 m of their pad, with no tags.
+- Haulers move goods the moment a job starts; the drone's flight is only for show, so nothing is lost
+  mid-air.
+- Only materials queue; gear is still made by hand.
+
+- [x] **6.1 Drill.** On a mapped ore deposit, it slowly fills its own hopper. It needs power and makes noise.
+- [x] **6.2 Hauler drone.** It flies between tagged crates and machines within 60 m.
+- [x] **6.3 Fabricator queue.** Craft several at once while you're away; it uses the storage crates in range.
 
 ### Phase 7: Combat that feels like space (v4.6)
 

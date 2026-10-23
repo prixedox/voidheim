@@ -89,6 +89,8 @@ export const TECH = {
   ironite_tools: n('Ironite Tools', 'industry', 2, C[2], ['alloys'], ['ironite_pick'], ['precision_lathe', 'kiln']),
   blast_furnace: n('Blast Furnace', 'industry', 3, C[3], ['ironite_tools'], ['argentite_pick'], ['blast_furnace']),
   crystal_forge: n('Crystal Forge', 'industry', 4, C[4], ['blast_furnace'], [], ['forge', 'void_anvil', 'crystal_lens']),
+  drills: n('Ore Drills', 'industry', 1, C[1], ['smelting'], [], ['drill']),
+  hauler_drones: n('Hauler Drones', 'industry', 2, C[2], ['drills'], [], ['hauler']),
   shuttle_repair: n('Shuttle Repair', 'industry', 2, C[2], ['ironite_tools'], ['fuel_cell'], ['landing_beacon']),
   jump_drive: n('Jump Drive Theory', 'industry', 4, C[4], ['crystal_forge', 'shuttle_repair'], []),
 } satisfies Record<string, TechNode>;
@@ -208,7 +210,7 @@ export function scan(r: Research, t: ScanTarget): { research: Research; gained: 
 
 /** An Apex's sample, uploaded when it dies. */
 export function apexSample(boss: BossId): number {
-  return 140 + 60 * BOSS_IDS.indexOf(boss);
+  return 160 + 60 * BOSS_IDS.indexOf(boss);
 }
 
 /** Specimens a Lab can take apart for data: creature specimens, and the relics bosses used to be summoned with. */
