@@ -49,6 +49,9 @@ export const RUST = surface('rusty_metal_02', 1);
 export const SHUTTER = surface('painted_metal_shutter', 1);
 export const STALK = surface('bark_brown_02', 1, 3);
 export const HIDE = surface('fabric_leather_02', 2);
+export const PLANKS = surface('weathered_brown_planks', 1);
+export const SHINGLES = surface('roof_planks', 1);
+export const STEEL = surface('metal_plate_02', 1);
 
 /** Resolves once every prop texture has its image (clones made before that would never upload). */
 export function propTexturesLoaded(): Promise<void> {

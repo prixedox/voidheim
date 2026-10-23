@@ -111,17 +111,21 @@ Tonic cooldowns are not saved.
 - [ ] **4.5 Trophies.** Creature trophies (already dropped, mostly unused) mount on item stands for
   comfort and display; some are recipe inputs.
 
-## Phase 5 — Building at Valheim scale (v3.4)
+## Phase 5 — Building at Valheim scale (v3.4) — shipped as v3.3
 
-- [ ] **5.1 Material sets.** Composite (current), Sporewood timber, Ironite-reinforced, Crystal glass,
+Deviations: about 30 structural pieces rather than 60 (no quarter walls, 26°/45° only as shallow/steep roofs);
+stands are decorative (they don't hold items yet); the fermenter has no extension; building tools stop at
+material tabs and the existing repair mode — no off-grid rotation or piece search.
+
+- [x] **5.1 Material sets.** Composite (current), Sporewood timber, Ironite-reinforced, Crystal glass,
   each with floor/wall/half/quarter/beam/pole/roof 26° and 45°/stairs/door/gate/window — about
   60 new pieces, each set with its own support strength and textures.
-- [ ] **5.2 Decoration.** Item stands, armour stands, rugs, shelves, chairs, banners per biome, lights
+- [x] **5.2 Decoration.** Item stands, armour stands, rugs, shelves, chairs, banners per biome, lights
   (torches, braziers, lanterns). Comfort cap rises with new comfort groups.
-- [ ] **5.3 Station extensions for every station.** Forge, stove and fermenter get their own
+- [x] **5.3 Station extensions for every station.** Forge, stove and fermenter get their own
   extensions and levels, like Valheim's forge and workbench.
-- [ ] **5.4 Defences.** Gates, stakewalls, turrets that fire bolts from a magazine, moats (via 1.1).
-- [ ] **5.5 Building tools.** Snap points beyond the grid (free rotation, beam-to-beam snapping),
+- [x] **5.4 Defences.** Gates, stakewalls, turrets that fire bolts from a magazine, moats (via 1.1).
+- [x] **5.5 Building tools.** Snap points beyond the grid (free rotation, beam-to-beam snapping),
   repair mode, and a build-piece search in the hammer menu.
 
 ## Phase 6 — Creatures, events and combat (v3.5)

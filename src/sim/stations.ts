@@ -247,6 +247,41 @@ export function plotRipe(s: PlotState): boolean {
   return s.t >= crop.seconds;
 }
 
+// ---------- turret ----------
+
+/** Bolts a turret accepts, best first, and the damage each deals. */
+export const TURRET_AMMO: [Item, number][] = [['ironite_bolt', 32], ['flint_bolt', 18]];
+export const TURRET_MAX_AMMO = 100;
+export const TURRET_RANGE = 25;
+export const TURRET_INTERVAL = 1.4;
+
+export interface TurretState {
+  kind: 'turret';
+  ammo: Inventory;
+}
+
+export function turretAmmo(s: TurretState): number {
+  return TURRET_AMMO.reduce((n, [item]) => n + count(s.ammo, item), 0);
+}
+
+/** Load up to `n` bolts of `item`; returns how many went in. */
+export function loadTurret(s: TurretState, item: Item, n: number): { state: TurretState; loaded: number } {
+  if (!TURRET_AMMO.some(([a]) => a === item)) throw new Error(`Turrets don't take ${item}`);
+  const loaded = Math.max(0, Math.min(n, TURRET_MAX_AMMO - turretAmmo(s)));
+  return { state: { ...s, ammo: add(s.ammo, item, loaded) }, loaded };
+}
+
+/** Take the best bolt for one shot, or null when empty. */
+export function fireTurret(s: TurretState): { state: TurretState; damage: number } | null {
+  const pick = TURRET_AMMO.find(([item]) => count(s.ammo, item) > 0);
+  if (!pick) return null;
+  const left = count(s.ammo, pick[0]) - 1;
+  const ammo = { ...s.ammo };
+  if (left === 0) delete ammo[pick[0]];
+  else ammo[pick[0]] = left;
+  return { state: { ...s, ammo }, damage: pick[1] };
+}
+
 // ---------- portal & sled ----------
 
 export const PORTAL_TAG_MAX = 16;
@@ -261,7 +296,7 @@ export interface SledState {
   heading: number;
 }
 
-export type PieceState = ProcessorState | StoveState | ChestState | HeaterState | PlotState | PortalState | SledState;
+export type PieceState = ProcessorState | StoveState | ChestState | HeaterState | PlotState | PortalState | SledState | TurretState;
 
 /** The state a freshly built piece starts with, or undefined for stateless pieces. */
 export function initialState(kind: string): PieceState | undefined {
@@ -275,6 +310,7 @@ export function initialState(kind: string): PieceState | undefined {
     case 'heater': return newHeater();
     case 'grow_plot': return newPlot();
     case 'portal': return { kind: 'portal', tag: '' };
+    case 'turret': return { kind: 'turret', ammo: {} };
     case 'sled': return { kind: 'sled', heading: 0 };
     default: return undefined;
   }

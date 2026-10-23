@@ -3,38 +3,79 @@ import type { Cost } from './items';
 
 export const GRID = 2;
 export const WALL_HEIGHT = 2.6;
-/** Roof panels rise this much across one cell. */
+/** Roof panels rise this much across one cell; steep ones this much. */
 export const ROOF_RISE = 1.2;
+export const ROOF_STEEP_RISE = 2;
+/** Beams are a bar this thick at the top of a wall's height. */
+export const BEAM_THICKNESS = 0.3;
 
-export type PieceCategory = 'structure' | 'crafting' | 'furniture' | 'utility';
+export type PieceCategory = 'composite' | 'timber' | 'ironite' | 'glass' | 'crafting' | 'furniture' | 'utility' | 'defence';
 /** Structural material: how much support survives each step away from the ground. */
-export type Material = 'composite' | 'timber' | 'device';
+export type Material = 'composite' | 'timber' | 'ironite' | 'glass' | 'device';
+/** Structural shapes share placement, footprint and support rules whatever they are made of. */
+export type Shape = 'floor' | 'wall' | 'half_wall' | 'window' | 'door' | 'ramp' | 'roof' | 'roof_steep' | 'beam' | 'pillar' | 'spikes' | 'object';
+export type Comfort = 'heat' | 'rest' | 'light' | 'table' | 'banner' | 'seat' | 'rug' | 'display';
 
 export interface PieceDef {
   name: string;
   category: PieceCategory;
+  shape: Shape;
   cost: Cost;
   maxHp: number;
   material: Material;
   /** Comfort category it provides (one point per distinct category nearby). */
-  comfort?: 'heat' | 'rest' | 'light' | 'table' | 'banner';
+  comfort?: Comfort;
   description: string;
 }
 
+/** A non-structural piece: stations, furniture, utilities. */
 const p = (name: string, category: PieceCategory, cost: Cost, maxHp: number, material: Material, description: string, extra: Partial<PieceDef> = {}): PieceDef => ({
-  name, category, cost, maxHp, material, description, ...extra,
+  name, category, shape: 'object', cost, maxHp, material, description, ...extra,
+});
+
+/** A structural piece: its shape decides how it snaps and stands; its material, how far it carries load. */
+const st = (shape: Shape, material: Exclude<Material, 'device'>, name: string, cost: Cost, maxHp: number, description: string): PieceDef => ({
+  name, category: material === 'composite' ? 'composite' : material, shape, cost, maxHp, material, description,
 });
 
 export const PIECES = {
-  floor: p('Floor Plate', 'structure', { regolith: 2 }, 100, 'composite', 'Walkable plate. Stacks on walls for upper storeys.'),
-  wall: p('Hull Wall', 'structure', { regolith: 3, biomass: 1 }, 200, 'composite', 'Full-height wall.'),
-  half_wall: p('Half Wall', 'structure', { regolith: 2 }, 120, 'composite', 'Waist-high wall.'),
-  window_wall: p('Window Wall', 'structure', { regolith: 3, chitin: 1 }, 160, 'composite', 'Wall with a viewport.'),
-  door: p('Hatch Door', 'structure', { regolith: 2, flint: 1 }, 150, 'composite', 'Opens with E.'),
-  ramp: p('Ramp', 'structure', { regolith: 4 }, 120, 'composite', 'Climbs one storey.'),
-  roof: p('Roof Panel', 'structure', { regolith: 2, biomass: 2 }, 100, 'composite', 'Sloped cover. Counts as shelter.'),
-  pillar: p('Sporewood Pillar', 'structure', { sporewood: 2 }, 150, 'timber', 'Carries load much further than composite.'),
-  spike_wall: p('Spike Barricade', 'structure', { regolith: 2, flint: 4 }, 250, 'composite', 'Creatures that chew it get hurt.'),
+  // Composite: regolith panels. Cheap, heavy, weak spans.
+  floor: st('floor', 'composite', 'Floor Plate', { regolith: 2 }, 100, 'Walkable plate. Stacks on walls for upper storeys.'),
+  wall: st('wall', 'composite', 'Hull Wall', { regolith: 3, biomass: 1 }, 200, 'Full-height wall.'),
+  half_wall: st('half_wall', 'composite', 'Half Wall', { regolith: 2 }, 120, 'Waist-high wall.'),
+  window_wall: st('window', 'composite', 'Window Wall', { regolith: 3, chitin: 1 }, 160, 'Wall with a viewport.'),
+  door: st('door', 'composite', 'Hatch Door', { regolith: 2, flint: 1 }, 150, 'Opens with E.'),
+  ramp: st('ramp', 'composite', 'Ramp', { regolith: 4 }, 120, 'Climbs one storey.'),
+  roof: st('roof', 'composite', 'Roof Panel', { regolith: 2, biomass: 2 }, 100, 'Shallow sloped cover. Counts as shelter.'),
+  roof_steep: st('roof_steep', 'composite', 'Steep Roof Panel', { regolith: 3, biomass: 2 }, 100, 'Steep cover: climbs a full metre more per cell.'),
+  beam: st('beam', 'composite', 'Composite Beam', { regolith: 2 }, 100, 'Spans a cell edge at wall height; floors rest on it.'),
+  // Timber: sporewood. Light, carries load far.
+  pillar: st('pillar', 'timber', 'Sporewood Pole', { sporewood: 2 }, 150, 'Carries load much further than composite.'),
+  timber_floor: st('floor', 'timber', 'Sporewood Floor', { sporewood: 2 }, 100, 'Plank floor.'),
+  timber_wall: st('wall', 'timber', 'Sporewood Wall', { sporewood: 3 }, 150, 'Plank wall.'),
+  timber_half_wall: st('half_wall', 'timber', 'Sporewood Railing', { sporewood: 2 }, 100, 'Waist-high plank wall.'),
+  timber_window: st('window', 'timber', 'Sporewood Window Wall', { sporewood: 3, resin: 1 }, 120, 'Plank wall with an opening.'),
+  timber_door: st('door', 'timber', 'Sporewood Door', { sporewood: 4, resin: 1 }, 120, 'Opens with E.'),
+  timber_stairs: st('ramp', 'timber', 'Sporewood Stairs', { sporewood: 4 }, 100, 'Climbs one storey.'),
+  timber_roof: st('roof', 'timber', 'Shingle Roof', { sporewood: 2, resin: 1 }, 90, 'Shallow cover.'),
+  timber_roof_steep: st('roof_steep', 'timber', 'Steep Shingle Roof', { sporewood: 3, resin: 1 }, 90, 'Steep cover.'),
+  timber_beam: st('beam', 'timber', 'Sporewood Beam', { sporewood: 2 }, 120, 'Spans a cell edge at wall height; floors rest on it.'),
+  // Ironite: reinforced. Strong and stiff; the material of keeps.
+  ironite_floor: st('floor', 'ironite', 'Ironite Deck', { ironite: 1, regolith: 2 }, 300, 'Reinforced floor.'),
+  ironite_wall: st('wall', 'ironite', 'Ironite Wall', { ironite: 2, regolith: 3 }, 500, 'Reinforced wall: shrugs off raids.'),
+  ironite_half_wall: st('half_wall', 'ironite', 'Ironite Parapet', { ironite: 1, regolith: 2 }, 300, 'Reinforced waist-high wall.'),
+  ironite_gate: st('door', 'ironite', 'Ironite Gate', { ironite: 3, regolith: 2 }, 450, 'Heavy gate. Opens with E.'),
+  ironite_beam: st('beam', 'ironite', 'Ironite Girder', { ironite: 1 }, 300, 'Stiff span at wall height.'),
+  ironite_pole: st('pillar', 'ironite', 'Ironite Column', { ironite: 2 }, 400, 'The strongest support.'),
+  ironite_roof: st('roof', 'ironite', 'Ironite Roof', { ironite: 1, regolith: 2 }, 250, 'Reinforced cover.'),
+  // Crystal glass: see-through, fragile, short spans.
+  glass_wall: st('window', 'glass', 'Crystal Pane', { crystal: 2, argentite: 1 }, 100, 'A full wall of crystal glass.'),
+  glass_roof: st('roof', 'glass', 'Crystal Skylight', { crystal: 2, argentite: 1 }, 80, 'Glass roof: shelter that lets the light in.'),
+  glass_floor: st('floor', 'glass', 'Crystal Floor', { crystal: 2, argentite: 1 }, 80, 'Walk on light.'),
+  // Defence
+  spike_wall: { ...st('spikes', 'composite', 'Spike Barricade', { regolith: 2, flint: 4 }, 250, 'Creatures that chew it get hurt.'), category: 'defence' },
+  timber_stakes: { ...st('spikes', 'timber', 'Stake Wall', { sporewood: 4 }, 300, 'Sharpened trunks: creatures that chew it get hurt.'), category: 'defence' },
+  turret: p('Bolt Turret', 'defence', { ironite: 4, ferrite_bar: 4, regolith: 6 }, 250, 'device', 'Shoots bolts from its magazine at creatures within 25 m.'),
   generator: p('O2 Generator', 'utility', { regolith: 6, chitin: 4, biomass: 6 }, 150, 'device', '12 m breathable bubble. Raids target it.'),
   fabricator: p('Fabricator', 'crafting', { regolith: 6, biomass: 4 }, 150, 'device', 'Crafting station. Extensions within 6 m raise its level.'),
   tool_rack: p('Tool Rack', 'crafting', { biomass: 6, flint: 4 }, 100, 'device', 'Fabricator extension: +1 level.'),
@@ -46,13 +87,24 @@ export const PIECES = {
   fermenter: p('Fermenter', 'crafting', { sporewood: 8, resin: 4, ferrite_bar: 2 }, 150, 'device', 'Brew bases ferment into tonics, 90 s each.'),
   kiln: p('Kiln', 'crafting', { regolith: 10, flint: 6 }, 150, 'device', 'Chars sporewood into carbon.'),
   blast_furnace: p('Blast Furnace', 'crafting', { ironite: 8, obsidian: 6, regolith: 10 }, 250, 'device', 'Burns carbon hot enough to melt argentite ore.'),
-  forge: p('Crystal Forge', 'crafting', { crystal: 6, argentite: 4, wyrm_scale: 1 }, 250, 'device', 'Works void crystal.'),
+  forge: p('Crystal Forge', 'crafting', { crystal: 6, argentite: 4, wyrm_scale: 1 }, 250, 'device', 'Works void crystal. Extensions within 6 m raise its level.'),
+  void_anvil: p('Void Anvil', 'crafting', { argentite: 4, obsidian: 6 }, 200, 'device', 'Forge extension: +1 level.'),
+  crystal_lens: p('Crystal Lens', 'crafting', { crystal: 6, argentite: 2 }, 150, 'device', 'Forge extension: +1 level.'),
   chest: p('Storage Crate', 'furniture', { regolith: 4, biomass: 2 }, 100, 'device', 'Stores up to 16 kinds of item.'),
   bed: p('Bunk', 'furniture', { hide: 3, biomass: 6 }, 100, 'device', 'Sleep through the night; sets your respawn point.', { comfort: 'rest' }),
   heater: p('Heater', 'furniture', { regolith: 4, flint: 2 }, 120, 'device', 'Burns biomass. Warmth and light: needed to rest.', { comfort: 'heat' }),
   lamp: p('Glow Lamp', 'furniture', { regolith: 2, glowberry: 5 }, 60, 'device', 'Light. +1 comfort.', { comfort: 'light' }),
   table: p('Table', 'furniture', { regolith: 4, biomass: 2 }, 80, 'device', '+1 comfort.', { comfort: 'table' }),
   banner: p('Banner', 'furniture', { hide: 2, biomass: 2 }, 60, 'device', '+1 comfort.', { comfort: 'banner' }),
+  banner_forest: p('Spore Banner', 'furniture', { hide: 2, resin: 2 }, 60, 'device', 'Banner of the Spore Forest. Banner comfort.', { comfort: 'banner' }),
+  banner_frost: p('Pelt Banner', 'furniture', { frost_pelt: 2, hide: 1 }, 60, 'device', 'Banner of the Frost Peaks. Banner comfort.', { comfort: 'banner' }),
+  chair: p('Sporewood Chair', 'furniture', { sporewood: 3 }, 60, 'device', '+1 comfort.', { comfort: 'seat' }),
+  rug: p('Hide Rug', 'furniture', { hide: 4 }, 40, 'device', '+1 comfort.', { comfort: 'rug' }),
+  shelf: p('Shelf', 'furniture', { sporewood: 4 }, 60, 'device', 'Somewhere to put things.'),
+  trophy_stand: p('Trophy Stand', 'furniture', { sporewood: 2, resin: 1 }, 60, 'device', 'Shows off a kill. +1 comfort.', { comfort: 'display' }),
+  armor_stand: p('Armour Stand', 'furniture', { sporewood: 3, ferrite_bar: 1 }, 80, 'device', 'Display stand. Display comfort.', { comfort: 'display' }),
+  torch: p('Standing Torch', 'furniture', { sporewood: 1, resin: 1 }, 40, 'device', 'A resin torch. Light comfort.', { comfort: 'light' }),
+  brazier: p('Brazier', 'furniture', { ferrite_bar: 2, carbon: 2 }, 100, 'device', 'An open fire bowl. Light comfort.', { comfort: 'light' }),
   portal: p('Portal', 'utility', { sporewood: 10, resin: 6, ancient_spore: 2 }, 200, 'device', 'Links to the portal with the same tag. Ores and bars can\'t pass.'),
   grow_plot: p('Grow Plot', 'utility', { regolith: 2, biomass: 4 }, 80, 'device', 'Plant spore seeds or tubers.'),
   sled: p('Hover Sled', 'utility', { ironite: 6, sporewood: 8, ooze: 4 }, 300, 'device', 'Rideable. Fast, and floats over acid.'),
@@ -61,7 +113,7 @@ export const PIECES = {
 export type PieceKind = keyof typeof PIECES;
 export const PIECE_DEFS: Record<PieceKind, PieceDef> = PIECES;
 export const PIECE_KINDS = Object.keys(PIECES) as PieceKind[];
-export const CATEGORY_ORDER: PieceCategory[] = ['structure', 'crafting', 'furniture', 'utility'];
+export const CATEGORY_ORDER: PieceCategory[] = ['composite', 'timber', 'ironite', 'glass', 'crafting', 'furniture', 'utility', 'defence'];
 
 export interface PlacedPiece {
   kind: PieceKind;
@@ -80,11 +132,15 @@ export const CRAFT_RADIUS = 6;
 export const EXTENSION_RADIUS = 6;
 export const COMFORT_RADIUS = 10;
 
-const EDGE_KINDS: PieceKind[] = ['wall', 'half_wall', 'window_wall', 'door', 'spike_wall'];
-export const onEdge = (k: PieceKind) => EDGE_KINDS.includes(k);
-const CELL_KINDS: PieceKind[] = ['floor', 'ramp', 'roof'];
+export const shapeOf = (k: PieceKind): Shape => PIECE_DEFS[k].shape;
+const EDGE_SHAPES: Shape[] = ['wall', 'half_wall', 'window', 'door', 'spikes', 'beam'];
+export const onEdge = (k: PieceKind) => EDGE_SHAPES.includes(shapeOf(k));
+const SURFACE_SHAPES: Shape[] = ['floor', 'ramp', 'roof', 'roof_steep'];
 /** Walkable surfaces: you stand on them rather than bump into them. */
-export const isSurface = (k: PieceKind) => CELL_KINDS.includes(k);
+export const isSurface = (k: PieceKind) => SURFACE_SHAPES.includes(shapeOf(k));
+/** Anything with a sloped top you can walk up. */
+export const isSlope = (k: PieceKind) => ['ramp', 'roof', 'roof_steep'].includes(shapeOf(k));
+export const isRoof = (k: PieceKind) => shapeOf(k) === 'roof' || shapeOf(k) === 'roof_steep';
 
 /**
  * Snap a world point to the build grid. Walls sit on cell edges so they line up with floor borders;
@@ -101,10 +157,12 @@ export function snapPiece(kind: PieceKind, x: number, z: number, rot: number): P
 }
 
 function slot(k: PieceKind): string {
+  const shape = shapeOf(k);
+  if (shape === 'beam') return 'beam';
   if (onEdge(k)) return 'edge';
-  if (k === 'floor' || k === 'ramp') return 'cell';
-  if (k === 'roof') return 'roof';
-  if (k === 'pillar') return 'pillar';
+  if (shape === 'floor' || shape === 'ramp') return 'cell';
+  if (isRoof(k)) return 'roof';
+  if (shape === 'pillar') return 'pillar';
   return 'machine';
 }
 
@@ -114,15 +172,28 @@ export function samePlacement(a: PlacedPiece, b: PlacedPiece): boolean {
 
 /** Height of a piece's solid body. */
 export function pieceHeight(k: PieceKind): number {
-  switch (k) {
+  switch (shapeOf(k)) {
     case 'floor': return 0.2;
     case 'half_wall': return 1.3;
     case 'ramp': return WALL_HEIGHT;
     case 'roof': return ROOF_RISE;
-    case 'pillar': case 'wall': case 'window_wall': case 'door': case 'spike_wall': return WALL_HEIGHT;
-    case 'bed': case 'table': case 'chest': case 'grow_plot': case 'sled': return 0.9;
-    default: return 1.8;
+    case 'roof_steep': return ROOF_STEEP_RISE;
+    case 'beam': return BEAM_THICKNESS;
+    case 'pillar': case 'wall': case 'window': case 'door': case 'spikes': return WALL_HEIGHT;
+    case 'object':
+      return ['bed', 'table', 'chest', 'grow_plot', 'sled', 'chair', 'rug', 'shelf'].includes(k) ? 0.9 : 1.8;
   }
+}
+
+/** Where the body starts above the piece's build height: beams hang at the top of a wall's height. */
+export function pieceBottom(k: PieceKind): number {
+  return shapeOf(k) === 'beam' ? WALL_HEIGHT - BEAM_THICKNESS : 0;
+}
+
+/** How much a slope climbs across its cell. */
+export function slopeRise(k: PieceKind): number {
+  const shape = shapeOf(k);
+  return shape === 'roof' ? ROOF_RISE : shape === 'roof_steep' ? ROOF_STEEP_RISE : WALL_HEIGHT;
 }
 
 /**
@@ -131,14 +202,16 @@ export function pieceHeight(k: PieceKind): number {
  */
 export function pieceFootprint(pc: PlacedPiece): { hx: number; hz: number; solid: boolean } {
   const k = pc.kind;
-  if (onEdge(k)) return pc.rot % 2 === 0 ? { hx: GRID / 2, hz: 0.15, solid: true } : { hx: 0.15, hz: GRID / 2, solid: true };
+  // Beams hang overhead: you walk under them.
+  if (onEdge(k)) return pc.rot % 2 === 0 ? { hx: GRID / 2, hz: 0.15, solid: shapeOf(k) !== 'beam' } : { hx: 0.15, hz: GRID / 2, solid: shapeOf(k) !== 'beam' };
   if (isSurface(k)) return { hx: GRID / 2, hz: GRID / 2, solid: false };
-  if (k === 'pillar') return { hx: 0.2, hz: 0.2, solid: true };
+  if (shapeOf(k) === 'pillar') return { hx: 0.2, hz: 0.2, solid: true };
+  if (k === 'rug') return { hx: 1.0, hz: 0.7, solid: false };
   if (k === 'grow_plot') return { hx: 0.9, hz: 0.9, solid: false };
   if (k === 'sled') return { hx: 0.9, hz: 0.9, solid: false };
   if (k === 'bed') return pc.rot % 2 === 0 ? { hx: 0.6, hz: 1.0, solid: true } : { hx: 1.0, hz: 0.6, solid: true };
   if (k === 'portal') return pc.rot % 2 === 0 ? { hx: 1.0, hz: 0.3, solid: true } : { hx: 0.3, hz: 1.0, solid: true };
-  if (k === 'lamp' || k === 'banner') return { hx: 0.25, hz: 0.25, solid: true };
+  if (['lamp', 'banner', 'banner_forest', 'banner_frost', 'torch', 'trophy_stand'].includes(k)) return { hx: 0.25, hz: 0.25, solid: true };
   return { hx: 0.6, hz: 0.6, solid: true };
 }
 
@@ -165,8 +238,7 @@ export function slopeHeightAt(piece: PlacedPiece, baseY: number, x: number, z: n
   if (Math.abs(x - piece.x) > h || Math.abs(z - piece.z) > h) return null;
   const a = (piece.rot * Math.PI) / 2;
   const along = (x - piece.x) * Math.round(Math.sin(a)) + (z - piece.z) * Math.round(Math.cos(a));
-  const rise = piece.kind === 'roof' ? ROOF_RISE : WALL_HEIGHT;
-  return baseY + ((along + h) / GRID) * rise;
+  return baseY + ((along + h) / GRID) * slopeRise(piece.kind);
 }
 
 export function damagePiece(hp: number, damage: number): number {
@@ -179,6 +251,8 @@ export function damagePiece(hp: number, damage: number): number {
 const SUPPORT_KEEP: Record<Material, [number, number]> = {
   composite: [0.95, 0.7],
   timber: [1, 0.85],
+  ironite: [1, 0.92],
+  glass: [0.9, 0.6],
   device: [0.9, 0.5],
 };
 /** Below this a piece can't stand. */
@@ -198,7 +272,8 @@ interface Box {
 
 function box(n: SupportNode): Box {
   const f = pieceFootprint(n.piece);
-  return { x0: n.piece.x - f.hx, x1: n.piece.x + f.hx, y0: n.y, y1: n.y + pieceHeight(n.piece.kind), z0: n.piece.z - f.hz, z1: n.piece.z + f.hz };
+  const y0 = n.y + pieceBottom(n.piece.kind);
+  return { x0: n.piece.x - f.hx, x1: n.piece.x + f.hx, y0, y1: y0 + pieceHeight(n.piece.kind), z0: n.piece.z - f.hz, z1: n.piece.z + f.hz };
 }
 
 const TOUCH = 0.06;
@@ -225,7 +300,9 @@ export function computeSupport(nodes: SupportNode[]): number[] {
       if (done[j] || nodes[j].grounded) continue;
       // Thin pieces side by side (floor next to floor) touch top-to-top: that is hanging, not resting.
       const restsOn = boxes[j].y0 >= boxes[best].y1 - 0.3 && boxes[j].y0 > boxes[best].y0 + 0.1;
-      const [vertical, horizontal] = SUPPORT_KEEP[nodes[j].piece.kind === 'pillar' || nodes[best].piece.kind === 'pillar' ? 'timber' : PIECES[nodes[j].piece.kind].material];
+      // Load through a pole travels as well as that pole's material allows.
+      const pole = [nodes[j], nodes[best]].find((n) => shapeOf(n.piece.kind) === 'pillar');
+      const [vertical, horizontal] = SUPPORT_KEEP[PIECES[(pole ?? nodes[j]).piece.kind].material];
       const s = support[best] * (restsOn ? vertical : horizontal);
       if (s > support[j]) support[j] = s;
     }

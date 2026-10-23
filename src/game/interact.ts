@@ -7,9 +7,9 @@ import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
   canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, isProcessor, plantProblem, plotRipe,
-  PROCESSORS, STOVE_SLOTS, transfer,
+  loadTurret, PROCESSORS, STOVE_SLOTS, transfer,
 } from '../sim/stations';
-import { PIECES, type PieceKind } from '../sim/build';
+import { PIECES, shapeOf, type PieceKind } from '../sim/build';
 import { GEAR } from '../sim/gear';
 import { applyTimed, restedDuration } from '../sim/status';
 import { DAY_LENGTH, type PoiRuntime, type ResourceNode } from './world';
@@ -21,8 +21,8 @@ import { hasEffect } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
-const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'heater', 'portal'];
+const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot', 'void_anvil', 'crystal_lens'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'heater', 'portal', 'turret'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }
@@ -70,7 +70,7 @@ export class Interactions {
     for (const e of g.enemies.list) if (e.kind === 'drifter') consider(e.x, e.z, { kind: 'drifter', e }, INTERACT_RANGE + 0.8);
     for (const p of g.base.pieces) {
       const k = p.data.kind;
-      if (k !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k)) continue;
+      if (shapeOf(k) !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k)) continue;
       if (Math.abs(p.obj.position.y - g.pos.y) > 1.6) continue;
       consider(p.data.x, p.data.z, { kind: 'piece', piece: p }, k === 'sled' || k === 'bed' ? 2.8 : INTERACT_RANGE);
     }
@@ -100,7 +100,7 @@ export class Interactions {
       case 'pod': return 'Pod fabricator';
       case 'piece': {
         const k = t.piece.data.kind;
-        if (k === 'door') return t.piece.open ? 'Close hatch' : 'Open hatch';
+        if (shapeOf(k) === 'door') return `${t.piece.open ? 'Close' : 'Open'} ${PIECES[k].name}`;
         if (k === 'bed') return 'Sleep / set respawn';
         if (k === 'sled') return 'Ride Hover Sled';
         if (k === 'portal') return t.piece.state?.kind === 'portal' && t.piece.state.tag ? `Portal "${t.piece.state.tag}" — E travel, hold Shift+E to retag` : 'Tag portal';
@@ -220,7 +220,7 @@ export class Interactions {
   private usePiece(p: BuiltPiece): void {
     const g = this.g;
     const k = p.data.kind;
-    if (k === 'door') {
+    if (shapeOf(k) === 'door') {
       g.base.toggleDoor(p);
       return g.play('door');
     }
@@ -424,6 +424,13 @@ export class Interactions {
         if (n <= 0) break;
         take(HEATER_FUEL, n);
         p.state = { ...s, fuel: s.fuel + n };
+        break;
+      }
+      case 'turret_load': {
+        if (s.kind !== 'turret') throw new Error('turret_load on a non-turret');
+        const r = loadTurret(s, a.item, Math.min(20, count(inv, a.item)));
+        take(a.item, r.loaded);
+        p.state = r.state;
         break;
       }
       case 'portal_tag': {
