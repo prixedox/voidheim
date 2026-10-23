@@ -3,6 +3,7 @@ import { Game, SAVE_KEY, el, newSave } from './game/game';
 import { Sfx } from './game/audio';
 import { parseSave, type SaveData, type Stats } from './sim/save';
 import { parseSettings, type Settings } from './sim/settings';
+import { loadAssets } from './game/assets';
 
 const SETTINGS_KEY = 'voidheim.settings.v1';
 
@@ -40,19 +41,21 @@ function bindSettings(): void {
   const fov = el<HTMLInputElement>('set-fov');
   const vol = el<HTMLInputElement>('set-volume');
   const inv = el<HTMLInputElement>('set-invert');
+  const fx = el<HTMLInputElement>('set-effects');
   const sync = () => {
     sens.value = String(settings.sensitivity);
     fov.value = String(settings.fov);
     vol.value = String(settings.volume);
     inv.checked = settings.invertY;
+    fx.checked = settings.effects;
   };
   sync();
   const update = () => {
-    settings = { sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), invertY: inv.checked };
+    settings = { sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), invertY: inv.checked, effects: fx.checked };
     sfx.setVolume(settings.volume);
     saveSettings();
   };
-  for (const input of [sens, fov, vol, inv]) input.addEventListener('input', update);
+  for (const input of [sens, fov, vol, inv, fx]) input.addEventListener('input', update);
   el('settings-close').addEventListener('click', () => {
     settingsPanel.hidden = true;
     menu.hidden = false;
@@ -161,4 +164,12 @@ el('victory-continue').addEventListener('click', () => {
 });
 
 bindSettings();
-showMainMenu();
+buttons.replaceChildren(Object.assign(document.createElement('p'), { className: 'tag', textContent: 'Loading textures…' }));
+loadAssets((f) => {
+  (buttons.firstElementChild as HTMLElement).textContent = `Loading textures… ${Math.round(f * 100)} %`;
+})
+  .then(showMainMenu)
+  .catch((err: Error) => {
+    menuError.textContent = `Could not load game assets: ${err.message}. Reload the page; if it keeps failing, the files in public/ are missing.`;
+    menuError.hidden = false;
+  });

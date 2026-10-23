@@ -1,6 +1,11 @@
 // The running game: player controller, combat, harvesting, statuses, bosses, raids, HUD, persistence.
 // Interactions live in interact.ts and build mode in building.ts; both drive this class.
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
@@ -53,6 +58,8 @@ const ATTACK_COOLDOWN = 0.5;
 const TERRAFORM_REACH = 2.4;
 /** Keep the crash pod's pad intact. */
 const POD_PAD_RADIUS = 7;
+/** Seconds between sky-lighting refreshes (environment map + fog colour). */
+const ENV_REFRESH_SECONDS = 2;
 const MINIBOSS_BAR_RANGE = 16;
 const HEAVY_COOLDOWN = 1.0;
 const ATTACK_ARC = 1.1;
@@ -108,6 +115,7 @@ const RAID_ROSTERS: [BossId | null, CreatureKind[]][] = [
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
   readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2500);
   readonly world: World;
   readonly enemies: Enemies;
@@ -191,9 +199,19 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.9;
 
     this.world = new World(save.seed);
+    // Post: ambient occlusion grounds everything, a soft bloom lets glows glow, then tone mapping.
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.world.scene, this.camera));
+    const ao = new GTAOPass(this.world.scene, this.camera, innerWidth, innerHeight);
+    ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2, scale: 1.2 });
+    ao.blendIntensity = 0.85;
+    this.composer.addPass(ao);
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.85));
+    this.composer.addPass(new OutputPass());
     const edits = decodeEdits(save.terrain);
     this.world.setEdits(edits, editedChunks(edits));
     this.brushRing.visible = false;
@@ -265,10 +283,17 @@ export class Game {
 
   start(): void {
     const clock = new THREE.Clock();
+    let envTimer = 0;
     const frame = () => {
       const dt = Math.min(clock.getDelta(), 0.05);
       if (!this.paused) this.update(dt);
-      this.renderer.render(this.world.scene, this.camera);
+      envTimer -= dt;
+      if (envTimer <= 0) {
+        envTimer = ENV_REFRESH_SECONDS;
+        this.world.updateEnvironment(this.renderer);
+      }
+      if (this.settings.effects) this.composer.render(dt);
+      else this.renderer.render(this.world.scene, this.camera);
       requestAnimationFrame(frame);
     };
     frame();
@@ -1124,7 +1149,7 @@ export class Game {
     this.avatar.offhand.clear();
     if (hand) this.avatar.tool.add(makeGearMesh(hand.id));
     if (off) this.avatar.offhand.add(makeGearMesh(off.id));
-    const tint = (slot: Slot, mat: THREE.MeshToonMaterial) => {
+    const tint = (slot: Slot, mat: THREE.MeshStandardMaterial) => {
       const g = equippedIn(this.progress, slot);
       const tier = g ? g.id.split('_')[0] : null;
       mat.color.setHex(tier && ARMOR_TINT[tier] ? ARMOR_TINT[tier] : P.cream);
@@ -1405,6 +1430,7 @@ export class Game {
 
   private resize(): void {
     this.renderer.setSize(innerWidth, innerHeight, false);
+    this.composer.setSize(innerWidth, innerHeight);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
   }

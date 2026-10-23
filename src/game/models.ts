@@ -6,10 +6,12 @@ import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, TOON_STEPS, type Surface } from './textures';
+import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, type Surface } from './textures';
 
-const toon = (params: THREE.MeshToonMaterialParameters) => new THREE.MeshToonMaterial({ gradientMap: TOON_STEPS, ...params });
-const std = (color: number, extra: THREE.MeshToonMaterialParameters = {}) => toon({ color, ...extra });
+// A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
+const toon = (params: THREE.MeshStandardMaterialParameters) =>
+  new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: params.metalnessMap ? 1 : 0, ...params });
+const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) => toon({ color, ...extra });
 const glow = (color: number, intensity = 1.5) => toon({ color, emissive: color, emissiveIntensity: intensity });
 
 /** Free GPU buffers of an object built here whose materials are shared module-wide (pieces). */
@@ -44,9 +46,9 @@ export interface AstronautParts {
   tool: THREE.Group;
   /** Left hand: shields. */
   offhand: THREE.Group;
-  helmet: THREE.MeshToonMaterial;
-  torso: THREE.MeshToonMaterial;
-  legs: THREE.MeshToonMaterial;
+  helmet: THREE.MeshStandardMaterial;
+  torso: THREE.MeshStandardMaterial;
+  legs: THREE.MeshStandardMaterial;
   cloak: THREE.Mesh;
 }
 
@@ -811,11 +813,13 @@ export interface InteriorInks {
 
 /** Copies of shared surfaces with their own repeat: one texture tile per 4 m of world space. */
 function tiled(s: Surface): Surface {
-  const map = s.map.clone();
-  const normalMap = s.normalMap.clone();
-  map.repeat.set(1, 1);
-  normalMap.repeat.set(1, 1);
-  return { map, normalMap };
+  const one = (t: THREE.Texture) => {
+    const c = t.clone();
+    c.repeat.set(1, 1);
+    return c;
+  };
+  const arm = one(s.aoMap);
+  return { map: one(s.map), normalMap: one(s.normalMap), aoMap: arm, roughnessMap: arm, metalnessMap: arm };
 }
 
 /** UVs from world position along the face's dominant axis, so patterns tile evenly whatever a box's size. */

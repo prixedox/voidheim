@@ -7,16 +7,16 @@ import { rollStars } from '../sim/creatures';
 import type { Item } from '../sim/items';
 import { P } from './palette';
 import { disposeAll, makeCrate, makeEntrance, makeInterior, makeWarningRing, type InteriorInks } from './models';
-import { FOREST_GROUND, HIDE, MUD, ROCK, RUST, SNOW, WASTES_GROUND } from './textures';
+import { FLOOR_PLATE, HIDE, ROCK, RUST, SHUTTER } from './textures';
 import type { DungeonSite, PoiRuntime } from './world';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
 
 const INKS: Record<DungeonKind, InteriorInks> = {
-  crypt: { wall: P.violet, floor: P.plum, ceiling: P.ink, glow: P.magenta, wallSurface: ROCK, floorSurface: FOREST_GROUND },
-  drowned: { wall: P.teal, floor: P.ink, ceiling: P.night, glow: P.acid, wallSurface: RUST, floorSurface: MUD },
-  icecave: { wall: P.glacier, floor: P.ice, ceiling: P.plum, glow: P.ice, wallSurface: SNOW, floorSurface: SNOW },
-  hive: { wall: P.rust, floor: P.ochre, ceiling: P.plum, glow: P.crystal, wallSurface: HIDE, floorSurface: WASTES_GROUND },
+  crypt: { wall: P.violet, floor: P.plum, ceiling: P.ink, glow: P.magenta, wallSurface: ROCK, floorSurface: ROCK },
+  drowned: { wall: P.teal, floor: P.ink, ceiling: P.night, glow: P.acid, wallSurface: RUST, floorSurface: FLOOR_PLATE },
+  icecave: { wall: P.glacier, floor: P.ice, ceiling: P.plum, glow: P.ice, wallSurface: ROCK, floorSurface: ROCK },
+  hive: { wall: P.rust, floor: P.ochre, ceiling: P.plum, glow: P.crystal, wallSurface: HIDE, floorSurface: SHUTTER },
 };
 
 const HINTS: Record<DungeonKind, string> = {
