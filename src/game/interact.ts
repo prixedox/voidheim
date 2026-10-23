@@ -236,9 +236,9 @@ export class Interactions {
       return g.play('door');
     }
     if (k === 'bed') return this.sleep(p);
-    if (k === 'sled' && !g.keys.has('ShiftLeft')) return g.mount(p);
-    if (k === 'landing_beacon' && p.state?.kind === 'beacon' && p.state.tag && !g.keys.has('ShiftLeft')) return g.flight.callHome();
-    if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.keys.has('ShiftLeft')) return this.teleport(p);
+    if (k === 'sled' && !g.held('alt')) return g.mount(p);
+    if (k === 'landing_beacon' && p.state?.kind === 'beacon' && p.state.tag && !g.held('alt')) return g.flight.callHome();
+    if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.held('alt')) return this.teleport(p);
     if (CRAFT_PIECES.includes(k)) return this.openCraft();
     if (k === 'lab') {
       if (!p.powered) return g.hud.message('The Survey Lab needs power (1 kW).');

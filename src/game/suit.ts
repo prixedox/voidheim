@@ -85,7 +85,7 @@ export class Suit {
   /** Thrust while Space is held in the air. Call before gravity is applied. */
   thrust(dt: number): void {
     const g = this.g;
-    if (!hasModule(g.progress, 'jetpack') || g.grounded || !g.keys.has('Space') || g.velY > JET_MAX_RISE || g.director.ion) return;
+    if (!hasModule(g.progress, 'jetpack') || g.grounded || !g.held('jump') || g.velY > JET_MAX_RISE || g.director.ion) return;
     if (!this.spend(JET_DRAIN * dt)) return;
     g.velY += JET_THRUST * dt;
     if (Math.random() < dt * 30) g.fx.puff(g.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Color(0.9, 0.7, 0.5), 1, 0.5);

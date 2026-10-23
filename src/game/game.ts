@@ -30,7 +30,7 @@ import { dropOnDeath, type DeathCache } from '../sim/death';
 import { APEX_WAKE, BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { analyse, apexSample, research, TECH_NODES, type Branch } from '../sim/research';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
-import type { Settings } from '../sim/settings';
+import { ACTION_IDS, type Action, type Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, MORALE_DELAY, moraleDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
@@ -44,6 +44,8 @@ import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
 import { Haulers } from './haulers';
 import { Suit, SUIT_ENERGY } from './suit';
+import { Pad, type PadTarget } from './gamepad';
+import { Music, type Mood } from './music';
 import { coldHeat, coolHeat, fireHeat, type Heat } from '../sim/heat';
 import { EventDirector } from './director';
 import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
@@ -55,7 +57,12 @@ import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
-export const SAVE_KEY = 'voidheim.save.v1';
+/** Save slots in localStorage; slot 1 keeps the original key so older saves stay where they were. */
+export const SAVE_SLOTS = 3;
+export function saveKey(slot: number): string {
+  if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOTS) throw new Error(`No save slot ${slot}`);
+  return slot === 1 ? 'voidheim.save.v1' : `voidheim.save.v1.slot${slot}`;
+}
 const WALK_SPEED = 5;
 const SPRINT_SPEED = 8.5;
 const JUMP_VELOCITY = 6.5;
@@ -83,6 +90,8 @@ const EXPLORE_RADIUS = 40;
 const MOUSE_SCALE = 0.0025;
 const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
+/** Build mode's fixed keys: rotate, dismantle, repair, category back and forward, and piece digits. */
+const BUILD_KEYS = ['KeyR', 'KeyX', 'KeyV', 'KeyZ', 'KeyC', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** Companions forage into crates this close to them. */
 const FORAGE_CRATE_RANGE = 25;
 /** Steepest climb (rise over run) the rover's wheels take. */
@@ -90,10 +99,11 @@ const ROVER_MAX_SLOPE = 0.9;
 const STAMINA_REGEN_DELAY = 1;
 const BLOOD = new THREE.Color(0.32, 0.05, 0.04);
 
-export function newSave(): SaveData {
+/** A fresh world; `seed` picks the world (random when null). */
+export function newSave(seed: number | null): SaveData {
   return {
     version: SAVE_VERSION,
-    seed: Math.floor(Math.random() * 1e9),
+    seed: seed ?? Math.floor(Math.random() * 1e9),
     player: { x: 0, y: null, z: SPAWN_Z },
     progress: newProgress(),
     skills: Object.fromEntries(Object.keys(SKILLS).map((s) => [s, 0])) as Skills,
@@ -213,6 +223,11 @@ export class Game {
   private exploreTimer = 0;
   private resonatorTimer = 0;
   private exhaustedMsgAt = -10;
+  readonly pad = new Pad();
+  private readonly music: Music;
+  /** The pad's attack trigger was down last frame (a press places in build mode). */
+  private padAttack = false;
+  private padBlock = false;
   /** The hand weapon's heat (energy weapons). */
   heat: Heat = coldHeat();
   /** This frame's step, for things that act per frame from event handlers (a held beam). */
@@ -232,6 +247,8 @@ export class Game {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     save: SaveData,
+    /** The localStorage key this world saves to. */
+    private readonly saveKey: string,
     private settings: Settings,
     private readonly sfx: Sfx,
     private readonly onVictory: (stats: Stats, days: number, ending: Ending) => void,
@@ -309,6 +326,7 @@ export class Game {
     this.pos.set(x, 0, z);
     this.pos.y = this.base.groundHeight(x, z, y ?? this.world.height(x, z) + 0.5);
     this.updateBeacons();
+    this.music = new Music(sfx);
     this.applySettings(settings);
 
     this.interactions = new Interactions(this);
@@ -375,11 +393,18 @@ export class Game {
     this.lockPointer();
   }
 
+  /** Is the key bound to `action` held (or the gamepad pressing it)? */
+  held(action: Action): boolean {
+    return this.keys.has(this.settings.keys[action]) || this.pad.held(action);
+  }
+
   applySettings(s: Settings): void {
     this.settings = s;
     this.camera.fov = s.fov;
     this.camera.updateProjectionMatrix();
     this.sfx.setVolume(s.volume);
+    this.sfx.setMusicVolume(s.music);
+    document.documentElement.style.setProperty('--ui-scale', String(s.uiScale));
   }
 
   play(name: SfxName): void {
@@ -407,6 +432,7 @@ export class Game {
 
   private update(dt: number): void {
     this.time += dt;
+    this.pad.update(dt, this.padTarget(), this.settings.sensitivity, this.settings.invertY);
     this.frameDt = dt;
     // A held beam keeps firing, so it doesn't cool while it does.
     if (!(this.mouseDown && GEAR[this.weapon()?.id ?? 'multitool'].energy?.kind === 'beam')) this.heat = coolHeat(this.heat, dt);
@@ -419,6 +445,7 @@ export class Game {
 
     const biome = this.world.biome(this.pos.x, this.pos.z);
     // Dungeons still have air: their old scrubbers run (a plan deviation; see the phase 1 notes).
+    this.music.update(this.mood(biome));
     const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z, this.pos.y);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
@@ -482,8 +509,8 @@ export class Game {
   }
 
   isSprinting(): boolean {
-    const moving = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => this.keys.has(k));
-    return this.deadFor === null && !this.riding && !this.ridingBeast && !this.panels.open && !this.blocking && moving && this.keys.has('ShiftLeft') &&
+    const moving = (['forward', 'back', 'left', 'right'] as const).some((a) => this.held(a));
+    return this.deadFor === null && !this.riding && !this.ridingBeast && !this.panels.open && !this.blocking && moving && this.held('sprint') &&
       this.vitals.stamina > 1 && !isEncumbered(this.progress, this.carryBonus());
   }
 
@@ -500,10 +527,10 @@ export class Game {
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     const move = new THREE.Vector3();
     if (!this.panels.open) {
-      if (this.keys.has('KeyW')) move.add(fwd);
-      if (this.keys.has('KeyS')) move.sub(fwd);
-      if (this.keys.has('KeyD')) move.add(right);
-      if (this.keys.has('KeyA')) move.sub(right);
+      if (this.held('forward')) move.add(fwd);
+      if (this.held('back')) move.sub(fwd);
+      if (this.held('right')) move.add(right);
+      if (this.held('left')) move.sub(right);
     }
     let moving = move.lengthSq() > 0;
     const sprinting = this.isSprinting();
@@ -664,9 +691,9 @@ export class Game {
     const sled = this.riding;
     if (!sled || sled.state?.kind !== 'sled') throw new Error('Riding something that is not a sled');
     if (!this.panels.open) {
-      if (this.keys.has('KeyA')) sled.state = { ...sled.state, heading: sled.state.heading + dt * 1.8 };
-      if (this.keys.has('KeyD')) sled.state = { ...sled.state, heading: sled.state.heading - dt * 1.8 };
-      const want = this.keys.has('KeyW') ? SLED_SPEED : this.keys.has('KeyS') ? -SLED_SPEED * 0.4 : 0;
+      if (this.held('left')) sled.state = { ...sled.state, heading: sled.state.heading + dt * 1.8 };
+      if (this.held('right')) sled.state = { ...sled.state, heading: sled.state.heading - dt * 1.8 };
+      const want = this.held('forward') ? SLED_SPEED : this.held('back') ? -SLED_SPEED * 0.4 : 0;
       this.sledSpeed += (want - this.sledSpeed) * Math.min(1, dt * 1.5);
     }
     const h = sled.state.heading;
@@ -1726,9 +1753,9 @@ export class Game {
     }
     const top = e.def.mount?.speed ?? 6;
     if (!this.panels.open) {
-      if (this.keys.has('KeyA')) this.beastHeading += dt * 2;
-      if (this.keys.has('KeyD')) this.beastHeading -= dt * 2;
-      const want = this.keys.has('KeyW') ? top : this.keys.has('KeyS') ? -top * 0.3 : 0;
+      if (this.held('left')) this.beastHeading += dt * 2;
+      if (this.held('right')) this.beastHeading -= dt * 2;
+      const want = this.held('forward') ? top : this.held('back') ? -top * 0.3 : 0;
       this.sledSpeed += (want - this.sledSpeed) * Math.min(1, dt * 2);
     }
     const h = this.beastHeading;
@@ -1817,13 +1844,58 @@ export class Game {
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.canvas || this.paused) return;
       const k = MOUSE_SCALE * this.settings.sensitivity;
-      this.camYaw -= e.movementX * k;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * k * (this.settings.invertY ? -1 : 1), -0.35, 1.15);
+      this.look(e.movementX * k, e.movementY * k * (this.settings.invertY ? -1 : 1));
     });
     addEventListener('wheel', (e) => {
       if (this.paused || this.panels.open || !this.building.active) return;
       this.building.cycle(e.deltaY > 0 ? 1 : -1);
     });
+  }
+
+  /** What the music should sound like right now. */
+  private mood(biome: Biome): Mood {
+    if (this.enemies.list.some((e) => e.boss && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 60)) return 'boss';
+    if (inStation(this.pos.x, this.pos.z)) return 'orbit';
+    if (inPocket(this.pos.x)) return 'dungeon';
+    if (this.director.active) return 'event';
+    if (this.world.isNight(this.time)) return 'night';
+    return biome;
+  }
+
+  /** Turn the camera by (dx, dy) radians: mouse and right stick. */
+  look(dx: number, dy: number): void {
+    this.camYaw -= dx;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy, -0.35, 1.15);
+  }
+
+  /** What the gamepad drives each frame. */
+  private padTarget(): PadTarget {
+    return {
+      onAction: (a) => {
+        if (this.deadFor === null) this.onAction(a);
+      },
+      look: (dx, dy) => this.look(dx, dy),
+      // Triggers act on their edges only, so a pad left plugged in never fights the mouse.
+      setAttack: (down) => {
+        if (down === this.padAttack) return;
+        this.padAttack = down;
+        if (down && this.building.active) return this.building.place();
+        if (!this.riding && !this.ridingBeast) this.mouseDown = down;
+      },
+      setBlock: (down) => {
+        if (down === this.padBlock) return;
+        this.padBlock = down;
+        if (down && !this.building.active) this.blockStart = this.time;
+        this.blocking = down && !this.building.active;
+      },
+      nextHotbar: () => {
+        const items = this.hotbarItems();
+        if (items.length === 0) return;
+        const i = items.findIndex((g) => g.uid === this.weapon()?.uid);
+        this.toggleEquip(items[(i + 1) % items.length].uid);
+      },
+      pause: () => (this.panels.open ? this.closePanels() : this.onPause()),
+    };
   }
 
   private onKey(code: string): void {
@@ -1838,46 +1910,56 @@ export class Game {
       else this.onPause();
       return;
     }
-    if (code === 'Tab') return this.panels.kind === 'inventory' ? this.closePanels() : this.openInventory();
-    if (code === 'KeyK') {
+    // Build mode's own keys come first while building.
+    if (this.building.active && !this.panels.open && BUILD_KEYS.includes(code)) return this.building.onKey(code);
+    const action = ACTION_IDS.find((a) => this.settings.keys[a] === code && a !== 'alt') ?? null;
+    if (action) return this.onAction(action);
+    if (this.panels.open || this.riding || this.ridingBeast) return;
+    const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
+    if (digit < 0) return;
+    const g = this.hotbarItems()[digit];
+    if (g) this.toggleEquip(g.uid);
+  }
+
+  /** What each bound action does when its key goes down (keyboard or gamepad). */
+  onAction(action: Action): void {
+    if (action === 'inventory') return this.panels.kind === 'inventory' ? this.closePanels() : this.openInventory();
+    if (action === 'skills') {
       if (this.panels.kind === 'skills') return this.closePanels();
       this.panels.skills(this.skills);
       return this.releasePointer();
     }
-    if (code === 'KeyE') return this.interactions.interact();
-    if (code === 'KeyM') {
+    if (action === 'interact') return this.interactions.interact();
+    if (action === 'map') {
       this.map.toggle();
       // Free the cursor so pins can be clicked on the map.
       return this.map.open ? this.releasePointer() : this.lockPointer();
     }
     if (this.panels.open) return;
     if (this.riding || this.ridingBeast) return;
-    if (code === 'Space' && this.grounded) {
+    if (action === 'jump' && this.grounded) {
       const spent = spendStamina(this.vitals, JUMP_STAMINA);
       if (spent) {
         this.vitals = spent;
         this.velY = JUMP_VELOCITY * (hasModule(this.progress, 'servo') ? 1.15 : 1);
       }
     }
-    if (code === 'KeyF') this.dodge();
-    if (code === 'ControlLeft' || code === 'ControlRight') {
+    if (action === 'dodge') this.dodge();
+    if (action === 'crouch') {
       this.crouched = !this.crouched;
       this.hint('sneak', 'Crouched: creatures notice you from much closer, and sleeping guards stay asleep. Hit an unaware creature for a backstab: three times the damage.');
     }
-    if (code === 'KeyQ') this.useMedkit();
-    if (code === 'KeyG' && !this.building.active && this.attackCd <= 0) this.attack(true);
-    if (code === 'KeyB') this.building.setActive(!this.building.active);
-    if (code === 'KeyC' && !this.building.active) this.suit.scan();
-    if (code === 'KeyR' && !this.building.active) this.suit.fireGrapple();
-    if (code === 'KeyT' && this.terraformerInHand()) {
+    if (action === 'medkit') this.useMedkit();
+    if (action === 'heavy' && !this.building.active && this.attackCd <= 0) this.attack(true);
+    if (action === 'build') this.building.setActive(!this.building.active);
+    // Build mode has its own keys; scan and grapple step aside for them.
+    if (this.building.active) return;
+    if (action === 'scan') this.suit.scan();
+    if (action === 'grapple') this.suit.fireGrapple();
+    if (action === 'terraform' && this.terraformerInHand()) {
       this.terraformMode = TERRAFORM_MODES[(TERRAFORM_MODES.indexOf(this.terraformMode) + 1) % TERRAFORM_MODES.length];
       this.hud.message(`Terraformer: ${this.terraformMode}`);
     }
-    if (this.building.active) return this.building.onKey(code);
-    const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
-    if (digit < 0) return;
-    const g = this.hotbarItems()[digit];
-    if (g) this.toggleEquip(g.uid);
   }
 
   /** How far creatures notice you, as a fraction of normal: crouching cuts it, Sneak skill cuts it further. */
@@ -1921,10 +2003,10 @@ export class Game {
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     this.dodgeDir.set(0, 0, 0);
-    if (this.keys.has('KeyW')) this.dodgeDir.add(fwd);
-    if (this.keys.has('KeyS')) this.dodgeDir.sub(fwd);
-    if (this.keys.has('KeyD')) this.dodgeDir.add(right);
-    if (this.keys.has('KeyA')) this.dodgeDir.sub(right);
+    if (this.held('forward')) this.dodgeDir.add(fwd);
+    if (this.held('back')) this.dodgeDir.sub(fwd);
+    if (this.held('right')) this.dodgeDir.add(right);
+    if (this.held('left')) this.dodgeDir.sub(right);
     if (this.dodgeDir.lengthSq() === 0) this.dodgeDir.copy(fwd).negate();
     this.dodgeDir.normalize();
     this.play('dodge');
@@ -1956,7 +2038,7 @@ export class Game {
       terrain: encodeEdits(this.world.edits),
     };
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      localStorage.setItem(this.saveKey, JSON.stringify(data));
     } catch (err) {
       this.hud.message(`Save failed: ${(err as Error).message}`);
     }

@@ -7,7 +7,7 @@ import {
   snapPiece, WALL_HEIGHT,
 } from './build';
 import { decodeExplored, encodeExplored, EXPLORE_SIZE, isExplored, markExplored, newExplored } from './explore';
-import { DEFAULT_SETTINGS, parseSettings } from './settings';
+import { bindable, DEFAULT_BINDINGS, DEFAULT_SETTINGS, parseSettings, rebind } from './settings';
 import { WORLD_HALF } from './terrain';
 import { addGear, equippedIn, newProgress, type Progress } from './progress';
 
@@ -196,6 +196,19 @@ describe('settings', () => {
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
     expect(parseSettings('{"effects": false}').settings).toEqual({ ...DEFAULT_SETTINGS, effects: false });
     expect(parseSettings('{"effects": "yes"}').settings.effects).toBe(true);
+    expect(parseSettings('{"music": 7, "uiScale": 0.1}').settings).toMatchObject({ music: 1, uiScale: 0.8 });
+  });
+
+  it('keeps valid key bindings, defaults the rest, and swaps on a clash', () => {
+    const s = parseSettings(JSON.stringify({ keys: { interact: 'KeyF', jump: 'Escape', scan: 42 } })).settings;
+    expect(s.keys).toEqual({ ...DEFAULT_BINDINGS, interact: 'KeyF' });
+    // Taking another action's key hands that action your old one.
+    const swapped = rebind(DEFAULT_BINDINGS, 'interact', 'KeyF');
+    expect(swapped.interact).toBe('KeyF');
+    expect(swapped.dodge).toBe('KeyE');
+    expect(rebind(DEFAULT_BINDINGS, 'sprint', 'ShiftRight').alt).toBe('ShiftLeft');
+    expect(() => rebind(DEFAULT_BINDINGS, 'jump', 'Digit3')).toThrow(/can't be bound/);
+    expect(bindable('Escape')).toBe(false);
   });
 });
 
