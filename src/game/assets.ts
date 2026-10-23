@@ -1,7 +1,8 @@
-// Assets loaded once before a world starts: terrain texture arrays (and, later, models).
+// Assets loaded once before a world starts: terrain texture arrays, prop textures and rigged models.
 // After `loadAssets` resolves, `assets()` hands them out synchronously.
 import * as THREE from 'three';
 import { propTexturesLoaded } from './textures';
+import { loadProps, loadRigs, PROP_NAMES, RIG_NAMES } from './rigs';
 
 /** Terrain layers in array order. Indices are shared with the terrain shader (see world.ts). */
 export const TERRAIN_LAYERS = [
@@ -71,7 +72,7 @@ async function textureArray(suffix: string, colour: boolean, onLayer: () => void
 /** Load everything; `progress` gets 0..1. */
 export async function loadAssets(progress: (f: number) => void): Promise<Assets> {
   if (loaded) return loaded;
-  const total = TERRAIN_LAYERS.length * 3;
+  const total = TERRAIN_LAYERS.length * 3 + RIG_NAMES.length + PROP_NAMES.length;
   let done = 0;
   const tick = () => progress(++done / total);
   const [albedo, normal, arm] = await Promise.all([
@@ -79,6 +80,8 @@ export async function loadAssets(progress: (f: number) => void): Promise<Assets>
     textureArray('nor', false, tick),
     textureArray('arm', false, tick),
     propTexturesLoaded(),
+    loadRigs(tick),
+    loadProps(tick),
   ]);
   loaded = { terrain: { albedo, normal, arm } };
   return loaded;

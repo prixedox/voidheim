@@ -18,7 +18,7 @@ import { BOSS_INK, css, P } from './palette';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import {
   makeAltar, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
-  NODE_ROCK_MATERIAL, nodeParts, PIECE_PART, type NodePart,
+  nodeParts, PIECE_PART, type NodePart,
 } from './models';
 
 export const DAY_LENGTH = 360;
@@ -81,8 +81,9 @@ export interface PoiRuntime {
   nestHp: number;
 }
 
+/** Gentle per-biome tints over the photoscanned rocks. */
 const ROCK_TINT: Record<Biome, number> = {
-  plains: P.slate, forest: P.lavender, marsh: P.sage, frost: P.ice, wastes: P.peach, edge: P.plum,
+  plains: 0xffffff, forest: 0xd9cff2, marsh: 0xccd9bf, frost: 0xf2f8ff, wastes: 0xffd9b3, edge: 0x888888,
 };
 const BIOME_INDEX: Record<Biome, number> = { plains: 0, forest: 1, marsh: 2, frost: 3, wastes: 4, edge: 4 };
 
@@ -440,7 +441,7 @@ export class World {
         bucket.push(node);
         this.writeNode(node, 0);
         tint.setHex(ROCK_TINT[this.biome(s.x, s.z)]);
-        meshes.forEach((m, i) => m.setColorAt(index, (parts as NodePart[])[i].material === NODE_ROCK_MATERIAL ? tint : WHITE));
+        meshes.forEach((m, i) => m.setColorAt(index, (parts as NodePart[])[i].tinted ? tint : WHITE));
       });
       for (const m of meshes) {
         if (m.instanceColor) m.instanceColor.needsUpdate = true;

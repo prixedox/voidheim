@@ -123,6 +123,7 @@ export class Building {
     if (problem) return g.hud.message(problem);
     g.progress = { ...g.progress, inventory: pay(g.progress.inventory, PIECES[piece.kind].cost) };
     g.base.add(piece, PIECES[piece.kind].maxHp, y);
+    g.grass.invalidate(piece.x, piece.z, 3);
     g.base.settle();
     g.play('place');
     if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore and sporewood fuel [E]. It keeps working while you explore; come back for ingots.');

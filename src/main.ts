@@ -164,9 +164,9 @@ el('victory-continue').addEventListener('click', () => {
 });
 
 bindSettings();
-buttons.replaceChildren(Object.assign(document.createElement('p'), { className: 'tag', textContent: 'Loading textures…' }));
+buttons.replaceChildren(Object.assign(document.createElement('p'), { className: 'tag', textContent: 'Loading…' }));
 loadAssets((f) => {
-  (buttons.firstElementChild as HTMLElement).textContent = `Loading textures… ${Math.round(f * 100)} %`;
+  (buttons.firstElementChild as HTMLElement).textContent = `Loading… ${Math.round(f * 100)} %`;
 })
   .then(showMainMenu)
   .catch((err: Error) => {

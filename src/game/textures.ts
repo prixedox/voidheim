@@ -49,7 +49,6 @@ export const RUST = surface('rusty_metal_02', 1);
 export const SHUTTER = surface('painted_metal_shutter', 1);
 /** Capsule UVs wrap the circumference on u and run nose to tail on v. */
 export const HULL = surface('painted_metal_shutter', 4, 2);
-export const SUIT = surface('hessian_230', 1);
 export const STALK = surface('bark_brown_02', 1, 3);
 export const HIDE = surface('fabric_leather_02', 2);
 

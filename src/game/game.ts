@@ -34,12 +34,13 @@ import type { Settings } from '../sim/settings';
 import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { pieceFootprint, PIECES } from '../sim/build';
-import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
+import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
 import { Building } from './building';
 import { Dungeons } from './dungeon';
+import { Grass } from './grass';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
@@ -127,6 +128,7 @@ export class Game {
   readonly interactions: Interactions;
   readonly building: Building;
   readonly dungeons: Dungeons;
+  readonly grass: Grass;
   progress: Progress;
   vitals: Vitals;
   skills: Skills;
@@ -154,7 +156,6 @@ export class Game {
   readonly avatar: AstronautParts;
   attackCd = 0;
   swing = 0;
-  walkCycle = 0;
   blocking = false;
   /** World time the block was raised, for parry timing. */
   blockStart = -10;
@@ -270,6 +271,9 @@ export class Game {
     this.interactions = new Interactions(this);
     this.building = new Building(this);
     this.dungeons = new Dungeons(this);
+    // No grass on paving, underground, or under anything built.
+    this.grass = new Grass(this.world, (x, z) =>
+      inPocket(x) || isPaved(this.world.edits, x, z) || this.base.nearest(x, z, 1.6, (p) => pieceFootprint(p.data).solid || p.data.kind === 'floor') !== null);
     const underground = this.world.siteAt(this.pos.x, this.pos.z);
     if (underground) this.dungeons.resume(underground);
     this.bindInput();
@@ -366,6 +370,7 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.world.update(this.time, this.pos, dt);
+    this.grass.update(this.pos, this.time);
     this.updateNight();
     this.building.update();
     this.updateCamera();
@@ -458,7 +463,6 @@ export class Game {
         const target = this.blocking ? this.camYaw + Math.PI : Math.atan2(move.x, move.z);
         this.facing += Math.atan2(Math.sin(target - this.facing), Math.cos(target - this.facing)) * Math.min(1, dt * 12);
       }
-      this.walkCycle += dt * speed * 1.6;
     } else if (this.blocking) {
       this.facing = this.camYaw + Math.PI;
     }
@@ -483,8 +487,10 @@ export class Game {
     this.swing = Math.max(0, this.swing - dt);
     if (this.mouseDown && !this.building.active && !this.panels.open && !this.blocking && this.attackCd <= 0) this.attack(false);
 
-    const bob = moving && this.grounded ? Math.abs(Math.sin(this.walkCycle)) * 0.06 : 0;
-    this.placeAvatar(bob);
+    const anim = this.avatar.animator;
+    anim.setLoop(moving && this.dodgeT <= 0 ? (sprinting ? 'run' : 'move') : 'idle', moving ? speed / (sprinting ? SPRINT_SPEED : WALK_SPEED) : 1);
+    anim.update(dt);
+    this.placeAvatar();
     this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 0;
     this.updateBrushRing();
   }
@@ -523,8 +529,10 @@ export class Game {
     if (result.changed === 0) return this.hud.message(this.world.inAcid(p.x, p.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
     this.vitals = spent;
     this.swing = 0.3;
+    this.avatar.animator.play('attack', 1.6);
     this.facing = this.camYaw + Math.PI;
     this.world.setEdits(result.edits, result.chunks);
+    this.grass.invalidate(p.x, p.z, 3);
     if (mode === 'dig') this.gain('regolith', 1);
     if (costs) this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
     this.wearGear(g.uid, 1);
@@ -532,12 +540,10 @@ export class Game {
     this.play('harvest');
   }
 
-  private placeAvatar(bob: number): void {
-    this.avatar.root.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
+  private placeAvatar(): void {
+    this.avatar.root.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.avatar.root.rotation.y = this.facing;
-    this.avatar.root.scale.y = this.dodgeT > 0 ? 0.65 : 1;
-    this.avatar.tool.rotation.x = this.blocking && !equippedIn(this.progress, 'offhand') ? -1.2 : -Math.sin((this.swing / 0.3) * Math.PI) * 1.8;
-    this.avatar.tool.rotation.z = this.blocking && !equippedIn(this.progress, 'offhand') ? 1.2 : 0;
+    // Raising a guard: the shield (or the weapon, without one) swings across the body.
     this.avatar.offhand.rotation.y = this.blocking ? -0.9 : 0;
   }
 
@@ -562,7 +568,7 @@ export class Game {
     this.facing = h;
     this.velY = 0;
     this.grounded = true;
-    this.placeAvatar(0);
+    this.placeAvatar();
   }
 
   private updateSurvival(dt: number, biome: Biome, breathable: boolean): void {
@@ -698,7 +704,7 @@ export class Game {
 
   private discoveryHints(biome: Biome): void {
     if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
-    if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Sunken Vaults hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
+    if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Drowned Vaults below hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
     if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
@@ -788,7 +794,7 @@ export class Game {
       return summon('elder', 'Destroy spore nests for 3 Ancient Spores.');
     }
     if (!has('leviathan')) {
-      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open Sunken Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
+      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open the Drowned Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
       return summon('leviathan', 'Collect 6 Fossil Bones from vault crates and the marsh.');
     }
     if (!has('wyrm')) {
@@ -852,6 +858,7 @@ export class Game {
     this.vitals = spent;
     this.attackCd = heavyDef ? HEAVY_COOLDOWN : ATTACK_COOLDOWN;
     this.swing = 0.3;
+    this.avatar.animator.play('attack', 1.6);
     this.facing = this.camYaw + Math.PI;
     this.play(heavyDef ? 'heavy' : 'swing');
     const range = def?.range ?? 2.2;
@@ -1032,6 +1039,7 @@ export class Game {
     });
     if (r.outcome === 'dodged') return;
     this.vitals = { ...this.vitals, health: Math.max(0, this.vitals.health - r.damage), stamina: Math.max(0, this.vitals.stamina - r.staminaCost) };
+    if (r.damage > 0 && this.vitals.health > 0) this.avatar.animator.play('hit');
     this.lastHitBy = by;
     if (r.outcome === 'parried') {
       this.play('parry');
@@ -1071,7 +1079,7 @@ export class Game {
     if (this.riding) this.dismount();
     this.deadFor = RESPAWN_SECONDS;
     this.stats.deaths++;
-    this.avatar.root.visible = false;
+    this.avatar.animator.play('death');
     this.mouseDown = false;
     this.blocking = false;
     this.dodgeT = 0;
@@ -1113,7 +1121,7 @@ export class Game {
       this.progress = toggleEquip(this.progress, this.progress.nextUid - 1);
       this.refreshGearVisuals();
     }
-    this.avatar.root.visible = true;
+    this.avatar.animator.revive();
     el('dead').hidden = true;
     this.hud.message(this.caches.length ? 'Body re-printed. Your items wait in a death cache — follow the yellow marker. Skills dulled by 5 %.' : 'Body re-printed.');
   }
@@ -1152,7 +1160,9 @@ export class Game {
     const tint = (slot: Slot, mat: THREE.MeshStandardMaterial) => {
       const g = equippedIn(this.progress, slot);
       const tier = g ? g.id.split('_')[0] : null;
-      mat.color.setHex(tier && ARMOR_TINT[tier] ? ARMOR_TINT[tier] : P.cream);
+      const base = mat.userData.base as THREE.Color;
+      mat.color.copy(base);
+      if (tier && ARMOR_TINT[tier]) mat.color.lerp(new THREE.Color(ARMOR_TINT[tier]), 0.7);
     };
     tint('head', this.avatar.helmet);
     tint('chest', this.avatar.torso);
@@ -1376,7 +1386,7 @@ export class Game {
     this.velY = 0;
     this.camYaw = yaw;
     this.facing = yaw + Math.PI;
-    this.placeAvatar(0);
+    this.placeAvatar();
   }
 
   private dodge(): void {
@@ -1395,6 +1405,7 @@ export class Game {
     if (this.dodgeDir.lengthSq() === 0) this.dodgeDir.copy(fwd).negate();
     this.dodgeDir.normalize();
     this.play('dodge');
+    this.avatar.animator.play('roll', 1.5);
   }
 
   // ---------- persistence ----------
