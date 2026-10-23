@@ -12,6 +12,8 @@ import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type Sta
 import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
 import { BUYS, CURRENCY, UPLINK_DATA_PER_CHIP, type Offer } from '../sim/trader';
+import { DRILL_HOPPER, DRILL_SECONDS, drillYield, FAB_CRATE_RANGE, FAB_QUEUE_MAX, FAB_SECONDS, type FabQueueState } from '../sim/automation';
+import { NODE_DEFS } from '../sim/nodes';
 import {
   BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, BURNER_MAX_FUEL, BURNER_BURN_SECONDS, plotRipe,
   PORTAL_TAG_MAX, PROCESSORS, ROVER_CARGO_KINDS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, TURRET_RANGE, turretAmmo, type PieceState,
@@ -20,7 +22,7 @@ import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
 
 export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader' | 'research' | 'travel' | 'ending';
-export type CraftTab = 'craft' | 'upgrade' | 'repair';
+export type CraftTab = 'craft' | 'upgrade' | 'repair' | 'queue';
 
 export interface PanelActions {
   toggleEquip(uid: number): void;
@@ -36,6 +38,9 @@ export interface PanelActions {
   analyse(item: Item): void;
   setResearchTab(branch: Branch): void;
   uplink(): void;
+  queue(recipeId: string, n: number): void;
+  collectQueue(): void;
+  clearQueue(): void;
   fly(destination: string): void;
   ending(choice: 'home' | 'stay'): void;
 }
@@ -53,7 +58,8 @@ export type StationAction =
   | { kind: 'burner_fuel' }
   | { kind: 'turret_load'; item: Item }
   | { kind: 'portal_tag'; tag: string }
-  | { kind: 'beacon_tag'; tag: string };
+  | { kind: 'beacon_tag'; tag: string }
+  | { kind: 'drill_collect' };
 
 const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', back: 'Mantle', utility: 'Utility' };
 
@@ -156,11 +162,12 @@ export class Panels {
 
   // ---------- crafting ----------
 
-  craft(p: Progress, stations: StationLevels, tab: CraftTab, a: PanelActions): void {
+  /** `queue` is the built fabricator in reach (the pod's own can't queue), or null. */
+  craft(p: Progress, stations: StationLevels, tab: CraftTab, a: PanelActions, queue: FabQueueState | null): void {
     const names = (Object.keys(stations) as StationKind[]).filter((k) => stations[k] > 0)
       .map((k) => `${STATION_NAMES[k]}${k === 'fabricator' ? ` L${stations[k]}` : ''}`);
     this.show('craft', names.join(' + ') || 'No station', 'E or Esc to close · extensions near a fabricator raise its level');
-    for (const t of ['craft', 'upgrade', 'repair'] as CraftTab[]) {
+    for (const t of ['craft', 'upgrade', 'repair', 'queue'] as CraftTab[]) {
       const b = button(t[0].toUpperCase() + t.slice(1), () => a.setCraftTab(t));
       if (t === tab) b.className = 'active';
       this.tabs.append(b);
@@ -184,6 +191,21 @@ export class Panels {
         this.body.append(b);
       }
       if (unresearched) this.body.append(row(`<span class="hint">${unresearched} more recipes here wait for research at a Survey Lab.</span>`));
+      return;
+    }
+    if (tab === 'queue') {
+      if (!queue) {
+        this.body.append(row('<span class="hint">Production queues need a built Fabricator in reach (the pod\'s can\'t queue).</span>'));
+        return;
+      }
+      this.body.append(row(`<span class="hint">Queued items are made one every ${FAB_SECONDS} s from the Storage Crates within ${FAB_CRATE_RANGE} m, even while you're away. Only materials queue; gear is made by hand.</span>`));
+      this.body.append(row(`Queue: <b>${queue.queue.length}/${FAB_QUEUE_MAX}</b> ${queue.queue.map((id) => RECIPES.find((r) => r.id === id)?.name ?? id).join(', ')}`, button('Clear', () => a.clearQueue(), queue.queue.length === 0)));
+      const out = (Object.keys(queue.output) as Item[]).map((i) => `${ITEMS[i].name} ×${queue.output[i]}`).join(', ');
+      this.body.append(row(`Output: ${out || '<span class="hint">nothing yet</span>'}`, button('Collect', () => a.collectQueue(), !out)));
+      for (const r of RECIPES) {
+        if (r.output.kind !== 'item' || r.station !== 'fabricator' || stations.fabricator < r.level || !recipeUnlocked(p.research, r.id)) continue;
+        this.body.append(row(`${r.name} <small class="hint">${formatCost(r.cost)}</small>`, button('+1', () => a.queue(r.id, 1)), button('+5', () => a.queue(r.id, 5))));
+      }
       return;
     }
     if (tab === 'upgrade') {
@@ -322,6 +344,15 @@ export class Panels {
         }
         return;
       }
+      case 'drill': {
+        const ore = state.node ? drillYield(state.node) : null;
+        this.show('station', 'Ore Drill', state.node && ore ? `Taps a ${NODE_DEFS[state.node].label}: one ${ITEMS[ore].name} every ${DRILL_SECONDS} s while powered, up to ${DRILL_HOPPER}.` : 'Not on a deposit it can tap. Dismantle it and build it beside a boulder or a vein.');
+        const hop = (Object.keys(state.hopper) as Item[]).map((i) => `${ITEMS[i].name} ×${state.hopper[i]}`).join(', ');
+        this.body.append(row(`Hopper: ${hop || '<span class="hint">empty</span>'}`, button('Collect', () => a.station({ kind: 'drill_collect' }), !hop)));
+        return;
+      }
+      case 'fabqueue':
+        throw new Error('A fabricator opens the craft panel, not a station panel');
       case 'beacon': {
         this.show('station', 'Landing Beacon', 'Tag it, and the repaired shuttle can land here. E on a tagged beacon calls the shuttle home.');
         const input = document.createElement('input');

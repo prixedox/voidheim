@@ -8,10 +8,11 @@ import {
   type PieceKind, type PlacedPiece, type SupportNode,
 } from '../sim/build';
 import {
-  burnerLit, initialState, isProcessor, plotRipe, processorBusy, stepBurner, stepPlot, stepProcessor, stepStove, type PieceState,
+  burnerLit, initialState, isProcessor, plotRipe, processorBusy, stepBurner, stepPlot, stepProcessor, stepStove, type ChestState, type PieceState,
 } from '../sim/stations';
 import { drawEnergy, PRIORITY, solarOutput, stepPower, type NetworkSummary, type PowerNode } from '../sim/power';
 import { findRooms, inRoom, roomAt, type Room } from '../sim/habitat';
+import { drillBusy, FAB_CRATE_RANGE, stepDrill, stepFabQueue, type FabQueueState } from '../sim/automation';
 import type { StationLevels } from '../sim/recipes';
 import { makePiece, PIECE_PART } from './models';
 import type { World } from './world';
@@ -246,6 +247,8 @@ export class Base {
       const s = p.state;
       if (!s) continue;
       if (isProcessor(s)) p.state = stepProcessor(s, dt, p.powered);
+      else if (s.kind === 'drill') p.state = stepDrill(s, dt, p.powered);
+      else if (s.kind === 'fabqueue') this.stepQueue(p, s, dt);
       else if (s.kind === 'stove') p.state = stepStove(s, dt);
       else if (s.kind === 'burner') p.state = stepBurner(s, dt);
       else if (s.kind === 'plot') p.state = stepPlot(s, dt, daylight > 0.3);
@@ -253,6 +256,17 @@ export class Base {
     }
     for (const p of this.powerPieces) this.refreshVisuals(p);
     for (const p of this.pieces) if (p.state?.kind === 'plot') this.refreshVisuals(p);
+  }
+
+  /** A fabricator's queue pays from the crates around it and puts the product in its output. */
+  private stepQueue(p: BuiltPiece, s: FabQueueState, dt: number): void {
+    if (s.queue.length === 0) return;
+    const crates = this.pieces.filter((c) => c.state?.kind === 'chest' && Math.hypot(c.data.x - p.data.x, c.data.z - p.data.z) <= FAB_CRATE_RANGE);
+    const r = stepFabQueue(s, crates.map((c) => (c.state as ChestState).inventory), dt);
+    p.state = r.state;
+    crates.forEach((c, i) => {
+      if (c.state?.kind === 'chest' && c.state.inventory !== r.crates[i]) c.state = { ...c.state, inventory: r.crates[i] };
+    });
   }
 
   private stepPower(dt: number, daylight: number): void {
@@ -265,7 +279,8 @@ export class Base {
       let demand = 0;
       if (spec.role === 'source') supply = p.data.kind === 'solar_panel' ? solarOutput(spec.output, daylight) : s?.kind === 'burner' && burnerLit(s) ? spec.output : 0;
       // Machines draw only while working.
-      if (spec.role === 'consumer') demand = s && isProcessor(s) && !processorBusy(s) ? 0 : spec.demand;
+      const idle = (s && isProcessor(s) && !processorBusy(s)) || (s?.kind === 'drill' && !drillBusy(s));
+      if (spec.role === 'consumer') demand = idle ? 0 : spec.demand;
       return { x: p.data.x, z: p.data.z, spec, supply, demand, charge: s?.kind === 'battery' ? s.charge : 0 };
     });
     const r = stepPower(this.powerNodes, dt);

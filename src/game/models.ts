@@ -656,6 +656,32 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.05), pieceMats.screen, 0, 1.1, 0.4));
       g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), pieceMats.stripe, 0.5, 1.4, -0.4));
       break;
+    case 'drill': {
+      // A derrick over the deposit: four legs, a motor housing, and the bit going into the ground.
+      for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) {
+        const leg = mesh(new THREE.BoxGeometry(0.12, 2.6, 0.12), pieceMats.frame, x * 0.8, 1.2, z * 0.8);
+        leg.rotation.set(-z * 0.15, 0, x * 0.15);
+        g.add(leg);
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), MATERIAL_LOOK.ironite.wall, 0, 2.4, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.12, 0.03, 2.2, 8), pieceMats.dark, 0, 1.1, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.5), pieceMats.dark, 0.9, 0.25, 0));
+      const lamp = mesh(new THREE.BoxGeometry(0.2, 0.08, 0.05), pieceMats.stripe, 0, 2.4, 0.42);
+      lamp.name = PIECE_PART.lit;
+      g.add(lamp);
+      break;
+    }
+    case 'hauler': {
+      // A landing pad with a charging mast; the drone itself lives in Haulers while it flies.
+      g.add(mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.15, 16), pieceMats.dark, 0, 0.08, 0));
+      g.add(mesh(new THREE.TorusGeometry(0.75, 0.04, 6, 24), pieceMats.o2, 0, 0.17, 0));
+      g.children[g.children.length - 1].rotation.x = Math.PI / 2;
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6), pieceMats.frame, 0.85, 0.7, 0));
+      const light = mesh(new THREE.SphereGeometry(0.08, 8, 6), pieceMats.lamp, 0.85, 1.45, 0);
+      light.name = PIECE_PART.lit;
+      g.add(light);
+      break;
+    }
     case 'lab': {
       // A bench with a sample chamber and a holo-screen; the screen lights while powered.
       g.add(mesh(new THREE.BoxGeometry(1.4, 0.9, 0.8), pieceMats.dark, 0, 0.45, 0));
