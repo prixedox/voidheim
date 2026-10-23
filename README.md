@@ -46,6 +46,17 @@ npm run build   # static build in dist/
 
 Beyond the wastes the void storm tears at anything that wanders in.
 
+## Building
+
+Four material sets in the build menu (Z/C switches tab): **Composite** (regolith), **Timber** (sporewood —
+carries load further), **Ironite** (reinforced — strongest, longest spans, toughest against raids) and
+**Glass** (crystal panes and skylights — fragile, short spans). Shapes: floors, walls, half walls, windows,
+doors and gates, ramps and stairs, shallow and steep roofs, beams (span an edge at wall height; floors rest on
+them) and poles. Furniture adds chairs, rugs, trophy and armour stands, torches, braziers and biome banners —
+each new kind is its own comfort group. Defences: spike barricades, stake walls and the **Bolt Turret**, which
+shoots creatures within 25 m from a magazine you load with bolts. The Crystal Forge gains levels from a Void
+Anvil and a Crystal Lens.
+
 ## Economy, food and brewing
 
 - **Food tiers**: every biome has a health, a stamina and a balanced dish, each tier better than the last.

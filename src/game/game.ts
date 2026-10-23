@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, PIECE_PART, type AstronautParts } from './models';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -32,7 +32,7 @@ import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import type { Settings } from '../sim/settings';
 import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
-import { pieceFootprint, PIECES } from '../sim/build';
+import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
 import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import type { CreatureKind } from '../sim/creatures';
 import { NEST_HP } from '../sim/poi';
@@ -41,6 +41,7 @@ import { Building } from './building';
 import { Dungeons } from './dungeon';
 import { Grass } from './grass';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
+import { fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, sell, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
@@ -166,6 +167,7 @@ export class Game {
   terraformMode: TerraformMode = 'dig';
   /** World time each tonic can be drunk again. Not saved: a reload resets the cooldowns. */
   private readonly tonicReady = new Map<Item, number>();
+  private readonly turretCooldown = new Map<BuiltPiece, number>();
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
   private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
@@ -273,7 +275,7 @@ export class Game {
     this.dungeons = new Dungeons(this);
     // No grass on paving, underground, or under anything built.
     this.grass = new Grass(this.world, (x, z) =>
-      inPocket(x) || isPaved(this.world.edits, x, z) || this.base.nearest(x, z, 1.6, (p) => pieceFootprint(p.data).solid || p.data.kind === 'floor') !== null);
+      inPocket(x) || isPaved(this.world.edits, x, z) || this.base.nearest(x, z, 1.6, (p) => pieceFootprint(p.data).solid || isSurface(p.data.kind)) !== null);
     const underground = this.world.siteAt(this.pos.x, this.pos.z);
     if (underground) this.dungeons.resume(underground);
     this.bindInput();
@@ -365,6 +367,7 @@ export class Game {
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
 
     this.base.step(dt, !this.world.isNight(this.time));
+    this.stepTurrets(dt);
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
@@ -1065,10 +1068,40 @@ export class Game {
     this.hud.hurtFlash();
   }
 
+  /** Turrets swivel to the nearest hostile in range and loose a bolt every TURRET_INTERVAL seconds. */
+  private stepTurrets(dt: number): void {
+    for (const t of this.base.ofKind('turret')) {
+      const s = t.state;
+      if (s?.kind !== 'turret') throw new Error('turret without turret state');
+      const cd = (this.turretCooldown.get(t) ?? 0) - dt;
+      this.turretCooldown.set(t, cd);
+      const from = t.obj.position.clone().add(new THREE.Vector3(0, 1.5, 0));
+      const target = this.enemies.list
+        .filter((e) => !e.tamed && e.def.behaviour !== 'passive' && e.dungeonGuard === null)
+        .map((e) => ({ e, d: Math.hypot(e.x - from.x, e.z - from.z) }))
+        .filter((x) => x.d <= TURRET_RANGE)
+        .sort((a, b) => a.d - b.d)[0]?.e;
+      if (!target) continue;
+      const aim = new THREE.Vector3(target.x, this.world.height(target.x, target.z) + target.lift + target.def.height * 0.5, target.z).sub(from);
+      t.obj.getObjectByName(PIECE_PART.head)?.rotation.set(0, Math.atan2(aim.x, aim.z), 0);
+      if (cd > 0) continue;
+      const shot = fireTurret(s);
+      if (!shot) continue;
+      t.state = shot.state;
+      this.turretCooldown.set(t, TURRET_INTERVAL);
+      const dmg = { pierce: shot.damage };
+      this.enemies.fire('bolt', from, aim, 50, dmg, (e) => {
+        const r = this.enemies.damage(e, dmg, from, 0);
+        if (r.drops) this.onKill(e, r.drops);
+      });
+      this.play('shoot');
+    }
+  }
+
   private hitPiece(p: BuiltPiece, damage: number, attacker: Enemy): void {
     this.play('hit');
-    if (p.data.kind === 'spike_wall') {
-      const r = this.enemies.damage(attacker, { pierce: 25 }, p.obj.position, 0);
+    if (shapeOf(p.data.kind) === 'spikes') {
+      const r = this.enemies.damage(attacker, { pierce: p.data.kind === 'timber_stakes' ? 35 : 25 }, p.obj.position, 0);
       if (r.drops) this.onKill(attacker, r.drops);
     }
     if (!this.base.damage(p, damage)) return;

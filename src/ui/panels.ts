@@ -9,7 +9,7 @@ import { isTonic } from '../sim/tonics';
 import { BUYS, CURRENCY, SHOP, type Offer } from '../sim/trader';
 import {
   BURN_SECONDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, COOK_SECONDS, cookStage, CROPS, HEATER_MAX_FUEL, plotRipe,
-  PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, type PieceState,
+  PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, TURRET_RANGE, turretAmmo, type PieceState,
 } from '../sim/stations';
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
@@ -40,6 +40,7 @@ export type StationAction =
   | { kind: 'plant'; item: Item }
   | { kind: 'harvest' }
   | { kind: 'heater_fuel' }
+  | { kind: 'turret_load'; item: Item }
   | { kind: 'portal_tag'; tag: string };
 
 const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', utility: 'Utility' };
@@ -268,6 +269,14 @@ export class Panels {
         this.body.append(row('Tag:', button('Set', () => a.station({ kind: 'portal_tag', tag: input.value.trim() }))));
         this.body.lastElementChild?.insertBefore(input, this.body.lastElementChild.lastChild);
         input.focus();
+        return;
+      }
+      case 'turret': {
+        this.show('station', 'Bolt Turret', `Fires at creatures within ${TURRET_RANGE} m, ironite bolts first. Raiders aim for generators — put turrets beside them.`);
+        this.body.append(row(`Magazine: <b>${turretAmmo(state)}/${TURRET_MAX_AMMO}</b>`));
+        for (const [item] of TURRET_AMMO) {
+          this.body.append(row(`${ITEMS[item].name} ×${count(inv, item)}`, button('Load ×20', () => a.station({ kind: 'turret_load', item }), count(inv, item) === 0 || turretAmmo(state) >= TURRET_MAX_AMMO)));
+        }
         return;
       }
       case 'sled':

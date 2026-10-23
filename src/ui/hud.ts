@@ -16,7 +16,9 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export const pct = (v: number, max: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export const CATEGORY_NAMES: Record<PieceCategory, string> = { structure: 'Structure', crafting: 'Crafting', furniture: 'Furniture', utility: 'Utility' };
+export const CATEGORY_NAMES: Record<PieceCategory, string> = {
+  composite: 'Composite', timber: 'Timber', ironite: 'Ironite', glass: 'Glass', crafting: 'Crafting', furniture: 'Furniture', utility: 'Utility', defence: 'Defence',
+};
 
 export function piecesIn(category: PieceCategory): PieceKind[] {
   return PIECE_KINDS.filter((k) => PIECE_DEFS[k].category === category);

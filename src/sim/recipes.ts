@@ -6,7 +6,7 @@ import { addGear, findGear, MAX_O2_TANKS, repairGear, replaceGear, type Progress
 export type StationKind = 'fabricator' | 'stove' | 'forge';
 export const STATION_NAMES: Record<StationKind, string> = { fabricator: 'Fabricator', stove: 'Stove', forge: 'Crystal Forge' };
 /** The stove's level 2 is a Cooking Pot within reach. */
-export const STATION_MAX_LEVEL: Record<StationKind, number> = { fabricator: 4, stove: 2, forge: 1 };
+export const STATION_MAX_LEVEL: Record<StationKind, number> = { fabricator: 4, stove: 2, forge: 3 };
 /** Level of each station within reach; 0 when none is near. */
 export type StationLevels = Record<StationKind, number>;
 

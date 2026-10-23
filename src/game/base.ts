@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { P } from './palette';
 import {
   bordersCell, comfortLevel, computeSupport, CRAFT_RADIUS, damagePiece, EXTENSION_RADIUS, GENERATOR_RADIUS, GRID,
-  MIN_SUPPORT, pieceFootprint, pieceHeight, PIECES, POD_O2_RADIUS, samePlacement, slopeHeightAt, WALL_HEIGHT,
+  isRoof, isSlope, MIN_SUPPORT, onEdge, pieceFootprint, pieceHeight, PIECES, POD_O2_RADIUS, samePlacement, shapeOf, slopeHeightAt, WALL_HEIGHT,
   type PieceKind, type PlacedPiece, type SupportNode,
 } from '../sim/build';
 import {
@@ -27,7 +27,8 @@ const FLOOR_THICKNESS = 0.2;
 const BODY_HEIGHT = 1.8;
 /** A piece within this of the terrain counts as resting on the ground. */
 const GROUNDED_GAP = 0.35;
-const EXTENSIONS: PieceKind[] = ['tool_rack', 'power_coupler', 'precision_lathe'];
+const FABRICATOR_EXTENSIONS: PieceKind[] = ['tool_rack', 'power_coupler', 'precision_lathe'];
+const FORGE_EXTENSIONS: PieceKind[] = ['void_anvil', 'crystal_lens'];
 
 export interface BuiltPiece {
   data: PlacedPiece;
@@ -134,18 +135,23 @@ export class Base {
 
   /** Fabricator level = 1 + distinct extensions within EXTENSION_RADIUS of it. The best one in reach counts. */
   stationLevels(x: number, z: number): StationLevels {
-    const fabs: { x: number; z: number }[] = this.ofKind('fabricator').map((p) => p.data);
-    fabs.push(POD_FABRICATOR);
-    let fabricator = 0;
-    for (const f of fabs) {
-      if (Math.hypot(x - f.x, z - f.z) > CRAFT_RADIUS) continue;
-      const ext = new Set(this.pieces.filter((p) => EXTENSIONS.includes(p.data.kind) && Math.hypot(p.data.x - f.x, p.data.z - f.z) <= EXTENSION_RADIUS).map((p) => p.data.kind));
-      fabricator = Math.max(fabricator, 1 + ext.size);
-    }
-    const near = (k: PieceKind) => (this.nearest(x, z, CRAFT_RADIUS, (p) => p.data.kind === k) ? 1 : 0);
-    // A Cooking Pot within reach lifts the stove to level 2.
-    const stove = near('stove') ? 1 + near('cooking_pot') : 0;
-    return { fabricator, stove, forge: near('forge') };
+    /** Best level among stations of `kind` in reach: 1 + distinct extensions within EXTENSION_RADIUS of it. */
+    const level = (stations: { x: number; z: number }[], extensions: PieceKind[]) => {
+      let best = 0;
+      for (const f of stations) {
+        if (Math.hypot(x - f.x, z - f.z) > CRAFT_RADIUS) continue;
+        const ext = new Set(this.pieces.filter((p) => extensions.includes(p.data.kind) && Math.hypot(p.data.x - f.x, p.data.z - f.z) <= EXTENSION_RADIUS).map((p) => p.data.kind));
+        best = Math.max(best, 1 + ext.size);
+      }
+      return best;
+    };
+    const at = (k: PieceKind) => this.ofKind(k).map((p) => p.data);
+    return {
+      fabricator: level([...at('fabricator'), POD_FABRICATOR], FABRICATOR_EXTENSIONS),
+      // A Cooking Pot beside the stove lifts it to level 2.
+      stove: level(at('stove'), ['cooking_pot']),
+      forge: level(at('forge'), FORGE_EXTENSIONS),
+    };
   }
 
   nearFabricator(x: number, z: number): boolean {
@@ -159,7 +165,7 @@ export class Base {
   /** A floor or roof overhead (between head height and a storey and a half above). */
   covered(x: number, feetY: number, z: number): boolean {
     return this.pieces.some((p) => {
-      if (p.data.kind !== 'floor' && p.data.kind !== 'roof') return false;
+      if (shapeOf(p.data.kind) !== 'floor' && !isRoof(p.data.kind)) return false;
       if (Math.abs(x - p.data.x) > GRID / 2 || Math.abs(z - p.data.z) > GRID / 2) return false;
       const bottom = p.obj.position.y;
       return bottom > feetY + 1.6 && bottom < feetY + WALL_HEIGHT * 1.6;
@@ -210,9 +216,9 @@ export class Base {
     let top = -Infinity;
     for (const p of this.pieces) {
       let t: number | null = null;
-      if (p.data.kind === 'floor') {
+      if (shapeOf(p.data.kind) === 'floor') {
         if (Math.abs(x - p.data.x) <= GRID / 2 && Math.abs(z - p.data.z) <= GRID / 2) t = p.obj.position.y + FLOOR_THICKNESS;
-      } else if (p.data.kind === 'ramp' || p.data.kind === 'roof') {
+      } else if (isSlope(p.data.kind)) {
         t = slopeHeightAt(p.data, p.obj.position.y, x, z);
       } else if (p.data.kind === 'sled' || p.data.kind === 'grow_plot') {
         const f = pieceFootprint(p.data);
@@ -237,25 +243,26 @@ export class Base {
     const h = (dx: number, dz: number) => this.world.height(p.x + dx, p.z + dz);
     const half = GRID / 2;
     const surface = this.builtSurfaceAt(p.x, p.z, feetY);
-    if (p.kind === 'floor' || p.kind === 'roof') {
+    const shape = shapeOf(p.kind);
+    if (shape === 'floor' || isRoof(p.kind)) {
       const ground = Math.max(h(-half, -half), h(half, -half), h(-half, half), h(half, half), h(0, 0)) - 0.05;
       const levels: number[] = [];
       for (const b of this.pieces) {
-        if (bordersCell(b.data, p.x, p.z) && b.data.kind !== 'half_wall') levels.push(b.obj.position.y + WALL_HEIGHT);
-        if (b.data.kind === 'pillar' && Math.abs(b.data.x - p.x) <= half && Math.abs(b.data.z - p.z) <= half) levels.push(b.obj.position.y + WALL_HEIGHT);
-        const neighbour = (b.data.kind === 'floor' || b.data.kind === 'roof') && Math.abs(b.data.x - p.x) + Math.abs(b.data.z - p.z) === GRID;
+        if (bordersCell(b.data, p.x, p.z) && shapeOf(b.data.kind) !== 'half_wall') levels.push(b.obj.position.y + WALL_HEIGHT);
+        if (shapeOf(b.data.kind) === 'pillar' && Math.abs(b.data.x - p.x) <= half && Math.abs(b.data.z - p.z) <= half) levels.push(b.obj.position.y + WALL_HEIGHT);
+        const neighbour = (shapeOf(b.data.kind) === 'floor' || isRoof(b.data.kind)) && Math.abs(b.data.x - p.x) + Math.abs(b.data.z - p.z) === GRID;
         if (neighbour && b.obj.position.y > this.world.height(b.data.x, b.data.z) + 1) levels.push(b.obj.position.y);
       }
       // Roofs can sit a full storey above you; floors must be within a step of your feet.
-      const reach = p.kind === 'roof' ? WALL_HEIGHT + STEP_UP : STEP_UP;
+      const reach = isRoof(p.kind) ? WALL_HEIGHT + STEP_UP : STEP_UP;
       const reachable = levels.filter((l) => l > ground + 1 && l <= feetY + reach + FLOOR_THICKNESS);
       return reachable.length ? Math.max(...reachable) : ground;
     }
-    if (p.kind === 'wall' || p.kind === 'door' || p.kind === 'half_wall' || p.kind === 'window_wall' || p.kind === 'spike_wall') {
+    if (onEdge(p.kind)) {
       const ends = p.rot % 2 === 0 ? [h(-half, 0), h(half, 0)] : [h(0, -half), h(0, half)];
       return Math.max(surface, Math.min(...ends));
     }
-    if (p.kind === 'ramp') return Math.max(surface, Math.min(h(-half, -half), h(half, -half), h(-half, half), h(half, half)));
+    if (shape === 'ramp') return Math.max(surface, Math.min(h(-half, -half), h(half, -half), h(-half, half), h(half, half)));
     return Math.max(surface, h(0, 0));
   }
 

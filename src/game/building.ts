@@ -16,7 +16,7 @@ const BUILD_STATION_RANGE = 20;
 
 export class Building {
   active = false;
-  category: PieceCategory = 'structure';
+  category: PieceCategory = 'composite';
   piece: PieceKind = 'floor';
   rot = 0;
   private ghost: THREE.Group | null = null;
@@ -215,6 +215,7 @@ function contents(p: BuiltPiece): Inventory {
   }
   if (s.kind === 'stove') for (const c of s.slots) put(c.item, 1);
   if (s.kind === 'heater') put('biomass', s.fuel);
+  if (s.kind === 'turret') inv = merge(inv, s.ammo);
   if (s.kind === 'plot' && s.crop) put(s.crop, 1);
   return inv;
 }

@@ -1,13 +1,13 @@
 // Low-poly mesh factories. Everything is built from primitives plus the shared surface textures.
 import * as THREE from 'three';
 import { P } from './palette';
-import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
+import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type Material, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
 import { instantiateRig, propPart, sceneModel, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOOR_PLATE, HIDE, PANEL, ROCK, RUST, STALK, type Surface } from './textures';
+import { FLOOR_PLATE, HIDE, PANEL, PLANKS, ROCK, RUST, SHINGLES, STALK, STEEL, type Surface } from './textures';
 
 // A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
 const toon = (params: THREE.MeshStandardMaterialParameters) =>
@@ -394,67 +394,189 @@ const pieceMats = {
   soil: std(P.plum),
   portal: toon({ color: P.crystal, emissive: P.violet, emissiveIntensity: 1.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
   rust: std(P.rust, { ...RUST }),
+  crystalGlass: new THREE.MeshPhysicalMaterial({ color: 0xd8c8ff, roughness: 0.05, metalness: 0, transmission: 0.85, thickness: 0.1, transparent: true, opacity: 0.55 }),
 };
 
 /** The child that animates or changes per state: door panel, heater flame, plot crop, portal surface. */
-export const PIECE_PART = { panel: 'panel', flame: 'flame', crop: 'crop', surface: 'surface' } as const;
+export const PIECE_PART = { panel: 'panel', flame: 'flame', crop: 'crop', surface: 'surface', head: 'head' } as const;
 
-export function makePiece(kind: PieceKind): THREE.Group {
+/** How each building material looks: wall, floor and roof surfaces, framing, and an optional trim stripe. */
+const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material; floor: THREE.Material; roof: THREE.Material; frame: THREE.Material; trim: THREE.Material | null }> = {
+  composite: { wall: pieceMats.wall, floor: pieceMats.floor, roof: pieceMats.wall, frame: pieceMats.dark, trim: pieceMats.stripe },
+  timber: {
+    wall: std(0xc9b8a0, { ...PLANKS }), floor: std(0xb8a48c, { ...PLANKS }), roof: std(0xb09a8a, { ...SHINGLES }),
+    frame: pieceMats.timber, trim: null,
+  },
+  ironite: {
+    wall: std(0x9aa2ae, { ...STEEL }), floor: std(0x8a929e, { ...STEEL }), roof: std(0x8a929e, { ...STEEL }),
+    frame: std(0x5a5048, { ...RUST }), trim: pieceMats.rust,
+  },
+  glass: {
+    wall: pieceMats.crystalGlass, floor: pieceMats.crystalGlass, roof: pieceMats.crystalGlass,
+    frame: std(0xcfd8e8, { roughness: 0.3, metalness: 0.8 }), trim: null,
+  },
+};
+
+/** A structural piece: geometry from its shape, surfaces from its material. */
+function makeStructure(kind: PieceKind): THREE.Group {
   const g = new THREE.Group();
   const W = WALL_HEIGHT;
-  switch (kind) {
+  const def = PIECE_DEFS[kind];
+  if (def.material === 'device') throw new Error(`${kind} is not structural`);
+  const look = MATERIAL_LOOK[def.material];
+  const trim = (y: number, h = 0.12) => {
+    if (look.trim) g.add(mesh(new THREE.BoxGeometry(GRID, h, 0.32), look.trim, 0, y, 0));
+  };
+  switch (def.shape) {
     case 'floor':
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.2, GRID), pieceMats.floor, 0, 0.1, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.2, GRID), look.floor, 0, 0.1, 0));
       break;
     case 'wall':
-      g.add(mesh(new THREE.BoxGeometry(GRID, W, 0.3), pieceMats.wall, 0, W / 2, 0));
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.12, 0.32), pieceMats.stripe, 0, 2.1, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, W, 0.3), look.wall, 0, W / 2, 0));
+      trim(2.1);
       break;
     case 'half_wall':
-      g.add(mesh(new THREE.BoxGeometry(GRID, 1.3, 0.3), pieceMats.wall, 0, 0.65, 0));
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.08, 0.32), pieceMats.stripe, 0, 1.25, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 1.3, 0.3), look.wall, 0, 0.65, 0));
+      trim(1.25, 0.08);
       break;
-    case 'window_wall':
-      g.add(mesh(new THREE.BoxGeometry(GRID, 1.0, 0.3), pieceMats.wall, 0, 0.5, 0));
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.6, 0.3), pieceMats.wall, 0, W - 0.3, 0));
-      g.add(mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), pieceMats.wall, -0.85, 1.5, 0), mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), pieceMats.wall, 0.85, 1.5, 0));
+    case 'window':
+      if (def.material === 'glass') {
+        // A full pane in a thin frame.
+        g.add(mesh(new THREE.BoxGeometry(GRID - 0.1, W - 0.1, 0.06), look.wall, 0, W / 2, 0));
+        for (const x of [-GRID / 2 + 0.05, GRID / 2 - 0.05]) g.add(mesh(new THREE.BoxGeometry(0.1, W, 0.14), look.frame, x, W / 2, 0));
+        g.add(mesh(new THREE.BoxGeometry(GRID, 0.1, 0.14), look.frame, 0, W - 0.05, 0), mesh(new THREE.BoxGeometry(GRID, 0.1, 0.14), look.frame, 0, 0.05, 0));
+        break;
+      }
+      g.add(mesh(new THREE.BoxGeometry(GRID, 1.0, 0.3), look.wall, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.6, 0.3), look.wall, 0, W - 0.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), look.wall, -0.85, 1.5, 0), mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), look.wall, 0.85, 1.5, 0));
       g.add(mesh(new THREE.BoxGeometry(1.4, 1.0, 0.05), pieceMats.glass, 0, 1.5, 0));
       break;
     case 'door': {
-      const frame = pieceMats.dark;
-      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), frame, -GRID / 2 + 0.1, W / 2, 0));
-      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), frame, GRID / 2 - 0.1, W / 2, 0));
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.3, 0.34), frame, 0, W - 0.15, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), look.frame, -GRID / 2 + 0.1, W / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, W, 0.34), look.frame, GRID / 2 - 0.1, W / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.3, 0.34), look.frame, 0, W - 0.15, 0));
       // Hinged on the left post; Base rotates this group to open the door.
       const panel = new THREE.Group();
       panel.name = PIECE_PART.panel;
       panel.position.set(-GRID / 2 + 0.2, 0, 0);
-      panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, W - 0.3, 0.12), pieceMats.wall, (GRID - 0.4) / 2, (W - 0.3) / 2, 0));
-      panel.add(mesh(new THREE.BoxGeometry(0.5, 0.1, 0.14), pieceMats.stripe, (GRID - 0.4) / 2, 1.3, 0));
+      panel.add(mesh(new THREE.BoxGeometry(GRID - 0.4, W - 0.3, 0.12), look.wall, (GRID - 0.4) / 2, (W - 0.3) / 2, 0));
+      if (look.trim) panel.add(mesh(new THREE.BoxGeometry(0.5, 0.1, 0.14), look.trim, (GRID - 0.4) / 2, 1.3, 0));
+      if (def.material === 'ironite') for (let i = 0; i < 3; i++) panel.add(mesh(new THREE.BoxGeometry(0.08, W - 0.4, 0.16), look.frame, 0.3 + i * 0.5, (W - 0.3) / 2, 0));
       g.add(panel);
       break;
     }
     case 'ramp':
-    case 'roof': {
-      const rise = kind === 'roof' ? ROOF_RISE : W;
+    case 'roof':
+    case 'roof_steep': {
+      const rise = slopeRise(kind);
       const length = Math.hypot(GRID, rise);
-      const slab = mesh(new THREE.BoxGeometry(GRID, kind === 'roof' ? 0.12 : 0.2, length), kind === 'roof' ? pieceMats.wall : pieceMats.floor, 0, rise / 2, 0);
+      const isRamp = def.shape === 'ramp';
+      const slab = mesh(new THREE.BoxGeometry(GRID, isRamp ? 0.2 : 0.12, length), isRamp ? look.floor : look.roof, 0, rise / 2, 0);
       // Climbs toward +z: tilt the +z end up.
       slab.rotation.x = -Math.atan2(rise, GRID);
       g.add(slab);
-      if (kind === 'ramp') for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), pieceMats.stripe, 0, 0.2 + (i + 0.5) * (W / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
+      if (isRamp) {
+        const step = look.trim ?? look.frame;
+        for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), step, 0, 0.2 + (i + 0.5) * (W / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
+      }
       break;
     }
-    case 'pillar':
-      g.add(mesh(new THREE.CylinderGeometry(0.2, 0.22, W, 6), pieceMats.timber, 0, W / 2, 0));
+    case 'beam':
+      g.add(mesh(new THREE.BoxGeometry(GRID, BEAM_THICKNESS, BEAM_THICKNESS), look.frame, 0, W - BEAM_THICKNESS / 2, 0));
       break;
-    case 'spike_wall':
-      g.add(mesh(new THREE.BoxGeometry(GRID, 0.4, 0.4), pieceMats.dark, 0, 0.2, 0));
+    case 'pillar':
+      if (def.material === 'timber') g.add(mesh(new THREE.CylinderGeometry(0.2, 0.22, W, 8), look.frame, 0, W / 2, 0));
+      else g.add(mesh(new THREE.BoxGeometry(0.4, W, 0.4), look.wall, 0, W / 2, 0), mesh(new THREE.BoxGeometry(0.5, 0.15, 0.5), look.frame, 0, W - 0.08, 0));
+      break;
+    case 'spikes':
+      g.add(mesh(new THREE.BoxGeometry(GRID, 0.4, 0.4), look.frame, 0, 0.2, 0));
       for (let i = 0; i < 5; i++) {
-        const s = mesh(new THREE.ConeGeometry(0.12, 1.8, 4), pieceMats.spike, -0.8 + i * 0.4, 1.1, 0);
+        const s = def.material === 'timber'
+          ? mesh(new THREE.ConeGeometry(0.16, 2.2, 6), pieceMats.timber, -0.8 + i * 0.4, 1.3, 0)
+          : mesh(new THREE.ConeGeometry(0.12, 1.8, 4), pieceMats.spike, -0.8 + i * 0.4, 1.1, 0);
         s.rotation.x = (i % 2 ? 1 : -1) * 0.5;
         g.add(s);
       }
+      break;
+    case 'object':
+      throw new Error(`${kind} is not structural`);
+  }
+  return g;
+}
+
+export function makePiece(kind: PieceKind): THREE.Group {
+  if (shapeOf(kind) !== 'object') return makeStructure(kind);
+  const g = new THREE.Group();
+  const wood = MATERIAL_LOOK.timber.wall;
+  switch (kind) {
+    case 'void_anvil':
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), MATERIAL_LOOK.ironite.frame, 0, 0.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.3, 0.45), MATERIAL_LOOK.ironite.wall, 0, 0.75, 0));
+      g.add(mesh(new THREE.OctahedronGeometry(0.15, 0), glow(P.crystal, 1.2), 0.4, 1.0, 0));
+      break;
+    case 'crystal_lens':
+      g.add(mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.4, 8), MATERIAL_LOOK.glass.frame, 0, 0.7, 0));
+      g.add(mesh(new THREE.TorusGeometry(0.4, 0.05, 8, 24), MATERIAL_LOOK.glass.frame, 0, 1.6, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.38, 24), pieceMats.crystalGlass, 0, 1.6, 0));
+      break;
+    case 'turret': {
+      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.65, 1.0, 10), MATERIAL_LOOK.ironite.frame, 0, 0.5, 0));
+      // The head swivels to track targets (see Game.stepTurrets).
+      const head = new THREE.Group();
+      head.name = PIECE_PART.head;
+      head.position.y = 1.3;
+      head.add(mesh(new THREE.BoxGeometry(0.6, 0.45, 0.7), MATERIAL_LOOK.ironite.wall, 0, 0, 0));
+      head.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), pieceMats.dark, 0, 0.05, 0.6));
+      head.children[1].rotation.x = Math.PI / 2;
+      head.add(mesh(new THREE.BoxGeometry(0.1, 0.06, 0.06), glow(P.alarm, 1.5), 0, 0.18, 0.36));
+      g.add(head);
+      break;
+    }
+    case 'chair':
+      g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.55), wood, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.55, 0.6, 0.06), wood, 0, 0.82, -0.25));
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.BoxGeometry(0.06, 0.5, 0.06), pieceMats.timber, x * 0.23, 0.25, z * 0.23));
+      break;
+    case 'rug': {
+      const rug = mesh(new THREE.PlaneGeometry(2.0, 1.4), pieceMats.fabric, 0, 0.03, 0);
+      rug.rotation.x = -Math.PI / 2;
+      g.add(rug);
+      break;
+    }
+    case 'shelf':
+      for (const y of [0.4, 0.9, 1.4]) g.add(mesh(new THREE.BoxGeometry(1.4, 0.06, 0.4), wood, 0, y, 0));
+      for (const x of [-0.68, 0.68]) g.add(mesh(new THREE.BoxGeometry(0.06, 1.6, 0.4), wood, x, 0.8, 0));
+      break;
+    case 'trophy_stand':
+      g.add(mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.9, 8), wood, 0, 0.45, 0));
+      g.add(mesh(new THREE.DodecahedronGeometry(0.28, 0), pieceMats.spike, 0, 1.15, 0));
+      break;
+    case 'armor_stand':
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6), pieceMats.timber, 0, 0.85, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), pieceMats.timber, 0, 1.45, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.25), MATERIAL_LOOK.ironite.wall, 0, 1.15, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 10), pieceMats.timber, 0, 0.03, 0));
+      break;
+    case 'torch': {
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), pieceMats.timber, 0, 0.8, 0));
+      const flame = mesh(new THREE.ConeGeometry(0.12, 0.3, 6), pieceMats.fire, 0, 1.75, 0);
+      flame.castShadow = false;
+      g.add(flame);
+      break;
+    }
+    case 'brazier': {
+      g.add(mesh(new THREE.CylinderGeometry(0.45, 0.25, 0.4, 10), MATERIAL_LOOK.ironite.frame, 0, 0.9, 0));
+      for (const a of [0, 2.1, 4.2]) g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 6), MATERIAL_LOOK.ironite.frame, Math.cos(a) * 0.25, 0.4, Math.sin(a) * 0.25));
+      const flame = mesh(new THREE.ConeGeometry(0.3, 0.6, 7), pieceMats.fire, 0, 1.35, 0);
+      flame.castShadow = false;
+      g.add(flame);
+      break;
+    }
+    case 'banner_forest':
+    case 'banner_frost':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 5), pieceMats.dark, 0, 1.2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.7, 1.2, 0.03), std(kind === 'banner_forest' ? 0x8a3f78 : 0xd8e6f2, { ...HIDE }), 0.38, 1.7, 0));
       break;
     case 'generator':
       g.add(sceneModel('lander', 2.2));

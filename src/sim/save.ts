@@ -2,7 +2,7 @@
 import { isItem, type Inventory, type Item } from './items';
 import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
 import { MAX_O2_TANKS, type Progress } from './progress';
-import { PIECES, type PieceKind, type PlacedPiece } from './build';
+import { PIECES, shapeOf, type PieceKind, type PlacedPiece } from './build';
 import { BOSS_IDS, type BossId } from './bosses';
 import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
 import type { DeathCache } from './death';
@@ -11,7 +11,7 @@ import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { MAX_STARS } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
-  canCook, canPlant, canProcess, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS,
+  canCook, canPlant, canProcess, CHEST_MAX_KINDS, HEATER_MAX_FUEL, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
@@ -189,7 +189,7 @@ function placed(v: unknown, path: string): PlacedPiece {
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
-  stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled',
+  stove: 'stove', chest: 'chest', heater: 'heater', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
@@ -219,6 +219,12 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
       const fuel = count(o.fuel, `${path}.fuel`);
       if (fuel > def.maxFuel) fail(`${path}.fuel`, `0..${def.maxFuel}`);
       return { kind: expected, queue, fuel, timer: num(o.timer, `${path}.timer`), output };
+    }
+    case 'turret': {
+      const ammo = inventory(o.ammo, `${path}.ammo`);
+      for (const it of Object.keys(ammo)) if (!TURRET_AMMO.some(([a]) => a === it)) fail(`${path}.ammo.${it}`, 'a bolt type');
+      if (turretAmmo({ kind: 'turret', ammo }) > TURRET_MAX_AMMO) fail(`${path}.ammo`, `at most ${TURRET_MAX_AMMO} bolts`);
+      return { kind: 'turret', ammo };
     }
     case 'stove': {
       const slots = arr(o.slots, `${path}.slots`).map((c, i) => {
@@ -455,7 +461,7 @@ export function parseSave(json: string): SaveData {
     if (hp <= 0 || hp > PIECES[piece.kind].maxHp) fail(`pieces[${i}].hp`, `in 1..${PIECES[piece.kind].maxHp}`);
     const y = o.y === null ? null : num(o.y, `pieces[${i}].y`);
     const state = pieceState(o.state, `pieces[${i}].state`, piece.kind);
-    if (o.open !== undefined && (o.open !== true || piece.kind !== 'door')) fail(`pieces[${i}].open`, 'true on a door, or absent');
+    if (o.open !== undefined && (o.open !== true || shapeOf(piece.kind) !== 'door')) fail(`pieces[${i}].open`, 'true on a door, or absent');
     return { ...piece, hp, y, ...(state ? { state } : {}), ...(o.open === true ? { open: true as const } : {}) };
   });
 
