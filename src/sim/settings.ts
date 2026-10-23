@@ -5,7 +5,7 @@ export interface Settings {
   invertY: boolean;
   volume: number;
   fov: number;
-  /** Ambient occlusion and bloom: the slow part of rendering, off for weak GPUs. */
+  /** Bloom post-processing; off for the weakest GPUs. */
   effects: boolean;
 }
 

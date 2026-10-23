@@ -9,8 +9,8 @@ const CELL = 24;
 /** Cells this far (in cells) from the player's cell carry grass: a 5×5 ring. */
 const RING = 2;
 const RADIUS = CELL * (RING + 0.5);
-const CLUMPS_PER_M2 = 1.4;
-const BLADES = 7;
+const CLUMPS_PER_M2 = 1.1;
+const BLADES = 12;
 
 /** Clump density and tip colour (linear) per biome; frost carries none. */
 const BIOME_GRASS: Record<Biome, { density: number; color: THREE.Color; height: number }> = {
@@ -34,24 +34,15 @@ function clumpGeometry(): THREE.BufferGeometry {
     const ox = Math.cos(a) * r;
     const oz = Math.sin(a) * r;
     const face = rand() * Math.PI;
-    const fx = Math.cos(face) * 0.06;
-    const fz = Math.sin(face) * 0.06;
+    const fx = Math.cos(face) * 0.05;
+    const fz = Math.sin(face) * 0.05;
     const lean = (rand() - 0.5) * 0.35;
     const h = 0.6 + rand() * 0.6;
     const base = pos.length / 3;
-    // Three segments; width tapers to a point at the tip.
-    for (let s = 0; s <= 3; s++) {
-      const t = s / 3;
-      const w = 1 - t;
-      const bend = lean * t * t;
-      pos.push(ox - fx * w + Math.cos(a) * bend, h * t, oz - fz * w + Math.sin(a) * bend);
-      pos.push(ox + fx * w + Math.cos(a) * bend, h * t, oz + fz * w + Math.sin(a) * bend);
-      uv.push(0, t, 1, t);
-    }
-    for (let s = 0; s < 3; s++) {
-      const i = base + s * 2;
-      idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-    }
+    // One triangle per blade (two root corners and a leaning tip): the grass budget is triangles.
+    pos.push(ox - fx, 0, oz - fz, ox + fx, 0, oz + fz, ox + Math.cos(a) * lean, h, oz + Math.sin(a) * lean);
+    uv.push(0, 0, 1, 0, 0.5, 1);
+    idx.push(base, base + 1, base + 2);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -65,7 +56,8 @@ function clumpGeometry(): THREE.BufferGeometry {
 export class Grass {
   private readonly geometry = clumpGeometry();
   private readonly material: THREE.MeshStandardMaterial;
-  private readonly cells = new Map<string, THREE.InstancedMesh>();
+  /** Live cells and whether each was built at outer-ring density. */
+  private readonly cells = new Map<string, { mesh: THREE.InstancedMesh; outer: boolean }>();
   private readonly uniforms = { time: { value: 0 }, focus: { value: new THREE.Vector3() }, radius: { value: RADIUS - 6 } };
 
   constructor(
@@ -100,39 +92,45 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
     this.uniforms.focus.value.copy(focus);
     const cx = Math.floor(focus.x / CELL);
     const cz = Math.floor(focus.z / CELL);
-    const want = new Set<string>();
-    for (let dz = -RING; dz <= RING; dz++) for (let dx = -RING; dx <= RING; dx++) want.add(`${cx + dx},${cz + dz}`);
-    for (const [key, mesh] of this.cells) {
-      if (want.has(key)) continue;
-      this.world.scene.remove(mesh);
-      mesh.dispose();
-      this.cells.delete(key);
+    const want = new Map<string, boolean>();
+    for (let dz = -RING; dz <= RING; dz++) for (let dx = -RING; dx <= RING; dx++) want.set(`${cx + dx},${cz + dz}`, Math.max(Math.abs(dx), Math.abs(dz)) === RING);
+    for (const [key, cell] of this.cells) {
+      // Gone from the ring, or moved between the dense inner cells and the sparse outer ring.
+      if (want.get(key) === cell.outer) continue;
+      this.drop(key);
     }
     // At most one new cell per frame keeps the cost of walking spread out.
-    for (const key of want) {
+    for (const [key, outer] of want) {
       if (this.cells.has(key)) continue;
       const [x, z] = key.split(',').map(Number);
-      const mesh = this.buildCell(x, z);
-      this.cells.set(key, mesh);
+      const mesh = this.buildCell(x, z, outer);
+      this.cells.set(key, { mesh, outer });
       if (mesh.count > 0) this.world.scene.add(mesh);
       break;
     }
   }
 
+  private drop(key: string): void {
+    const cell = this.cells.get(key);
+    if (!cell) return;
+    this.world.scene.remove(cell.mesh);
+    cell.mesh.dispose();
+    this.cells.delete(key);
+  }
+
   /** Regrow cells overlapping an area (after terraforming or building). */
   invalidate(x: number, z: number, r: number): void {
-    for (const [key, mesh] of this.cells) {
+    for (const key of [...this.cells.keys()]) {
       const [cx, cz] = key.split(',').map(Number);
       if (x + r < cx * CELL || x - r > (cx + 1) * CELL || z + r < cz * CELL || z - r > (cz + 1) * CELL) continue;
-      this.world.scene.remove(mesh);
-      mesh.dispose();
-      this.cells.delete(key);
+      this.drop(key);
     }
   }
 
-  private buildCell(cx: number, cz: number): THREE.InstancedMesh {
+  /** The outer ring is seen from further away: half the clumps do. */
+  private buildCell(cx: number, cz: number, outer: boolean): THREE.InstancedMesh {
     const rand = mulberry32((cx * 73856093) ^ (cz * 19349663));
-    const max = Math.round(CELL * CELL * CLUMPS_PER_M2);
+    const max = Math.round(CELL * CELL * CLUMPS_PER_M2 * (outer ? 0.5 : 1));
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, max);
     mesh.receiveShadow = true;
     const m = new THREE.Matrix4();

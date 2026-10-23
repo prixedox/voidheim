@@ -13,6 +13,7 @@ import {
 } from '../sim/dungeon';
 import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
+import { sceneModel } from './rigs';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, css, P } from './palette';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -255,7 +256,7 @@ export class World {
       b += px[i * 4 + 2];
     }
     // The sky renders in absolute radiance; scale it into the scene's exposure range.
-    const k = 0.9 / 64;
+    const k = 0.55 / 64;
     this.fog.color.setRGB(Math.min(1, r * k), Math.min(1, g * k), Math.min(1, b * k));
   }
 
@@ -290,8 +291,8 @@ export class World {
     this.sky.visible = !inside;
     this.gasGiant.visible = !inside;
     this.scene.environmentIntensity = inside ? 0.08 : 0.25 + 0.75 * daylight;
-    this.fog.near = 60 - 45 * this.fogDensity;
-    this.fog.far = 340 - 270 * this.fogDensity;
+    this.fog.near = 90 - 70 * this.fogDensity;
+    this.fog.far = 480 - 400 * this.fogDensity;
     // Low sun reddens and dims the light; at night the moonless sky is near black.
     this.sun.color.setRGB(1, 0.75 + 0.2 * daylight, 0.55 + 0.35 * daylight);
     this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) + 0.15;
@@ -547,6 +548,11 @@ export class World {
         wall(0, -3, 6, 2.4, true);
         wall(-3, 0, 4, 1.4, false);
         wall(2.5, 2, 3, 0.8, true);
+        // A burst fuel tank from whatever crashed here before you.
+        const tank = sceneModel('fuel_tank', 3.2);
+        tank.position.set(-1.2, -0.3, 2.2);
+        tank.rotation.set(0.15, 0.8, 0.1);
+        root.add(tank);
         rt.crate = makeCrate();
         rt.crate.position.set(0.5, 0, -1.5);
         root.add(rt.crate);

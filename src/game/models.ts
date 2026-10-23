@@ -5,9 +5,9 @@ import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { instantiateRig, propPart, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
+import { instantiateRig, propPart, sceneModel, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, type Surface } from './textures';
+import { FLOOR_PLATE, HIDE, PANEL, ROCK, RUST, STALK, type Surface } from './textures';
 
 // A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
 const toon = (params: THREE.MeshStandardMaterialParameters) =>
@@ -225,18 +225,18 @@ function prop(name: PropName, size: number, tinted = false): NodePart {
 function mushroom(height: number, radius: number, capRadius: number, capHeight: number, stalkMat: THREE.Material, capMaterial: THREE.Material): NodePart[] {
   const stalk = new THREE.LatheGeometry(
     [0, 0.15, 0.4, 0.7, 1].map((t) => new THREE.Vector2(radius * (1.6 - 0.75 * t + 0.25 * Math.sin(t * Math.PI)), height * t)),
-    14,
+    10,
   );
   const cap = new THREE.LatheGeometry(
-    Array.from({ length: 9 }, (_, i) => {
-      const a = (i / 8) * (Math.PI / 2);
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 5) * (Math.PI / 2);
       // Rim curls slightly down before the dome rises.
       return new THREE.Vector2(capRadius * Math.cos(a), capHeight * Math.sin(a) - (i === 0 ? capHeight * 0.18 : 0));
     }),
-    24,
+    16,
   );
   cap.translate(0, height - capHeight * 0.15, 0);
-  const gills = new THREE.LatheGeometry([new THREE.Vector2(radius * 0.9, 0), new THREE.Vector2(capRadius * 0.98, -capHeight * 0.16)], 24);
+  const gills = new THREE.LatheGeometry([new THREE.Vector2(radius * 0.9, 0), new THREE.Vector2(capRadius * 0.98, -capHeight * 0.16)], 16);
   gills.translate(0, height - capHeight * 0.15, 0);
   return [
     { geometry: stalk, material: stalkMat, matrix: new THREE.Matrix4() },
@@ -452,9 +452,9 @@ export function makePiece(kind: PieceKind): THREE.Group {
       }
       break;
     case 'generator':
-      g.add(mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.5, 8), pieceMats.dark, 0, 0.25, 0));
-      g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), pieceMats.o2, 0, 1.2, 0));
-      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.15, 8), pieceMats.dark, 0, 1.95, 0));
+      g.add(sceneModel('lander', 2.2));
+      g.add(mesh(new THREE.TorusGeometry(0.75, 0.05, 6, 24), pieceMats.o2, 0, 1.0, 0));
+      g.children[1].rotation.x = Math.PI / 2;
       break;
     case 'fabricator':
       g.add(mesh(new THREE.BoxGeometry(1.2, 1, 1.2), pieceMats.dark, 0, 0.5, 0));
@@ -545,9 +545,10 @@ export function makePiece(kind: PieceKind): THREE.Group {
 
 export function makeCrashPod(): THREE.Group {
   const g = new THREE.Group();
-  const hull = std(P.cream, { ...HULL });
-  const pod = mesh(new THREE.CapsuleGeometry(1.6, 3, 6, 12), hull, 0, 1.4, 0);
-  pod.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
+  // The escape pod came in hard: tilted and half a metre into the dirt.
+  const pod = sceneModel('escape_pod', 4.6);
+  pod.rotation.set(0.32, 0.6, 0.18);
+  pod.position.y = -0.5;
   g.add(pod);
   const scorch = mesh(new THREE.CircleGeometry(4.5, 16), toon({ color: P.ink }), 0, 0.03, 0);
   scorch.rotation.x = -Math.PI / 2;
@@ -603,9 +604,9 @@ export function makeNest(): THREE.Group {
 
 /** Loot crate in ruins and camps. */
 export function makeCrate(): THREE.Group {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), pieceMats.rust, 0, 0.3, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.92, 0.06, 0.62), glow(P.mint, 1.2), 0, 0.5, 0));
+  const g = sceneModel('crate', 0.9);
+  // A mint strip so loot reads from a distance.
+  g.add(mesh(new THREE.BoxGeometry(0.92, 0.04, 0.04), glow(P.mint, 1.2), 0, 0.92, 0.46));
   return g;
 }
 
@@ -671,7 +672,7 @@ export function makeWarningRing(radius: number, color: number = P.alarm): THREE.
 export function makeCloud(radius: number): THREE.Mesh {
   return new THREE.Mesh(
     new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: P.acid, transparent: true, opacity: 0.22, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x8fb84a, transparent: true, opacity: 0.12, depthWrite: false }),
   );
 }
 

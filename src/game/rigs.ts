@@ -15,7 +15,8 @@ export type Clip = 'idle' | 'move' | 'run' | 'attack' | 'hit' | 'death' | 'roll'
 /** Clip roles matched against each model's animation names, first match wins. */
 const CLIP_PATTERNS: Record<Clip, RegExp[]> = {
   idle: [/(^|\|)idle$/i, /_idle$/i, /flying$/i, /idle/i],
-  move: [/(^|\|)walk$/i, /_walk$/i, /flying$/i, /walk/i, /run/i],
+  // Rigs without a walk (the frog) hop with their jump.
+  move: [/(^|\|)walk$/i, /_walk$/i, /flying$/i, /walk/i, /run/i, /jump/i],
   run: [/(^|\|)run$/i, /_run$/i, /gallop$/i, /flying$/i, /run/i, /walk/i],
   attack: [/sword_slash/i, /_attack$/i, /attack_headbutt/i, /(^|\|)attack$/i, /bite/i, /attack/i, /punch/i],
   hit: [/hitrecieve$/i, /hit_?react/i, /hit/i],
@@ -50,6 +51,49 @@ export async function loadProps(onLoaded: () => void): Promise<void> {
       onLoaded();
     }),
   );
+}
+
+/** Multi-part Quaternius scenes placed once each (crash pod, generators, crates). */
+export const SCENE_NAMES = ['escape_pod', 'lander', 'fuel_tank', 'crate'] as const;
+export type SceneName = (typeof SCENE_NAMES)[number];
+const scenes = new Map<SceneName, THREE.Group>();
+
+export async function loadScenes(onLoaded: () => void): Promise<void> {
+  const loader = new GLTFLoader();
+  await Promise.all(
+    SCENE_NAMES.map(async (name) => {
+      const url = `${import.meta.env.BASE_URL}models/props/${name}.glb`;
+      try {
+        scenes.set(name, (await loader.loadAsync(url)).scene);
+      } catch (err) {
+        throw new Error(`Model ${url} failed to load: ${(err as Error).message}`);
+      }
+      onLoaded();
+    }),
+  );
+}
+
+/** A copy of a scene model, scaled so its largest extent is `size` metres, centred and standing on y = 0. */
+export function sceneModel(name: SceneName, size: number): THREE.Group {
+  const src = scenes.get(name);
+  if (!src) throw new Error(`sceneModel(${name}) before loadScenes() finished`);
+  const model = src.clone(true);
+  model.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const m = o.material as THREE.MeshStandardMaterial;
+    m.roughness = Math.max(m.roughness, 0.45);
+  });
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const ext = box.getSize(new THREE.Vector3());
+  const k = size / Math.max(ext.x, ext.y, ext.z);
+  model.scale.multiplyScalar(k);
+  model.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k);
+  const root = new THREE.Group();
+  root.add(model);
+  return root;
 }
 
 /** A prop's geometry scaled so its largest extent is `size` metres, standing on y = 0, and its material. */
@@ -160,8 +204,9 @@ export class Animator {
   }
 
   /** The looping clip to settle into (idle / move / run). */
-  setLoop(clip: Clip, speed = 1): void {
-    const target = this.actions.has(clip) ? clip : clip === 'run' ? 'move' : 'idle';
+  setLoop(clip: 'idle' | 'move' | 'run', speed = 1): void {
+    const chain: Record<'idle' | 'move' | 'run', Clip[]> = { run: ['run', 'move', 'idle'], move: ['move', 'idle'], idle: ['idle'] };
+    const target = chain[clip as 'idle' | 'move' | 'run'].find((c) => this.actions.has(c)) as Clip;
     const action = this.actions.get(target);
     if (action) action.timeScale = speed;
     if (target === this.loop) return;

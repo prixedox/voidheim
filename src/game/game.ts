@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
@@ -204,13 +203,10 @@ export class Game {
     this.renderer.toneMappingExposure = 0.9;
 
     this.world = new World(save.seed);
-    // Post: ambient occlusion grounds everything, a soft bloom lets glows glow, then tone mapping.
+    // Post: a soft bloom lets glows glow, then tone mapping. (Screen-space AO cost 30 fps on an integrated GPU;
+    // the baked AO in every texture set carries that job instead.)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.world.scene, this.camera));
-    const ao = new GTAOPass(this.world.scene, this.camera, innerWidth, innerHeight);
-    ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2, scale: 1.2 });
-    ao.blendIntensity = 0.85;
-    this.composer.addPass(ao);
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.85));
     this.composer.addPass(new OutputPass());
     const edits = decodeEdits(save.terrain);
