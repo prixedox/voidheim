@@ -1,5 +1,7 @@
 # Voidheim 3 — closing the gap to Valheim's scale
 
+> Open phases 2, 4, 7 and 8 are superseded by `2026-10-23-v4-space-identity.md`.
+
 Status: plan only, nothing built yet. Written 2026-10-11 after v2.0.0.
 
 ## Where we honestly stand

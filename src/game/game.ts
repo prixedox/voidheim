@@ -30,7 +30,7 @@ import { dropOnDeath, type DeathCache } from '../sim/death';
 import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import type { Settings } from '../sim/settings';
-import { damageMultiplier, loseOnDeath, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
+import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, REST_DELAY, restedDuration, type DerivedStatus, type Timed } from '../sim/status';
 import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
 import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
@@ -364,11 +364,21 @@ export class Game {
     this.sfx.play(name);
   }
 
-  /** HUGIN-7 says each tip once per world. */
+  /** ORRA, the ship's AI, logs each tip once per world. */
   hint(id: string, text: string): void {
     if (this.hints.has(id)) return;
     this.hints.add(id);
-    this.hud.showHint(text);
+    this.hud.showHint(text, `D${this.day()} ${this.clock()}`);
+  }
+
+  private day(): number {
+    return Math.floor(this.time / DAY_LENGTH) + 1;
+  }
+
+  /** Local time on the planet's 24-hour clock. */
+  private clock(): string {
+    const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
+    return `${String(Math.floor(phase * 24)).padStart(2, '0')}:${String(Math.floor((phase * 24 * 60) % 60)).padStart(2, '0')}`;
   }
 
   // ---------- frame update ----------
@@ -394,7 +404,7 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.world.update(this.time, this.pos, dt);
-    this.grass.update(this.pos, this.time);
+    this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
     this.updateNight();
     this.building.update();
@@ -776,11 +786,11 @@ export class Game {
     if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian. Argentite ore only melts in a Blast Furnace burning carbon from a Kiln.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
-    if (spire) this.hint('spire', 'A Data Spire. Read it [E] to mark a boss lair on your map.');
+    if (spire) this.hint('spire', 'A Signal Relay. Read it [E] to mark a boss lair on your map.');
     const altar = BOSS_IDS.find((b) => Math.hypot(this.world.lairs[b].x - this.pos.x, this.world.lairs[b].z - this.pos.z) < 25);
-    if (altar) this.hint('altar', `An altar. Offerings summon its keeper: the ${BOSS_INFO[altar].name} wants ${Object.entries(BOSS_INFO[altar].offering).map(([i, n]) => `${n} ${itemName(i as Item)}`).join(', ')}.`);
+    if (altar) this.hint('altar', `An altar. Offerings summon its Apex: the ${BOSS_INFO[altar].name} wants ${Object.entries(BOSS_INFO[altar].offering).map(([i, n]) => `${n} ${itemName(i as Item)}`).join(', ')}.`);
     const drifter = this.enemies.list.find((e) => e.kind === 'drifter' && !e.tamed && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 20);
-    if (drifter) this.hint('drifter', 'Drifters graze the plains: hide, meat and trophies. Or feed one glowberries [E] four times without spooking it to tame it; fed pairs breed.');
+    if (drifter) this.hint('drifter', 'Drifters graze the plains: hide, meat and specimens. Or feed one glowberries [E] four times without spooking it to tame it; fed pairs breed.');
   }
 
   updateHud(breathable: boolean, biome: Biome): void {
@@ -795,23 +805,18 @@ export class Game {
     const shown = boss && (boss.boss !== null || Math.hypot(boss.x - this.pos.x, boss.z - this.pos.z) < MINIBOSS_BAR_RANGE) ? boss : null;
     this.hud.setBoss(shown ? { name: shown.def.name, hp: shown.hp, max: shown.maxHp } : null);
 
-    const phase = (this.time % DAY_LENGTH) / DAY_LENGTH;
-    const hours = Math.floor(phase * 24);
-    const mins = Math.floor((phase * 24 * 60) % 60);
-    const day = Math.floor(this.time / DAY_LENGTH) + 1;
     const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
-    const clock = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
     const site = this.world.siteAt(this.pos.x, this.pos.z);
     const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
     const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
-    this.hud.setStatus(`${where} · Day ${day} · ${clock}${night}${weather}${this.crouched ? ' · crouched' : ''}`, this.objective());
+    this.hud.setStatus(`${where} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
 
     const markers = this.markers();
     const at = this.surfacePos();
-    this.map.drawCompass(this.camYaw, at, markers.filter((m) => m.label !== 'O2' && m.label !== 'Portal'));
+    this.map.drawCompass(this.camYaw, at, markers.filter((m) => m.label !== 'O2' && m.label !== 'Teleport Pad'));
     this.map.draw(this.explored, markers, { ...at, facing: this.facing });
 
     // Timers on station panels tick even when nothing is clicked.
@@ -834,7 +839,7 @@ export class Game {
     }
     for (const c of this.caches) list.push({ ...this.surfacePos(c.x, c.z), color: css(P.sun), label: 'Cache' });
     for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: css(P.mint), label: 'O2' });
-    for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Portal' });
+    for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Teleport Pad' });
     for (const p of this.pins) list.push({ x: p.x, z: p.z, color: css(P.peach), label: p.label });
     const trader = this.world.pois.find((rt) => rt.poi.kind === 'trader');
     if (trader && this.hints.has('trader_met')) list.push({ x: trader.poi.x, z: trader.poi.z, color: css(P.signal), label: 'Salvager' });
@@ -847,14 +852,14 @@ export class Game {
     const owns = (id: GearInstance['id']) => this.progress.gear.some((g) => g.id === id);
     const offering = (b: BossId) => Object.entries(BOSS_INFO[b].offering).every(([i, n]) => count(this.progress.inventory, i as Item) >= (n as number));
     const summon = (b: BossId, gather: string): string => {
-      if (!revealed(b)) return `${gather} Read a Data Spire in the ${BIOME_NAMES[BOSS_INFO[b].biome]} to find the ${BOSS_INFO[b].name}.`;
+      if (!revealed(b)) return `${gather} Read a Signal Relay in the ${BIOME_NAMES[BOSS_INFO[b].biome]} to find the ${BOSS_INFO[b].name}.`;
       if (!offering(b)) return `${gather} Then offer them at the ${BOSS_INFO[b].name}'s altar.`;
       return `Offer at the ${BOSS_INFO[b].name}'s altar [E] and kill it.`;
     };
     if (this.caches.length) return 'Recover your gear from the death cache (yellow marker on the compass).';
     if (!has('brood_mother')) {
       if (!owns('shard_club') && !owns('flint_spear')) return 'Gather biomass, regolith and shard flint. Craft a Shard Club or Flint Spear at the pod fabricator [E].';
-      return summon('brood_mother', 'Hunt Drifters for 2 Drifter Trophies (hide armor helps).');
+      return summon('brood_mother', 'Hunt Drifters for 2 Drifter Specimens (hide armor helps).');
     }
     if (!has('elder')) {
       if (!owns('mandible_pick')) return 'Craft the Mandible Pick from the Brood Mother\'s mandible.';
@@ -1252,7 +1257,6 @@ export class Game {
     if (fresh) this.addCache(fresh);
     this.foods = [];
     this.timed = {};
-    this.skills = loseOnDeath(this.skills);
     this.refreshGearVisuals();
     el('dead-reason').textContent = this.lastHitBy === 'suffocation' ? 'You ran out of oxygen.' : `Killed by ${this.lastHitBy}.`;
     el('dead').hidden = false;
@@ -1284,7 +1288,7 @@ export class Game {
     }
     this.avatar.animator.revive();
     el('dead').hidden = true;
-    this.hud.message(this.caches.length ? 'Body re-printed. Your items wait in a death cache — follow the yellow marker. Skills dulled by 5 %.' : 'Body re-printed.');
+    this.hud.message(this.caches.length ? 'Body re-printed. Your items wait in a death cache — follow the yellow marker.' : 'Body re-printed.');
   }
 
   addCache(c: DeathCache): void {

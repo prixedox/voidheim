@@ -1,6 +1,6 @@
 // Modal panels: inventory & equipment, crafting (craft / upgrade / repair), stations, chest, skills.
 // Each render takes plain state plus callbacks; the game re-renders after every action.
-import { blocksTeleport, count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
+import { count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
 import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
 import { armorSet, isEquipped, SET_BONUS, type Progress } from '../sim/progress';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
@@ -43,7 +43,7 @@ export type StationAction =
   | { kind: 'turret_load'; item: Item }
   | { kind: 'portal_tag'; tag: string };
 
-const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', back: 'Cape', utility: 'Utility' };
+const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', back: 'Mantle', utility: 'Utility' };
 
 function button(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
   const b = document.createElement('button');
@@ -133,13 +133,11 @@ export class Panels {
     this.body.append(heading('Items'));
     const items = (Object.keys(p.inventory) as Item[]).filter((i) => count(p.inventory, i) > 0);
     if (items.length === 0) this.body.append(row('<span class="hint">Nothing carried.</span>'));
-    const noTp = new Set(blocksTeleport(p.inventory));
     for (const item of items) {
       const def = ITEMS[item];
       const usable = item === 'medkit' || item === 'o2_canister' || isTonic(item) || isFood(item);
       const food = isFood(item) ? ` <small class="hint">+${FOODS[item].health} hp / +${FOODS[item].stamina} st / ${FOODS[item].regen} regen</small>` : '';
-      const tags = noTp.has(item) ? ' <small class="warn" title="Ores and metals cannot pass through portals">⊘ portal</small>' : '';
-      this.body.append(row(`${def.name} ×${count(p.inventory, item)}${food}${tags} <small class="hint">${(def.weight * count(p.inventory, item)).toFixed(1)} kg</small>`,
+      this.body.append(row(`${def.name} ×${count(p.inventory, item)}${food} <small class="hint">${(def.weight * count(p.inventory, item)).toFixed(1)} kg</small>`,
         ...(usable ? [button(isFood(item) ? 'Eat' : isTonic(item) ? 'Drink' : 'Use', () => a.useItem(item))] : [])));
     }
   }
@@ -263,7 +261,7 @@ export class Panels {
         return;
       }
       case 'portal': {
-        this.show('station', 'Portal', 'Two portals with the same tag link. Ores and metal bars cannot pass.');
+        this.show('station', 'Teleport Pad', 'Two teleport pads with the same tag link. Each jump burns biomass: 1 per 25 kg you carry.');
         const input = document.createElement('input');
         input.maxLength = PORTAL_TAG_MAX;
         input.value = state.tag;
@@ -305,7 +303,7 @@ export class Panels {
   // ---------- skills ----------
 
   skills(skills: Skills): void {
-    this.show('skills', 'Skills', 'K or Esc to close · skills rise with use; dying costs 5 %');
+    this.show('skills', 'Skills', 'K or Esc to close · skills rise with use and are never lost');
     for (const id of SKILL_IDS) {
       const l = skills[id];
       this.body.append(row(`${SKILLS[id]} <b>${Math.floor(l)}</b><span class="durbar wide"><i style="width:${(l - Math.floor(l)) * 100}%"></i></span>`));

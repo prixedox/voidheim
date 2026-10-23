@@ -46,6 +46,7 @@ export class Hud {
   private readonly banner = el('banner');
   private readonly hint = el('hint');
   private readonly hintText = el('hint-text');
+  private readonly hintStamp = el('hint-stamp');
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private lastHotbarKey = '';
@@ -144,8 +145,9 @@ export class Hud {
     this.bannerTimer = setTimeout(() => (this.banner.hidden = true), seconds * 1000);
   }
 
-  /** HUGIN-7, the pod's AI, pipes up with a tip. */
-  showHint(text: string): void {
+  /** ORRA, the ship's AI, logs a tip; `stamp` is the in-game day and time. */
+  showHint(text: string, stamp: string): void {
+    this.hintStamp.textContent = `LOG ${stamp}`;
     this.hintText.textContent = text;
     this.hint.hidden = false;
     if (this.hintTimer) clearTimeout(this.hintTimer);

@@ -1,14 +1,12 @@
-// Stackable items: names, weights, teleport rules, and inventory math. Pure data + functions.
+// Stackable items: names, weights, and inventory math. Pure data + functions.
 
 export interface ItemDef {
   name: string;
   /** Carry weight per unit. */
   weight: number;
-  /** Metals and ores can't pass through portals (Valheim's rule): they must travel overland. */
-  noTeleport?: true;
 }
 
-const def = (name: string, weight: number, noTeleport = false): ItemDef => (noTeleport ? { name, weight, noTeleport: true } : { name, weight });
+const def = (name: string, weight: number): ItemDef => ({ name, weight });
 
 export const ITEMS = {
   // Drift Plains
@@ -19,54 +17,54 @@ export const ITEMS = {
   chitin: def('Chitin', 0.5),
   protein: def('Raw Protein', 0.5),
   glowberry: def('Glowberries', 0.1),
-  trophy_drifter: def('Drifter Trophy', 1),
-  trophy_skitter: def('Skitter Trophy', 1),
+  trophy_drifter: def('Drifter Specimen', 1),
+  trophy_skitter: def('Skitter Specimen', 1),
   mandible: def("Mother's Mandible", 2),
   // Spore Forest
   sporewood: def('Sporewood', 1),
-  ferrite: def('Ferrite Ore', 2, true),
-  stannite: def('Stannite Ore', 2, true),
-  ferrite_bar: def('Ferrite Ingot', 2, true),
-  stannite_bar: def('Stannite Ingot', 2, true),
-  duralloy: def('Duralloy Bar', 2, true),
+  ferrite: def('Ferrite Ore', 2),
+  stannite: def('Stannite Ore', 2),
+  ferrite_bar: def('Ferrite Ingot', 2),
+  stannite_bar: def('Stannite Ingot', 2),
+  duralloy: def('Duralloy Bar', 2),
   oxyfern: def('Oxyfern', 0.2),
   resin: def('Spore Resin', 0.3),
   spore_seed: def('Spore Seed', 0.1),
   ancient_spore: def('Ancient Spore', 0.5),
   spore_key: def('Spore Key', 0.5),
-  trophy_sporeling: def('Sporeling Trophy', 1),
-  trophy_brute: def('Brute Trophy', 1),
-  trophy_stalker: def('Stalker Trophy', 1),
+  trophy_sporeling: def('Sporeling Specimen', 1),
+  trophy_brute: def('Brute Specimen', 1),
+  trophy_stalker: def('Stalker Specimen', 1),
   warden_heart: def('Warden Heart', 2),
   // Acid Marsh
-  salvage: def('Salvage', 2, true),
-  ironite: def('Ironite Bar', 2, true),
+  salvage: def('Salvage', 2),
+  ironite: def('Ironite Bar', 2),
   bog_moss: def('Bog Moss', 0.2),
   ooze: def('Ooze', 0.5),
   tuber: def('Marsh Tuber', 0.3),
   fossil_bone: def('Fossil Bone', 0.5),
   leviathan_gland: def('Leviathan Gland', 2),
-  trophy_leech: def('Leech Trophy', 1),
-  trophy_blob: def('Blob Trophy', 1),
-  trophy_husk: def('Husk Trophy', 1),
+  trophy_leech: def('Leech Specimen', 1),
+  trophy_blob: def('Blob Specimen', 1),
+  trophy_husk: def('Husk Specimen', 1),
   sentinel_core: def('Sentinel Core', 3),
   // Frost Peaks
-  argentite_ore: def('Argentite Ore', 2, true),
-  argentite: def('Argentite Bar', 2, true),
+  argentite_ore: def('Argentite Ore', 2),
+  argentite: def('Argentite Bar', 2),
   obsidian: def('Obsidian', 1),
   frost_pelt: def('Frost Pelt', 1),
   frost_meat: def('Frost Meat', 0.5),
-  wyrm_egg: def('Wyrm Egg', 8, true),
+  wyrm_egg: def('Wyrm Egg', 8),
   wyrm_scale: def('Wyrm Scale', 3),
-  trophy_ice_stalker: def('Ice Stalker Trophy', 1),
-  trophy_golem: def('Golem Trophy', 2),
+  trophy_ice_stalker: def('Ice Stalker Specimen', 1),
+  trophy_golem: def('Golem Specimen', 2),
   matriarch_fang: def('Matriarch Fang', 1),
   // Shard Wastes
-  crystal: def('Void Crystal', 1, true),
+  crystal: def('Void Crystal', 1),
   shardback_plate: def('Shardback Plate', 1),
   shard_totem: def('Shard Totem', 1),
-  trophy_shardback: def('Shardback Trophy', 1),
-  trophy_scavenger: def('Scavenger Trophy', 1),
+  trophy_shardback: def('Shardback Specimen', 1),
+  trophy_scavenger: def('Scavenger Specimen', 1),
   hive_core: def('Hive Core', 3),
   tyrant_carapace: def('Tyrant Carapace', 4),
   // Food and consumables
@@ -177,11 +175,6 @@ export function inventoryWeight(inv: Inventory): number {
   let w = 0;
   for (const item of Object.keys(inv) as Item[]) w += count(inv, item) * ITEMS[item].weight;
   return w;
-}
-
-/** Items in `inv` that block portal travel. */
-export function blocksTeleport(inv: Inventory): Item[] {
-  return (Object.keys(inv) as Item[]).filter((i) => count(inv, i) > 0 && 'noTeleport' in ITEMS[i]);
 }
 
 /** Scale a cost (for upgrades), rounding each line up so nothing becomes free. */

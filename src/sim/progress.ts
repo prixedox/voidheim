@@ -82,6 +82,13 @@ export function carryWeight(p: Progress): number {
   return inventoryWeight(p.inventory) + p.gear.reduce((w, g) => w + GEAR[g.id].weight, 0);
 }
 
+/** Kilograms carried per biomass a teleport pad burns. Anything can go through; heavy loads cost more. */
+export const TELEPORT_KG_PER_BIOMASS = 25;
+
+export function teleportCost(p: Progress): number {
+  return Math.max(1, Math.ceil(carryWeight(p) / TELEPORT_KG_PER_BIOMASS));
+}
+
 export const CARGO_BELT_CARRY = 150;
 
 /** Carry limit: the base, a Cargo Belt, and any temporary bonus (a Burden Tonic). */

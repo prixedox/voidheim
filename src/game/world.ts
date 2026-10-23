@@ -15,7 +15,8 @@ import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
 import { sceneModel } from './rigs';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
-import { BOSS_INK, css, P } from './palette';
+import { BOSS_INK, P } from './palette';
+import { Heavens } from './sky';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import {
   makeAltar, makeBeam, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
@@ -97,7 +98,9 @@ export class World {
   private readonly beacons: Record<BossId, THREE.Mesh>;
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
-  private readonly stars: THREE.Points;
+  readonly heavens: Heavens;
+  /** 0 at night (or underground, or in an eclipse) … 1 in full day. */
+  daylight = 1;
   private readonly sky = new Sky();
   /** The same sky, small, alone in a scene: the source of image-based lighting and fog colour. */
   private readonly envScene = new THREE.Scene();
@@ -107,7 +110,6 @@ export class World {
   private readonly fogCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
   private readonly sunDir = new THREE.Vector3(0, 1, 0);
   private inside = false;
-  private readonly gasGiant: THREE.Group;
   private readonly fog: THREE.Fog;
   /** Extra fog pull-in from weather, 0..1. */
   fogDensity = 0;
@@ -155,10 +157,8 @@ export class World {
     sc.far = 260;
     this.scene.add(this.sun, this.sun.target);
 
-    this.stars = this.makeStars();
-    this.scene.add(this.stars);
-    this.gasGiant = this.makeGasGiant();
-    this.scene.add(this.gasGiant);
+    this.heavens = new Heavens(seed);
+    this.scene.add(this.heavens.root);
     this.patchMask.needsUpdate = true;
     this.patchMaterial = terrainMaterial(this.patchMask, false);
     this.terrainBase = this.sampleTerrain();
@@ -283,21 +283,29 @@ export class World {
     const elevation = this.sunElevation(time);
     const daylight = THREE.MathUtils.smoothstep(elevation, -0.25, 0.35);
     this.sunDir.set(Math.sin(phase) * 60, elevation * 80, 30).normalize();
-    this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
     this.sky.position.copy(focus);
     // Underground: no sky or sun, short dark fog; the head lamp and glowing fixtures do the rest.
     const inside = inPocket(focus.x);
     this.inside = inside;
     this.sky.visible = !inside;
-    this.gasGiant.visible = !inside;
-    this.scene.environmentIntensity = inside ? 0.08 : 0.25 + 0.75 * daylight;
+    this.heavens.setVisible(!inside);
+    if (!inside) {
+      this.heavens.update(time, time / DAY_LENGTH, focus, this.sunDir, daylight, AURORA[this.biome(focus.x, focus.z)], this.fogDensity);
+    }
+    // The big moon over the sun: the light drains out of the day.
+    const lit = 1 - 0.85 * this.heavens.eclipse;
+    this.daylight = inside ? 0 : daylight * lit;
+    // The sky (and the fog sampled from it) darkens as if the sun had set.
+    const skySun = this.sky.material.uniforms.sunPosition.value as THREE.Vector3;
+    skySun.copy(this.sunDir);
+    skySun.y -= this.heavens.eclipse * (this.sunDir.y + 0.3);
+    this.scene.environmentIntensity = inside ? 0.08 : (0.25 + 0.75 * daylight) * lit;
     this.fog.near = 90 - 70 * this.fogDensity;
     this.fog.far = 480 - 400 * this.fogDensity;
     // Low sun reddens and dims the light; at night the moonless sky is near black.
     this.sun.color.setRGB(1, 0.75 + 0.2 * daylight, 0.55 + 0.35 * daylight);
-    this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) + 0.15;
-    this.hemi.intensity = inside ? 0.25 : 0.12 + 0.3 * daylight;
-    (this.stars.material as THREE.PointsMaterial).opacity = inside ? 0 : (1 - daylight) * (1 - this.fogDensity);
+    this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) * lit + 0.15;
+    this.hemi.intensity = inside ? 0.25 : (0.12 + 0.3 * daylight) * lit;
     if (inside) {
       this.fog.color.setHex(0x05040a);
       this.fog.near = 6;
@@ -306,7 +314,6 @@ export class World {
     // Sun orbits around the focus so shadows stay crisp near the player.
     this.sun.position.set(focus.x + Math.sin(phase) * 60, focus.y + Math.max(elevation, 0.15) * 80, focus.z + 30);
     this.sun.target.position.copy(focus);
-    this.stars.position.copy(focus);
 
     for (const node of this.depleted) {
       if (node.respawnAt !== null && time >= node.respawnAt) {
@@ -734,15 +741,15 @@ export class World {
     const colors = new Float32Array(n * 3);
     const weights = new Float32Array(n * 4);
     const acid = new Float32Array(n);
-    // Gentle per-biome tints over the photo textures (low ground first, high ground second): enough to make
-    // this planet a little alien without painting over the ground's real colour.
+    // Per-biome tints over the photo textures (low ground first, high ground second): teal plains, violet
+    // forest, amber marsh, rust wastes — alien ground that still keeps the photo's detail.
     const tint = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
     const tints: Record<Biome, [THREE.Color, THREE.Color]> = {
-      plains: [tint(0.78, 0.9, 0.86), tint(0.95, 1.0, 0.92)],
-      forest: [tint(0.78, 0.72, 0.9), tint(0.95, 0.88, 1.0)],
-      marsh: [tint(0.62, 0.72, 0.62), tint(0.85, 0.92, 0.8)],
+      plains: [tint(0.6, 0.86, 0.84), tint(0.86, 1.0, 0.98)],
+      forest: [tint(0.68, 0.56, 0.9), tint(0.9, 0.78, 1.05)],
+      marsh: [tint(0.72, 0.64, 0.46), tint(0.9, 0.85, 0.66)],
       frost: [tint(0.82, 0.88, 1.0), tint(1.0, 1.0, 1.0)],
-      wastes: [tint(0.95, 0.78, 0.68), tint(1.05, 0.95, 0.85)],
+      wastes: [tint(1.0, 0.7, 0.56), tint(1.08, 0.9, 0.78)],
       edge: [tint(0.2, 0.18, 0.28), tint(0.35, 0.3, 0.45)],
     };
     const c = new THREE.Color();
@@ -884,58 +891,27 @@ export class World {
   private makeVoidWall(): THREE.Mesh {
     const wall = new THREE.Mesh(
       new THREE.CylinderGeometry(WORLD_RADIUS + 6, WORLD_RADIUS + 6, 260, 96, 1, true),
-      new THREE.MeshBasicMaterial({ color: P.magenta, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+      // Fades out upward so the storm wall never draws a hard line across the sky.
+      new THREE.MeshBasicMaterial({ color: P.magenta, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false, alphaMap: fadeUp() }),
     );
     wall.position.y = 60;
     return wall;
   }
-
-  private makeStars(): THREE.Points {
-    const rand = mulberry32(this.seed + 99);
-    const n = 2500;
-    const arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const u = rand() * 2 - 1;
-      const theta = rand() * Math.PI * 2;
-      const s = Math.sqrt(1 - u * u);
-      arr.set([Math.cos(theta) * s * 900, Math.abs(u) * 900, Math.sin(theta) * s * 900], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({ color: P.cream, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }),
-    );
-  }
-
-  private makeGasGiant(): THREE.Group {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('2D canvas context unavailable; cannot paint gas giant texture');
-    const bands = [P.teal, P.mint, P.cream, P.teal, P.sage, P.ice].map(css);
-    for (let y = 0; y < 256; y += 8) {
-      ctx.fillStyle = bands[(y / 8 + (y % 24 === 0 ? 2 : 0)) % bands.length];
-      ctx.fillRect(0, y, 64, 8);
-    }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const g = new THREE.Group();
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 24), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(180, 260, 64),
-      new THREE.MeshBasicMaterial({ color: P.cream, side: THREE.DoubleSide, transparent: true, opacity: 0.45, fog: false }),
-    );
-    ring.rotation.x = Math.PI / 2.4;
-    g.add(planet, ring);
-    g.position.set(-500, 380, -900);
-    g.rotation.z = 0.35;
-    return g;
-  }
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+
+/** A vertical alpha ramp: opaque at the bottom (v = 0), clear at the top. */
+function fadeUp(): THREE.Texture {
+  const data = new Uint8Array(64 * 4);
+  for (let i = 0; i < 64; i++) data.fill(Math.round(255 * (1 - i / 63) ** 1.6), i * 4, i * 4 + 4);
+  const t = new THREE.DataTexture(data, 1, 64);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** How strongly each biome's night sky shows auroras (the cold north most). */
+const AURORA: Record<Biome, number> = { plains: 0.25, forest: 0.2, marsh: 0.3, frost: 1, wastes: 0.5, edge: 0.8 };
 
 /** Metres per terrain texture tile. */
 const TERRAIN_TILE = 6;

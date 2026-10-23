@@ -1,4 +1,4 @@
-// Skills level up with use and decay on death (Valheim rules). Pure.
+// Skills level up with use and are never lost. Pure.
 
 export const SKILLS = {
   blades: 'Blades',
@@ -23,7 +23,6 @@ export const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
 export type Skills = Record<SkillId, number>;
 
 export const MAX_SKILL = 100;
-export const DEATH_SKILL_LOSS = 0.05;
 
 export function newSkills(): Skills {
   return Object.fromEntries(SKILL_IDS.map((s) => [s, 0])) as Skills;
@@ -51,10 +50,6 @@ export function raiseSkill(skills: Skills, id: SkillId, xp: number): Skills {
     }
   }
   return { ...skills, [id]: Math.min(MAX_SKILL, level) };
-}
-
-export function loseOnDeath(skills: Skills): Skills {
-  return Object.fromEntries(SKILL_IDS.map((s) => [s, skills[s] * (1 - DEATH_SKILL_LOSS)])) as Skills;
 }
 
 /** 0..1 */

@@ -1,6 +1,6 @@
 # Art direction: grounded alien survival
 
-Voidheim aims for the readability and mood of Valheim: real-looking ground, soft sky light, hazy distance,
+Voidheim aims for readable, grounded survival on an alien moon: real-looking ground, soft sky light, hazy distance,
 animated creatures, and props that sit in the world rather than float on it. The alien part comes from tint
 and shape (violet forests, giant fungi, glowing ores), not from cartoon colours.
 
@@ -18,6 +18,17 @@ and shape (violet forests, giant fungi, glowing ores), not from cartoon colours.
 4. **Glow means something.** Emissive is for ores, crystals, eyes, oxygen, acid and beacons. Bloom picks it up.
 5. **The sky sets the mood.** A Preetham sky gives sunrise, day, dusk and night; fog takes the horizon's
    colour so distance melts into the sky.
+
+## Sky and ground cover
+
+- The planet is a moon of a ringed gas giant (`src/game/sky.ts`). The giant, its rings and the two moons are
+  lit by the sun's direction in their own shaders, wash out by day and stand out at night. The big moon crosses
+  the sun every fifth day at noon; the eclipse darkens sky, fog and light together and brings out the stars.
+- Auroras ripple at night, strongest over the Frost Peaks and the void edge.
+- Ground cover is alien, not grass: ribbon blades tinted per biome (teal plains, violet forest, amber marsh)
+  whose tips glow after dark, and crystal-shard clusters in the cold and barren biomes.
+- The HUD reads as a suit display: telemetry on helmet glass, corner brackets, segmented bars, and ORRA's tips
+  stamped as log entries.
 
 ## Motion
 
