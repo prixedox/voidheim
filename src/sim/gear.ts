@@ -10,8 +10,8 @@ export type Slot = 'hand' | 'offhand' | 'head' | 'chest' | 'legs' | 'utility';
 export const SLOTS: Slot[] = ['hand', 'offhand', 'head', 'chest', 'legs', 'utility'];
 
 export type HarvestKind = 'chop' | 'mine';
-/** Utility effects: Thermal (no Freezing), Filter (no Poisoned from air/acid), Resonator (shows argentite). */
-export type GearEffect = 'thermal' | 'filter' | 'resonator';
+/** Utility effects: Thermal (no Freezing), Filter (no Poisoned from air/acid), Resonator (shows argentite), Carry (+150 kg). */
+export type GearEffect = 'thermal' | 'filter' | 'resonator' | 'carry';
 
 export interface GearDef {
   name: string;
@@ -100,6 +100,8 @@ const GEAR_TABLE = {
   ironite_greaves: armor('legs', 'Ironite Greaves', 10, 8, 400, { speed: -0.02 }),
   filter_mask: { name: 'Filter Mask', slot: 'utility', weight: 1, durability: 300, maxQuality: 1,
     description: 'Breathe through acid fumes: no Poisoned from the marsh.', effect: 'filter' },
+  cargo_belt: { name: 'Cargo Belt', slot: 'utility', weight: 1, durability: 500, maxQuality: 1,
+    description: 'A grav coil on a harness: +150 carry weight.', effect: 'carry' },
   resonator: { name: 'Resonator', slot: 'utility', weight: 1, durability: 400, maxQuality: 1,
     description: 'Pings buried argentite veins nearby.', effect: 'resonator' },
   // Tier 3 — frost

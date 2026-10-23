@@ -7,7 +7,7 @@ import {
   type PieceKind, type PlacedPiece, type SupportNode,
 } from '../sim/build';
 import {
-  heaterLit, initialState, plotRipe, stepHeater, stepPlot, stepSmelter, stepStove, type PieceState,
+  heaterLit, initialState, isProcessor, plotRipe, stepHeater, stepPlot, stepProcessor, stepStove, type PieceState,
 } from '../sim/stations';
 import type { StationLevels } from '../sim/recipes';
 import { disposeGeometry, makePiece, PIECE_PART } from './models';
@@ -143,7 +143,9 @@ export class Base {
       fabricator = Math.max(fabricator, 1 + ext.size);
     }
     const near = (k: PieceKind) => (this.nearest(x, z, CRAFT_RADIUS, (p) => p.data.kind === k) ? 1 : 0);
-    return { fabricator, stove: near('stove'), forge: near('forge') };
+    // A Cooking Pot within reach lifts the stove to level 2.
+    const stove = near('stove') ? 1 + near('cooking_pot') : 0;
+    return { fabricator, stove, forge: near('forge') };
   }
 
   nearFabricator(x: number, z: number): boolean {
@@ -170,14 +172,15 @@ export class Base {
 
   // ---------- simulation ----------
 
-  step(dt: number): void {
+  /** Advance stations; crops grow only while `daylight`. */
+  step(dt: number, daylight: boolean): void {
     for (const p of this.pieces) {
       const s = p.state;
       if (!s) continue;
-      if (s.kind === 'smelter') p.state = stepSmelter(s, dt);
+      if (isProcessor(s)) p.state = stepProcessor(s, dt);
       else if (s.kind === 'stove') p.state = stepStove(s, dt);
       else if (s.kind === 'heater') p.state = stepHeater(s, dt);
-      else if (s.kind === 'plot') p.state = stepPlot(s, dt);
+      else if (s.kind === 'plot') p.state = stepPlot(s, dt, daylight);
       else continue;
       this.refreshVisuals(p);
     }

@@ -6,8 +6,8 @@ import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
-  canCook, canPlant, canSmelt, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, plotRipe, SMELTER_FUEL,
-  SMELTER_MAX_FUEL, SMELTER_MAX_ORE, STOVE_SLOTS, transfer,
+  canCook, canPlant, canProcess, CHEST_MAX_KINDS, collectStove, CROPS, HEATER_FUEL, HEATER_MAX_FUEL, isProcessor, plantProblem, plotRipe,
+  PROCESSORS, STOVE_SLOTS, transfer,
 } from '../sim/stations';
 import { PIECES, type PieceKind } from '../sim/build';
 import { GEAR } from '../sim/gear';
@@ -21,8 +21,8 @@ import { hasEffect } from '../sim/progress';
 
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
-const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'chest', 'grow_plot', 'heater', 'portal'];
+const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'heater', 'portal'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }
@@ -32,6 +32,7 @@ export type Target =
   | { kind: 'enter'; rt: PoiRuntime }
   | { kind: 'exit' }
   | { kind: 'chest'; room: number }
+  | { kind: 'trader'; rt: PoiRuntime }
   | { kind: 'spire'; rt: PoiRuntime }
   | { kind: 'altar'; boss: BossId }
   | { kind: 'drifter'; e: Enemy }
@@ -60,6 +61,7 @@ export class Interactions {
       const door = g.world.doorAt(rt);
       if (door && !g.worldState.vaults.includes(rt.poi.id)) consider(door.x, door.z, { kind: 'vault', rt }, 3.2);
       if (rt.poi.kind === 'spire') consider(rt.poi.x, rt.poi.z, { kind: 'spire', rt }, 3.2);
+      if (rt.poi.kind === 'trader' && rt.entrance) consider(rt.entrance.x, rt.entrance.z, { kind: 'trader', rt }, 3.5);
       // A vault's hatch is reachable only once its door is open.
       if (rt.entrance && (rt.poi.kind !== 'vault' || g.worldState.vaults.includes(rt.poi.id))) consider(rt.entrance.x, rt.entrance.z, { kind: 'enter', rt }, 2.8);
     }
@@ -89,6 +91,7 @@ export class Interactions {
       }
       case 'exit': return 'Climb out';
       case 'chest': return 'Open chest';
+      case 'trader': return 'Trade with the salvager';
       case 'spire': return 'Read Data Spire';
       case 'altar':
         if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
@@ -124,6 +127,12 @@ export class Interactions {
       case 'enter': return g.dungeons.enter(t.rt);
       case 'exit': return g.dungeons.leave();
       case 'chest': return g.dungeons.openChest(t.room);
+      case 'trader': {
+        g.hints.add('trader_met');
+        g.mouseDown = false;
+        g.panels.trader(g.progress.inventory, g.panelActions());
+        return g.releasePointer();
+      }
       case 'spire': return this.readSpire(t.rt.poi);
       case 'altar': return this.offer(t.boss);
       case 'drifter': return this.feed(t.e);
@@ -336,24 +345,26 @@ export class Interactions {
       g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { [item]: n }) };
     };
     switch (a.kind) {
-      case 'smelt_add': {
-        if (s.kind !== 'smelter' || !canSmelt(a.item)) throw new Error('smelt_add on a non-smelter or non-ore');
-        const n = Math.min(count(inv, a.item), SMELTER_MAX_ORE - s.queue.length);
+      case 'process_add': {
+        if (!isProcessor(s) || !canProcess(s.kind, a.item)) throw new Error(`process_add of ${a.item} on a ${s.kind}`);
+        const n = Math.min(count(inv, a.item), PROCESSORS[s.kind].maxQueue - s.queue.length);
         if (n <= 0) break;
         take(a.item, n);
         p.state = { ...s, queue: [...s.queue, ...Array<Item>(n).fill(a.item)] };
         break;
       }
-      case 'smelt_fuel': {
-        if (s.kind !== 'smelter') throw new Error('smelt_fuel on a non-smelter');
-        const n = Math.min(count(inv, SMELTER_FUEL), 5, SMELTER_MAX_FUEL - s.fuel);
+      case 'process_fuel': {
+        if (!isProcessor(s)) throw new Error(`process_fuel on a ${s.kind}`);
+        const def = PROCESSORS[s.kind];
+        if (def.fuel === null) throw new Error(`${def.name} takes no fuel`);
+        const n = Math.min(count(inv, def.fuel), 5, def.maxFuel - s.fuel);
         if (n <= 0) break;
-        take(SMELTER_FUEL, n);
+        take(def.fuel, n);
         p.state = { ...s, fuel: s.fuel + n };
         break;
       }
-      case 'smelt_collect': {
-        if (s.kind !== 'smelter') throw new Error('smelt_collect on a non-smelter');
+      case 'process_collect': {
+        if (!isProcessor(s)) throw new Error(`process_collect on a ${s.kind}`);
         g.progress = { ...g.progress, inventory: merge(g.progress.inventory, s.output) };
         p.state = { ...s, output: {} };
         g.play('pickup');
@@ -389,6 +400,11 @@ export class Interactions {
       }
       case 'plant': {
         if (s.kind !== 'plot' || s.crop !== null || !canPlant(a.item)) break;
+        const problem = plantProblem(a.item, g.world.biome(p.data.x, p.data.z) === 'frost');
+        if (problem) {
+          g.hud.message(problem);
+          break;
+        }
         take(a.item, 1);
         p.state = { ...s, crop: a.item, t: 0 };
         break;

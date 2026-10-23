@@ -4,6 +4,7 @@ import { P } from './palette';
 import { canAfford, formatCost, merge, pay, refund, type Inventory, type Item } from '../sim/items';
 import { CATEGORY_ORDER, MIN_SUPPORT, PIECES, snapPiece, type PieceCategory, type PieceKind, type PlacedPiece } from '../sim/build';
 import { WORLD_RADIUS } from '../sim/terrain';
+import { isProcessor, PROCESSORS } from '../sim/stations';
 import { disposeGeometry, makePiece } from './models';
 import type { BuiltPiece } from './base';
 import { piecesIn } from '../ui/hud';
@@ -206,9 +207,10 @@ function contents(p: BuiltPiece): Inventory {
   };
   if (!s) return inv;
   if (s.kind === 'chest') inv = merge(inv, s.inventory);
-  if (s.kind === 'smelter') {
-    for (const ore of s.queue) put(ore, 1);
-    put('sporewood', s.fuel);
+  if (isProcessor(s)) {
+    for (const input of s.queue) put(input, 1);
+    const fuel = PROCESSORS[s.kind].fuel;
+    if (fuel) put(fuel, s.fuel);
     inv = merge(inv, s.output);
   }
   if (s.kind === 'stove') for (const c of s.slots) put(c.item, 1);

@@ -45,6 +45,12 @@ describe('save v4', () => {
     expect(parseSave(JSON.stringify(good))).toEqual(good);
   });
 
+  it('hands back argentite ore queued in an old smelter', () => {
+    const smelter = { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['argentite_ore', 'ferrite'], fuel: 3, timer: 0, output: {} } };
+    const s = parseSave(bad({ pieces: [smelter] }));
+    expect(s.pieces[0].state).toEqual({ kind: 'smelter', queue: ['ferrite'], fuel: 3, timer: 0, output: { argentite_ore: 1 } });
+  });
+
   it('reads v3 saves as having untouched terrain; rejects bad terrain edits', () => {
     const { terrain: _, ...v3 } = good;
     const old = parseSave(JSON.stringify({ ...v3, version: 3 }));

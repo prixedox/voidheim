@@ -10,7 +10,8 @@ import { BIOME_NODES, NODE_DEFS } from './nodes';
 import { crateLoot, RUIN_LOOT, type Poi } from './poi';
 import { DUNGEON_KINDS, DUNGEONS } from './dungeon';
 import { RECIPES } from './recipes';
-import { COOKS, SMELTER_FUEL, SMELTS } from './stations';
+import { COOKS, PROCESSORS, type ProcessorKind } from './stations';
+import { SHOP } from './trader';
 import type { Biome } from './terrain';
 
 const BIOME_ORDER: Biome[] = ['plains', 'forest', 'marsh', 'frost', 'wastes'];
@@ -53,12 +54,18 @@ function reachable(biomes: Biome[], beaten: BossId[]): Reach {
       }
     }
     for (const boss of beaten) gain(CREATURES[BOSS_CREATURE[boss]].drops.map((d) => d.item));
-    if (has(PIECES.smelter.cost) && items.has(SMELTER_FUEL)) for (const [ore, bar] of Object.entries(SMELTS)) if (items.has(ore as Item)) items.add(bar);
+    const pieceOf: Record<ProcessorKind, keyof typeof PIECES> = { smelter: 'smelter', kiln: 'kiln', furnace: 'blast_furnace', fermenter: 'fermenter' };
+    for (const [kind, def] of Object.entries(PROCESSORS) as [ProcessorKind, (typeof PROCESSORS)[ProcessorKind]][]) {
+      if (!has(PIECES[pieceOf[kind]].cost) || (def.fuel !== null && !items.has(def.fuel))) continue;
+      for (const [input, made] of Object.entries(def.recipes)) if (items.has(input as Item) && made) items.add(made[0]);
+    }
+    // The trader sits in the forest; data chips buy anything on the shelf.
+    if (biomes.includes('forest') && items.has('data_chip')) for (const o of SHOP) items.add(o.item);
     const stove = has(PIECES.stove.cost);
     if (stove) for (const [raw, cooked] of Object.entries(COOKS)) if (items.has(raw as Item)) items.add(cooked);
     const fabricator = has(PIECES.fabricator.cost) ? 1 + EXTENSIONS.filter((e) => has(PIECES[e].cost)).length : 1;
     const forge = has(PIECES.forge.cost) ? 1 : 0;
-    const levels = { fabricator, stove: stove ? 1 : 0, forge };
+    const levels = { fabricator, stove: stove ? (has(PIECES.cooking_pot.cost) ? 2 : 1) : 0, forge };
     for (const r of RECIPES) {
       if (levels[r.station] < r.level || !has(r.cost)) continue;
       if (r.output.kind === 'gear') gear.add(r.output.gear);

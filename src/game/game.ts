@@ -19,7 +19,7 @@ import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrai
 import { add, count, itemName, pay, type Item } from '../sim/items';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearInstance, type Slot } from '../sim/gear';
 import {
-  activeGear, BASE_CARRY, carryWeight, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
+  activeGear, carryWeight, maxCarry, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
   type Progress, addGear,
 } from '../sim/progress';
 import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
@@ -40,6 +40,8 @@ import { Interactions } from './interact';
 import { Building } from './building';
 import { Dungeons } from './dungeon';
 import { Grass } from './grass';
+import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
+import { buy, sell, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
 /** Key kept from v0.1 so prototype saves are migrated in place. */
@@ -162,6 +164,8 @@ export class Game {
   readonly dodgeDir = new THREE.Vector3();
   riding: BuiltPiece | null = null;
   terraformMode: TerraformMode = 'dig';
+  /** World time each tonic can be drunk again. Not saved: a reload resets the cooldowns. */
+  private readonly tonicReady = new Map<Item, number>();
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
   private readonly brushRing = makeWarningRing(1.8, P.mint);
   sledSpeed = 0;
@@ -360,7 +364,7 @@ export class Game {
     const breathable = inPocket(this.pos.x) || this.base.isBreathable(this.pos.x, this.pos.z);
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
 
-    this.base.step(dt);
+    this.base.step(dt, !this.world.isNight(this.time));
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
@@ -413,7 +417,7 @@ export class Game {
   isSprinting(): boolean {
     const moving = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => this.keys.has(k));
     return this.deadFor === null && !this.riding && !this.panels.open && !this.blocking && moving && this.keys.has('ShiftLeft') &&
-      this.vitals.stamina > 1 && !isEncumbered(this.progress);
+      this.vitals.stamina > 1 && !isEncumbered(this.progress, this.carryBonus());
   }
 
   private updatePlayer(dt: number): void {
@@ -431,7 +435,7 @@ export class Game {
     const sprinting = this.isSprinting();
     let speed = sprinting ? SPRINT_SPEED * (1 + 0.1 * this.skills.running / 100) : this.blocking ? WALK_SPEED * 0.5 : WALK_SPEED;
     speed *= 1 + speedModifier(this.progress);
-    if (isEncumbered(this.progress)) speed *= 0.6;
+    if (isEncumbered(this.progress, this.carryBonus())) speed *= 0.6;
     if (this.world.inAcid(this.pos.x, this.pos.z)) speed *= 0.6;
     if (sprinting && moving) this.train('running', dt * 0.2);
     if (this.dodgeT > 0) {
@@ -575,13 +579,13 @@ export class Game {
     if (wading || (outdoors && this.weather.wetting)) this.timed = applyTimed(this.timed, 'wet', WET_LINGER);
     if (wading && !filter) this.poison(2, false);
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
-    const warm = hasEffect(this.progress, 'thermal') || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
+    const warm = hasEffect(this.progress, 'thermal') || (this.timed.frost_ward ?? 0) > 0 || this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
     const covered = this.base.covered(this.pos.x, this.pos.y, this.pos.z);
     const sheltered = covered && this.base.litHeaterNear(this.pos.x, this.pos.z, HEATER_WARMTH) !== null;
     const night = this.world.isNight(this.time);
     this.activeStatuses = derived({
       frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, sheltered,
-      encumbered: isEncumbered(this.progress), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+      encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
       this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, or stand by a lit heater.');
@@ -618,7 +622,7 @@ export class Game {
       staminaRegenMult: this.staminaPause > 0 ? 0 : fx.staminaRegenMult,
       sprintDrainMult: staminaMultiplier(this.skills, 'running'),
       dps: fx.dps,
-      encumbered: isEncumbered(this.progress),
+      encumbered: isEncumbered(this.progress, this.carryBonus()),
     });
     if (fx.dps > 0) {
       this.lastHitBy = this.activeStatuses.includes('void') ? 'the void storm' : this.activeStatuses.includes('freezing') ? 'the cold' : 'poison';
@@ -700,8 +704,10 @@ export class Game {
 
   private discoveryHints(biome: Biome): void {
     if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
+    if (biome === 'forest') this.hint('trader', 'A salvager ship is parked somewhere in this forest. It trades data chips for gear you can\'t make; ruins and dungeons hold chips, relics and void pearls.');
+    if (biome === 'marsh') this.hint('pot', 'Marsh food and brewing need a Cooking Pot next to your stove. Brew bases go into a Fermenter and come out as three tonics each.');
     if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Drowned Vaults below hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
-    if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian.');
+    if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian. Argentite ore only melts in a Blast Furnace burning carbon from a Kiln.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
     if (spire) this.hint('spire', 'A Data Spire. Read it [E] to mark a boss lair on your map.');
@@ -713,7 +719,7 @@ export class Game {
 
   updateHud(breathable: boolean, biome: Biome): void {
     this.hud.vitals(this.vitals, breathable);
-    this.hud.setWeight(carryWeight(this.progress), BASE_CARRY);
+    this.hud.setWeight(carryWeight(this.progress), maxCarry(this.progress, this.carryBonus()));
     this.hud.setStatuses(this.timed, this.activeStatuses);
     this.hud.setFoods(this.foods);
     const hotbar = this.hotbarItems();
@@ -764,6 +770,8 @@ export class Game {
     for (const g of this.base.generators()) list.push({ x: g.data.x, z: g.data.z, color: css(P.mint), label: 'O2' });
     for (const p of this.base.ofKind('portal')) if (p.state?.kind === 'portal' && p.state.tag) list.push({ x: p.data.x, z: p.data.z, color: css(P.crystal), label: 'Portal' });
     for (const p of this.pins) list.push({ x: p.x, z: p.z, color: css(P.peach), label: p.label });
+    const trader = this.world.pois.find((rt) => rt.poi.kind === 'trader');
+    if (trader && this.hints.has('trader_met')) list.push({ x: trader.poi.x, z: trader.poi.z, color: css(P.signal), label: 'Salvager' });
     return list;
   }
 
@@ -795,7 +803,7 @@ export class Game {
     }
     if (!has('wyrm')) {
       if (!owns('resonator')) return 'Craft the Resonator from the Leviathan Gland and wear it in the Frost Peaks.';
-      if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), smelt it, add a Precision Lathe (all three extensions: L4). A Thermal Cloak keeps you alive.';
+      if (!this.progress.gear.some((g) => g.id.startsWith('argentite') || g.id.startsWith('frost'))) return 'Frost Peaks: find argentite with the Resonator (Ironite Pick), melt it in a Blast Furnace fed with Kiln carbon, add a Precision Lathe (all three extensions: L4). A Thermal Cloak keeps you alive.';
       return summon('wyrm', 'Find 3 Wyrm Eggs on the peaks (bolts reach it in the air).');
     }
     if (!has('queen')) {
@@ -1180,12 +1188,16 @@ export class Game {
       this.play('pickup');
       return this.hud.message('O2 canister vented into the suit. +60 oxygen.');
     }
-    if (item === 'antitox') {
-      const { poisoned: _cured, ...rest } = this.timed;
-      this.timed = { ...rest, antitox: 120 };
-      this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { antitox: 1 }) };
-      this.play('pickup');
-      return this.hud.message('Antitox applied: poison cured, immune for 2 minutes.');
+    if (isTonic(item)) {
+      const ready = this.tonicReady.get(item) ?? 0;
+      if (this.time < ready) return this.hud.message(`${itemName(item)}: your body needs ${Math.ceil(ready - this.time)} s more before another.`);
+      const r = drink(item, this.timed);
+      this.timed = r.timed;
+      if (r.heal) this.vitals = { ...this.vitals, health: Math.min(this.vitals.maxHealth, this.vitals.health + r.heal) };
+      this.tonicReady.set(item, this.time + TONIC_COOLDOWN);
+      this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
+      this.play('eat');
+      return this.hud.message(`Drank ${itemName(item)}.`);
     }
     if (!isFood(item)) return;
     const r = eat(this.foods, item);
@@ -1225,12 +1237,23 @@ export class Game {
         this.interactions.renderCraft();
       },
       station: (a) => this.interactions.stationAction(a),
+      buy: (offer) => this.trade(buy(this.progress.inventory, offer), `Bought ${itemName(offer.item)} ×${offer.qty}.`),
+      sell: (item) => this.trade(sell(this.progress.inventory, item), `Sold your ${itemName(item)}.`),
     };
+  }
+
+  private trade(r: TradeResult, done: string): void {
+    if (!r.ok) return this.hud.message(r.reason);
+    this.progress = { ...this.progress, inventory: r.inventory };
+    this.play('pickup');
+    this.hud.message(done);
+    this.panels.trader(this.progress.inventory, this.panelActions());
+    this.save();
   }
 
   openInventory(): void {
     this.mouseDown = false;
-    this.panels.inventory(this.progress, carryWeight(this.progress), BASE_CARRY, this.panelActions());
+    this.panels.inventory(this.progress, carryWeight(this.progress), maxCarry(this.progress, this.carryBonus()), this.panelActions());
     this.releasePointer();
   }
 
@@ -1366,6 +1389,11 @@ export class Game {
     if (digit < 0) return;
     const g = this.hotbarItems()[digit];
     if (g) this.toggleEquip(g.uid);
+  }
+
+  /** Extra carry weight from a Burden Tonic. */
+  carryBonus(): number {
+    return (this.timed.unburdened ?? 0) > 0 ? UNBURDENED_CARRY : 0;
   }
 
   /** A point as the surface map sees it: anything underground shows at its dungeon's entrance. */

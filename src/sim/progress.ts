@@ -82,8 +82,15 @@ export function carryWeight(p: Progress): number {
   return inventoryWeight(p.inventory) + p.gear.reduce((w, g) => w + GEAR[g.id].weight, 0);
 }
 
-export function isEncumbered(p: Progress): boolean {
-  return carryWeight(p) > BASE_CARRY;
+export const CARGO_BELT_CARRY = 150;
+
+/** Carry limit: the base, a Cargo Belt, and any temporary bonus (a Burden Tonic). */
+export function maxCarry(p: Progress, bonus = 0): number {
+  return BASE_CARRY + (hasEffect(p, 'carry') ? CARGO_BELT_CARRY : 0) + bonus;
+}
+
+export function isEncumbered(p: Progress, bonus = 0): boolean {
+  return carryWeight(p) > maxCarry(p, bonus);
 }
 
 /** Working (unbroken) equipped gear. */

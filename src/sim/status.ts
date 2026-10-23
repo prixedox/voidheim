@@ -1,6 +1,6 @@
 // Status effects: timed buffs/debuffs plus conditions derived from the environment each frame. Pure.
 
-export type TimedStatus = 'rested' | 'poisoned' | 'wet' | 'antitox';
+export type TimedStatus = 'rested' | 'poisoned' | 'wet' | 'antitox' | 'vigor' | 'frost_ward' | 'unburdened';
 export type DerivedStatus = 'sheltered' | 'cold' | 'freezing' | 'encumbered' | 'void';
 export type StatusId = TimedStatus | DerivedStatus;
 
@@ -8,6 +8,9 @@ export const STATUS_INFO: Record<StatusId, { name: string; icon: string; good: b
   rested: { name: 'Rested', icon: '☾', good: true, text: 'Stamina regen +50 %, skills learn 50 % faster.' },
   sheltered: { name: 'Sheltered', icon: '⌂', good: true, text: 'Under a roof near a lit heater. Stay to become Rested.' },
   antitox: { name: 'Antitox', icon: '✚', good: true, text: 'Immune to poison.' },
+  vigor: { name: 'Vigor', icon: '⚡', good: true, text: 'Stamina regen +60 %.' },
+  frost_ward: { name: 'Frost Ward', icon: '❄', good: true, text: 'Warm without a cloak or heater: no Cold, no Freezing.' },
+  unburdened: { name: 'Unburdened', icon: '⚖', good: true, text: 'Carry weight +150.' },
   poisoned: { name: 'Poisoned', icon: '☣', good: false, text: 'Losing health.' },
   wet: { name: 'Wet', icon: '☂', good: false, text: 'Stamina regen −25 %.' },
   cold: { name: 'Cold', icon: '❄', good: false, text: 'No health regen, stamina regen −40 %. Wear a Thermal Cloak or stand by a heater.' },
@@ -75,6 +78,7 @@ export function effects(timed: Timed, active: DerivedStatus[]): StatusEffects {
   let dps = 0;
   let healthRegenAllowed = true;
   if ((timed.rested ?? 0) > 0) staminaRegenMult *= 1.5;
+  if ((timed.vigor ?? 0) > 0) staminaRegenMult *= 1.6;
   if ((timed.wet ?? 0) > 0) staminaRegenMult *= 0.75;
   if ((timed.poisoned ?? 0) > 0) {
     dps += POISON_DPS;

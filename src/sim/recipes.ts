@@ -5,7 +5,8 @@ import { addGear, findGear, MAX_O2_TANKS, repairGear, replaceGear, type Progress
 
 export type StationKind = 'fabricator' | 'stove' | 'forge';
 export const STATION_NAMES: Record<StationKind, string> = { fabricator: 'Fabricator', stove: 'Stove', forge: 'Crystal Forge' };
-export const STATION_MAX_LEVEL: Record<StationKind, number> = { fabricator: 4, stove: 1, forge: 1 };
+/** The stove's level 2 is a Cooking Pot within reach. */
+export const STATION_MAX_LEVEL: Record<StationKind, number> = { fabricator: 4, stove: 2, forge: 1 };
 /** Level of each station within reach; 0 when none is near. */
 export type StationLevels = Record<StationKind, number>;
 
@@ -60,6 +61,7 @@ export const RECIPES: Recipe[] = [
   gear('duralloy_plate', 'fabricator', 2, { duralloy: 8, hide: 2 }),
   gear('duralloy_greaves', 'fabricator', 2, { duralloy: 6, hide: 2 }),
   tank(1, { duralloy: 4, resin: 4 }, 2),
+  gear('cargo_belt', 'fabricator', 2, { hide: 4, ferrite_bar: 2, grav_coil: 1 }),
   item('o2_canister', 'O2 Canister', 'Restores 60 oxygen instantly (use from inventory).', 'fabricator', 2, { duralloy: 1, oxyfern: 3 }),
   // Fabricator L3 — marsh
   gear('ironite_pick', 'fabricator', 3, { ironite: 8, sporewood: 4 }),
@@ -74,7 +76,6 @@ export const RECIPES: Recipe[] = [
   gear('filter_mask', 'fabricator', 3, { ironite: 2, bog_moss: 10, ooze: 4 }),
   gear('resonator', 'fabricator', 3, { leviathan_gland: 1, ironite: 4 }),
   item('ironite_bolt', 'Ironite Bolts ×10', 'Heavy ammo for the Bolt Caster.', 'fabricator', 3, { ironite: 1, sporewood: 2 }, 10),
-  item('antitox', 'Antitox Gel', 'Cures Poisoned and wards it off for 2 minutes.', 'fabricator', 3, { bog_moss: 3, ooze: 2 }),
   tank(2, { ironite: 6, ooze: 6 }, 3),
   // Fabricator L4 — frost
   gear('argentite_blade', 'fabricator', 4, { argentite: 10, sporewood: 2, frost_pelt: 2 }),
@@ -92,13 +93,26 @@ export const RECIPES: Recipe[] = [
   gear('crystal_helm', 'forge', 1, { crystal: 8, shardback_plate: 4 }),
   gear('crystal_plate', 'forge', 1, { crystal: 14, shardback_plate: 6 }),
   gear('crystal_greaves', 'forge', 1, { crystal: 10, shardback_plate: 5 }),
-  // Stove — meals (raw meat is cooked on the stove top, see stove.ts)
-  item('ration', 'Protein Ration ×2', 'Food: balanced.', 'stove', 1, { seared_protein: 2, glowberry: 4 }, 2),
-  item('stim_gel', 'Stim Gel ×2', 'Food: stamina.', 'stove', 1, { biomass: 3, glowberry: 6 }, 2),
-  item('tuber_mash', 'Tuber Mash ×2', 'Food: health.', 'stove', 1, { tuber: 4, resin: 1 }, 2),
-  item('marsh_stew', 'Marsh Stew ×2', 'Food: strong health + regen.', 'stove', 1, { seared_protein: 2, tuber: 2, ooze: 1 }, 2),
-  item('spore_cake', 'Spore Cake ×2', 'Food: strong stamina.', 'stove', 1, { spore_seed: 4, tuber: 2, glowberry: 4 }, 2),
-  item('crystal_tart', 'Crystal Tart ×2', 'Food: the best there is.', 'stove', 1, { frost_jerky: 2, tuber: 2, crystal: 1 }, 2),
+  // Stove — meals (raw meat cooks on the stove top, see stations.ts). Level 2 needs a Cooking Pot nearby.
+  item('ration', 'Protein Ration ×2', 'Plains food: balanced.', 'stove', 1, { seared_protein: 2, glowberry: 4 }, 2),
+  item('stim_gel', 'Stim Gel ×2', 'Forest food: stamina.', 'stove', 1, { biomass: 3, glowberry: 6 }, 2),
+  item('bean_stew', 'Bean Stew ×2', 'Forest food: health.', 'stove', 1, { violet_bean: 4, seared_protein: 1 }, 2),
+  item('fern_wrap', 'Fern Wrap ×2', 'Forest food: balanced.', 'stove', 1, { oxyfern: 3, sunroot: 2, seared_protein: 1 }, 2),
+  item('tuber_mash', 'Tuber Mash ×2', 'Marsh food: health.', 'stove', 2, { tuber: 4, resin: 1 }, 2),
+  item('spore_cake', 'Spore Cake ×2', 'Marsh food: stamina.', 'stove', 2, { spore_seed: 4, bog_rice: 2, glowberry: 2 }, 2),
+  item('marsh_stew', 'Marsh Stew ×2', 'Marsh food: balanced.', 'stove', 2, { seared_protein: 2, tuber: 2, ooze: 1, bog_rice: 1 }, 2),
+  item('pelt_hotpot', 'Pelt Hotpot ×2', 'Frost food: health.', 'stove', 2, { frost_jerky: 2, tuber: 2, frostcap: 1 }, 2),
+  item('frostcap_soup', 'Frostcap Soup ×2', 'Frost food: stamina.', 'stove', 2, { frostcap: 3, bog_rice: 2 }, 2),
+  item('ember_chili', 'Ember Chili ×2', 'Wastes food: health.', 'stove', 2, { seared_protein: 2, ember_pepper: 2, violet_bean: 2 }, 2),
+  item('void_noodles', 'Void Noodles ×2', 'Wastes food: stamina.', 'stove', 2, { bog_rice: 3, ember_pepper: 1, crystal: 1 }, 2),
+  item('crystal_tart', 'Crystal Tart ×2', 'Wastes food: balanced, the best there is.', 'stove', 2, { frost_jerky: 2, sunroot: 2, crystal: 1 }, 2),
+  // Stove 2 — brew bases. A Fermenter turns each into three tonics.
+  item('base_healing', 'Healing Brew Base', 'Ferments into 3 Healing Tonics.', 'stove', 2, { glowberry: 6, resin: 2, sunroot: 2 }),
+  item('base_vigor', 'Vigor Brew Base', 'Ferments into 3 Vigor Tonics.', 'stove', 2, { spore_seed: 4, violet_bean: 3, glowberry: 2 }),
+  item('base_antitox', 'Antitox Base', 'Ferments into 3 Antitox Gels.', 'stove', 2, { bog_moss: 3, ooze: 2, bog_rice: 2 }),
+  item('base_burden', 'Burden Brew Base', 'Ferments into 3 Burden Tonics.', 'stove', 2, { violet_bean: 4, chitin: 4, sunroot: 2 }),
+  item('base_frost', 'Frost Ward Base', 'Ferments into 3 Frost Ward Tonics.', 'stove', 2, { frost_pelt: 1, frostcap: 3, resin: 2 }),
+  item('base_greater', 'Greater Healing Base', 'Ferments into 3 Greater Healing Tonics.', 'stove', 2, { frostcap: 2, ember_pepper: 2, ooze: 2 }),
 ];
 
 export function findRecipe(id: string): Recipe {
@@ -118,6 +132,7 @@ export type CraftResult = { ok: true; progress: Progress } | { ok: false; reason
 function stationProblem(r: { station: StationKind; level: number }, stations: StationLevels): string | null {
   const have = stations[r.station];
   if (have === 0) return `Needs a ${STATION_NAMES[r.station]} nearby`;
+  if (r.station === 'stove' && have < r.level) return 'Needs a Cooking Pot next to the stove';
   if (have < r.level) return `Needs ${STATION_NAMES[r.station]} level ${r.level} (this one is level ${have})`;
   return null;
 }
