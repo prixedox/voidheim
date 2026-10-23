@@ -4,8 +4,8 @@ Survival on an alien moon of a ringed gas giant, in the browser (Three.js + Type
 
 Your pod crashed. The air is poison: oxygen drains outside an O2 bubble. Five biomes ring the crash site,
 each harder than the last and each ruled by an apex creature. Gather, smelt, forge better gear, eat well,
-build a base that stands up and keeps you warm, find each lair through Signal Relays, summon its Apex at
-its altar with the right offering, and work your way out to the Hive Queen.
+build a sealed, powered habitat, scan everything new for survey data and research better tech, locate each
+Apex lifeform through Signal Relays, hunt it in its territory, and work your way out to the Hive Queen.
 
 ```
 npm install
@@ -34,17 +34,35 @@ npm run build   # static build in dist/
 | Terraformer mode (dig / raise / level / pave) | T, with the Terraformer in hand |
 | Crouch: sneak up for a backstab | Ctrl |
 | Throw a spear (pick it up where it lands) | Middle mouse or G with a spear |
+| Scan with the visor | C |
+| Jetpack (once fitted) | Hold Space in the air |
+| Grapple (once fitted) | R |
 | Pause / settings | Esc |
 
 ## The ladder
 
-| Biome | You find | Apex (offering) | Its drop unlocks |
-|---|---|---|---|
-| Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother (2 Drifter Specimens) | Mandible Pick: mines ferrite + stannite |
-| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder (3 Ancient Spores from nests) | Spore Key: opens the Drowned Vaults |
-| Acid Marsh | Drowned Vault salvage → ironite, fossil bones, acid pools | Bloated Leviathan (6 Fossil Bones) | Resonator: reveals buried argentite |
-| Frost Peaks | argentite, obsidian, frost pelts, wyrm eggs | Frost Wyrm (3 Wyrm Eggs) — flies, so bring bolts | Wyrm Scale: builds the Crystal Forge |
-| Shard Wastes | void crystal, scavenger camps | Hive Queen (5 Shard Totems) | victory |
+| Biome | You find | Apex lifeform | Its sample opens | Its drop |
+|---|---|---|---|---|
+| Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother | tier 1 research | Mandible: the Mandible Pick mines ferrite + stannite |
+| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder | tier 2 | Spore Key: opens the Drowned Vaults |
+| Acid Marsh | Drowned Vault salvage → ironite, acid pools | Bloated Leviathan | tier 3 | Leviathan Gland: the Resonator reveals argentite |
+| Frost Peaks | argentite, obsidian, frost pelts | Frost Wyrm — flies, so bring bolts | tier 4 | Wyrm Scale: builds the Crystal Forge |
+| Shard Wastes | void crystal, scavenger camps | Hive Queen | — | victory |
+
+Each Apex prowls a territory around its den. A Signal Relay in its biome marks the territory on your map with
+a sky beacon; it shows itself when you come within 45 m, and a kill uploads its sample as survey data.
+
+## Research and the suit
+
+- **Survey data**: scan with the visor (C) — every new kind of creature, resource and site pays once.
+  Analyse specimens (creature drops, and relics like ancient spores, fossil bones, wyrm eggs and shard totems)
+  at a **Survey Lab** for more; an Apex sample pays a lot.
+- **Tech tree**: 49 nodes on four branches (weapons, suit, habitat, industry). Every recipe but meals and every
+  build piece is unlocked by research at a powered Survey Lab; tier N nodes need the tier N−1 Apex's sample.
+- **Suit modules** (fitted at a fabricator once researched): Jetpack (hold Space in the air), Grapple (R, up
+  to 20 m), Deep Scanner (twice the range; finds an Apex through hills), Servo Joints (faster sprint, higher
+  jump). Both the jetpack and the grapple run on the suit cell, which recharges, twice as fast in a habitat.
+  Life Support Mk 1–3 add oxygen.
 
 Beyond the wastes the void storm tears at anything that wanders in.
 
@@ -123,7 +141,7 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
   upgrade it to ★4 with a higher-level station.
 - **Combat**: creatures resist or fear damage types, carry up to two stars, and stagger; parries and heavy
   hits stagger them for double damage. Stamina regen pauses briefly after every spend.
-- **Skills**: blades, clubs, spears, ranged, blocking, mining, chopping, running, jumping. They rise with
+- **Skills**: weapon handling only — blades, clubs, spears, ranged, blocking, knives, polearms, axes, fists and sneak. They rise with
   use, learn faster with Morale, and are never lost.
 - **Stations**: the Fabricator gains levels from nearby Tool Rack, Power Coupler and Precision Lathe.
   The Smelter turns ore into ingots on power; the Blast Furnace also needs carbon flux; the Stove cooks meat (and burns it if you

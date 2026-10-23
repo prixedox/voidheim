@@ -34,7 +34,7 @@ export class Building {
       this.ghost = null;
       this.target = null;
     }
-    if (!on) this.g.hud.setBuildBar(false, this.category, this.piece, {}, '');
+    if (!on) this.g.hud.setBuildBar(false, this.category, this.piece, {}, this.g.progress.research, '');
     if (on) {
       this.makeGhost();
       this.g.hint('build', 'Build mode. Pieces need a fabricator within 20 m and must connect to the ground (the ghost turns red when support runs out). Air needs power: Solar Panel + Battery Bank feed an O2 Generator. Seal it in a room — floor plates, walls, a roof, an Airlock — and you breathe free inside.');
@@ -46,21 +46,27 @@ export class Building {
     if (code === 'KeyX') this.dismantle();
     if (code === 'KeyV') this.repair();
     if (code === 'KeyZ' || code === 'KeyC') {
-      const i = CATEGORY_ORDER.indexOf(this.category);
-      this.category = CATEGORY_ORDER[(i + (code === 'KeyC' ? 1 : CATEGORY_ORDER.length - 1)) % CATEGORY_ORDER.length];
-      this.piece = piecesIn(this.category)[0];
+      // Skip categories with nothing researched yet.
+      const open = CATEGORY_ORDER.filter((c) => c === this.category || this.list(c).length > 0);
+      const i = open.indexOf(this.category);
+      this.category = open[(i + (code === 'KeyC' ? 1 : open.length - 1)) % open.length];
+      this.piece = this.list(this.category)[0];
       this.makeGhost();
     }
     const digit = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
-    const list = piecesIn(this.category);
+    const list = this.list(this.category);
     if (digit >= 0 && digit < list.length) {
       this.piece = list[digit];
       this.makeGhost();
     }
   }
 
+  private list(category: PieceCategory): PieceKind[] {
+    return piecesIn(category, this.g.progress.research);
+  }
+
   cycle(dir: number): void {
-    const list = piecesIn(this.category);
+    const list = this.list(this.category);
     this.piece = list[(list.indexOf(this.piece) + dir + list.length) % list.length];
     this.makeGhost();
   }
@@ -112,7 +118,7 @@ export class Building {
     const c = this.problem ? new THREE.Color(P.alarm) : support >= 0.99 ? new THREE.Color(P.glacier) : new THREE.Color(P.sun).lerp(new THREE.Color(P.mint), support);
     this.mat.color.copy(c);
     const def = PIECES[this.piece];
-    g.hud.setBuildBar(true, this.category, this.piece, g.progress.inventory,
+    g.hud.setBuildBar(true, this.category, this.piece, g.progress.inventory, g.progress.research,
       `${def.description} · support ${Math.round(support * 100)}%${this.problem ? ` · ${this.problem}` : ''} · R rotate · X dismantle · V repair`);
   }
 

@@ -1,8 +1,8 @@
-// What [E] does: pick up, loot, read spires, summon bosses, feed drifters, use stations, sleep, ride, teleport.
-import { add, canAfford, count, formatCost, itemName, merge, pay, type Item } from '../sim/items';
+// What [E] does: pick up, loot, read relays, feed animals, use stations, research at the Lab, sleep, ride, teleport.
+import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
 import { recoverCache, type DeathCache } from '../sim/death';
-import { BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
+import { BOSS_INFO } from '../sim/bosses';
 import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
@@ -34,7 +34,6 @@ export type Target =
   | { kind: 'chest'; room: number }
   | { kind: 'trader'; rt: PoiRuntime }
   | { kind: 'spire'; rt: PoiRuntime }
-  | { kind: 'altar'; boss: BossId }
   | { kind: 'beast'; e: Enemy }
   | { kind: 'piece'; piece: BuiltPiece }
   | { kind: 'pod' };
@@ -66,7 +65,6 @@ export class Interactions {
       if (rt.entrance && (rt.poi.kind !== 'vault' || g.worldState.vaults.includes(rt.poi.id))) consider(rt.entrance.x, rt.entrance.z, { kind: 'enter', rt }, 2.8);
     }
     for (const t of g.dungeons.targets()) consider(t.x, t.z, t.kind === 'exit' ? { kind: 'exit' } : { kind: 'chest', room: t.room }, t.kind === 'exit' ? 3 : INTERACT_RANGE);
-    for (const b of BOSS_IDS) consider(g.world.lairs[b].x, g.world.lairs[b].z, { kind: 'altar', boss: b }, 3.2);
     for (const e of g.enemies.list) if (e.def.tame) consider(e.x, e.z, { kind: 'beast', e }, INTERACT_RANGE + e.def.radius);
     for (const p of g.base.pieces) {
       const k = p.data.kind;
@@ -93,9 +91,6 @@ export class Interactions {
       case 'chest': return 'Open chest';
       case 'trader': return 'Trade with the salvager';
       case 'spire': return 'Read Signal Relay';
-      case 'altar':
-        if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
-        return this.g.worldState.summoned.includes(t.boss) ? `Summon the ${BOSS_INFO[t.boss].name} again` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
       case 'beast': {
         const { e } = t;
         const tame = e.def.tame as { food: Item; feeds: number };
@@ -146,7 +141,6 @@ export class Interactions {
         return g.releasePointer();
       }
       case 'spire': return this.readSpire(t.rt.poi);
-      case 'altar': return this.offer(t.boss);
       case 'beast': {
         const e = t.e;
         g.gesture();
@@ -203,28 +197,9 @@ export class Interactions {
     if (g.worldState.revealed.includes(boss)) return g.hud.message(`The relay repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
     g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
     g.updateBeacons();
-    g.hud.showBanner(`LAIR REVEALED: ${BOSS_INFO[boss].name.toUpperCase()}`);
-    g.hud.message('Marked on your map and compass; look for the beacon.');
+    g.hud.showBanner(`APEX LOCATED: ${BOSS_INFO[boss].name.toUpperCase()}`);
+    g.hud.message('Its territory is marked on your map and compass; look for the beacon.');
     g.play('portal');
-    g.save();
-  }
-
-  private offer(boss: BossId): void {
-    const g = this.g;
-    const info = BOSS_INFO[boss];
-    if (g.bossesDefeated.includes(boss)) return g.hud.message(`The ${info.name} is dead. The altar is cold.`);
-    if (g.enemies.boss()) return g.hud.message('Something is already awake. Deal with it first.');
-    if (!g.worldState.summoned.includes(boss)) {
-      if (!canAfford(g.progress.inventory, info.offering)) return g.hud.message(`The altar wants ${formatCost(info.offering)}.`);
-      g.progress = { ...g.progress, inventory: pay(g.progress.inventory, info.offering) };
-      g.worldState = { ...g.worldState, summoned: [...g.worldState.summoned, boss] };
-    }
-    if (!g.worldState.revealed.includes(boss)) {
-      g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
-      g.updateBeacons();
-    }
-    g.enemies.summon(boss, g.world.lairs[boss], { event: () => g.play('boss') });
-    g.hud.showBanner(info.name.toUpperCase());
     g.save();
   }
 
@@ -253,6 +228,10 @@ export class Interactions {
     if (k === 'sled') return g.mount(p);
     if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.keys.has('ShiftLeft')) return this.teleport(p);
     if (CRAFT_PIECES.includes(k)) return this.openCraft();
+    if (k === 'lab') {
+      if (!p.powered) return g.hud.message('The Survey Lab needs power (1 kW).');
+      return g.openResearch();
+    }
     g.openStation = p;
     g.mouseDown = false;
     this.renderStation();

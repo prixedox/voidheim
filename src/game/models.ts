@@ -655,6 +655,17 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.05), pieceMats.screen, 0, 1.1, 0.4));
       g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 5), pieceMats.stripe, 0.5, 1.4, -0.4));
       break;
+    case 'lab': {
+      // A bench with a sample chamber and a holo-screen; the screen lights while powered.
+      g.add(mesh(new THREE.BoxGeometry(1.4, 0.9, 0.8), pieceMats.dark, 0, 0.45, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 12), pieceMats.glass, -0.4, 1.15, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12), pieceMats.frame, -0.4, 0.92, 0));
+      const screen = mesh(new THREE.BoxGeometry(0.7, 0.45, 0.03), pieceMats.screen, 0.3, 1.35, -0.2);
+      screen.name = PIECE_PART.lit;
+      screen.rotation.x = -0.25;
+      g.add(screen);
+      break;
+    }
     case 'tool_rack':
       g.add(mesh(new THREE.BoxGeometry(1.2, 1.4, 0.15), pieceMats.timber, 0, 0.7, 0));
       for (let i = 0; i < 3; i++) g.add(mesh(new THREE.BoxGeometry(0.08, 0.8, 0.08), pieceMats.dark, -0.4 + i * 0.4, 0.9, 0.12));
@@ -797,7 +808,7 @@ export function makeBeam(color: number, height = 220): THREE.Mesh {
   return beam;
 }
 
-/** Boss altar: a ring of bone ribs around a plinth where the offering goes. */
+/** An Apex den: a ring of bone ribs around a plinth at the heart of its territory, with its sky beacon. */
 export function makeAltar(color: number): { root: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
   const bone = std(P.bone, { ...ROCK });

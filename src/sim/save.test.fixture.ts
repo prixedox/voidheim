@@ -2,6 +2,7 @@
 import { SAVE_VERSION, type SaveData } from './save';
 import { encodeExplored, newExplored } from './explore';
 import { newSkills } from './skills';
+import { START_TECH } from './research';
 
 const good: SaveData = {
   version: SAVE_VERSION,
@@ -13,6 +14,8 @@ const good: SaveData = {
     equipped: { hand: 1, chest: 2 },
     o2Tanks: 1,
     nextUid: 3,
+    modules: ['jetpack'],
+    research: { data: 12, unlocked: [...START_TECH, 'bolt_caster'], scanned: ['creature:skitter', 'node:rock'] },
   },
   skills: { ...newSkills(), blades: 12.5 },
   pieces: [
@@ -31,7 +34,7 @@ const good: SaveData = {
   foods: [{ item: 'ration', remaining: 120 }],
   explored: encodeExplored(newExplored()),
   stats: { deaths: 1, kills: 4, crafted: 2 },
-  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], summoned: ['elder'], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40] },
+  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40] },
   tamed: [{ kind: 'drifter', x: 3, z: 4, saddled: false, stars: 1, fed: 100 }, { kind: 'tusker', x: 5, z: 4, saddled: true, stars: 0, fed: 0 }],
   pins: [{ x: 10, z: 20, label: 'iron' }],
   hints: ['start'],

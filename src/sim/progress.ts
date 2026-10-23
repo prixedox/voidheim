@@ -1,8 +1,20 @@
-// The player's belongings: stackable inventory, gear instances, what is equipped, suit O2 tanks. Pure.
+// The player's belongings: stackable inventory, gear instances, what is equipped, the suit's life support
+// tanks and modules, and research. Pure.
 import { inventoryWeight, type Inventory } from './items';
 import {
   GEAR, isBroken, maxDurability, newGear, scaledArmor, SLOTS, type GearEffect, type GearId, type GearInstance, type Slot,
 } from './gear';
+import { newResearch, type Research } from './research';
+
+/** Suit modules, fitted at a fabricator once researched. */
+export const SUIT_MODULES = {
+  jetpack: { name: 'Jetpack', description: 'Hold Space in the air to thrust upward. Uses suit energy.' },
+  grapple: { name: 'Grapple', description: 'R pulls you to the ground or structure you aim at, up to 20 m. Uses suit energy.' },
+  deep_scanner: { name: 'Deep Scanner', description: 'The visor (C) scans twice as far and tracks Apex lifeforms through terrain.' },
+  servo: { name: 'Servo Joints', description: 'Sprint 10 % faster, jump 15 % higher, sprinting tires you less.' },
+} as const;
+export type SuitModule = keyof typeof SUIT_MODULES;
+export const SUIT_MODULE_IDS = Object.keys(SUIT_MODULES) as SuitModule[];
 
 export const MAX_O2_TANKS = 3;
 export const O2_PER_TANK = 50;
@@ -13,12 +25,19 @@ export interface Progress {
   gear: GearInstance[];
   /** Slot → uid of the equipped gear instance. */
   equipped: Partial<Record<Slot, number>>;
+  /** Life support tiers fitted (each +50 max oxygen). */
   o2Tanks: number;
   nextUid: number;
+  modules: SuitModule[];
+  research: Research;
 }
 
 export function newProgress(): Progress {
-  return { inventory: {}, gear: [newGear(1, 'multitool')], equipped: { hand: 1 }, o2Tanks: 0, nextUid: 2 };
+  return { inventory: {}, gear: [newGear(1, 'multitool')], equipped: { hand: 1 }, o2Tanks: 0, nextUid: 2, modules: [], research: newResearch() };
+}
+
+export function hasModule(p: Progress, m: SuitModule): boolean {
+  return p.modules.includes(m);
 }
 
 export function addGear(p: Progress, id: GearId, quality = 1): Progress {

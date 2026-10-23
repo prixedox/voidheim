@@ -1,8 +1,13 @@
-// Modal panels: inventory & equipment, crafting (craft / upgrade / repair), stations, chest, skills.
+// Modal panels: inventory & equipment, crafting (craft / upgrade / repair), stations, chest, skills, research.
 // Each render takes plain state plus callbacks; the game re-renders after every action.
 import { count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
 import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
-import { armorSet, isEquipped, SET_BONUS, type Progress } from '../sim/progress';
+import { armorSet, isEquipped, SET_BONUS, SUIT_MODULES, type Progress } from '../sim/progress';
+import {
+  BRANCH_NAMES, recipeUnlocked, researchProblem, specimenValue, TECH_IDS, TECH_NODES, type Branch, type TechId,
+} from '../sim/research';
+import type { BossId } from '../sim/bosses';
+import { PIECES } from '../sim/build';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
 import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
@@ -14,7 +19,7 @@ import {
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
 
-export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader';
+export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader' | 'research';
 export type CraftTab = 'craft' | 'upgrade' | 'repair';
 
 export interface PanelActions {
@@ -27,6 +32,9 @@ export interface PanelActions {
   station(action: StationAction): void;
   buy(offer: Offer): void;
   sell(item: Item): void;
+  research(id: TechId): void;
+  analyse(item: Item): void;
+  setResearchTab(branch: Branch): void;
 }
 
 export type StationAction =
@@ -154,11 +162,16 @@ export class Panels {
       this.tabs.append(b);
     }
     if (tab === 'craft') {
+      let unresearched = 0;
       for (const r of RECIPES) {
         const have = stations[r.station];
         if (have === 0) continue;
+        if (!recipeUnlocked(p.research, r.id)) {
+          unresearched++;
+          continue;
+        }
         const locked = have < r.level;
-        const owned = r.output.kind === 'o2tank' && p.o2Tanks >= r.output.tank;
+        const owned = (r.output.kind === 'o2tank' && p.o2Tanks >= r.output.tank) || (r.output.kind === 'module' && p.modules.includes(r.output.module));
         const b = document.createElement('button');
         b.className = 'recipe';
         b.disabled = locked || owned;
@@ -166,6 +179,7 @@ export class Panels {
         b.addEventListener('click', () => a.craft(r.id));
         this.body.append(b);
       }
+      if (unresearched) this.body.append(row(`<span class="hint">${unresearched} more recipes here wait for research at a Survey Lab.</span>`));
       return;
     }
     if (tab === 'upgrade') {
@@ -299,6 +313,35 @@ export class Panels {
       case 'sled':
         throw new Error('The sled has no panel; mount it with E');
     }
+  }
+
+  // ---------- research ----------
+
+  /** The Survey Lab: the tech tree, one branch at a time, and specimens to analyse for more data. */
+  research(p: Progress, apexSampled: BossId[], tab: Branch, a: PanelActions): void {
+    const r = p.research;
+    this.show('research', `Survey Lab — ${r.data} data`, 'E or Esc to close · scan (C) new things for data · Apex samples open each tier');
+    for (const b of Object.keys(BRANCH_NAMES) as Branch[]) {
+      const btn = button(BRANCH_NAMES[b], () => a.setResearchTab(b));
+      if (b === tab) btn.className = 'active';
+      this.tabs.append(btn);
+    }
+    const nodes = TECH_IDS.filter((id) => TECH_NODES[id].branch === tab).sort((x, y) => TECH_NODES[x].tier - TECH_NODES[y].tier);
+    for (const id of nodes) {
+      const node = TECH_NODES[id];
+      const done = r.unlocked.includes(id);
+      const problem = done ? null : researchProblem(r, id, apexSampled);
+      const unlocks = [
+        ...node.recipes.map((rid) => RECIPES.find((x) => x.id === rid)?.name ?? (rid in SUIT_MODULES ? SUIT_MODULES[rid as keyof typeof SUIT_MODULES].name : rid)),
+        ...node.pieces.map((k) => PIECES[k].name),
+      ].join(', ');
+      const status = done ? '<b class="done">researched</b>' : problem ? `<small class="warn">${problem}</small>` : `<small class="hint">${node.cost} data</small>`;
+      this.body.append(row(`<b>${node.name}</b> <small class="hint">T${node.tier}</small> ${status}<br><small class="hint">${unlocks}</small>`, ...(done ? [] : [button('Research', () => a.research(id), problem !== null)])));
+    }
+    const specimens = (Object.keys(p.inventory) as Item[]).filter((i) => count(p.inventory, i) > 0 && specimenValue(i) !== null);
+    this.body.append(heading('Analyse specimens'));
+    if (specimens.length === 0) this.body.append(row('<span class="hint">Creatures sometimes drop specimens; relics from nests, vaults, peaks and camps work too.</span>'));
+    for (const item of specimens) this.body.append(row(`${ITEMS[item].name} ×${count(p.inventory, item)}`, button(`Analyse (+${specimenValue(item)})`, () => a.analyse(item))));
   }
 
   // ---------- trader ----------

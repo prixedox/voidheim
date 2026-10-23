@@ -213,3 +213,11 @@ b.burnt { color: var(--hp); }
 .panel h2::before { content: '▸ '; color: var(--accent2); }
 #banner { text-shadow: 0 0 18px rgba(255, 159, 28, 0.55); }
 #crosshair { color: rgba(63, 245, 192, 0.8); text-shadow: 0 0 6px rgba(63, 245, 192, 0.6); }
+
+.en > div { background-color: #6fd8ff; }
+.bar[hidden] { display: none; }
+/* The visor sweep: one bright line running down the glass. */
+#scanline { position: absolute; left: 0; right: 0; top: 0; height: 3px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(63, 245, 192, 0.9), transparent); box-shadow: 0 0 18px rgba(63, 245, 192, 0.8); }
+#scanline.sweep { animation: sweep 0.6s ease-out; }
+@keyframes sweep { 0% { top: 0; opacity: 1; } 100% { top: 100%; opacity: 0; } }
