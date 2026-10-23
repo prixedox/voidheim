@@ -128,17 +128,21 @@ material tabs and the existing repair mode — no off-grid rotation or piece sea
 - [x] **5.5 Building tools.** Snap points beyond the grid (free rotation, beam-to-beam snapping),
   repair mode, and a build-piece search in the hammer menu.
 
-## Phase 6 — Creatures, events and combat (v3.5)
+## Phase 6 — Creatures, events and combat (v3.5) — shipped as v3.4
 
-- [ ] **6.1 Bestiary to about 35.** Per biome at least: a weak common, a pack hunter, a tough elite,
+Deviations: new creatures reuse the existing rigs with new sizes and tints; mounts don't carry cargo; there is
+no stealth meter on screen (the status line says "crouched"); weapon "secondary attacks" are the heavy
+attacks (spear throw, axe cleave, atgeir sweep).
+
+- [x] **6.1 Bestiary to about 35.** Per biome at least: a weak common, a pack hunter, a tough elite,
   a ranged foe, a passive animal; night-only variants; 1–3 star versions (already supported).
-- [ ] **6.2 Event variety.** ~12 raid types tied to bosses beaten (swarm of skitters, spore cloud,
+- [x] **6.2 Event variety.** ~12 raid types tied to bosses beaten (swarm of skitters, spore cloud,
   stalker pack, husk army, frost storm with ice stalkers, scavenger siege with ladders and rams).
-- [ ] **6.3 Mounts.** A tameable large grazer per later biome with a saddle: rideable, carries cargo.
-- [ ] **6.4 Weapon classes.** Knives (fast, backstab bonus), atgeir-style polearm (sweep),
+- [x] **6.3 Mounts.** A tameable large grazer per later biome with a saddle: rideable, carries cargo.
+- [x] **6.4 Weapon classes.** Knives (fast, backstab bonus), atgeir-style polearm (sweep),
   two-handed axe, crossbow, throwing spear, fists; weapon-specific secondary attacks like Valheim.
-- [ ] **6.5 Capes and set bonuses.** Capes per biome (frost, poison, speed); armour set bonuses.
-- [ ] **6.6 Sneak and backstab.** Crouch, a stealth meter, sleeping creatures, ×3 backstab damage.
+- [x] **6.5 Capes and set bonuses.** Capes per biome (frost, poison, speed); armour set bonuses.
+- [x] **6.6 Sneak and backstab.** Crouch, a stealth meter, sleeping creatures, ×3 backstab damage.
 
 ## Phase 7 — Presentation and polish (v3.6)
 

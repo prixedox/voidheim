@@ -2,7 +2,7 @@
 // Each render takes plain state plus callbacks; the game re-renders after every action.
 import { blocksTeleport, count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
 import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
-import { isEquipped, type Progress } from '../sim/progress';
+import { armorSet, isEquipped, SET_BONUS, type Progress } from '../sim/progress';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
 import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
@@ -43,7 +43,7 @@ export type StationAction =
   | { kind: 'turret_load'; item: Item }
   | { kind: 'portal_tag'; tag: string };
 
-const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', utility: 'Utility' };
+const SLOT_NAMES: Record<Slot, string> = { hand: 'Hand', offhand: 'Off hand', head: 'Head', chest: 'Chest', legs: 'Legs', back: 'Cape', utility: 'Utility' };
 
 function button(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
   const b = document.createElement('button');
@@ -123,7 +123,10 @@ export class Panels {
       if (g) cell.addEventListener('click', () => a.toggleEquip(g.uid));
       equip.append(cell);
     }
-    this.body.append(heading('Equipped'), equip, heading('Gear'));
+    const set = armorSet(p);
+    this.body.append(heading('Equipped'), equip);
+    if (set) this.body.append(row(`<b class="done">${SET_BONUS[set].text}</b>`));
+    this.body.append(heading('Gear'));
     const unequipped = p.gear.filter((g) => !isEquipped(p, g.uid));
     if (unequipped.length === 0) this.body.append(row('<span class="hint">Nothing else carried.</span>'));
     for (const g of unequipped) this.body.append(row(gearLine(g), button('Equip', () => a.toggleEquip(g.uid))));

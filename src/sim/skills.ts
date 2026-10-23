@@ -10,6 +10,11 @@ export const SKILLS = {
   chopping: 'Chopping',
   running: 'Running',
   jumping: 'Jumping',
+  knives: 'Knives',
+  polearms: 'Polearms',
+  axes: 'Axes',
+  fists: 'Fists',
+  sneak: 'Sneak',
 } as const;
 
 export type SkillId = keyof typeof SKILLS;

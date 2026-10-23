@@ -24,6 +24,13 @@ const ATTACK_COOLDOWN = 1.4;
 /** Visible lunge before a normal bite lands — the dodge/block window. */
 const WINDUP = 0.45;
 const AGGRO_RANGE = 28;
+/** How close you can come, unseen, before a creature hears you (scaled down by crouching). */
+const HEARING = 6;
+const SLEEP_HEARING = 3;
+/** What each ranged creature spits or throws (default: spores). */
+const PROJECTILE_OF: Partial<Record<CreatureKind, ProjectileKind>> = {
+  scavenger: 'rock', dart_wasp: 'bolt', bog_spitter: 'acid', frost_wasp: 'ice', shard_wasp: 'bolt',
+};
 /** A miniboss stops calling help once this many of its summons are around it. */
 const MAX_SUMMONED = 6;
 const SLAM_INK: Partial<Record<CreatureKind, number>> = { warden: P.magenta, sentinel: P.acid, matriarch: P.ice, tyrant: P.crystal };
@@ -37,7 +44,6 @@ const GUARD_TRIGGER = 35;
 const GUARD_COOLDOWN = 240;
 const NEST_RANGE = 35;
 const NEST_EVERY = 18;
-const TAME_FEEDS = 4;
 const BREED_EVERY = 600;
 const MAX_TAMED = 12;
 
@@ -89,6 +95,13 @@ export interface Enemy {
   animator: Animator | null;
   /** Ground speed last step (m/s), for picking walk, run or idle. */
   moved: number;
+  /** Has noticed the player. Unaware creatures take backstab damage. */
+  alert: boolean;
+  /** Dozing guards stand still until something wakes them. */
+  asleep: boolean;
+  /** A tamed mount wearing a saddle can be ridden. */
+  saddled: boolean;
+  ridden: boolean;
   /** World time of the last animation update. */
   lastTime?: number;
 }
@@ -111,6 +124,8 @@ export interface EnemyContext {
   playerAlive: boolean;
   /** Player is sneaking/still; taming only progresses when calm. */
   playerCalm: boolean;
+  /** Multiplies the distance creatures notice the player from: 1 normally, much less crouched. */
+  stealth: number;
   isBreathable: (x: number, z: number) => boolean;
   resolveCollision: (x: number, z: number, radius: number, feetY: number) => { x: number; z: number };
   pieceNear: (x: number, z: number, range: number) => BuiltPiece | null;
@@ -135,6 +150,8 @@ interface Projectile {
   cloud: boolean;
   /** Pierce through to the skill that fired it (player bolts). */
   onHit?: (e: Enemy) => void;
+  /** Wherever it stops — a creature, the ground, or the end of its flight (thrown spears land here). */
+  onEnd?: (at: THREE.Vector3) => void;
 }
 
 interface Cloud {
@@ -167,6 +184,8 @@ export class Enemies {
   spawnGuard(kind: CreatureKind, x: number, z: number, stars: number, key: string): Enemy {
     const e = this.add(kind, x, z, null, stars);
     e.dungeonGuard = key;
+    // Guards doze at their posts: sneak in for a backstab.
+    e.asleep = kind !== 'blob';
     return e;
   }
 
@@ -182,7 +201,8 @@ export class Enemies {
   update(ctx: EnemyContext, pois: { poi: Poi; alive: boolean }[]): void {
     this.spawn(ctx);
     this.spawnAtPois(ctx, pois);
-    for (const e of [...this.list]) this.step(e, ctx);
+    // A ridden mount goes where the rider steers it (Game.updateMount), not where it would wander.
+    for (const e of [...this.list]) if (!e.ridden) this.step(e, ctx);
     const underground = inPocket(ctx.player.x);
     for (const e of [...this.list]) {
       if (e.tamed || (e.dungeonGuard !== null && underground)) continue;
@@ -214,6 +234,8 @@ export class Enemies {
     }
     e.hp -= dealt;
     e.hitPulse = 0.18;
+    e.alert = true;
+    e.asleep = false;
     if (e.hp > 0 && e.windup === null) e.animator?.play('hit');
     if (e.kind === 'drifter' && !e.tamed) e.fleeing = 6;
     e.stagger += staggerAmount(raw) * stagger;
@@ -253,17 +275,19 @@ export class Enemies {
       const d = 34 + Math.random() * 6;
       const e = this.add(roster[i % roster.length], center.x + Math.cos(spread) * d, center.z + Math.sin(spread) * d, null, rollStars(Math.random, true));
       e.raidTarget = { ...center };
+      e.alert = true;
     }
   }
 
   /** Fire a player projectile. */
-  fire(kind: ProjectileKind, from: THREE.Vector3, dir: THREE.Vector3, speed: number, damage: Damage, onHit: (e: Enemy) => void): void {
-    this.addProjectile({ kind, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(speed), damage, fromPlayer: true, by: 'you', life: 3, gravity: 4, homing: false, cloud: false, onHit });
+  fire(kind: ProjectileKind, from: THREE.Vector3, dir: THREE.Vector3, speed: number, damage: Damage, onHit: (e: Enemy) => void, onEnd?: (at: THREE.Vector3) => void): void {
+    this.addProjectile({ kind, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(speed), damage, fromPlayer: true, by: 'you', life: 3, gravity: 4, homing: false, cloud: false, onHit, onEnd });
   }
 
-  /** Feed a wild drifter. Returns 'tamed' when this feeding finished the job. */
+  /** Feed a tameable creature its food. Returns 'tamed' when this feeding finished the job. */
   feed(e: Enemy, ctx: Pick<EnemyContext, 'event'>): 'fed' | 'tamed' | 'scared' | 'full' {
-    if (e.kind !== 'drifter') throw new Error(`feed: ${e.kind} can't be tamed`);
+    const tame = e.def.tame;
+    if (!tame) throw new Error(`feed: ${e.kind} can't be tamed`);
     if (e.fleeing > 0) return 'scared';
     if (e.tamed) {
       if (e.fed > BREED_EVERY / 2) return 'full';
@@ -272,7 +296,7 @@ export class Enemies {
     }
     e.tameness += 1;
     e.fed = BREED_EVERY;
-    if (e.tameness < TAME_FEEDS) return 'fed';
+    if (e.tameness < tame.feeds) return 'fed';
     e.tamed = true;
     ctx.event('tamed', e);
     return 'tamed';
@@ -280,15 +304,16 @@ export class Enemies {
 
   restoreTamed(list: TamedAnimal[]): void {
     for (const t of list) {
-      const e = this.add('drifter', t.x, t.z, null, t.stars);
+      const e = this.add(t.kind, t.x, t.z, null, t.stars);
       e.tamed = true;
-      e.tameness = TAME_FEEDS;
+      e.tameness = e.def.tame?.feeds ?? 0;
       e.fed = t.fed;
+      e.saddled = t.saddled;
     }
   }
 
   saveTamed(): TamedAnimal[] {
-    return this.tamed().map((e) => ({ x: e.x, z: e.z, stars: e.stars, fed: Math.max(0, e.fed) }));
+    return this.tamed().map((e) => ({ kind: e.kind, x: e.x, z: e.z, saddled: e.saddled, stars: e.stars, fed: Math.max(0, e.fed) }));
   }
 
   // ---------- spawning ----------
@@ -358,6 +383,7 @@ export class Enemies {
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
       stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
+      alert: boss !== null, asleep: false, saddled: false, ridden: false,
     };
     this.list.push(e);
     this.place(e, 0);
@@ -418,7 +444,10 @@ export class Enemies {
         ruin_wastes: ['scavenger', 'brute'],
       };
       const key = poi.kind === 'ruin' ? `ruin_${poi.biome}` : poi.kind;
-      for (const kind of roster[key] ?? []) this.add(kind, poi.x + (Math.random() - 0.5) * 5, poi.z + (Math.random() - 0.5) * 5, null, rollStars(Math.random, this.world.isNight(ctx.time)));
+      for (const kind of roster[key] ?? []) {
+        const guard = this.add(kind, poi.x + (Math.random() - 0.5) * 5, poi.z + (Math.random() - 0.5) * 5, null, rollStars(Math.random, this.world.isNight(ctx.time)));
+        guard.asleep = true;
+      }
     }
   }
 
@@ -447,7 +476,18 @@ export class Enemies {
     let dirZ = 0;
     let speed = def.speed;
     const hostile = def.behaviour !== 'passive' && !e.tamed;
-    const chasing = hostile && ctx.playerAlive && (dist < AGGRO_RANGE * (1 + e.stars * 0.2) || (e.boss !== null && dist < BOSS_LEASH_RANGE));
+    // Noticing: crouching shrinks the distance a creature notices you from; a dozing one only wakes up close.
+    const aggro = AGGRO_RANGE * (1 + e.stars * 0.2);
+    // Awake creatures see you in front of them; behind them they only hear you.
+    const facing = e.obj.rotation.y;
+    const behind = Math.cos(Math.atan2(dx, dz) - facing) < 0.5;
+    const notice = (e.asleep ? SLEEP_HEARING : behind ? HEARING : aggro) * ctx.stealth;
+    if (hostile && ctx.playerAlive && dist < notice) {
+      e.alert = true;
+      e.asleep = false;
+    }
+    if (e.alert && e.boss === null && dist > aggro * 1.5) e.alert = false;
+    const chasing = hostile && ctx.playerAlive && e.alert && (dist < aggro || (e.boss !== null && dist < BOSS_LEASH_RANGE));
     if (def.behaviour === 'passive' || e.tamed) {
       if (e.fleeing > 0) {
         dirX = -dx / (dist || 1);
@@ -476,7 +516,8 @@ export class Enemies {
         e.rangedCd -= ctx.dt;
         if (e.rangedCd <= 0 && dist < 32) {
           e.rangedCd = def.ranged.every;
-          this.shootAt(e, ctx, def.ranged.damage, def.ranged.speed, e.kind === 'scavenger' ? 'rock' : 'spore', e.kind === 'scavenger' ? 6 : 2);
+          const shot = PROJECTILE_OF[e.kind] ?? 'spore';
+          this.shootAt(e, ctx, def.ranged.damage, def.ranged.speed, shot, shot === 'rock' ? 6 : 2);
         }
       }
       if (inReach) speed = 0;
@@ -493,7 +534,7 @@ export class Enemies {
       dirZ = Math.sin(e.wander);
       speed *= 0.35;
     }
-    if (e.windup !== null || e.special) speed = 0;
+    if (e.windup !== null || e.special || e.asleep) speed = 0;
     if (this.world.inAcid(e.x, e.z) && def.aquatic === undefined) speed *= 0.6;
 
     const wantX = e.x + dirX * speed * ctx.dt;
@@ -565,13 +606,13 @@ export class Enemies {
     if (e.fed <= 0) return;
     e.breedCd -= ctx.dt;
     if (e.breedCd > 0 || this.tamed().length >= MAX_TAMED) return;
-    const mate = this.tamed().find((o) => o !== e && o.fed > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 8);
+    const mate = this.tamed().find((o) => o !== e && o.kind === e.kind && o.fed > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 8);
     if (!mate) return;
     e.breedCd = BREED_EVERY;
     mate.breedCd = BREED_EVERY;
-    const baby = this.add('drifter', e.x + 1, e.z + 1, null, 0);
+    const baby = this.add(e.kind, e.x + 1, e.z + 1, null, 0);
     baby.tamed = true;
-    baby.tameness = TAME_FEEDS;
+    baby.tameness = e.def.tame?.feeds ?? 0;
     ctx.event('born', baby);
   }
 
@@ -618,6 +659,7 @@ export class Enemies {
           p.pos.y > this.world.height(e.x, e.z) + e.lift - 0.3 && p.pos.y < this.world.height(e.x, e.z) + e.lift + e.def.height + 0.5);
         if (hit) {
           p.onHit?.(hit);
+          p.onEnd?.(p.pos);
           this.removeProjectile(p);
           continue;
         }
@@ -629,6 +671,7 @@ export class Enemies {
       }
       if (p.pos.y < ground || p.life <= 0) {
         if (p.cloud) this.addCloud(p.pos.x, p.pos.z, 3, 5);
+        p.onEnd?.(p.pos);
         this.removeProjectile(p);
       }
     }

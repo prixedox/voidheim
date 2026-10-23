@@ -32,6 +32,8 @@ npm run build   # static build in dist/
 | Medkit | Q |
 | Build mode | B, then wheel piece, Z/C category, R rotate, LMB place, X dismantle, V repair |
 | Terraformer mode (dig / raise / level / pave) | T, with the Terraformer in hand |
+| Crouch: sneak up for a backstab | Ctrl |
+| Throw a spear (pick it up where it lands) | Middle mouse or G with a spear |
 | Pause / settings | Esc |
 
 ## The ladder
@@ -45,6 +47,22 @@ npm run build   # static build in dist/
 | Shard Wastes | void crystal, scavenger camps | Hive Queen (5 Shard Totems) | victory |
 
 Beyond the wastes the void storm tears at anything that wanders in.
+
+## Creatures, mounts and combat
+
+- **About 36 creatures**: every biome has grazers, pack hunters (nightfangs, spore wolves, swamp and dune
+  raptors), ranged wasps and spitters, and elites (thornfang, glacier stego, void rex), with nastier mixes at
+  night. Twelve named **raids** unlock as bosses fall.
+- **Mounts**: tame a Bog Strider (tubers), Tusker (frostcap) or Dune Runner (ember peppers) by feeding it while
+  it's calm, put a Saddle on it, and ride (W/S, A/D, E to get off).
+- **Weapons**: knives (fast, 6× backstab), the Duralloy Battleaxe (cleaves all around, fells trees), the
+  Ironite Atgeir (sweeps a full circle), the Ironite Crossbow, Shock Knuckles, and spears you can throw
+  (heavy attack; pick them up where they land).
+- **Capes** go in their own slot: hide (+5 % speed), spore (no fumes), pelt (no freezing), shard (+30 % stamina
+  regen). A **full armour set** adds a bonus (shown in the inventory).
+- **Sneaking**: Ctrl crouches. Creatures see you in front from far off, but only hear you close behind them —
+  much closer when you crouch — and dungeon and ruin guards doze until something wakes them. Hit a creature
+  that hasn't noticed you for a **backstab** (3×, knives 6×).
 
 ## Building
 

@@ -96,7 +96,14 @@ export const ARMOR_TINT: Record<string, number> = {
 
 // ---------- gear ----------
 
-const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' }>> = {
+const GEAR_LOOK: Partial<Record<GearId, { color: number; glow?: boolean; shape: 'blade' | 'club' | 'spear' | 'pick' | 'axe' | 'caster' | 'tool' | 'knife' | 'battleaxe' | 'polearm' | 'fist' }>> = {
+  chitin_knife: { color: P.bone, shape: 'knife' },
+  duralloy_knife: { color: P.ochre, shape: 'knife' },
+  argentite_knife: { color: P.ice, glow: true, shape: 'knife' },
+  duralloy_battleaxe: { color: P.ochre, shape: 'battleaxe' },
+  ironite_atgeir: { color: P.slate, shape: 'polearm' },
+  ironite_crossbow: { color: P.slate, shape: 'caster' },
+  shock_knuckles: { color: P.mint, glow: true, shape: 'fist' },
   multitool: { color: P.slate, shape: 'tool' },
   terraformer: { color: P.mint, glow: true, shape: 'tool' },
   shard_club: { color: P.slate, shape: 'club' },
@@ -154,6 +161,18 @@ export function makeGearMesh(id: GearId): THREE.Object3D {
     }
     case 'axe':
       g.add(handle(0.8), mesh(new THREE.BoxGeometry(0.3, 0.25, 0.04), head, 0.15, 0.72, 0));
+      break;
+    case 'knife':
+      g.add(handle(0.2), mesh(new THREE.BoxGeometry(0.05, 0.4, 0.02), head, 0, 0.33, 0));
+      break;
+    case 'battleaxe':
+      g.add(handle(1.2), mesh(new THREE.BoxGeometry(0.5, 0.4, 0.05), head, 0.2, 1.05, 0), mesh(new THREE.BoxGeometry(0.3, 0.3, 0.05), head, -0.15, 1.05, 0));
+      break;
+    case 'polearm':
+      g.add(handle(1.9), mesh(new THREE.ConeGeometry(0.08, 0.6, 4), head, 0, 1.95, 0), mesh(new THREE.BoxGeometry(0.35, 0.12, 0.03), head, 0.12, 1.65, 0));
+      break;
+    case 'fist':
+      g.add(mesh(new THREE.BoxGeometry(0.14, 0.1, 0.16), head, 0, 0.05, 0.05));
       break;
     case 'caster':
       g.add(mesh(new THREE.BoxGeometry(0.1, 0.12, 0.6), head, 0, 0.1, 0.1), mesh(new THREE.BoxGeometry(0.7, 0.05, 0.05), grip, 0, 0.12, 0.35));
@@ -330,6 +349,21 @@ const CREATURE_RIGS: Partial<Record<CreatureKind, { rig: RigName } & RigOptions>
   sentinel: { rig: 'astronaut', size: 3.3, upright: true, tint: tint(0.35, 0.65, 0.62), glow: tint(0.25, 0.45, 0.05) },
   matriarch: { rig: 'wolf', size: 4.2, tint: tint(0.9, 1.0, 1.25), glow: tint(0.1, 0.25, 0.5) },
   tyrant: { rig: 'trex', size: 7.5, tint: tint(0.6, 0.45, 0.7), glow: tint(0.4, 0.05, 0.1) },
+  hopper: { rig: 'frog', size: 0.8, tint: tint(0.9, 0.8, 0.6) },
+  dart_wasp: { rig: 'wasp', size: 1.2, tint: tint(0.8, 0.9, 0.5) },
+  nightfang: { rig: 'wolf', size: 1.6, tint: tint(0.3, 0.28, 0.4), glow: tint(0.3, 0.05, 0.35) },
+  thornfang: { rig: 'raptor', size: 4, tint: tint(0.75, 0.4, 0.65), glow: tint(0.4, 0.05, 0.3) },
+  spore_wolf: { rig: 'wolf', size: 2.1, tint: tint(0.6, 0.5, 0.8), glow: tint(0.15, 0.3, 0.05) },
+  bog_spitter: { rig: 'frog', size: 1.8, tint: tint(0.5, 0.65, 0.35), glow: tint(0.3, 0.45, 0.05) },
+  swamp_raptor: { rig: 'raptor', size: 3, tint: tint(0.35, 0.55, 0.45) },
+  strider: { rig: 'apatosaurus', size: 7, tint: tint(0.6, 0.7, 0.55) },
+  frost_wasp: { rig: 'wasp', size: 1.8, tint: tint(0.75, 0.9, 1.2), glow: tint(0.1, 0.25, 0.5) },
+  glacier_stego: { rig: 'stegosaurus', size: 6, tint: tint(0.75, 0.88, 1.1), glow: tint(0.05, 0.2, 0.45) },
+  tusker: { rig: 'bull', size: 4.2, tint: tint(0.85, 0.85, 0.95) },
+  shard_wasp: { rig: 'wasp', size: 2, tint: tint(0.85, 0.55, 1.1), glow: tint(0.45, 0.1, 0.6) },
+  dune_raptor: { rig: 'raptor', size: 3.2, tint: tint(1.0, 0.75, 0.5) },
+  void_rex: { rig: 'trex', size: 6, tint: tint(0.35, 0.3, 0.5), glow: tint(0.35, 0.1, 0.55) },
+  dune_runner: { rig: 'parasaurolophus', size: 4.5, tint: tint(1.0, 0.85, 0.65) },
 };
 
 /** A creature's scene object, and its animator when it wears a rig. */

@@ -1,41 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseSave, SAVE_VERSION, type SaveData } from './save';
-import { encodeExplored, newExplored } from './explore';
-import { newSkills } from './skills';
-
-const good: SaveData = {
-  version: SAVE_VERSION,
-  seed: 7,
-  player: { x: 1, y: 3.2, z: 2 },
-  progress: {
-    inventory: { regolith: 3 },
-    gear: [{ uid: 1, id: 'multitool', quality: 1, durability: 50 }, { uid: 2, id: 'hide_vest', quality: 2, durability: 200 }],
-    equipped: { hand: 1, chest: 2 },
-    o2Tanks: 1,
-    nextUid: 3,
-  },
-  skills: { ...newSkills(), blades: 12.5 },
-  pieces: [
-    { kind: 'wall', x: 1, z: 2, rot: 1, hp: 150, y: 2.8 },
-    { kind: 'door', x: 3, z: 2, rot: 1, hp: 150, y: 0, open: true },
-    { kind: 'smelter', x: 5, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'smelter', queue: ['ferrite'], fuel: 3, timer: 2, output: { ferrite_bar: 1 } } },
-    { kind: 'chest', x: 7, z: 5, rot: 0, hp: 100, y: 0, state: { kind: 'chest', inventory: { biomass: 9 } } },
-    { kind: 'portal', x: 9, z: 5, rot: 0, hp: 200, y: 0, state: { kind: 'portal', tag: 'home' } },
-  ],
-  time: 100,
-  bossesDefeated: ['brood_mother'],
-  caches: [{ id: 1, x: 5, z: 6, inventory: { ferrite: 2 }, gear: [{ uid: 9, id: 'shard_club', quality: 1, durability: 10 }], equipped: { hand: 9 } }],
-  foods: [{ item: 'ration', remaining: 120 }],
-  explored: encodeExplored(newExplored()),
-  stats: { deaths: 1, kills: 4, crafted: 2 },
-  world: { revealed: ['elder'], looted: [3], nests: [5, 6], vaults: [], summoned: ['elder'], depleted: [[12, 900]], dungeonChests: ['40:3'], cleared: [40] },
-  tamed: [{ x: 3, z: 4, stars: 1, fed: 100 }],
-  pins: [{ x: 10, z: 20, label: 'iron' }],
-  hints: ['start'],
-  statuses: { rested: 300 },
-  spawn: { x: 4, z: 5 },
-  terrain: { d: [1000, -20, 1001, 7], p: [1000] },
-};
+import { parseSave, SAVE_VERSION } from './save';
+import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
 const badProgress = (patch: object) => bad({ progress: { ...good.progress, ...patch } });

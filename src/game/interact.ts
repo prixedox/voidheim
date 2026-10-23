@@ -35,7 +35,7 @@ export type Target =
   | { kind: 'trader'; rt: PoiRuntime }
   | { kind: 'spire'; rt: PoiRuntime }
   | { kind: 'altar'; boss: BossId }
-  | { kind: 'drifter'; e: Enemy }
+  | { kind: 'beast'; e: Enemy }
   | { kind: 'piece'; piece: BuiltPiece }
   | { kind: 'pod' };
 
@@ -67,7 +67,7 @@ export class Interactions {
     }
     for (const t of g.dungeons.targets()) consider(t.x, t.z, t.kind === 'exit' ? { kind: 'exit' } : { kind: 'chest', room: t.room }, t.kind === 'exit' ? 3 : INTERACT_RANGE);
     for (const b of BOSS_IDS) consider(g.world.lairs[b].x, g.world.lairs[b].z, { kind: 'altar', boss: b }, 3.2);
-    for (const e of g.enemies.list) if (e.kind === 'drifter') consider(e.x, e.z, { kind: 'drifter', e }, INTERACT_RANGE + 0.8);
+    for (const e of g.enemies.list) if (e.def.tame) consider(e.x, e.z, { kind: 'beast', e }, INTERACT_RANGE + e.def.radius);
     for (const p of g.base.pieces) {
       const k = p.data.kind;
       if (shapeOf(k) !== 'door' && k !== 'bed' && k !== 'sled' && !CRAFT_PIECES.includes(k) && !STATE_PIECES.includes(k)) continue;
@@ -96,7 +96,12 @@ export class Interactions {
       case 'altar':
         if (this.g.bossesDefeated.includes(t.boss)) return `${BOSS_INFO[t.boss].name}'s altar (cold)`;
         return this.g.worldState.summoned.includes(t.boss) ? `Summon the ${BOSS_INFO[t.boss].name} again` : `Offer ${formatCost(BOSS_INFO[t.boss].offering)}`;
-      case 'drifter': return t.e.tamed ? 'Feed tame drifter (glowberries)' : `Feed drifter (${t.e.tameness}/4 glowberries)`;
+      case 'beast': {
+        const { e } = t;
+        const tame = e.def.tame as { food: Item; feeds: number };
+        if (e.tamed && e.def.mount) return e.saddled ? `Ride the ${e.def.name}` : `Saddle the ${e.def.name} (needs a Saddle)`;
+        return e.tamed ? `Feed tame ${e.def.name} (${itemName(tame.food)})` : `Feed ${e.def.name} (${e.tameness}/${tame.feeds} ${itemName(tame.food)})`;
+      }
       case 'pod': return 'Pod fabricator';
       case 'piece': {
         const k = t.piece.data.kind;
@@ -112,7 +117,7 @@ export class Interactions {
   interact(): void {
     const g = this.g;
     if (g.panels.open) return g.closePanels();
-    if (g.riding) return g.dismount();
+    if (g.riding || g.ridingBeast) return g.dismount();
     const t = this.target();
     if (!t) return g.hud.message('Nothing to use here.');
     switch (t.kind) {
@@ -135,7 +140,16 @@ export class Interactions {
       }
       case 'spire': return this.readSpire(t.rt.poi);
       case 'altar': return this.offer(t.boss);
-      case 'drifter': return this.feed(t.e);
+      case 'beast': {
+        const e = t.e;
+        if (!e.tamed || !e.def.mount) return this.feed(e);
+        if (e.saddled) return g.mountBeast(e);
+        if (count(g.progress.inventory, 'saddle') === 0) return g.hud.message('Craft a Saddle at the fabricator (level 2) first.');
+        g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { saddle: 1 }) };
+        e.saddled = true;
+        g.play('pickup');
+        return g.hud.message(`Saddled. Press E to ride the ${e.def.name}.`);
+      }
       case 'pod': return this.openCraft();
       case 'piece': return this.usePiece(t.piece);
     }
@@ -207,14 +221,16 @@ export class Interactions {
 
   private feed(e: Enemy): void {
     const g = this.g;
-    if (count(g.progress.inventory, 'glowberry') === 0) return g.hud.message('Drifters eat glowberries.');
+    const tame = e.def.tame;
+    if (!tame) throw new Error(`${e.kind} can't be fed`);
+    if (count(g.progress.inventory, tame.food) === 0) return g.hud.message(`${e.def.name}s eat ${itemName(tame.food)}.`);
     const r = g.enemies.feed(e, { event: () => g.play('tame') });
     if (r === 'scared') return g.hud.message('It is too spooked to eat. Let it calm down.');
     if (r === 'full') return g.hud.message('It is not hungry.');
-    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { glowberry: 1 }) };
+    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, { [tame.food]: 1 }) };
     g.play('eat');
-    if (r === 'fed') g.hud.message(e.tamed ? 'Fed. Fed pairs breed.' : `The drifter eats. (${e.tameness}/4)`);
-    else g.hud.message('Tamed! It will stay near here.');
+    if (r === 'fed') g.hud.message(e.tamed ? 'Fed. Fed pairs breed.' : `The ${e.def.name} eats. (${e.tameness}/${tame.feeds})`);
+    else g.hud.message(e.def.mount ? `Tamed! Saddle it to ride.` : 'Tamed! It will stay near here.');
   }
 
   private usePiece(p: BuiltPiece): void {

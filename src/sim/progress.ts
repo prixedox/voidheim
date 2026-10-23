@@ -98,12 +98,44 @@ export function activeGear(p: Progress): GearInstance[] {
   return SLOTS.map((s) => equippedIn(p, s)).filter((g): g is GearInstance => g !== null && !isBroken(g));
 }
 
+// ---------- armour sets ----------
+
+export type ArmorSet = 'hide' | 'duralloy' | 'ironite' | 'frost' | 'crystal';
+
+/** Wearing all three pieces of one set: armour multiplier, stamina regen multiplier, and an effect. */
+export const SET_BONUS: Record<ArmorSet, { armor: number; staminaRegen: number; effect?: GearEffect; text: string }> = {
+  hide: { armor: 1, staminaRegen: 1.15, text: 'Hide set: stamina regen +15 %.' },
+  duralloy: { armor: 1.1, staminaRegen: 1, text: 'Duralloy set: armour +10 %.' },
+  ironite: { armor: 1.15, staminaRegen: 1, text: 'Ironite set: armour +15 %.' },
+  frost: { armor: 1, staminaRegen: 1, effect: 'thermal', text: 'Frostguard set: no Freezing.' },
+  crystal: { armor: 1.1, staminaRegen: 1.15, text: 'Crystal set: armour +10 %, stamina regen +15 %.' },
+};
+
+/** The set whose head, chest and leg pieces are all worn and unbroken, if any. */
+export function armorSet(p: Progress): ArmorSet | null {
+  const tiers = (['head', 'chest', 'legs'] as const).map((s) => {
+    const g = equippedIn(p, s);
+    return g && !isBroken(g) ? g.id.split('_')[0] : null;
+  });
+  const t = tiers[0];
+  return t && tiers.every((x) => x === t) && t in SET_BONUS ? (t as ArmorSet) : null;
+}
+
 export function totalArmor(p: Progress): number {
-  return activeGear(p).reduce((a, g) => a + scaledArmor(GEAR[g.id], g.quality), 0);
+  const set = armorSet(p);
+  const base = activeGear(p).reduce((a, g) => a + scaledArmor(GEAR[g.id], g.quality), 0);
+  return set ? base * SET_BONUS[set].armor : base;
 }
 
 export function hasEffect(p: Progress, effect: GearEffect): boolean {
-  return activeGear(p).some((g) => GEAR[g.id].effect === effect);
+  const set = armorSet(p);
+  return activeGear(p).some((g) => GEAR[g.id].effect === effect) || (set !== null && SET_BONUS[set].effect === effect);
+}
+
+/** Stamina regen multiplier from gear: a Shard Cape and an armour set. */
+export function gearStaminaRegen(p: Progress): number {
+  const set = armorSet(p);
+  return (hasEffect(p, 'vigor') ? 1.3 : 1) * (set ? SET_BONUS[set].staminaRegen : 1);
 }
 
 export function speedModifier(p: Progress): number {
