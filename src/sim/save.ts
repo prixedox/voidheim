@@ -17,6 +17,7 @@ import {
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
+import { METEORITE_HP } from './events';
 
 export const SAVE_VERSION = 6;
 
@@ -50,6 +51,15 @@ export interface WorldState {
   dungeonChests: string[];
   /** Dungeon entrances whose miniboss is dead. */
   cleared: number[];
+  /** Meteorites from showers, still waiting to be mined. */
+  meteorites: Meteorite[];
+}
+
+export interface Meteorite {
+  id: number;
+  x: number;
+  z: number;
+  hp: number;
 }
 
 export interface TamedAnimal {
@@ -384,7 +394,14 @@ function worldState(v: unknown): WorldState {
     if (typeof k !== 'string' || !/^\d+:\d+$/.test(k)) fail(`world.dungeonChests[${i}]`, '"poiId:room"');
     return k;
   });
-  return { ...base, depleted, dungeonChests, cleared: idList(o.cleared, 'world.cleared') };
+  // v6 saves from before meteor showers have none.
+  const meteorites = o.meteorites === undefined ? [] : arr(o.meteorites, 'world.meteorites').map((m, i): Meteorite => {
+    const mo = obj(m, `world.meteorites[${i}]`);
+    const hp = num(mo.hp, `world.meteorites[${i}].hp`);
+    if (hp <= 0 || hp > METEORITE_HP) fail(`world.meteorites[${i}].hp`, `in (0, ${METEORITE_HP}]`);
+    return { id: count(mo.id, `world.meteorites[${i}].id`), ...point(mo, `world.meteorites[${i}]`), hp };
+  });
+  return { ...base, depleted, dungeonChests, cleared: idList(o.cleared, 'world.cleared'), meteorites };
 }
 
 function tamedList(v: unknown): TamedAnimal[] {
@@ -422,7 +439,7 @@ function timedStatuses(v: unknown): Timed {
   return out;
 }
 
-const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [] };
+const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [], meteorites: [] };
 
 /** Fresh-world defaults for everything v4 tracks that older saves don't. */
 export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {

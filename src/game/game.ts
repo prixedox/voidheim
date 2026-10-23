@@ -33,7 +33,7 @@ import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import type { Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
 import { applyTimed, derived, effects, stepTimed, WET_LINGER, MORALE_DELAY, moraleDuration, type DerivedStatus, type Timed } from '../sim/status';
-import { GENERATOR_RADIUS, isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
+import { isSurface, pieceFootprint, PIECES, shapeOf } from '../sim/build';
 import { applyBrush, blocksClimb, decodeEdits, editedChunks, encodeEdits, isPaved, TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 import { NEST_HP } from '../sim/poi';
 import { Interactions } from './interact';
@@ -43,10 +43,10 @@ import { Grass } from './grass';
 import { Fx } from './fx';
 import { RecoveryDrones } from './drones';
 import { Suit, SUIT_ENERGY } from './suit';
+import { EventDirector } from './director';
 import { PilotPose } from './pose';
 import type { LoopClip } from './rigs';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
-import { pickRaid } from '../sim/raids';
 import { fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, sell, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
@@ -77,7 +77,6 @@ const ATTACK_ARC = 1.1;
 const AUTOSAVE_SECONDS = 15;
 const RESPAWN_SECONDS = 3;
 const EXPLORE_RADIUS = 40;
-const RAID_EVERY_NIGHTS = 3;
 const MOUSE_SCALE = 0.0025;
 const UNARMED: Damage = { blunt: 4 };
 const SLED_SPEED = 14;
@@ -142,6 +141,7 @@ export class Game {
   readonly fx: Fx;
   private readonly drones = new RecoveryDrones(this);
   suit!: Suit;
+  director!: EventDirector;
   private pose!: PilotPose;
   /** Alternates the bare-handed jab between left and right. */
   private leftJab = false;
@@ -269,6 +269,7 @@ export class Game {
     this.avatar = makeAstronaut();
     this.pose = new PilotPose(this.avatar.root);
     this.suit = new Suit(this);
+    this.director = new EventDirector(this);
     this.world.scene.add(this.avatar.root);
     // The suit's head lamp. Always in the scene (lights changing count would recompile every shader); lit underground.
     this.headLamp.position.set(0, 2.8, 1.4);
@@ -403,9 +404,10 @@ export class Game {
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
-    this.base.step(dt, this.world.sunlight);
+    this.base.step(dt, this.world.sunlight, this.director.ion);
     this.stepTurrets(dt);
     this.wakeApexes();
+    this.director.update(dt);
     this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
@@ -670,11 +672,14 @@ export class Game {
     if (wading && !filter) this.poison(2, false);
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Hover Sled skims over it.');
     const room = this.base.pressurisedRoomAt(this.pos.x, this.pos.y, this.pos.z);
+    const shielded = room !== null && this.base.shielded(room);
+    if (this.director.flare && outdoors && !shielded) this.hint('flare', 'Radiation! Get underground, or inside a pressurised habitat with a powered Radiation Shield.');
     const warm = hasEffect(this.progress, 'thermal') || (this.timed.frost_ward ?? 0) > 0 || room !== null || this.base.warmHeaterNear(this.pos.x, this.pos.z) !== null;
     const night = this.world.isNight(this.time);
     this.activeStatuses = derived({
       frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, pressurised: room !== null,
       encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+      irradiated: this.director.flare && outdoors && !shielded,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
       this.hint('cold', 'Sub-zero. You won\'t heal while Cold and you freeze at night. Craft a Thermal Cloak from frost pelts, stand by a powered heater, or get inside a pressurised habitat.');
@@ -776,20 +781,7 @@ export class Game {
       return;
     }
     this.hint('night', 'Night: more creatures, and nastier ones. Solar panels stop; batteries carry you. Sleep through it in a Bunk inside a pressurised habitat.');
-    const nightNo = Math.floor(this.time / DAY_LENGTH) + 1;
-    const gen = this.base.nearest(this.pos.x, this.pos.z, Infinity, (p) => p.data.kind === 'generator');
-    const atBase = this.deadFor === null && gen !== null && Math.hypot(this.pos.x - gen.data.x, this.pos.z - gen.data.z) < GENERATOR_RADIUS;
-    if (nightNo % RAID_EVERY_NIGHTS === 0 && atBase && gen) {
-      const size = Math.min(12, 4 + Math.floor(nightNo / RAID_EVERY_NIGHTS));
-      const raid = pickRaid(this.bossesDefeated, Math.random());
-      this.enemies.spawnRaid({ x: gen.data.x, z: gen.data.z }, size, raid.roster);
-      this.hud.showBanner(`RAID: ${raid.name.toUpperCase()}`);
-      this.hud.message(`${raid.warning} (${size} of them)`);
-      this.hint('raid', 'Raids come every third night while you sleep at a base with an O2 generator. Spike Barricades hurt anything that chews them.');
-      this.play('alarm');
-    } else {
-      this.hud.message('Night falls. Stay near your O2 bubble.');
-    }
+    this.hud.message('Night falls. Stay near your O2 bubble.');
   }
 
   private discoveryHints(biome: Biome): void {
@@ -824,7 +816,7 @@ export class Game {
     const site = this.world.siteAt(this.pos.x, this.pos.z);
     const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
     const where = site ? DUNGEONS[site.kind].name : BIOME_NAMES[biome];
-    this.hud.setStatus(`${where} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}`, this.objective());
+    this.hud.setStatus(`${where} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}${this.director.outlook()}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
@@ -981,6 +973,20 @@ export class Game {
     const hits = heavyDef?.aoe !== undefined ? targets : targets.slice(0, 1);
     if (hits.length) {
       for (const e of hits) this.strike(e, dmg, stagger, g, skill);
+      return;
+    }
+
+    const rock = this.director.meteoriteNear(this.pos.x, this.pos.z, range + 2);
+    if (rock && inReach(rock.x, rock.z, 1.2) !== null) {
+      const tool = g ? scaledHarvest(GEAR[g.id], 'mine', g.quality) : null;
+      if (!tool) return this.hud.message('Meteorites need a pick.');
+      this.play('harvest');
+      if (g) this.wearGear(g.uid, 1);
+      const drops = this.director.mine(rock, tool.power);
+      if (drops) {
+        this.play('break');
+        for (const [item, qty] of drops) this.gain(item, qty);
+      }
       return;
     }
 

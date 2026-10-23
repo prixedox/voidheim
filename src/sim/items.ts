@@ -110,6 +110,8 @@ export const ITEMS = {
   data_chip: def('Data Chip', 0),
   relic: def('Precursor Relic', 1),
   void_pearl: def('Void Pearl', 0.5),
+  // Events
+  lumen_gland: def('Lumen Gland', 0.3),
   grav_coil: def('Grav Coil', 1),
   saddle: def('Saddle', 4),
   // Ammo

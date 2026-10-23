@@ -158,7 +158,17 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Death**: what you wear and hold stays on you; everything else drops in a cache where you fell. A
   recovery drone flies it home (beside your bunk, or the pod) at 6 m/s; meet it on the way if you like.
   Caches in dungeons wait for you. You respawn at your bunk.
-- **Raids**: every third night at a generator, a wave chosen by how far you've progressed.
+- **Space events** (one about every other day from day 3; ORRA forecasts each a day ahead, and the status
+  line shows today's):
+  - **Meteor shower** (morning): meteors burn whatever they hit; their meteorites hold ferrite and stannite
+    for any pick, a way to early Duralloy.
+  - **Solar flare** (noon): radiation outdoors; shelter underground or in a pressurised habitat with a powered
+    Radiation Shield.
+  - **Ion storm** (afternoon): everything but life support goes dark — machines, lamps, turrets, teleport
+    pads, the jetpack, grapple and visor.
+  - **Hunters' night**: lumen hunters come for you; their glands are worth 40 data at the Lab.
+  - **Swarm** (night): homes in on your loudest base — smelters, furnaces, burners and generators make noise —
+    if it is loud enough and you're within 150 m. Quiet bases are left alone.
 - **Terrain**: the Terraformer digs (yields regolith), raises, levels and paves the ground. Creatures can't
   climb the steep walls you dig or raise, so a moat about 2 m deep keeps raids out.
 - ORRA, the ship's AI (Orbital Recovery & Repair Assistant), logs one-time tips as you meet new things.

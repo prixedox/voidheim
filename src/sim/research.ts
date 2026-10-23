@@ -65,6 +65,7 @@ export const TECH = {
   shelter: n('Shelter', 'habitat', 0, 0, [], [], ['floor', 'wall', 'half_wall', 'window_wall', 'door', 'ramp', 'roof', 'roof_steep', 'beam', 'chest', 'bed', 'grow_plot']),
   life_support_systems: n('Life Support Systems', 'habitat', 0, 0, [], [], ['generator', 'solar_panel', 'battery', 'pylon', 'airlock', 'lamp']),
   biomass_burner: n('Biomass Burner', 'habitat', 0, C[0], ['life_support_systems'], [], ['biomass_burner']),
+  radiation_shielding: n('Radiation Shielding', 'habitat', 0, C[0], ['life_support_systems'], [], ['shield_emitter']),
   comforts: n('Comforts', 'habitat', 0, C[0], ['shelter'], [], ['table', 'chair', 'rug', 'shelf', 'banner', 'heater']),
   defences: n('Defences', 'habitat', 0, C[0], ['shelter'], [], ['spike_wall', 'timber_stakes']),
   timber_construction: n('Timber Construction', 'habitat', 1, C[1], ['shelter'], [], [
@@ -214,7 +215,7 @@ export function specimenValue(item: Item): number | null {
     const kind = item.slice('trophy_'.length);
     if (kind in CREATURES) return 8 + 8 * creatureTier(kind as CreatureKind);
   }
-  const relics: Partial<Record<Item, number>> = { ancient_spore: 16, fossil_bone: 12, wyrm_egg: 32, shard_totem: 30 };
+  const relics: Partial<Record<Item, number>> = { ancient_spore: 16, fossil_bone: 12, wyrm_egg: 32, shard_totem: 30, lumen_gland: 40 };
   return relics[item] ?? null;
 }
 
