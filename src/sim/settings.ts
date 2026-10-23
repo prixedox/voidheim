@@ -5,9 +5,11 @@ export interface Settings {
   invertY: boolean;
   volume: number;
   fov: number;
+  /** Bloom post-processing; off for the weakest GPUs. */
+  effects: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, fov: 65 };
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, fov: 65, effects: true };
 
 const RANGES = { sensitivity: [0.2, 3], volume: [0, 1], fov: [50, 90] } as const;
 
@@ -29,5 +31,6 @@ export function parseSettings(json: string | null): { settings: Settings; error:
     if (typeof v === 'number' && Number.isFinite(v)) settings[key] = Math.min(RANGES[key][1], Math.max(RANGES[key][0], v));
   }
   if (typeof o.invertY === 'boolean') settings.invertY = o.invertY;
+  if (typeof o.effects === 'boolean') settings.effects = o.effects;
   return { settings, error: null };
 }

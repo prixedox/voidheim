@@ -193,6 +193,8 @@ describe('settings', () => {
     expect(parseSettings('[1]').error).toMatch(/not an object/);
     expect(parseSettings('{"sensitivity": 50, "fov": 10}').settings).toEqual({ ...DEFAULT_SETTINGS, sensitivity: 3, fov: 50 });
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
+    expect(parseSettings('{"effects": false}').settings).toEqual({ ...DEFAULT_SETTINGS, effects: false });
+    expect(parseSettings('{"effects": "yes"}').settings.effects).toBe(true);
   });
 });
 

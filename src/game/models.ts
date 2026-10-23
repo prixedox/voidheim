@@ -5,11 +5,14 @@ import { GRID, ROOF_RISE, WALL_HEIGHT, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
+import { instantiateRig, propPart, sceneModel, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOOR_PLATE, HIDE, HULL, PANEL, ROCK, RUST, STALK, SUIT, TOON_STEPS, type Surface } from './textures';
+import { FLOOR_PLATE, HIDE, PANEL, ROCK, RUST, STALK, type Surface } from './textures';
 
-const toon = (params: THREE.MeshToonMaterialParameters) => new THREE.MeshToonMaterial({ gradientMap: TOON_STEPS, ...params });
-const std = (color: number, extra: THREE.MeshToonMaterialParameters = {}) => toon({ color, ...extra });
+// A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
+const toon = (params: THREE.MeshStandardMaterialParameters) =>
+  new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: params.metalnessMap ? 1 : 0, ...params });
+const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) => toon({ color, ...extra });
 const glow = (color: number, intensity = 1.5) => toon({ color, emissive: color, emissiveIntensity: intensity });
 
 /** Free GPU buffers of an object built here whose materials are shared module-wide (pieces). */
@@ -44,34 +47,46 @@ export interface AstronautParts {
   tool: THREE.Group;
   /** Left hand: shields. */
   offhand: THREE.Group;
-  helmet: THREE.MeshToonMaterial;
-  torso: THREE.MeshToonMaterial;
-  legs: THREE.MeshToonMaterial;
+  /** Suit materials tinted by the armour worn on head, chest and legs; `userData.base` keeps the bare colour. */
+  helmet: THREE.MeshStandardMaterial;
+  torso: THREE.MeshStandardMaterial;
+  legs: THREE.MeshStandardMaterial;
   cloak: THREE.Mesh;
+  animator: Animator;
 }
 
+/** The pilot: the rigged astronaut, with gear sockets on the wrist bones. */
 export function makeAstronaut(): AstronautParts {
-  const root = new THREE.Group();
-  const helmet = std(P.cream, { ...SUIT });
-  const torso = std(P.cream, { ...SUIT });
-  const legs = std(P.cream, { ...SUIT });
-  const trim = std(P.signal);
-  root.add(mesh(new THREE.CapsuleGeometry(0.38, 0.7, 4, 8), torso, 0, 0.9, 0));
-  root.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), helmet, 0, 1.65, 0));
-  root.add(mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI), glow(P.mint, 0.8), 0, 1.66, 0.14));
-  root.add(mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), trim, 0, 1.05, -0.38));
-  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, -0.22, 0.35, 0));
-  root.add(mesh(new THREE.CapsuleGeometry(0.12, 0.45, 3, 6), legs, 0.22, 0.35, 0));
-  const cloak = mesh(new THREE.BoxGeometry(0.75, 1.1, 0.06), std(P.ice, { ...HIDE }), 0, 0.85, -0.58);
+  const { root, animator } = instantiateRig('astronaut', { size: 1.8, upright: true });
+  root.updateMatrixWorld(true);
+  const material = (name: string): THREE.MeshStandardMaterial => {
+    let found: THREE.MeshStandardMaterial | null = null;
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.name === name) found = m as THREE.MeshStandardMaterial;
+    });
+    if (!found) throw new Error(`Astronaut rig has no material "${name}"`);
+    const m = found as THREE.MeshStandardMaterial;
+    m.userData.base = m.color.clone();
+    return m;
+  };
+  // Sockets ride the wrist bones; they undo the rig's scale so gear keeps its real size.
+  const socket = (bone: string): THREE.Group => {
+    const b = root.getObjectByName(bone);
+    if (!b) throw new Error(`Astronaut rig has no bone "${bone}"`);
+    const scale = b.getWorldScale(new THREE.Vector3()).x;
+    const g = new THREE.Group();
+    g.scale.setScalar(1 / scale);
+    b.add(g);
+    return g;
+  };
+  const tool = socket('WristR');
+  const offhand = socket('WristL');
+  const cloak = mesh(new THREE.BoxGeometry(0.6, 1.0, 0.05), std(P.ice, { ...HIDE }), 0, 0.95, -0.28);
   cloak.rotation.x = 0.12;
   cloak.visible = false;
   root.add(cloak);
-  const tool = new THREE.Group();
-  tool.position.set(0.48, 1.05, 0.15);
-  const offhand = new THREE.Group();
-  offhand.position.set(-0.5, 1.0, 0.2);
-  root.add(tool, offhand);
-  return { root, tool, offhand, helmet, torso, legs, cloak };
+  return { root, tool, offhand, helmet: material('SciFi_Light'), torso: material('SciFi_Main'), legs: material('SciFi_MainDark'), cloak, animator };
 }
 
 /** Armor tint by the tier of what is worn in that slot (null = bare suit). */
@@ -146,7 +161,6 @@ export function makeGearMesh(id: GearId): THREE.Object3D {
     default:
       g.add(handle(0.4), mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), head, 0, 0.55, 0));
   }
-  g.rotation.x = Math.PI / 2.6;
   return g;
 }
 
@@ -156,6 +170,8 @@ export interface NodePart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   matrix: THREE.Matrix4;
+  /** Takes the biome's rock tint per instance (rocks); everything else keeps its own colour. */
+  tinted?: true;
 }
 
 const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1): NodePart => ({
@@ -163,53 +179,98 @@ const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
   matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s)),
 });
 
-const ROCK_MAT = std(0xffffff, { ...ROCK });
-/** Instanced nodes using this material get a per-biome tint. */
-export const NODE_ROCK_MATERIAL: THREE.Material = ROCK_MAT;
+// Fungal caps: a waxy skin (leather normal map) with a faint bioluminescent glow from within.
+const capMat = (color: number, glowColor: number) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.55, normalMap: HIDE.normalMap, emissive: glowColor, emissiveIntensity: 0.18 });
 
 const nodeMats = {
-  stalk: std(P.lavender, { ...STALK }),
-  cap: glow(P.coral, 0.6),
-  treeStalk: std(P.lavender, { ...STALK }),
-  treeCap: glow(P.magenta, 0.35),
-  rock: ROCK_MAT,
+  stalk: std(0xb9aec4, { ...STALK }),
+  cap: capMat(0xc46f58, 0x7a2a10),
+  treeStalk: std(0x9a8aa8, { ...STALK }),
+  treeCap: capMat(0x8a3f78, 0x5a1050),
+  gills: std(0x3a2a35, { roughness: 0.9, side: THREE.DoubleSide }),
+  rock: std(0xffffff, { ...ROCK }),
   vein: (c: number) => glow(c, 1.2),
   crystal: toon({ color: P.crystal, emissive: P.magenta, emissiveIntensity: 1.4, transparent: true, opacity: 0.85 }),
   leaf: std(P.teal),
   berry: glow(P.mint, 1.2),
   pod: glow(P.magenta, 0.8),
-  fern: glow(P.mint, 0.5),
   moss: std(P.sage),
   tuber: std(P.ochre),
   salvage: std(P.rust, { ...RUST }),
   egg: std(P.ice),
   bone: std(P.bone, { ...ROCK }),
-  obsidian: std(P.ink),
+  obsidian: std(0x1a1622, { roughness: 0.12, metalness: 0.1 }),
 };
+
+let fern: THREE.Material | null = null;
+/** The fern's own textures, tinted toward oxygen-mint with a faint glow. Built on first use (after loading). */
+function fernMaterial(): THREE.Material {
+  if (fern) return fern;
+  const m = (propPart('fern_02', 1).material as THREE.MeshStandardMaterial).clone();
+  m.color.setRGB(0.55, 1, 0.85);
+  m.emissive.setHex(P.mint);
+  m.emissiveIntensity = 0.12;
+  fern = m;
+  return m;
+}
+
+/** A photoscanned prop as a node part. */
+function prop(name: PropName, size: number, tinted = false): NodePart {
+  const { geometry, material } = propPart(name, size);
+  return { geometry, material, matrix: new THREE.Matrix4(), ...(tinted ? { tinted: true as const } : {}) };
+}
+
+/** A giant fungus: a gently flared stalk, a domed cap with a lip, and dark gills underneath. */
+function mushroom(height: number, radius: number, capRadius: number, capHeight: number, stalkMat: THREE.Material, capMaterial: THREE.Material): NodePart[] {
+  const stalk = new THREE.LatheGeometry(
+    [0, 0.15, 0.4, 0.7, 1].map((t) => new THREE.Vector2(radius * (1.6 - 0.75 * t + 0.25 * Math.sin(t * Math.PI)), height * t)),
+    10,
+  );
+  const cap = new THREE.LatheGeometry(
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 5) * (Math.PI / 2);
+      // Rim curls slightly down before the dome rises.
+      return new THREE.Vector2(capRadius * Math.cos(a), capHeight * Math.sin(a) - (i === 0 ? capHeight * 0.18 : 0));
+    }),
+    16,
+  );
+  cap.translate(0, height - capHeight * 0.15, 0);
+  const gills = new THREE.LatheGeometry([new THREE.Vector2(radius * 0.9, 0), new THREE.Vector2(capRadius * 0.98, -capHeight * 0.16)], 16);
+  gills.translate(0, height - capHeight * 0.15, 0);
+  return [
+    { geometry: stalk, material: stalkMat, matrix: new THREE.Matrix4() },
+    { geometry: cap, material: capMaterial, matrix: new THREE.Matrix4() },
+    { geometry: gills, material: nodeMats.gills, matrix: new THREE.Matrix4() },
+  ];
+}
 
 /** Parts for one node of each kind, in node-local space (scale 1). Instanced by World. */
 export function nodeParts(kind: NodeKind): NodePart[] {
   switch (kind) {
     case 'shroom':
-      return [part(new THREE.CylinderGeometry(0.18, 0.3, 3.5, 6), nodeMats.stalk, 0, 1.75), part(new THREE.SphereGeometry(1.3, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.cap, 0, 3.4)];
+      return mushroom(3.5, 0.24, 1.4, 0.75, nodeMats.stalk, nodeMats.cap);
     case 'sporetree':
       return [
-        part(new THREE.CylinderGeometry(0.5, 0.9, 11, 7), nodeMats.treeStalk, 0, 5.5),
-        part(new THREE.SphereGeometry(4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.treeCap, 0, 10.6),
-        part(new THREE.SphereGeometry(2.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), nodeMats.treeCap, 1.5, 6.5, 0.5, 0, 0, -0.5),
+        ...mushroom(11, 0.75, 4.2, 1.8, nodeMats.treeStalk, nodeMats.treeCap),
+        // A younger cap sprouting from the trunk.
+        ...mushroom(2.4, 0.3, 2.1, 0.9, nodeMats.treeStalk, nodeMats.treeCap).map((p) => ({
+          ...p,
+          matrix: new THREE.Matrix4().makeRotationZ(-0.55).premultiply(new THREE.Matrix4().makeTranslation(0.5, 5.2, 0.3)).multiply(p.matrix),
+        })),
       ];
     case 'rock':
-      return [part(new THREE.DodecahedronGeometry(1.1, 0), nodeMats.rock, 0, 0.4)];
+      return [prop('moon_rock_03', 2.6, true)];
     case 'obsidian':
-      return [part(new THREE.OctahedronGeometry(1.2, 0), nodeMats.obsidian, 0, 0.6, 0, 0.3, 0, 0.2)];
+      return [{ ...prop('moon_rock_05', 2.3), material: nodeMats.obsidian }];
     case 'ferrite':
     case 'stannite':
     case 'argentite': {
       const c = kind === 'ferrite' ? P.signal : kind === 'stannite' ? P.mint : P.ice;
       return [
-        part(new THREE.DodecahedronGeometry(1.15, 0), nodeMats.rock, 0, 0.5),
-        part(new THREE.OctahedronGeometry(0.35, 0), nodeMats.vein(c), 0.45, 0.95, 0.3),
-        part(new THREE.OctahedronGeometry(0.25, 0), nodeMats.vein(c), -0.55, 0.75, -0.2),
+        prop('namaqualand_boulder_04', 2.4, true),
+        part(new THREE.OctahedronGeometry(0.35, 0), nodeMats.vein(c), 0.55, 1.4, 0.45),
+        part(new THREE.OctahedronGeometry(0.25, 0), nodeMats.vein(c), -0.6, 1.1, -0.35),
       ];
     }
     case 'salvage':
@@ -220,11 +281,11 @@ export function nodeParts(kind: NodeKind): NodePart[] {
     case 'crystal':
       return [0, 1, 2, 3].map((i) => part(new THREE.ConeGeometry(0.3, 2.1 + i * 0.3, 5), nodeMats.crystal, (i % 2) * 0.5 - 0.25, 0.9, (i >> 1) * 0.5 - 0.25, (i - 1.5) * 0.25, i, (i % 2 ? 1 : -1) * 0.2));
     case 'flint':
-      return [part(new THREE.TetrahedronGeometry(0.25, 0), nodeMats.rock, 0, 0.12), part(new THREE.TetrahedronGeometry(0.18, 0), nodeMats.rock, 0.25, 0.08, 0.1, 1, 0, 0)];
+      return [prop('moon_rock_01', 0.6, true)];
     case 'berry':
       return [part(new THREE.IcosahedronGeometry(0.6, 0), nodeMats.leaf, 0, 0.5), part(new THREE.IcosahedronGeometry(0.12, 0), nodeMats.berry, 0.35, 0.8, 0.2), part(new THREE.IcosahedronGeometry(0.12, 0), nodeMats.berry, -0.3, 0.7, -0.25)];
     case 'oxyfern':
-      return [0, 1, 2].map((i) => part(new THREE.ConeGeometry(0.12, 1.1, 4), nodeMats.fern, Math.cos(i * 2.1) * 0.15, 0.5, Math.sin(i * 2.1) * 0.15, Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3));
+      return [{ ...prop('fern_02', 1.6), material: fernMaterial() }];
     case 'sporepod':
       return [part(new THREE.CylinderGeometry(0.05, 0.08, 0.6, 5), nodeMats.stalk, 0, 0.3), part(new THREE.SphereGeometry(0.22, 7, 5), nodeMats.pod, 0, 0.65)];
     case 'moss':
@@ -240,184 +301,47 @@ export function nodeParts(kind: NodeKind): NodePart[] {
 
 // ---------- creatures ----------
 
-function bug(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material): void {
-  g.add(mesh(new THREE.SphereGeometry(0.7 * s, 8, 6), bodyMat, 0, 0.8 * s, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.45 * s, 8, 6), bodyMat, 0, 0.95 * s, 0.75 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eyeMat, -0.18 * s, 1.1 * s, 1.12 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.1 * s, 6, 4), eyeMat, 0.18 * s, 1.1 * s, 1.12 * s));
-  for (let i = 0; i < 6; i++) {
-    const side = i < 3 ? -1 : 1;
-    const leg = mesh(new THREE.CylinderGeometry(0.05 * s, 0.03 * s, 1.1 * s, 4), bodyMat, side * 0.7 * s, 0.4 * s, ((i % 3) - 1) * 0.45 * s);
-    leg.rotation.z = side * 0.9;
-    g.add(leg);
+const tint = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
+
+/** Which rig each creature wears, how big, and how it is tinted to look like it evolved here. */
+const CREATURE_RIGS: Partial<Record<CreatureKind, { rig: RigName } & RigOptions>> = {
+  skitter: { rig: 'spider', size: 1.5, tint: tint(0.55, 0.45, 0.75), glow: tint(0.4, 0.1, 0.6) },
+  mother: { rig: 'spider', size: 6.5, tint: tint(1.0, 0.6, 0.4), glow: tint(0.6, 0.25, 0.05) },
+  drifter: { rig: 'deer', size: 2.4, tint: tint(0.85, 0.8, 1.0) },
+  sporeling: { rig: 'frog', size: 1.1, tint: tint(0.7, 1.0, 0.75), glow: tint(0.2, 0.5, 0.1) },
+  leviathan: { rig: 'frog', size: 8, tint: tint(0.55, 0.85, 0.45), glow: tint(0.15, 0.35, 0.05) },
+  brute: { rig: 'bull', size: 3.4, tint: tint(0.7, 0.55, 0.75) },
+  stalker: { rig: 'raptor', size: 3, tint: tint(0.45, 0.48, 0.55) },
+  leech: { rig: 'snake', size: 2.2, tint: tint(0.35, 0.5, 0.3), glow: tint(0.25, 0.4, 0.05) },
+  husk: { rig: 'astronaut', size: 1.9, upright: true, tint: tint(0.4, 0.5, 0.36), glow: tint(0.2, 0.4, 0.05) },
+  ice_stalker: { rig: 'wolf', size: 2.4, tint: tint(0.85, 0.95, 1.15) },
+  golem: { rig: 'triceratops', size: 4.5, tint: tint(0.5, 0.52, 0.58) },
+  shardback: { rig: 'stegosaurus', size: 3.6, tint: tint(1.0, 0.7, 0.5), glow: tint(0.4, 0.1, 0.6) },
+  scavenger: { rig: 'astronaut', size: 1.75, upright: true, tint: tint(0.95, 0.6, 0.42) },
+  elder: { rig: 'apatosaurus', size: 13, tint: tint(0.7, 0.5, 0.9), glow: tint(0.5, 0.1, 0.4) },
+  wyrm: { rig: 'dragon', size: 9, tint: tint(0.75, 0.88, 1.2), glow: tint(0.1, 0.3, 0.6) },
+  queen: { rig: 'wasp', size: 6, tint: tint(0.9, 0.6, 1.1), glow: tint(0.4, 0.1, 0.6) },
+  warden: { rig: 'parasaurolophus', size: 5, tint: tint(1.0, 0.5, 0.8), glow: tint(0.5, 0.1, 0.35) },
+  sentinel: { rig: 'astronaut', size: 3.3, upright: true, tint: tint(0.35, 0.65, 0.62), glow: tint(0.25, 0.45, 0.05) },
+  matriarch: { rig: 'wolf', size: 4.2, tint: tint(0.9, 1.0, 1.25), glow: tint(0.1, 0.25, 0.5) },
+  tyrant: { rig: 'trex', size: 7.5, tint: tint(0.6, 0.45, 0.7), glow: tint(0.4, 0.05, 0.1) },
+};
+
+/** A creature's scene object, and its animator when it wears a rig. */
+export function makeCreature(kind: CreatureKind): { obj: THREE.Group; animator: Animator | null } {
+  const rig = CREATURE_RIGS[kind];
+  if (rig) {
+    const { root, animator } = instantiateRig(rig.rig, rig);
+    return { obj: root, animator };
   }
-}
-
-function humanoid(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material): void {
-  g.add(mesh(new THREE.CapsuleGeometry(0.35 * s, 0.7 * s, 3, 7), bodyMat, 0, 1.1 * s, 0));
-  g.add(mesh(new THREE.SphereGeometry(0.28 * s, 7, 6), bodyMat, 0, 1.85 * s, 0.05 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.07 * s, 5, 4), eyeMat, -0.1 * s, 1.9 * s, 0.28 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.07 * s, 5, 4), eyeMat, 0.1 * s, 1.9 * s, 0.28 * s));
-  for (const side of [-1, 1]) {
-    const arm = mesh(new THREE.CapsuleGeometry(0.1 * s, 0.7 * s, 3, 5), bodyMat, side * 0.5 * s, 1.15 * s, 0.1 * s);
-    arm.rotation.x = -0.4;
-    g.add(arm, mesh(new THREE.CapsuleGeometry(0.12 * s, 0.6 * s, 3, 5), bodyMat, side * 0.2 * s, 0.4 * s, 0));
-  }
-}
-
-function quadruped(g: THREE.Group, s: number, bodyMat: THREE.Material, eyeMat: THREE.Material, neck = 0.5): void {
-  const body = mesh(new THREE.CapsuleGeometry(0.4 * s, 1.0 * s, 4, 8), bodyMat, 0, 1.0 * s, 0);
-  body.rotation.x = Math.PI / 2;
-  g.add(body);
-  g.add(mesh(new THREE.SphereGeometry(0.3 * s, 7, 6), bodyMat, 0, (1.2 + neck) * s, 0.85 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.06 * s, 5, 4), eyeMat, -0.12 * s, (1.3 + neck) * s, 1.1 * s));
-  g.add(mesh(new THREE.SphereGeometry(0.06 * s, 5, 4), eyeMat, 0.12 * s, (1.3 + neck) * s, 1.1 * s));
-  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) g.add(mesh(new THREE.CylinderGeometry(0.08 * s, 0.06 * s, 0.9 * s, 5), bodyMat, x * 0.28 * s, 0.45 * s, z * 0.55 * s));
-}
-
-export function makeCreature(kind: CreatureKind): THREE.Group {
+  if (kind !== 'blob') throw new Error(`Creature ${kind} has no model`);
+  // The blob stays a blob: a translucent, glowing sac around a bright core.
   const g = new THREE.Group();
-  const hide = (c: number) => std(c, { ...HIDE });
-  const eyeY = glow(P.sun, 2);
-  switch (kind) {
-    case 'skitter': bug(g, 0.6, hide(P.teal), eyeY); break;
-    case 'brute': bug(g, 1.3, hide(P.violet), eyeY); break;
-    case 'mother': {
-      bug(g, 2.2, hide(P.rust), glow(P.signal, 2));
-      const sac = glow(P.signal, 0.6);
-      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.62, 6, 5), sac, ((i % 2) - 0.5) * 1.54, 1.98, -1.32 - (i >> 1) * 0.77));
-      break;
-    }
-    case 'queen': {
-      bug(g, 3, hide(P.plum), glow(P.alarm, 2));
-      const spikeMat = glow(P.crystal, 1);
-      for (let i = 0; i < 5; i++) {
-        const spike = mesh(new THREE.ConeGeometry(0.3, 1.8, 5), spikeMat, (i - 2) * 0.9, 4.35, -0.3);
-        spike.rotation.x = -0.4;
-        g.add(spike);
-      }
-      break;
-    }
-    case 'drifter': {
-      quadruped(g, 1, hide(P.peach), glow(P.mint, 1.5));
-      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), glow(P.ice, 1.5), 0, 2.1, 0.8));
-      break;
-    }
-    case 'ice_stalker': quadruped(g, 1.1, hide(P.ice), glow(P.glacier, 2), 0.1); break;
-    case 'sporeling': {
-      g.add(mesh(new THREE.CylinderGeometry(0.25, 0.35, 0.9, 6), std(P.lavender, { ...STALK }), 0, 0.45, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.acid, 0.5), 0, 0.85, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, -0.12, 0.65, 0.27), mesh(new THREE.SphereGeometry(0.08, 5, 4), eyeY, 0.12, 0.65, 0.27));
-      break;
-    }
-    case 'stalker': humanoid(g, 1.15, hide(P.ink), glow(P.mint, 2)); break;
-    case 'husk': humanoid(g, 1, hide(P.sage), glow(P.acid, 1.5)); break;
-    case 'scavenger': {
-      humanoid(g, 0.85, hide(P.rust), glow(P.alarm, 2));
-      g.add(mesh(new THREE.BoxGeometry(0.4, 0.3, 0.1), std(P.bone, { ...ROCK }), 0, 1.6, 0.25));
-      break;
-    }
-    case 'golem': {
-      const rock = std(P.slate, { ...ROCK });
-      g.add(mesh(new THREE.BoxGeometry(1.6, 1.8, 1.1), rock, 0, 2.4, 0), mesh(new THREE.BoxGeometry(0.8, 0.7, 0.7), rock, 0, 3.6, 0.1));
-      for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.6, 2, 0.6), rock, side * 1.1, 2.0, 0), mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), rock, side * 0.45, 0.7, 0));
-      g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), glow(P.ice, 1.5), 0.4, 3.4, -0.4), mesh(new THREE.SphereGeometry(0.12, 5, 4), glow(P.ice, 2), 0, 3.7, 0.46));
-      break;
-    }
-    case 'shardback': {
-      bug(g, 1.1, hide(P.rust), eyeY);
-      for (let i = 0; i < 4; i++) {
-        const c = mesh(new THREE.ConeGeometry(0.25, 1, 4), nodeMats.crystal, (i - 1.5) * 0.3, 1.5, -0.1);
-        c.rotation.z = (i - 1.5) * 0.3;
-        g.add(c);
-      }
-      break;
-    }
-    case 'leech': {
-      const body = hide(P.teal);
-      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.35 - i * 0.05, 7, 5), body, 0, 0.3, 0.5 - i * 0.45));
-      g.add(mesh(new THREE.TorusGeometry(0.2, 0.06, 4, 8), glow(P.alarm, 1), 0, 0.3, 0.8));
-      break;
-    }
-    case 'blob': {
-      g.add(mesh(new THREE.SphereGeometry(0.9, 10, 8), toon({ color: P.acid, emissive: P.teal, emissiveIntensity: 0.6, transparent: true, opacity: 0.75 }), 0, 0.9, 0));
-      g.add(mesh(new THREE.SphereGeometry(0.3, 6, 5), glow(P.acid, 1.5), 0, 0.9, 0));
-      break;
-    }
-    case 'elder': {
-      const trunk = std(P.violet, { ...STALK });
-      g.add(mesh(new THREE.CylinderGeometry(1.2, 2, 8, 8), trunk, 0, 4, 0));
-      g.add(mesh(new THREE.SphereGeometry(5, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.magenta, 0.5), 0, 7.6, 0));
-      for (const side of [-1, 1]) {
-        const arm = mesh(new THREE.CylinderGeometry(0.4, 0.6, 5, 6), trunk, side * 2.2, 4.5, 0.8);
-        arm.rotation.z = side * 0.9;
-        g.add(arm);
-      }
-      g.add(mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(P.acid, 2), -0.6, 6, 1.3), mesh(new THREE.SphereGeometry(0.35, 6, 5), glow(P.acid, 2), 0.6, 6, 1.3));
-      break;
-    }
-    case 'leviathan': {
-      g.add(mesh(new THREE.SphereGeometry(3.4, 12, 9), toon({ color: P.sage, emissive: P.teal, emissiveIntensity: 0.6, ...HIDE }), 0, 3, 0));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const t = mesh(new THREE.CylinderGeometry(0.3, 0.15, 3.5, 5), hide(P.teal), Math.cos(a) * 3, 0.9, Math.sin(a) * 3);
-        t.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
-        g.add(t);
-      }
-      for (const x of [-1, 0, 1]) g.add(mesh(new THREE.SphereGeometry(0.4, 6, 5), glow(P.sun, 2), x * 0.9, 4.3, 2.8));
-      break;
-    }
-    case 'warden': {
-      humanoid(g, 1.6, std(P.violet, { ...STALK }), glow(P.acid, 2));
-      g.add(mesh(new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), glow(P.magenta, 0.5), 0, 3.3, 0));
-      break;
-    }
-    case 'sentinel': {
-      const plate = std(P.teal, { ...RUST });
-      humanoid(g, 1.7, plate, glow(P.acid, 2.5));
-      for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.8, 0.4, 0.9), std(P.rust, { ...RUST }), side * 0.75, 2.6, 0));
-      break;
-    }
-    case 'matriarch': {
-      quadruped(g, 1.5, hide(P.ice), glow(P.glacier, 2.5), 0.2);
-      for (const side of [-1, 1]) {
-        const fang = mesh(new THREE.ConeGeometry(0.12, 0.7, 4), std(P.bone), side * 0.18, 1.55, 1.75);
-        fang.rotation.x = Math.PI;
-        g.add(fang);
-      }
-      break;
-    }
-    case 'tyrant': {
-      bug(g, 2, hide(P.plum), glow(P.alarm, 2));
-      for (let i = 0; i < 6; i++) {
-        const spike = mesh(new THREE.ConeGeometry(0.25, 1.6, 5), nodeMats.crystal, (i - 2.5) * 0.55, 2.8, -0.4);
-        spike.rotation.x = -0.3;
-        g.add(spike);
-      }
-      break;
-    }
-    case 'wyrm': {
-      const scale = hide(P.ice);
-      const body = mesh(new THREE.CapsuleGeometry(1.1, 4, 5, 9), scale, 0, 2.4, 0);
-      body.rotation.x = Math.PI / 2;
-      const neck = mesh(new THREE.CapsuleGeometry(0.5, 2.2, 4, 7), scale, 0, 3.6, 3);
-      neck.rotation.x = 0.9;
-      g.add(body, neck, mesh(new THREE.ConeGeometry(0.7, 1.8, 6), scale, 0, 4.4, 4.6));
-      const tail = mesh(new THREE.ConeGeometry(0.6, 4, 6), scale, 0, 2.2, -4.2);
-      tail.rotation.x = -Math.PI / 2;
-      g.add(tail);
-      const wing = toon({ color: P.ice, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
-      for (const side of [-1, 1]) {
-        const w = mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 1.5), new THREE.Vector3(side * 6, 1.2, -0.5), new THREE.Vector3(0, 0, -1.8)]), wing, side * 0.8, 3, 0);
-        w.geometry.computeVertexNormals();
-        w.name = side < 0 ? 'wingL' : 'wingR';
-        g.add(w);
-      }
-      g.add(mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(P.glacier, 2.5), -0.35, 4.6, 4.7), mesh(new THREE.SphereGeometry(0.18, 5, 4), glow(P.glacier, 2.5), 0.35, 4.6, 4.7));
-      break;
-    }
-  }
-  return g;
+  g.add(mesh(new THREE.SphereGeometry(0.9, 24, 16), new THREE.MeshPhysicalMaterial({
+    color: P.acid, emissive: P.teal, emissiveIntensity: 0.4, roughness: 0.15, transmission: 0.6, thickness: 1.2, transparent: true, opacity: 0.85,
+  }), 0, 0.9, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.3, 12, 8), glow(P.acid, 1.5), 0, 0.9, 0));
+  return { obj: g, animator: null };
 }
 
 /** Floating star badges over upgraded creatures. */
@@ -528,9 +452,9 @@ export function makePiece(kind: PieceKind): THREE.Group {
       }
       break;
     case 'generator':
-      g.add(mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.5, 8), pieceMats.dark, 0, 0.25, 0));
-      g.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), pieceMats.o2, 0, 1.2, 0));
-      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.15, 8), pieceMats.dark, 0, 1.95, 0));
+      g.add(sceneModel('lander', 2.2));
+      g.add(mesh(new THREE.TorusGeometry(0.75, 0.05, 6, 24), pieceMats.o2, 0, 1.0, 0));
+      g.children[1].rotation.x = Math.PI / 2;
       break;
     case 'fabricator':
       g.add(mesh(new THREE.BoxGeometry(1.2, 1, 1.2), pieceMats.dark, 0, 0.5, 0));
@@ -621,9 +545,10 @@ export function makePiece(kind: PieceKind): THREE.Group {
 
 export function makeCrashPod(): THREE.Group {
   const g = new THREE.Group();
-  const hull = std(P.cream, { ...HULL });
-  const pod = mesh(new THREE.CapsuleGeometry(1.6, 3, 6, 12), hull, 0, 1.4, 0);
-  pod.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
+  // The escape pod came in hard: tilted and half a metre into the dirt.
+  const pod = sceneModel('escape_pod', 4.6);
+  pod.rotation.set(0.32, 0.6, 0.18);
+  pod.position.y = -0.5;
   g.add(pod);
   const scorch = mesh(new THREE.CircleGeometry(4.5, 16), toon({ color: P.ink }), 0, 0.03, 0);
   scorch.rotation.x = -Math.PI / 2;
@@ -679,9 +604,9 @@ export function makeNest(): THREE.Group {
 
 /** Loot crate in ruins and camps. */
 export function makeCrate(): THREE.Group {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), pieceMats.rust, 0, 0.3, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.92, 0.06, 0.62), glow(P.mint, 1.2), 0, 0.5, 0));
+  const g = sceneModel('crate', 0.9);
+  // A mint strip so loot reads from a distance.
+  g.add(mesh(new THREE.BoxGeometry(0.92, 0.04, 0.04), glow(P.mint, 1.2), 0, 0.92, 0.46));
   return g;
 }
 
@@ -747,7 +672,7 @@ export function makeWarningRing(radius: number, color: number = P.alarm): THREE.
 export function makeCloud(radius: number): THREE.Mesh {
   return new THREE.Mesh(
     new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: P.acid, transparent: true, opacity: 0.22, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x8fb84a, transparent: true, opacity: 0.12, depthWrite: false }),
   );
 }
 
@@ -811,11 +736,13 @@ export interface InteriorInks {
 
 /** Copies of shared surfaces with their own repeat: one texture tile per 4 m of world space. */
 function tiled(s: Surface): Surface {
-  const map = s.map.clone();
-  const normalMap = s.normalMap.clone();
-  map.repeat.set(1, 1);
-  normalMap.repeat.set(1, 1);
-  return { map, normalMap };
+  const one = (t: THREE.Texture) => {
+    const c = t.clone();
+    c.repeat.set(1, 1);
+    return c;
+  };
+  const arm = one(s.aoMap);
+  return { map: one(s.map), normalMap: one(s.normalMap), aoMap: arm, roughnessMap: arm, metalnessMap: arm };
 }
 
 /** UVs from world position along the face's dominant axis, so patterns tile evenly whatever a box's size. */

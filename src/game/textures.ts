@@ -1,77 +1,56 @@
-// Shared surface textures, painted in code from the printed-look patterns (see docs/art-direction.md).
-// Albedos are near-white "paper" with dark ink, so each material's palette colour tints them.
+// Shared PBR surfaces for props and buildings (CC0, Poly Haven — see public/textures/CREDITS.md).
+// Terrain textures are separate texture arrays (assets.ts).
 import * as THREE from 'three';
-import { contours, corrosion, crackedCrust, facets, hatch, plates, quilt, rings, ripples, scales, spores, tread, type Pattern } from './patterns';
 
 export interface Surface {
   map: THREE.Texture;
   normalMap: THREE.Texture;
+  /** Poly Haven "arm": R ambient occlusion, G roughness, B metalness. */
+  aoMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  metalnessMap: THREE.Texture;
 }
 
-/** How far a full ink stroke darkens the paper; the rest is left to the tint and toon shading. */
-const INK_DEPTH = 0.55;
-const BUMP = 3;
+const loader = new THREE.TextureLoader();
+const pending: Promise<void>[] = [];
 
-function dataTexture(data: Uint8Array<ArrayBuffer>, size: number, repeatX: number, repeatY: number, colour: boolean): THREE.DataTexture {
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+function load(file: string, colour: boolean, repeatX: number, repeatY: number): THREE.Texture {
+  const url = `${import.meta.env.BASE_URL}textures/props/${file}`;
+  let tex!: THREE.Texture;
+  pending.push(
+    new Promise((resolve, reject) => {
+      tex = loader.load(url, () => resolve(), undefined, () => reject(new Error(`Texture ${url} failed to load; check public/textures/props/`)));
+    }),
+  );
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
   tex.anisotropy = 8;
   if (colour) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
   return tex;
 }
 
-function paint(pattern: Pattern, size: number, repeatX: number, repeatY = repeatX): Surface {
-  const h = new Float32Array(size * size);
-  const albedo = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const s = pattern(x / size, y / size);
-      const i = y * size + x;
-      h[i] = s.h;
-      const v = Math.round(255 * (1 - INK_DEPTH * Math.min(1, Math.max(0, s.ink))));
-      albedo.set([v, v, v, 255], i * 4);
-    }
-  }
-  const normal = new Uint8Array(size * size * 4);
-  const at = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = (at(x - 1, y) - at(x + 1, y)) * BUMP;
-      const dy = (at(x, y - 1) - at(x, y + 1)) * BUMP;
-      const len = Math.hypot(dx, dy, 1);
-      normal.set([((dx / len) * 0.5 + 0.5) * 255, ((-dy / len) * 0.5 + 0.5) * 255, ((1 / len) * 0.5 + 0.5) * 255, 255], (y * size + x) * 4);
-    }
-  }
-  return { map: dataTexture(albedo, size, repeatX, repeatY, true), normalMap: dataTexture(normal, size, repeatX, repeatY, false) };
+function surface(slug: string, repeatX: number, repeatY = repeatX): Surface {
+  const arm = load(`${slug}_arm.jpg`, false, repeatX, repeatY);
+  return {
+    map: load(`${slug}_diff.jpg`, true, repeatX, repeatY),
+    normalMap: load(`${slug}_nor.jpg`, false, repeatX, repeatY),
+    aoMap: arm,
+    roughnessMap: arm,
+    metalnessMap: arm,
+  };
 }
 
-/** Terrain UVs span the whole 920 m world: 115 repeats gives an 8 m tile. Biome maps share that UV. */
+/** Terrain UVs span the whole 920 m world; the dummy maps that switch on terrain UVs repeat this often. */
 export const TERRAIN_REPEAT = 115;
-export const GROUND = paint(contours, 256, TERRAIN_REPEAT);
-export const FOREST_GROUND = paint(spores, 256, TERRAIN_REPEAT);
-export const MUD = paint(ripples, 256, TERRAIN_REPEAT);
-export const SNOW = paint(facets, 256, TERRAIN_REPEAT);
-export const WASTES_GROUND = paint(crackedCrust, 256, TERRAIN_REPEAT);
-export const ROCK = paint(hatch, 128, 1);
-export const FLOOR_PLATE = paint(tread, 128, 1);
-export const PANEL = paint(plates, 128, 1);
-export const RUST = paint(corrosion, 128, 1);
-/** Capsule UVs wrap the circumference on u and run nose to tail on v. */
-export const HULL = paint(plates, 128, 4, 2);
-export const SUIT = paint(quilt, 128, 1);
-export const STALK = paint(rings, 128, 1, 3);
-export const HIDE = paint(scales, 128, 2);
+export const ROCK = surface('rock_boulder_dry', 1);
+export const FLOOR_PLATE = surface('metal_plate', 1);
+export const PANEL = surface('factory_wall', 1);
+export const RUST = surface('rusty_metal_02', 1);
+export const SHUTTER = surface('painted_metal_shutter', 1);
+export const STALK = surface('bark_brown_02', 1, 3);
+export const HIDE = surface('fabric_leather_02', 2);
 
-/** Three hard light bands: the toon look. Nearest filtering keeps the steps crisp. */
-export const TOON_STEPS = (() => {
-  const tex = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-})();
+/** Resolves once every prop texture has its image (clones made before that would never upload). */
+export function propTexturesLoaded(): Promise<void> {
+  return Promise.all(pending).then(() => undefined);
+}

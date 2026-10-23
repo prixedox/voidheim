@@ -2,6 +2,7 @@
 // spore nests, taming, raids, and the five scripted bosses.
 import * as THREE from 'three';
 import { blocksClimb } from '../sim/terraform';
+import type { Animator } from './rigs';
 import { inPocket } from '../sim/dungeon';
 import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
@@ -84,7 +85,22 @@ export interface Enemy {
   nestId: number | null;
   /** Dungeon guards carry "poiId:room:index"; they stay put while you are underground. */
   dungeonGuard: string | null;
+  /** Rigged creatures animate; the blob is a plain mesh. */
+  animator: Animator | null;
+  /** Ground speed last step (m/s), for picking walk, run or idle. */
+  moved: number;
+  /** World time of the last animation update. */
+  lastTime?: number;
 }
+
+interface Corpse {
+  obj: THREE.Group;
+  animator: Animator | null;
+  t: number;
+}
+
+/** Seconds a body lies before it sinks away. */
+const CORPSE_SECONDS = 3;
 
 export type EnemyEvent = 'bite' | 'slam' | 'charge' | 'boss_spawn' | 'shoot' | 'burst' | 'roar' | 'tamed' | 'born';
 
@@ -133,6 +149,7 @@ export class Enemies {
   readonly list: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly clouds: Cloud[] = [];
+  private readonly corpses: Corpse[] = [];
   private spawnTimer = 0;
   /** Boss HP survives leashing and player deaths, so a fight can't be reset by walking away. */
   private readonly bossHp = new Map<BossId, number>();
@@ -174,6 +191,7 @@ export class Enemies {
     }
     this.stepProjectiles(ctx);
     this.stepClouds(ctx);
+    this.stepCorpses(ctx.dt);
   }
 
   /** Summon a boss at its altar. */
@@ -196,6 +214,7 @@ export class Enemies {
     }
     e.hp -= dealt;
     e.hitPulse = 0.18;
+    if (e.hp > 0 && e.windup === null) e.animator?.play('hit');
     if (e.kind === 'drifter' && !e.tamed) e.fleeing = 6;
     e.stagger += staggerAmount(raw) * stagger;
     if (e.stagger > e.maxHp * (e.boss ? 0.12 : 0.35)) this.staggerNow(e);
@@ -208,7 +227,7 @@ export class Enemies {
     }
     if (e.hp > 0) return { dealt, drops: null };
     if (e.kind === 'blob') this.addCloud(e.x, e.z, 4, 6);
-    this.remove(e);
+    this.die(e);
     return { dealt, drops: rollCreatureDrops(e.def, e.stars, Math.random) };
   }
 
@@ -274,6 +293,35 @@ export class Enemies {
 
   // ---------- spawning ----------
 
+  /** Killed: the body leaves the fight at once but plays its death and lingers a moment before vanishing. */
+  private die(e: Enemy): void {
+    const i = this.list.indexOf(e);
+    if (i < 0) return;
+    this.list.splice(i, 1);
+    if (e.boss) this.bossHp.delete(e.boss);
+    this.clearSpecial(e);
+    if (!e.animator) {
+      this.world.scene.remove(e.obj);
+      disposeAll(e.obj);
+      return;
+    }
+    e.obj.scale.setScalar(1);
+    e.animator.play('death');
+    this.corpses.push({ obj: e.obj, animator: e.animator, t: CORPSE_SECONDS });
+  }
+
+  private stepCorpses(dt: number): void {
+    for (const c of [...this.corpses]) {
+      c.t -= dt;
+      c.animator?.update(dt);
+      if (c.t < 1) c.obj.position.y -= dt * 1.5;
+      if (c.t > 0) continue;
+      this.corpses.splice(this.corpses.indexOf(c), 1);
+      this.world.scene.remove(c.obj);
+      disposeAll(c.obj);
+    }
+  }
+
   private remove(e: Enemy): void {
     const i = this.list.indexOf(e);
     if (i < 0) return;
@@ -301,7 +349,7 @@ export class Enemies {
 
   private add(kind: CreatureKind, x: number, z: number, boss: BossId | null, stars: number): Enemy {
     const def = CREATURES[kind];
-    const obj = makeCreature(kind);
+    const { obj, animator } = makeCreature(kind);
     if (stars > 0) obj.add(makeStars(stars, def.height));
     this.world.scene.add(obj);
     const maxHp = starHp(def, stars);
@@ -309,7 +357,7 @@ export class Enemies {
       kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
-      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null, dungeonGuard: null,
+      stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
     };
     this.list.push(e);
     this.place(e, 0);
@@ -460,6 +508,7 @@ export class Enemies {
       const intended = speed * ctx.dt;
       const progress = Math.hypot(moved.x - e.x, moved.z - e.z);
       e.blockedFor = intended > 0 && progress < intended * 0.3 && (chasing || e.raidTarget) ? e.blockedFor + ctx.dt : 0;
+      e.moved = progress / Math.max(ctx.dt, 1e-3);
       e.x = moved.x;
       e.z = moved.z;
     } else {
@@ -506,6 +555,8 @@ export class Enemies {
     e.attackCd = ATTACK_COOLDOWN;
     e.windup = windup;
     e.windupTarget = target;
+    // Time the clip so the blow lands as the wind-up ends.
+    e.animator?.play('attack', 0.9 / Math.max(0.3, windup));
     ctx.event('bite', e);
   }
 
@@ -775,13 +826,24 @@ export class Enemies {
   }
 
   private place(e: Enemy, time: number): void {
-    const bob = Math.abs(Math.sin(time * 10 + e.wander)) * 0.08;
     const charging = e.special?.kind === 'charge' && e.special.t < 0;
-    const crouch = charging || e.special?.kind === 'rings' ? 0.85 : 1;
     const ground = e.def.aquatic !== undefined ? ACID_LEVEL - 0.2 : this.world.height(e.x, e.z);
-    e.obj.position.set(e.x, ground + bob + e.lift, e.z);
     const wobble = e.staggered > 0 ? Math.sin(time * 25) * 0.15 : 0;
     e.obj.rotation.z = wobble;
+    if (e.animator) {
+      // Speed picks the loop; clips play a touch faster for fast movers so feet don't skate.
+      const speed = e.moved;
+      e.animator.setLoop(e.flying ? 'move' : speed > e.def.speed * 0.7 ? 'run' : speed > 0.3 ? 'move' : 'idle', speed > 0.3 ? Math.min(1.6, 0.6 + speed / Math.max(1, e.def.speed)) : 1);
+      e.animator.update(time - (e.lastTime ?? time));
+      e.lastTime = time;
+      e.obj.position.set(e.x, ground + e.lift, e.z);
+      e.obj.scale.setScalar(1 + e.hitPulse * 0.3 + (charging ? 0.05 : 0));
+      return;
+    }
+    const bob = Math.abs(Math.sin(time * 10 + e.wander)) * 0.08;
+    const crouch = charging || e.special?.kind === 'rings' ? 0.85 : 1;
+    e.obj.position.set(e.x, ground + bob + e.lift, e.z);
     e.obj.scale.set(1 + e.hitPulse, (1 + e.hitPulse) * crouch, 1 + e.hitPulse + (e.windup !== null ? 0.25 : 0));
   }
+
 }
