@@ -5,7 +5,8 @@ import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { instantiateRig, propPart, sceneModel, type Animator, type PropName } from './rigs';
+import { instantiateRig, type Animator } from './rigs';
+import { propPart, sceneModel, type PropName } from './props';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWind } from './wind';
 import { buildCreature, type CreatureAnimator, type CreatureSpec } from './creaturekit';

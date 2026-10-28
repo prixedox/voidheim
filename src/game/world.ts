@@ -13,7 +13,7 @@ import {
 } from '../sim/dungeon';
 import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
-import { sceneModel } from './rigs';
+import { sceneModel } from './props';
 import type { AirState } from './atmosphere';
 import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';

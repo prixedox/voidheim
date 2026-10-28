@@ -2,7 +2,7 @@
 // After `loadAssets` resolves, `assets()` hands them out synchronously.
 import * as THREE from 'three';
 import { buildSurface, TERRAIN_RECIPES, type SurfacePixels } from './surfacegen';
-import { loadProps, loadRigs, loadScenes, PROP_NAMES, RIG_NAMES, SCENE_NAMES } from './rigs';
+import { loadRigs, RIG_NAMES } from './rigs';
 
 /** Terrain layers in array order (plains, forest, marsh, frost, wastes, cliffs, paved); see surfacegen.ts. */
 const TERRAIN_SIZE = 512;
@@ -59,14 +59,12 @@ async function terrainArrays(tick: () => void): Promise<TerrainArrays> {
 /** Load everything; `progress` gets 0..1. */
 export async function loadAssets(progress: (f: number) => void): Promise<Assets> {
   if (loaded) return loaded;
-  const total = TERRAIN_RECIPES.length + RIG_NAMES.length + PROP_NAMES.length + SCENE_NAMES.length;
+  const total = TERRAIN_RECIPES.length + RIG_NAMES.length;
   let done = 0;
   const tick = () => progress(++done / total);
   const [terrain] = await Promise.all([
     terrainArrays(tick),
     loadRigs(tick),
-    loadProps(tick),
-    loadScenes(tick),
   ]);
   loaded = { terrain };
   return loaded;
