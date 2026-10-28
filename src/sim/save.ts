@@ -591,6 +591,16 @@ function landOnNewWorld(root: Record<string, unknown>): SaveData {
   };
 }
 
+/** Moves each stored value from its old key to its new one. An existing value under the new key wins, and the old one is left alone. */
+export function renameKeys(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, renames: ReadonlyArray<readonly [string, string]>): void {
+  for (const [from, to] of renames) {
+    const value = storage.getItem(from);
+    if (value === null || storage.getItem(to) !== null) continue;
+    storage.setItem(to, value);
+    storage.removeItem(from);
+  }
+}
+
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
   if (root.version === 1 || root.version === 2 || root.version === 3 || root.version === 4) return landOnNewWorld(root);

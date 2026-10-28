@@ -1,9 +1,9 @@
 {
-  "name": "voidheim",
+  "name": "outhold",
   "private": true,
   "version": "4.7.0",
   "type": "module",
-  "description": "VOIDHEIM — a Valheim-inspired survival game on an alien planet.",
+  "description": "Outhold — a survival game on an alien moon.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

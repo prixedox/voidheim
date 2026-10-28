@@ -56,12 +56,11 @@ import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../s
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
-/** Key kept from v0.1 so prototype saves are migrated in place. */
-/** Save slots in localStorage; slot 1 keeps the original key so older saves stay where they were. */
+/** Save slots in localStorage; slot 1 has no suffix because it predates the other slots. */
 export const SAVE_SLOTS = 3;
 export function saveKey(slot: number): string {
   if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOTS) throw new Error(`No save slot ${slot}`);
-  return slot === 1 ? 'voidheim.save.v1' : `voidheim.save.v1.slot${slot}`;
+  return slot === 1 ? 'outhold.save.v1' : `outhold.save.v1.slot${slot}`;
 }
 const WALK_SPEED = 5;
 const SPRINT_SPEED = 8.5;

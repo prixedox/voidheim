@@ -1,4 +1,4 @@
-# VOIDHEIM
+# OUTHOLD
 
 Survival on an alien moon of a ringed gas giant, in the browser (Three.js + TypeScript).
 
