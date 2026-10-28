@@ -5,9 +5,10 @@ import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { instantiateRig, propPart, sceneModel, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
+import { instantiateRig, propPart, sceneModel, type Animator, type PropName } from './rigs';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWind } from './wind';
+import { buildCreature, type CreatureAnimator, type CreatureSpec } from './creaturekit';
 import { FLOOR_PLATE, HIDE, PANEL, PLANKS, ROCK, RUST, SHINGLES, STALK, STEEL, type Surface } from './textures';
 
 // A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
@@ -319,56 +320,58 @@ export function nodeParts(kind: NodeKind): NodePart[] {
 
 // ---------- creatures ----------
 
-const tint = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
-
-/** Which rig each creature wears, how big, and how it is tinted to look like it evolved here. */
-const CREATURE_RIGS: Partial<Record<CreatureKind, { rig: RigName } & RigOptions>> = {
-  skitter: { rig: 'spider', size: 1.5, tint: tint(0.55, 0.45, 0.75), glow: tint(0.4, 0.1, 0.6) },
-  mother: { rig: 'spider', size: 6.5, tint: tint(1.0, 0.6, 0.4), glow: tint(0.6, 0.25, 0.05) },
-  drifter: { rig: 'deer', size: 2.4, tint: tint(0.85, 0.8, 1.0) },
-  sporeling: { rig: 'frog', size: 1.1, tint: tint(0.7, 1.0, 0.75), glow: tint(0.2, 0.5, 0.1) },
-  leviathan: { rig: 'frog', size: 8, tint: tint(0.55, 0.85, 0.45), glow: tint(0.15, 0.35, 0.05) },
-  brute: { rig: 'bull', size: 3.4, tint: tint(0.7, 0.55, 0.75) },
-  stalker: { rig: 'raptor', size: 3, tint: tint(0.45, 0.48, 0.55) },
-  leech: { rig: 'snake', size: 2.2, tint: tint(0.35, 0.5, 0.3), glow: tint(0.25, 0.4, 0.05) },
-  husk: { rig: 'astronaut', size: 1.9, upright: true, tint: tint(0.4, 0.5, 0.36), glow: tint(0.2, 0.4, 0.05) },
-  ice_stalker: { rig: 'wolf', size: 2.4, tint: tint(0.85, 0.95, 1.15) },
-  golem: { rig: 'triceratops', size: 4.5, tint: tint(0.5, 0.52, 0.58) },
-  shardback: { rig: 'stegosaurus', size: 3.6, tint: tint(1.0, 0.7, 0.5), glow: tint(0.4, 0.1, 0.6) },
-  scavenger: { rig: 'astronaut', size: 1.75, upright: true, tint: tint(0.95, 0.6, 0.42) },
-  elder: { rig: 'apatosaurus', size: 13, tint: tint(0.7, 0.5, 0.9), glow: tint(0.5, 0.1, 0.4) },
-  wyrm: { rig: 'dragon', size: 9, tint: tint(0.75, 0.88, 1.2), glow: tint(0.1, 0.3, 0.6) },
-  queen: { rig: 'wasp', size: 6, tint: tint(0.9, 0.6, 1.1), glow: tint(0.4, 0.1, 0.6) },
-  warden: { rig: 'parasaurolophus', size: 5, tint: tint(1.0, 0.5, 0.8), glow: tint(0.5, 0.1, 0.35) },
-  sentinel: { rig: 'astronaut', size: 3.3, upright: true, tint: tint(0.35, 0.65, 0.62), glow: tint(0.25, 0.45, 0.05) },
-  matriarch: { rig: 'wolf', size: 4.2, tint: tint(0.9, 1.0, 1.25), glow: tint(0.1, 0.25, 0.5) },
-  tyrant: { rig: 'trex', size: 7.5, tint: tint(0.6, 0.45, 0.7), glow: tint(0.4, 0.05, 0.1) },
-  hopper: { rig: 'frog', size: 0.8, tint: tint(0.9, 0.8, 0.6) },
-  dart_wasp: { rig: 'wasp', size: 1.2, tint: tint(0.8, 0.9, 0.5) },
-  nightfang: { rig: 'wolf', size: 1.6, tint: tint(0.3, 0.28, 0.4), glow: tint(0.3, 0.05, 0.35) },
-  thornfang: { rig: 'raptor', size: 4, tint: tint(0.75, 0.4, 0.65), glow: tint(0.4, 0.05, 0.3) },
-  spore_wolf: { rig: 'wolf', size: 2.1, tint: tint(0.6, 0.5, 0.8), glow: tint(0.15, 0.3, 0.05) },
-  bog_spitter: { rig: 'frog', size: 1.8, tint: tint(0.5, 0.65, 0.35), glow: tint(0.3, 0.45, 0.05) },
-  swamp_raptor: { rig: 'raptor', size: 3, tint: tint(0.35, 0.55, 0.45) },
-  strider: { rig: 'apatosaurus', size: 7, tint: tint(0.6, 0.7, 0.55) },
-  frost_wasp: { rig: 'wasp', size: 1.8, tint: tint(0.75, 0.9, 1.2), glow: tint(0.1, 0.25, 0.5) },
-  glacier_stego: { rig: 'stegosaurus', size: 6, tint: tint(0.75, 0.88, 1.1), glow: tint(0.05, 0.2, 0.45) },
-  tusker: { rig: 'bull', size: 4.2, tint: tint(0.85, 0.85, 0.95) },
-  shard_wasp: { rig: 'wasp', size: 2, tint: tint(0.85, 0.55, 1.1), glow: tint(0.45, 0.1, 0.6) },
-  dune_raptor: { rig: 'raptor', size: 3.2, tint: tint(1.0, 0.75, 0.5) },
-  void_rex: { rig: 'trex', size: 6, tint: tint(0.35, 0.3, 0.5), glow: tint(0.35, 0.1, 0.55) },
-  dune_runner: { rig: 'parasaurolophus', size: 4.5, tint: tint(1.0, 0.85, 0.65) },
-  lumen_hunter: { rig: 'raptor', size: 2.2, tint: tint(0.15, 0.25, 0.3), glow: tint(0.2, 1, 0.85) },
+/**
+ * Each creature's body plan, size and skin, built by the creature kit. Families share a plan and differ in shape,
+ * colour and glow; the Apex lifeforms and dungeon guardians are their kin grown huge.
+ */
+const CREATURE_SPECS: Record<Exclude<CreatureKind, 'blob'>, CreatureSpec> = {
+  // Drift Plains
+  skitter: { plan: 'crawler', size: 0.9, skin: 'chitin', color: 0x6a5a8c, accent: 0x2a2236, glow: 0xb06bff },
+  drifter: { plan: 'grazer', size: 2.2, skin: 'hide', color: 0xc9c2e0, accent: 0x7c6f9a, reach: 1.3 },
+  hopper: { plan: 'hopper', size: 0.55, skin: 'hide', color: 0xd8c08a, accent: 0x8a6a40 },
+  dart_wasp: { plan: 'flyer', size: 0.9, skin: 'chitin', color: 0xc8d860, accent: 0x2a2a18 },
+  nightfang: { plan: 'hunter', size: 1.2, skin: 'hide', color: 0x2c2838, accent: 0x15121c, glow: 0xb040ff, spines: 5 },
+  mother: { plan: 'crawler', size: 4, skin: 'chitin', color: 0xb8704a, accent: 0x3a2014, glow: 0xff8a30, spines: 6, bulk: 1.2 },
+  // Spore Forest
+  sporeling: { plan: 'hopper', size: 0.9, skin: 'membrane', color: 0x8fd08a, accent: 0x3a6a30, glow: 0x9aff5a, spines: 3 },
+  brute: { plan: 'hunter', size: 2.2, skin: 'chitin', color: 0x8a6a96, accent: 0x3a2a40, bulk: 1.7, spines: 4 },
+  stalker: { plan: 'strider', size: 2.1, skin: 'scales', color: 0x5a6070, accent: 0x22262e, glow: 0xff4a6a },
+  spore_wolf: { plan: 'hunter', size: 1.5, skin: 'hide', color: 0x7a6a9a, accent: 0x3a3048, glow: 0x9aff5a, spines: 6 },
+  thornfang: { plan: 'strider', size: 2.8, skin: 'chitin', color: 0x9a4a80, accent: 0x3a1430, glow: 0xff5ad0, spines: 7 },
+  elder: { plan: 'grazer', size: 9, skin: 'membrane', color: 0x8a5ab0, accent: 0x3a2050, glow: 0xd070ff, spines: 9, bulk: 1.3, reach: 1.5 },
+  warden: { plan: 'walker', size: 4.2, skin: 'chitin', color: 0xa04a90, accent: 0x401a3a, glow: 0xff60e0, spines: 5, bulk: 1.5 },
+  // Acid Marsh
+  leech: { plan: 'serpent', size: 1.8, skin: 'membrane', color: 0x4a6a40, accent: 0x1a2a14, glow: 0xb0ff40 },
+  husk: { plan: 'walker', size: 1.9, skin: 'hide', color: 0x5a6a48, accent: 0x262e1e, glow: 0xb0ff40 },
+  bog_spitter: { plan: 'hopper', size: 1.4, skin: 'scales', color: 0x5a7a40, accent: 0x243018, glow: 0xc8ff40, spines: 4 },
+  swamp_raptor: { plan: 'strider', size: 2.1, skin: 'scales', color: 0x3a6a5a, accent: 0x162a24, glow: 0x7affb0 },
+  strider: { plan: 'grazer', size: 4.5, skin: 'hide', color: 0x7a8a6a, accent: 0x3a4430, reach: 1.6 },
+  leviathan: { plan: 'hopper', size: 5.5, skin: 'membrane', color: 0x6a9a50, accent: 0x2a4020, glow: 0xc0ff50, spines: 8, bulk: 1.3 },
+  sentinel: { plan: 'walker', size: 3.4, skin: 'chitin', color: 0x3a7a72, accent: 0x14302c, glow: 0xb0ff40, bulk: 1.4 },
+  // Frost Peaks
+  ice_stalker: { plan: 'hunter', size: 1.6, skin: 'hide', color: 0xd8e6f6, accent: 0x7a8aa0, glow: 0x7ad0ff, spines: 5 },
+  golem: { plan: 'walker', size: 3.2, skin: 'chitin', color: 0x8a8e9a, accent: 0x40444e, glow: 0x7ad0ff, bulk: 2 },
+  frost_wasp: { plan: 'flyer', size: 1.3, skin: 'chitin', color: 0xb8d8ff, accent: 0x40506a, glow: 0x7ad0ff },
+  tusker: { plan: 'hunter', size: 2.5, skin: 'hide', color: 0xc8c8d8, accent: 0x5a5a6a, bulk: 2, spines: 3 },
+  glacier_stego: { plan: 'grazer', size: 3.8, skin: 'scales', color: 0xb0c8e0, accent: 0x4a5a70, glow: 0x7ad0ff, spines: 9, bulk: 1.5 },
+  wyrm: { plan: 'flyer', size: 7, skin: 'scales', color: 0xa8c0e8, accent: 0x3a4a6a, glow: 0x60c0ff, bulk: 1.5, serpentine: true, spines: 8 },
+  matriarch: { plan: 'hunter', size: 3.2, skin: 'hide', color: 0xe0eaff, accent: 0x6a7aa0, glow: 0x60c0ff, spines: 8, bulk: 1.4 },
+  // Shard Wastes
+  shardback: { plan: 'crawler', size: 2.2, skin: 'chitin', color: 0xd09a6a, accent: 0x40281a, glow: 0xc070ff, spines: 7, bulk: 1.3, legPairs: 3 },
+  scavenger: { plan: 'walker', size: 1.75, skin: 'hide', color: 0xc8805a, accent: 0x50301e },
+  shard_wasp: { plan: 'flyer', size: 1.4, skin: 'chitin', color: 0xd090ff, accent: 0x40205a, glow: 0xd070ff },
+  dune_runner: { plan: 'strider', size: 3, skin: 'hide', color: 0xe0b888, accent: 0x6a4a2a, bulk: 1.2 },
+  dune_raptor: { plan: 'strider', size: 2.2, skin: 'scales', color: 0xd09060, accent: 0x5a3018, spines: 5 },
+  void_rex: { plan: 'strider', size: 4.5, skin: 'chitin', color: 0x40384e, accent: 0x18141e, glow: 0xa050ff, spines: 8, bulk: 1.6 },
+  queen: { plan: 'flyer', size: 5, skin: 'chitin', color: 0xc080e0, accent: 0x40205a, glow: 0xd070ff, bulk: 1.6 },
+  tyrant: { plan: 'strider', size: 5.5, skin: 'chitin', color: 0x7a4a7a, accent: 0x2a142a, glow: 0xff4a6a, spines: 10, bulk: 1.8 },
+  // Hunters' night
+  lumen_hunter: { plan: 'hunter', size: 1.5, skin: 'membrane', color: 0x1e2a30, accent: 0x0c1418, glow: 0x40ffd8, spines: 6 },
 };
 
-/** A creature's scene object, and its animator when it wears a rig. */
-export function makeCreature(kind: CreatureKind): { obj: THREE.Group; animator: Animator | null } {
-  const rig = CREATURE_RIGS[kind];
-  if (rig) {
-    const { root, animator } = instantiateRig(rig.rig, rig);
-    return { obj: root, animator };
-  }
-  if (kind !== 'blob') throw new Error(`Creature ${kind} has no model`);
+/** A creature's scene object and its animator; the blob alone is a plain glowing sac. */
+export function makeCreature(kind: CreatureKind): { obj: THREE.Group; animator: CreatureAnimator | null } {
+  if (kind !== 'blob') return buildCreature(CREATURE_SPECS[kind]);
   // The blob stays a blob: a translucent, glowing sac around a bright core.
   const g = new THREE.Group();
   g.add(mesh(new THREE.SphereGeometry(0.9, 24, 16), new THREE.MeshPhysicalMaterial({

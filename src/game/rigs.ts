@@ -4,10 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-export const RIG_NAMES = [
-  'astronaut', 'spider', 'wasp', 'deer', 'frog', 'bull', 'raptor', 'wolf', 'stegosaurus', 'trex', 'triceratops',
-  'dragon', 'snake', 'apatosaurus', 'parasaurolophus',
-] as const;
+// Creatures are built in code now (creaturekit.ts); only the pilot still wears a rig.
+export const RIG_NAMES = ['astronaut'] as const;
 export type RigName = (typeof RIG_NAMES)[number];
 
 export type Clip =
