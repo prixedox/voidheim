@@ -1,9 +1,10 @@
 # Texture credits
 
-All textures are from [Poly Haven](https://polyhaven.com) and released under **CC0** (public domain).
+Terrain and creature textures are generated in code at load time (`src/game/surfacegen.ts`,
+`src/game/proctex.ts`); there are no image files for them.
 
-Terrain (`terrain/`, 1k): aerial_grass_rock, forest_leaves_04, brown_mud_leaves_01, snow_02, dry_ground_rocks,
-aerial_rocks_02, grass_path_2.
+The prop textures below are still from [Poly Haven](https://polyhaven.com) under **CC0** (public domain), until they
+are replaced the same way.
 
 Props (`props/`, downscaled to 512): rock_boulder_dry, bark_brown_02, metal_plate, factory_wall, rusty_metal_02,
 fabric_leather_02, painted_metal_shutter, weathered_brown_planks, roof_planks, metal_plate_02.

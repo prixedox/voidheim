@@ -2,7 +2,7 @@
 // hide, small scales and veined membrane, each as a light greyscale albedo (materials tint it), a normal map
 // from its height field, and a mask of glowing spots. Seeded, so every run makes the same textures.
 import * as THREE from 'three';
-import { mulberry32 } from '../sim/rng';
+import { cellular, fbm } from './surfacegen';
 
 export type SkinKind = 'chitin' | 'hide' | 'scales' | 'membrane';
 
@@ -16,73 +16,6 @@ export interface Skin {
 const SIZE = 256;
 /** How many times each skin tiles across a body part's UVs (around, along). */
 const REPEAT: Record<SkinKind, [number, number]> = { chitin: [3, 2], hide: [2, 2], scales: [4, 3], membrane: [2, 1] };
-
-/** Tileable value noise on a `cells`-wide lattice. */
-function noise(cells: number, seed: number): (u: number, v: number) => number {
-  const rand = mulberry32(seed);
-  const lattice = Array.from({ length: cells * cells }, () => rand());
-  const at = (i: number, j: number) => lattice[((j + cells) % cells) * cells + ((i + cells) % cells)];
-  return (u, v) => {
-    const x = u * cells;
-    const y = v * cells;
-    const i = Math.floor(x);
-    const j = Math.floor(y);
-    const fx = x - i;
-    const fy = y - j;
-    const sx = fx * fx * (3 - 2 * fx);
-    const sy = fy * fy * (3 - 2 * fy);
-    const a = at(i, j) + (at(i + 1, j) - at(i, j)) * sx;
-    const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * sx;
-    return a + (b - a) * sy;
-  };
-}
-
-/** Fractal noise from several octaves of tileable value noise, roughly 0..1. */
-function fbm(seed: number, base: number, octaves: number): (u: number, v: number) => number {
-  const layers = Array.from({ length: octaves }, (_, o) => noise(base << o, seed + o * 31));
-  return (u, v) => {
-    let sum = 0;
-    let amp = 1;
-    let norm = 0;
-    for (const layer of layers) {
-      sum += layer(u, v) * amp;
-      norm += amp;
-      amp *= 0.5;
-    }
-    return sum / norm;
-  };
-}
-
-/** Tileable cell noise: distance to the nearest and second-nearest of `cells`² jittered points, and the cell's id. */
-function cellular(cells: number, seed: number): (u: number, v: number) => { f1: number; f2: number; id: number } {
-  const rand = mulberry32(seed);
-  const pts = Array.from({ length: cells * cells }, () => [rand(), rand()]);
-  return (u, v) => {
-    const x = u * cells;
-    const y = v * cells;
-    const ci = Math.floor(x);
-    const cj = Math.floor(y);
-    let f1 = 9;
-    let f2 = 9;
-    let id = 0;
-    for (let dj = -1; dj <= 1; dj++) {
-      for (let di = -1; di <= 1; di++) {
-        const i = ci + di;
-        const j = cj + dj;
-        const k = ((j % cells) + cells) % cells * cells + ((i % cells) + cells) % cells;
-        const d = Math.hypot(i + pts[k][0] - x, j + pts[k][1] - y);
-        if (d < f1) {
-          f2 = f1;
-          f1 = d;
-          id = k;
-        } else if (d < f2) {
-          f2 = d;
-        }
-      }
-    }
-    return { f1, f2, id: id / (cells * cells) };
-  };
-}
 
 /** Height (0..1) and albedo brightness (0..1) of each skin at (u, v). */
 function surface(kind: SkinKind): (u: number, v: number) => { h: number; albedo: number } {
