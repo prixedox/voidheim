@@ -12,7 +12,7 @@ export interface BossInfo {
 }
 
 export const BOSS_INFO: Record<BossId, BossInfo> = {
-  brood_mother: { name: 'Brood Mother', biome: 'plains', radius: 85 },
+  brood_mother: { name: 'Brood Mother', biome: 'plains', radius: 110 },
   elder: { name: 'Mycelial Elder', biome: 'forest', radius: 180 },
   leviathan: { name: 'Bloated Leviathan', biome: 'marsh', radius: 275 },
   wyrm: { name: 'Frost Wyrm', biome: 'frost', radius: 250 },
@@ -32,24 +32,27 @@ function seedAngle(seed: number): number {
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
+/** No lair this close to the crash pod: you get to land before an Apex finds you. */
+export const LAIR_MIN_RADIUS = APEX_WAKE * 2;
+
 /**
- * Deterministic lair spot: walk a spiral of candidates from the boss's preferred angle and radius until
- * one sits in the right biome on dry ground. The wyrm takes the highest frost candidate it sees.
+ * Deterministic lair spot: scatter candidates over the world from the boss's preferred angle, and keep the
+ * one in the right biome, on dry ground, nearest its preferred distance. Regions put biomes in different
+ * directions, so the search covers every angle and distance. The wyrm takes the highest frost candidate.
  */
 export function lairPosition(seed: number, boss: BossId): { x: number; z: number } {
   const info = BOSS_INFO[boss];
   const base = seedAngle(seed) + BOSS_IDS.indexOf(boss) * 2.4;
-  let best: { x: number; z: number; h: number } | null = null;
-  for (let i = 0; i < 600; i++) {
+  let best: { x: number; z: number; h: number; off: number } | null = null;
+  for (let i = 0; i < 1500; i++) {
     const a = base + i * GOLDEN;
-    // Peaks can be anywhere outside the plains, so the wyrm searches the whole outer world.
-    const r = boss === 'wyrm' ? 160 + ((i * 7) % 24) * 10 : info.radius + ((i % 9) - 4) * 9;
+    const r = LAIR_MIN_RADIUS + ((i * 13) % 37) * 9;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const h = terrainHeight(seed, x, z);
     if (biomeAt(seed, x, z, h) !== info.biome || inAcid(seed, x, z, h)) continue;
-    if (boss !== 'wyrm') return { x, z };
-    if (!best || h > best.h) best = { x, z, h };
+    const off = Math.abs(r - info.radius);
+    if (!best || (boss === 'wyrm' ? h > best.h : off < best.off)) best = { x, z, h, off };
   }
   if (!best) throw new Error(`No ${info.biome} spot found for the ${info.name}'s lair with seed ${seed}`);
   return { x: best.x, z: best.z };

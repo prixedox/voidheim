@@ -2,10 +2,11 @@
 
 Survival on an alien moon of a ringed gas giant, in the browser (Three.js + TypeScript).
 
-Your pod crashed. The air is poison: oxygen drains outside an O2 bubble. Five biomes ring the crash site,
-each harder than the last and each ruled by an apex creature. Gather, smelt, forge better gear, eat well,
-build a sealed, powered habitat, scan everything new for survey data and research better tech, locate each
-Apex lifeform through Signal Relays, hunt it in its territory, and work your way out to the Hive Queen.
+Your pod crashed on a moon nobody understands. The air is poison: oxygen drains outside an O2 bubble. Five
+biomes lie around the crash site in regions, each harder than the last and each ruled by an apex creature.
+Learn what lives here, build a sealed, powered habitat, and reclaim the ground around it outpost by outpost.
+Gather, smelt, forge better gear, research better tech, locate each Apex lifeform through Signal Relays, and
+find out who raised the relays before you.
 
 ```
 npm install
@@ -43,6 +44,20 @@ RB heavy, d-pad build / medkit / grapple / next gear, Start pauses).
 | Jetpack (once fitted) | Hold Space in the air |
 | Grapple (once fitted) | R |
 | Pause / settings | Esc |
+
+## Holding ground
+
+The moon is laid out in regions, not rings. The crash site is always in the Drift Plains. Harder biomes
+tend to lie further out, but in different directions, so a marsh can border the plains on one side while
+the forest lies the other way. Frost Peaks are the mountains outside the plains.
+
+Danger comes from **wildness**: how far you are from held ground. Creatures roam in smaller numbers and
+rarely carry stars near held ground; far out, more and stronger ones come. The pod holds a 30 m patch from
+the start. A **Reclaimer** (research Reclamation) holds more: build it on the same power network as an O2
+generator in a sealed room, and it reclaims the ground around it, 24 m a day up to 60 m. On held ground
+nothing wild spawns, oxygen drains at half the rate, and the ground turns calm and green. Without power the
+held ground shrinks again by 12 m a day. A Reclaimer is loud, so swarms come for it and gather at the edge of
+the ground it holds. The map (M) shows held ground and how much of the moon you hold.
 
 ## The ladder
 

@@ -14,6 +14,7 @@ import {
 import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
 import { sceneModel } from './rigs';
+import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, P } from './palette';
 import { Heavens } from './sky';
@@ -221,6 +222,21 @@ export class World {
   /** Someone dug or raised the ground here: steep climbs are walls. */
   edited(x: number, z: number): boolean {
     return isEdited(this.edits, x, z);
+  }
+
+  /** Held ground, as the game last set it: tints the terrain and calms the ground cover. */
+  private held: HeldArea[] = [];
+
+  setHeld(areas: HeldArea[]): void {
+    this.held = areas;
+    // shortcut: the shader takes the MAX_HELD largest areas; more Reclaimers than that still hold ground, untinted.
+    const shown = [...areas].sort((a, b) => b.r - a.r).slice(0, MAX_HELD);
+    shown.forEach((a, i) => heldUniforms.areas.value[i].set(a.x, a.z, a.r, 0));
+    heldUniforms.count.value = shown.length;
+  }
+
+  isHeld(x: number, z: number): boolean {
+    return this.siteAt(x, z) === null && isHeld(this.held, x, z);
   }
 
   biome(x: number, z: number): Biome {
@@ -962,6 +978,13 @@ interface TerrainBase {
  * biome weight, with rock taking over on steep slopes. Each layer is sampled at two scales mixed by noise,
  * so the 8 m tile never reads as a grid. The base mesh discards fragments where a patch is drawn.
  */
+/** Held areas the terrain shader tints: (x, z, radius, 0) each. */
+const MAX_HELD = 16;
+const heldUniforms = {
+  areas: { value: Array.from({ length: MAX_HELD }, () => new THREE.Vector4()) },
+  count: { value: 0 },
+};
+
 function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THREE.MeshStandardMaterial {
   const t = assets().terrain;
   // Dummy maps switch on three's UV and tangent-frame code; the shader samples the arrays itself.
@@ -976,6 +999,8 @@ function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THR
     shader.uniforms.layerNormal = { value: t.normal };
     shader.uniforms.layerArm = { value: t.arm };
     shader.uniforms.patchMask = { value: patchMask };
+    shader.uniforms.heldAreas = heldUniforms.areas;
+    shader.uniforms.heldCount = heldUniforms.count;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 biomeWeights;\nattribute float acid;\nattribute float paved;\nvarying vec4 vBiome;\nvarying float vAcid;\nvarying float vPaved;\nvarying vec2 vTerrainXZ;\nvarying float vUp;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = objectNormal.y;')
@@ -989,6 +1014,8 @@ uniform sampler2DArray layerAlbedo;
 uniform sampler2DArray layerNormal;
 uniform sampler2DArray layerArm;
 uniform sampler2D patchMask;
+uniform vec4 heldAreas[ ${MAX_HELD} ];
+uniform int heldCount;
 varying vec4 vBiome;
 varying float vAcid;
 varying float vPaved;
@@ -1027,6 +1054,13 @@ for ( int i = 0; i < 7; i++ ) {
 // Broad brightness variation, the way real ground is never one value.
 tAlbedo.rgb *= 0.82 + 0.36 * tNoise( vTerrainXZ * 0.013 );
 tAlbedo = mix( tAlbedo, vec4( ${glslColor(P.acid)}, 1.0 ), vAcid * 0.7 );
+// Held ground turns calmer and greener, fading in over its last few metres.
+float tHeld = 0.0;
+for ( int i = 0; i < ${MAX_HELD}; i++ ) {
+  if ( i >= heldCount ) break;
+  tHeld = max( tHeld, smoothstep( heldAreas[i].z, heldAreas[i].z - 6.0, distance( vTerrainXZ, heldAreas[i].xy ) ) );
+}
+tAlbedo.rgb = mix( tAlbedo.rgb, tAlbedo.rgb * vec3( 0.72, 1.1, 0.86 ) + vec3( 0.0, 0.035, 0.02 ), tHeld * ( 1.0 - vPaved ) * 0.65 );
 diffuseColor *= tAlbedo;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( tArm.g, 0.08, vAcid );')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
@@ -1039,7 +1073,7 @@ float tAo = mix( tArm.r, 1.0, vAcid );
 reflectedLight.indirectDiffuse *= tAo;
 reflectedLight.indirectSpecular *= tAo;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * 0.25 * vec3( ${glslColor(P.acid)} );`);
-    for (const needle of ['tLayer( layerAlbedo', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y', ...(cutPatches ? ['patchMask, ('] : [])]) {
+    for (const needle of ['tLayer( layerAlbedo', 'tHeld = max', 'uniform vec4 heldAreas', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y', ...(cutPatches ? ['patchMask, ('] : [])]) {
       if (!shader.fragmentShader.includes(needle) && !shader.vertexShader.includes(needle)) {
         throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update terrainMaterial`);
       }

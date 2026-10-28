@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   chestLoot, chestSpot, DUNGEONS, exitSpot, guardSpots, roomAt, roomCentre, ROOM_SIZE, WALL_HEIGHT_DUNGEON, type DungeonKind,
 } from '../sim/dungeon';
-import { rollStars } from '../sim/creatures';
+import { rollStars, SITE_WILDNESS } from '../sim/creatures';
 import type { Item } from '../sim/items';
 import { P } from './palette';
 import { disposeAll, makeCrate, makeEntrance, makeInterior, makeWarningRing, type InteriorInks } from './models';
@@ -189,7 +189,7 @@ export class Dungeons {
         const kind = r.guards[k];
         if (dead.has(key) || (cleared && kind === DUNGEONS[site.kind].miniboss)) return;
         // Deeper rooms breed tougher guards.
-        const stars = kind === DUNGEONS[site.kind].miniboss ? 0 : rollStars(Math.random, r.depth >= 4);
+        const stars = kind === DUNGEONS[site.kind].miniboss ? 0 : rollStars(Math.random, r.depth >= 4, SITE_WILDNESS);
         this.g.enemies.spawnGuard(kind, p.x, p.z, stars, key);
       });
     });

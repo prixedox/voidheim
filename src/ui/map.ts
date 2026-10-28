@@ -2,6 +2,7 @@
 import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
 import { ACID_LEVEL, type Biome, WORLD_HALF } from '../sim/terrain';
 import { css, P, rgb } from '../game/palette';
+import { heldShare, type HeldArea } from '../sim/reclaim';
 
 export interface Marker {
   x: number;
@@ -27,6 +28,7 @@ function el<T extends HTMLElement>(id: string): T {
 export class MapView {
   private readonly panel = el('map');
   private readonly canvas = el<HTMLCanvasElement>('map-canvas');
+  private readonly title = el('map-title');
   private readonly compass = el('compass');
   private readonly terrain: HTMLCanvasElement;
 
@@ -83,7 +85,7 @@ export class MapView {
     this.panel.hidden = !this.panel.hidden;
   }
 
-  draw(explored: Uint8Array, markers: Marker[], player: { x: number; z: number; facing: number }): void {
+  draw(explored: Uint8Array, markers: Marker[], held: HeldArea[], player: { x: number; z: number; facing: number }): void {
     if (!this.open) return;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
@@ -95,6 +97,14 @@ export class MapView {
     for (let j = 0; j < EXPLORE_SIZE; j++) {
       for (let i = 0; i < EXPLORE_SIZE; i++) if (!isExplored(explored, i, j)) ctx.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
     }
+    ctx.fillStyle = 'rgba(80, 220, 120, 0.35)';
+    for (const a of held) {
+      ctx.beginPath();
+      ctx.arc(px(a.x), px(a.z), (a.r / (WORLD_HALF * 2)) * MAP_PX, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const title = `Survey Map — ${(heldShare(held) * 100).toFixed(1)} % of the moon held`;
+    if (this.title.textContent !== title) this.title.textContent = title;
     ctx.font = '11px ui-monospace, monospace';
     for (const m of markers) {
       ctx.fillStyle = m.color;

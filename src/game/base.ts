@@ -15,7 +15,8 @@ import { findRooms, inRoom, roomAt, type Room } from '../sim/habitat';
 import { drillBusy, FAB_CRATE_RANGE, stepDrill, stepFabQueue, type FabQueueState } from '../sim/automation';
 import type { StationLevels } from '../sim/recipes';
 import { makePiece, PIECE_PART } from './models';
-import type { World } from './world';
+import { DAY_LENGTH, type World } from './world';
+import { podArea, stepReclaimer, type HeldArea } from '../sim/reclaim';
 
 /** Crash pod body, its built-in fabricator, and its O2 tank. */
 export const POD_COLLIDERS = [
@@ -165,6 +166,24 @@ export class Base {
     return generator.powered && !this.roomAt(generator.data.x, generator.obj.position.y, generator.data.z)?.sealed;
   }
 
+  // ---------- held ground ----------
+
+  /** A Reclaimer works while powered and on the same network as a pressurised habitat's O2 generator. */
+  reclaiming(p: BuiltPiece): boolean {
+    if (!p.powered) return false;
+    const i = this.powerPieces.indexOf(p);
+    if (i < 0) return false;
+    return this.powerPieces.some((g, j) => g.data.kind === 'generator' && g.powered && this.networkIds[j] === this.networkIds[i]
+      && this.roomAt(g.data.x, g.obj.position.y, g.data.z)?.sealed === true);
+  }
+
+  /** The crash pod's patch and the ground each Reclaimer holds. */
+  heldAreas(): HeldArea[] {
+    const areas = [podArea()];
+    for (const p of this.pieces) if (p.state?.kind === 'reclaimer' && p.state.radius > 0) areas.push({ x: p.data.x, z: p.data.z, r: p.state.radius });
+    return areas;
+  }
+
   // ---------- sealed rooms ----------
 
   rooms(): Room[] {
@@ -248,6 +267,7 @@ export class Base {
       if (!s) continue;
       if (isProcessor(s)) p.state = stepProcessor(s, dt, p.powered);
       else if (s.kind === 'drill') p.state = stepDrill(s, dt, p.powered);
+      else if (s.kind === 'reclaimer') p.state = stepReclaimer(s, dt, this.reclaiming(p), DAY_LENGTH);
       else if (s.kind === 'fabqueue') this.stepQueue(p, s, dt);
       else if (s.kind === 'stove') p.state = stepStove(s, dt);
       else if (s.kind === 'burner') p.state = stepBurner(s, dt);

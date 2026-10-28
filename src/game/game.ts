@@ -60,6 +60,7 @@ import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics'
 import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
+import { HELD_O2_DRAIN, isHeld, podArea, wildness, type HeldArea } from '../sim/reclaim';
 
 /** Save slots in localStorage; slot 1 has no suffix because it predates the other slots. */
 export const SAVE_SLOTS = 3;
@@ -88,6 +89,8 @@ const MINIBOSS_BAR_RANGE = 16;
 const TARGET_RANGE = 25;
 const TARGET_CONE = 0.25;
 const CREATURE_KINDS = Object.keys(CREATURES) as CreatureKind[];
+/** Ground cover regrows each time held ground moves this many metres. */
+const HELD_COVER_STEP = 4;
 const HEAVY_COOLDOWN = 1.0;
 const BACKSTAB_MULT = 3;
 const CAPE_TINT: Partial<Record<string, number>> = { hide_cape: 0xa07a58, spore_cape: 0x8a4f88, pelt_cape: 0xe8eef6, shard_cape: 0x9a62c8, thermal_cloak: P.ice };
@@ -184,6 +187,8 @@ export class Game {
   time: number;
   timed: Timed;
   activeStatuses: DerivedStatus[] = [];
+  /** Held ground as of the last base step: the pod's patch and every Reclaimer's. */
+  heldGround: HeldArea[] = [podArea()];
   worldState: WorldState;
   pins: MapPin[];
   readonly hints: Set<string>;
@@ -352,7 +357,7 @@ export class Game {
     this.hud.show();
     this.hud.message('Pod systems online. Oxygen bubble active.');
     const salvage = this.caches.find((c) => c.x === SALVAGE_SPOT.x && c.z === SALVAGE_SPOT.z);
-    if (salvage) this.hint('landing', 'New landing site, pilot. Your old base didn\'t survive the move: its materials are in the salvage crate beside the pod [E]. Habitats now run on power and need sealing.');
+    if (salvage) this.hint('landing', 'New landing site, pilot. Your old base didn\'t survive the move: its materials are in the salvage crate beside the pod [E]. Build a sealed, powered habitat, then a Reclaimer on its network to hold the ground around it.');
     else this.hint('start', 'Welcome back, pilot. Chop fungal stalks for biomass, break boulders for regolith, pick up shard flint [E]; the pod fabricator [E] makes gear. Scan everything new with your visor (C): survey data buys research at a Survey Lab.');
   }
 
@@ -459,6 +464,7 @@ export class Game {
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
     this.base.step(dt, this.world.sunlight, this.director.ion);
+    this.updateHeld();
     this.stepTurrets(dt);
     this.wakeApexes();
     this.director.update(dt);
@@ -501,6 +507,8 @@ export class Game {
       playerCalm: !this.isSprinting() && this.swing <= 0,
       stealth: this.stealth(),
       isBreathable: (x: number, z: number) => this.base.isBreathable(x, z, this.world.height(x, z)),
+      isHeld: (x: number, z: number) => isHeld(this.heldGround, x, z),
+      wildness: (x: number, z: number) => wildness(this.heldGround, x, z),
       resolveCollision: (x: number, z: number, r: number, feet: number) => this.collide(x, z, r, feet),
       pieceNear: (x: number, z: number, range: number) => this.base.nearest(x, z, range, (p) => !p.open && pieceFootprint(p.data).solid),
       hitPiece: (p: BuiltPiece, dmg: number, attacker: Enemy) => this.hitPiece(p, dmg, attacker),
@@ -785,6 +793,7 @@ export class Game {
       sprintDrainMult: hasModule(this.progress, 'servo') ? 0.7 : 1,
       dps: fx.dps,
       encumbered: isEncumbered(this.progress, this.carryBonus()),
+      o2DrainMult: !inPocket(this.pos.x) && isHeld(this.heldGround, this.pos.x, this.pos.z) ? HELD_O2_DRAIN : 1,
     });
     if (fx.dps > 0) {
       this.lastHitBy = this.activeStatuses.includes('void') ? 'the void storm' : this.activeStatuses.includes('freezing') ? 'the cold' : 'poison';
@@ -889,7 +898,8 @@ export class Game {
     const site = this.world.siteAt(this.pos.x, this.pos.z);
     const weather = site || this.weather.kind === 'clear' ? '' : ` · ${WEATHER_NAMES[this.weather.kind]}`;
     const where = site ? DUNGEONS[site.kind].name : inStation(this.pos.x, this.pos.z) ? 'Orbital Station' : BIOME_NAMES[biome];
-    this.hud.setStatus(`${where} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}${this.director.outlook()}`, this.objective());
+    const holding = !site && isHeld(this.heldGround, this.pos.x, this.pos.z) ? ' · held ground' : '';
+    this.hud.setStatus(`${where}${holding} · Day ${this.day()} · ${this.clock()}${night}${weather}${this.crouched ? ' · crouched' : ''}${this.director.outlook()}`, this.objective());
 
     const target = this.deadFor === null && !this.panels.open ? this.interactions.target() : null;
     this.hud.setPrompt(target ? `[E] ${this.interactions.label(target)}` : null);
@@ -897,7 +907,7 @@ export class Game {
     const markers = this.markers();
     const at = this.surfacePos();
     this.map.drawCompass(this.camYaw, at, markers.filter((m) => m.label !== 'O2' && m.label !== 'Teleport Pad'));
-    this.map.draw(this.explored, markers, { ...at, facing: this.facing });
+    this.map.draw(this.explored, markers, this.heldGround, { ...at, facing: this.facing });
 
     // Timers on station panels tick even when nothing is clicked.
     this.panelRefresh -= 1 / 60;
@@ -1354,6 +1364,20 @@ export class Game {
       this.hud.message(`${SKILLS[skill]} skill ${after}`);
       if (after % 5 === 0) this.play('levelup');
     }
+  }
+
+  /** Areas as of the last ground-cover refresh, rounded to whole steps. */
+  private heldKey = '';
+
+  /** Take the held ground from the base; regrow the ground cover over any area that moved a few metres. */
+  private updateHeld(): void {
+    const before = this.heldGround;
+    this.heldGround = this.base.heldAreas();
+    this.world.setHeld(this.heldGround);
+    const key = this.heldGround.map((a) => `${a.x},${a.z},${Math.floor(a.r / HELD_COVER_STEP)}`).join('|');
+    if (key === this.heldKey) return;
+    this.heldKey = key;
+    for (const a of [...before, ...this.heldGround]) this.grass.invalidate(a.x, a.z, a.r + HELD_COVER_STEP);
   }
 
   /** Your hits land harder on an observed creature's weak point: its back, or while it's staggered. */

@@ -169,11 +169,16 @@ export function starDamage(d: Damage, stars: number): Damage {
   return Object.fromEntries(Object.entries(d).map(([t, v]) => [t, (v as number) * k])) as Damage;
 }
 
-export function rollStars(rand: () => number, night: boolean): number {
-  const boost = night ? 2 : 1;
+/** Wildness for creatures that don't roam the open world: dungeon guards and swarms. */
+export const SITE_WILDNESS = 0.5;
+
+/** Stars come more often on wild ground (0 held … 1 far from it) and at night. */
+export function rollStars(rand: () => number, night: boolean, wild: number): number {
+  const two = 0.01 + 0.06 * wild + (night ? 0.03 : 0);
+  const one = two + 0.04 + 0.22 * wild + (night ? 0.1 : 0);
   const r = rand();
-  if (r < 0.03 * boost) return 2;
-  if (r < 0.15 * boost) return 1;
+  if (r < two) return 2;
+  if (r < one) return 1;
   return 0;
 }
 
