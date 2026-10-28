@@ -15,6 +15,7 @@ import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
 import { sceneModel } from './rigs';
 import type { AirState } from './atmosphere';
+import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, P } from './palette';
@@ -23,7 +24,7 @@ import { inStation } from './orbit';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import {
   makeAltar, makeBeam, makeCrashPod, makeCrate, makeEntrance, makeHatch, makeNest, makeRuinSlab, makeRuinWall, makeSpire, makeTent, makeTotem, makeVaultDoor,
-  nodeParts, PIECE_PART, type NodePart,
+  nodeParts, PIECE_PART, pulseGlows, type NodePart,
 } from './models';
 
 export const DAY_LENGTH = 360;
@@ -396,6 +397,10 @@ export class World {
       this.scene.environmentIntensity = 0.3;
     }
     this.scene.fog = this.atmosphereOn && !inside && !orbit ? null : this.fog;
+    // Weather that thickens the air also brings the wind.
+    windUniforms.windTime.value = time;
+    windUniforms.windStrength.value = 0.3 + 0.7 * this.fogDensity;
+    pulseGlows(time);
     if (!inside && !orbit) this.updateAir(this.biome(focus.x, focus.z), daylight * lit, dt);
     // Sun (or moon, at night) orbits around the focus so shadows stay crisp near the player.
     const night = elevation < 0;
@@ -1059,6 +1064,7 @@ function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THR
     shader.uniforms.layerArm = { value: t.arm };
     shader.uniforms.patchMask = { value: patchMask };
     shader.uniforms.heldAreas = heldUniforms.areas;
+    shader.uniforms.windTime = windUniforms.windTime;
     shader.uniforms.heldCount = heldUniforms.count;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 biomeWeights;\nattribute float acid;\nattribute float paved;\nvarying vec4 vBiome;\nvarying float vAcid;\nvarying float vPaved;\nvarying vec2 vTerrainXZ;\nvarying float vUp;')
@@ -1074,6 +1080,7 @@ uniform sampler2DArray layerNormal;
 uniform sampler2DArray layerArm;
 uniform sampler2D patchMask;
 uniform vec4 heldAreas[ ${MAX_HELD} ];
+uniform float windTime;
 uniform int heldCount;
 varying vec4 vBiome;
 varying float vAcid;
@@ -1113,6 +1120,9 @@ for ( int i = 0; i < 7; i++ ) {
 // Broad brightness variation, the way real ground is never one value.
 tAlbedo.rgb *= 0.82 + 0.36 * tNoise( vTerrainXZ * 0.013 );
 tAlbedo = mix( tAlbedo, vec4( ${glslColor(P.acid)}, 1.0 ), vAcid * 0.7 );
+// A foam line where the acid meets the shore, broken up by drifting noise.
+float tFoam = smoothstep( 0.15, 0.45, vAcid ) * ( 1.0 - smoothstep( 0.45, 0.85, vAcid ) ) * smoothstep( 0.35, 0.75, tNoise( vTerrainXZ * 1.3 + windTime * 0.2 ) );
+tAlbedo = mix( tAlbedo, vec4( 0.8, 0.95, 0.55, 1.0 ), tFoam * 0.8 );
 // Held ground turns calmer and greener, fading in over its last few metres.
 float tHeld = 0.0;
 for ( int i = 0; i < ${MAX_HELD}; i++ ) {
@@ -1124,7 +1134,13 @@ diffuseColor *= tAlbedo;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( tArm.g, 0.08, vAcid );')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
       .replace('#include <normal_fragment_maps>', `
-vec3 mapN = normalize( mix( tNormal, vec3( 0.0, 0.0, 1.0 ), vAcid ) );
+// The acid's surface ripples: two noise layers drifting across each other.
+vec2 tFlow = vTerrainXZ * 0.45;
+float tR1 = tNoise( tFlow + vec2( windTime * 0.35, windTime * 0.21 ) );
+float tR2 = tNoise( tFlow * 1.7 - vec2( windTime * 0.27, windTime * 0.4 ) );
+float tR3 = tNoise( tFlow.yx + windTime * 0.3 );
+vec3 tAcidN = normalize( vec3( ( tR1 - 0.5 ) * 0.6 + ( tR2 - 0.5 ) * 0.4, ( tR3 - 0.5 ) * 0.6, 1.0 ) );
+vec3 mapN = normalize( mix( tNormal, tAcidN, vAcid ) );
 mapN.xy *= normalScale;
 normal = normalize( tbn * mapN );`)
       .replace('#include <aomap_fragment>', `

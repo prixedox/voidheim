@@ -7,6 +7,7 @@ import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
 import { instantiateRig, propPart, sceneModel, type Animator, type PropName, type RigName, type RigOptions } from './rigs';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { addWind } from './wind';
 import { FLOOR_PLATE, HIDE, PANEL, PLANKS, ROCK, RUST, SHINGLES, STALK, STEEL, type Surface } from './textures';
 
 // A surface's metalness map only counts when metalness is 1; plain colours stay dielectric.
@@ -194,19 +195,20 @@ const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
 const capMat = (color: number, glowColor: number) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.55, normalMap: HIDE.normalMap, emissive: glowColor, emissiveIntensity: 0.18 });
 
+// Fungi, leaves and pods sway in the wind (see wind.ts): tall trees bend more, but slowly from a stiff root.
 const nodeMats = {
-  stalk: std(0xb9aec4, { ...STALK }),
-  cap: capMat(0xc46f58, 0x7a2a10),
-  treeStalk: std(0x9a8aa8, { ...STALK }),
-  treeCap: capMat(0x8a3f78, 0x5a1050),
-  gills: std(0x3a2a35, { roughness: 0.9, side: THREE.DoubleSide }),
-  frostcap: capMat(0xbfe2ff, 0x2a6aa0),
+  stalk: addWind(std(0xb9aec4, { ...STALK }), 3.5, 0.18),
+  cap: addWind(capMat(0xc46f58, 0x7a2a10), 3.5, 0.18),
+  treeStalk: addWind(std(0x9a8aa8, { ...STALK }), 11, 0.45),
+  treeCap: addWind(capMat(0x8a3f78, 0x5a1050), 11, 0.45),
+  gills: addWind(std(0x3a2a35, { roughness: 0.9, side: THREE.DoubleSide }), 8, 0.35),
+  frostcap: addWind(capMat(0xbfe2ff, 0x2a6aa0), 0.6, 0.04),
   rock: std(0xffffff, { ...ROCK }),
   vein: (c: number) => glow(c, 1.2),
   crystal: toon({ color: P.crystal, emissive: P.magenta, emissiveIntensity: 1.4, transparent: true, opacity: 0.85 }),
-  leaf: std(P.teal),
-  berry: glow(P.mint, 1.2),
-  pod: glow(P.magenta, 0.8),
+  leaf: addWind(std(P.teal), 1, 0.12),
+  berry: addWind(glow(P.mint, 1.2), 1, 0.12),
+  pod: addWind(glow(P.magenta, 0.8), 0.7, 0.1),
   moss: std(P.sage),
   tuber: std(P.ochre),
   salvage: std(P.rust, { ...RUST }),
@@ -223,7 +225,7 @@ function fernMaterial(): THREE.Material {
   m.color.setRGB(0.55, 1, 0.85);
   m.emissive.setHex(P.mint);
   m.emissiveIntensity = 0.12;
-  fern = m;
+  fern = addWind(m, 1.6, 0.16);
   return m;
 }
 
@@ -374,6 +376,13 @@ export function makeCreature(kind: CreatureKind): { obj: THREE.Group; animator: 
   }), 0, 0.9, 0));
   g.add(mesh(new THREE.SphereGeometry(0.3, 12, 8), glow(P.acid, 1.5), 0, 0.9, 0));
   return { obj: g, animator: null };
+}
+
+/** Glowing flora breathes: crystals, berries and pods pulse slowly, each at its own pace. */
+export function pulseGlows(time: number): void {
+  (nodeMats.crystal as THREE.MeshStandardMaterial).emissiveIntensity = 1.2 + 0.45 * Math.sin(time * 1.1);
+  (nodeMats.berry as THREE.MeshStandardMaterial).emissiveIntensity = 1.0 + 0.35 * Math.sin(time * 1.7 + 1);
+  (nodeMats.pod as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + 0.3 * Math.sin(time * 0.9 + 2);
 }
 
 /** Floating star badges over upgraded creatures. */
