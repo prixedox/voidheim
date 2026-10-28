@@ -1,20 +1,22 @@
 {
   "name": "outhold",
   "private": true,
-  "version": "5.3.0",
+  "version": "6.0.0",
   "type": "module",
   "description": "Outhold — a survival game on an alien moon.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:scenarios": "node scripts/check-scenarios.mjs"
   },
   "dependencies": {
     "three": "^0.169.0"
   },
   "devDependencies": {
     "@types/three": "^0.169.0",
+    "playwright-core": "^1.64.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
     "vitest": "^2.1.8"

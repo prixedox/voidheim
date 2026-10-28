@@ -1410,7 +1410,7 @@ export class Game {
     if (!logs) return false;
     this.progress = { ...this.progress, research: { ...this.progress.research, logs } };
     const log = holderLog(id);
-    this.hud.showHint(`Holder log, "${log.title}" (${log.by}): ${log.text}`, `D${this.day()} ${this.clock()}`);
+    this.hud.showHint(`"${log.title}", ${log.by}. ${log.text}`, `D${this.day()} ${this.clock()}`);
     this.hud.message(`Holder log decoded: ${logs.length} of ${LOG_IDS.length}. Your journal (J) keeps it.`);
     this.play('portal');
     this.save();

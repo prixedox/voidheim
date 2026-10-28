@@ -209,7 +209,8 @@ export class EventDirector {
   private startSwarm(): void {
     const g = this.g;
     let best: { x: number; z: number; noise: number; from: number } | null = null;
-    for (const heart of [...g.base.generators(), ...g.base.ofKind('reclaimer')]) {
+    // Reclaimers first, so a tie in noise sends the swarm to the edge of held ground.
+    for (const heart of [...g.base.ofKind('reclaimer'), ...g.base.generators()]) {
       const near = g.base.pieces.filter((p) => Math.hypot(p.data.x - heart.data.x, p.data.z - heart.data.z) < 30).map((p) => p.data.kind);
       const noise = noiseOf(near);
       const from = heart.state?.kind === 'reclaimer' ? heart.state.radius + RAID_DISTANCE / 4 : RAID_DISTANCE;

@@ -169,11 +169,12 @@ function showVictory(stats: Stats, days: number, ending: Ending, logs: number): 
   victory.hidden = false;
 }
 
-function begin(save: SaveData, slot: number): void {
+/** Start a world that saves to the localStorage key `key`. */
+function begin(save: SaveData, key: string): void {
   sfx.unlock();
   menu.hidden = true;
   menuError.hidden = true;
-  game = new Game(canvas, save, saveKey(slot), settings, sfx, showVictory, requestPause);
+  game = new Game(canvas, save, key, settings, sfx, showVictory, requestPause);
   // Dev-only handle for poking at state from the browser console / automated checks.
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
   game.start();
@@ -204,11 +205,11 @@ function showMainMenu(): void {
       ? `<b>World ${slot}</b> <small class="hint">day ${Math.floor(save.time / 360) + 1} · seed ${save.seed} · ${save.bossesDefeated.length}/5 Apex</small>`
       : `<b>World ${slot}</b> <small class="hint">empty</small>`;
     row.append(info);
-    if (save) row.append(button('CONTINUE', () => begin(save, slot)));
+    if (save) row.append(button('CONTINUE', () => begin(save, saveKey(slot))));
     else row.append(document.createElement('span'));
     row.append(button('NEW', () => {
       if (save && !confirm(`Start a new world in slot ${slot}? World ${slot} will be overwritten.`)) return;
-      begin(newSave(seedFrom(seed.value)), slot);
+      begin(newSave(seedFrom(seed.value)), saveKey(slot));
     }));
     rows.push(row);
   }
@@ -259,7 +260,18 @@ buttons.replaceChildren(Object.assign(document.createElement('p'), { className: 
 loadAssets((f) => {
   (buttons.firstElementChild as HTMLElement).textContent = `Loading… ${Math.round(f * 100)} %`;
 })
-  .then(showMainMenu)
+  .then(async () => {
+    const scenario = import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') : null;
+    if (!scenario) return showMainMenu();
+    // Dev only: start straight into a prepared scenario that saves under its own key, never a world slot.
+    const { scenarioSave } = await import('./dev/scenarios');
+    try {
+      begin(scenarioSave(scenario), `outhold.scenario.${scenario}`);
+    } catch (err) {
+      showMainMenu();
+      showError(`Scenario "${scenario}" failed: ${(err as Error).message}`);
+    }
+  })
   .catch((err: Error) => {
     menuError.textContent = `Could not load game assets: ${err.message}. Reload the page; if it keeps failing, the files in public/ are missing.`;
     menuError.hidden = false;
