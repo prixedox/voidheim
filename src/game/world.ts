@@ -1119,10 +1119,11 @@ for ( int i = 0; i < 7; i++ ) {
 }
 // Broad brightness variation, the way real ground is never one value.
 tAlbedo.rgb *= 0.82 + 0.36 * tNoise( vTerrainXZ * 0.013 );
-tAlbedo = mix( tAlbedo, vec4( ${glslColor(P.acid)}, 1.0 ), vAcid * 0.7 );
+// Acid is a dark, murky, glossy pool: it reflects the sky more than it glows.
+tAlbedo = mix( tAlbedo, vec4( vec3( ${glslColor(P.acid)} ) * 0.3, 1.0 ), vAcid * 0.85 );
 // A foam line where the acid meets the shore, broken up by drifting noise.
-float tFoam = smoothstep( 0.15, 0.45, vAcid ) * ( 1.0 - smoothstep( 0.45, 0.85, vAcid ) ) * smoothstep( 0.35, 0.75, tNoise( vTerrainXZ * 1.3 + windTime * 0.2 ) );
-tAlbedo = mix( tAlbedo, vec4( 0.8, 0.95, 0.55, 1.0 ), tFoam * 0.8 );
+float tFoam = smoothstep( 0.4, 0.5, vAcid ) * ( 1.0 - smoothstep( 0.5, 0.62, vAcid ) ) * smoothstep( 0.45, 0.8, tNoise( vTerrainXZ * 1.3 + windTime * 0.2 ) );
+tAlbedo = mix( tAlbedo, vec4( 0.55, 0.65, 0.4, 1.0 ), tFoam * 0.6 );
 // Held ground turns calmer and greener, fading in over its last few metres.
 float tHeld = 0.0;
 for ( int i = 0; i < ${MAX_HELD}; i++ ) {
@@ -1147,7 +1148,7 @@ normal = normalize( tbn * mapN );`)
 float tAo = mix( tArm.r, 1.0, vAcid );
 reflectedLight.indirectDiffuse *= tAo;
 reflectedLight.indirectSpecular *= tAo;`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * 0.25 * vec3( ${glslColor(P.acid)} );`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * ( 0.008 + 0.04 * tR1 * tR2 ) * vec3( ${glslColor(P.acid)} );`);
     for (const needle of ['tLayer( layerAlbedo', 'tHeld = max', 'uniform vec4 heldAreas', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y', ...(cutPatches ? ['patchMask, ('] : [])]) {
       if (!shader.fragmentShader.includes(needle) && !shader.vertexShader.includes(needle)) {
         throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update terrainMaterial`);

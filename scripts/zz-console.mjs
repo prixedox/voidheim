@@ -1,0 +1,14 @@
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+const server = await createServer({ server: { port: 5195, strictPort: true }, logLevel: 'error' });
+await server.listen();
+const b = await chromium.launch({ channel: 'chromium', args: ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan'] });
+const p = await b.newPage();
+const out = [];
+p.on('console', (m) => { if (m.type() === 'error') out.push(m.text().slice(0, 400)); });
+p.on('pageerror', (e) => out.push('PAGEERROR ' + e.message));
+await p.goto('http://localhost:5195/?scenario=relay');
+await p.waitForFunction('window.game !== undefined', null, { timeout: 120000 });
+await new Promise((r) => setTimeout(r, 5000));
+console.log(out.filter((l) => !l.includes('404')).slice(0, 6).join('\n---\n') || 'no errors');
+await b.close(); await server.close();

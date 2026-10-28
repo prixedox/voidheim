@@ -5,6 +5,8 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
 const label = process.argv[2];
+/** Optional: only this view. */
+const only = process.argv[3] ?? null;
 if (!label || !/^[a-z0-9-]+$/.test(label)) {
   console.error('Usage: node scripts/shots.mjs <label>   (lowercase letters, digits and dashes, e.g. "before")');
   process.exit(2);
@@ -32,7 +34,7 @@ try {
   await page.goto('http://localhost:5196/?scenario=reclaimer');
   await page.waitForFunction('window.game !== undefined', null, { timeout: 120000 });
   await page.addStyleTag({ content: '#hud { display: none !important; }' });
-  for (const v of VIEWS) {
+  for (const v of VIEWS.filter((x) => only === null || x.name === only)) {
     await page.evaluate(`(async () => {
       const g = window.game;
       const v = ${JSON.stringify(v)};

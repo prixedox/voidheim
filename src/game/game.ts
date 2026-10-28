@@ -90,6 +90,11 @@ const MINIBOSS_BAR_RANGE = 16;
 const TARGET_RANGE = 25;
 const TARGET_CONE = 0.25;
 const CREATURE_KINDS = Object.keys(CREATURES) as CreatureKind[];
+/** The dust your feet kick up on each ground. */
+const FOOT_DUST: Record<Biome, THREE.Color> = {
+  plains: new THREE.Color(0.55, 0.5, 0.38), forest: new THREE.Color(0.42, 0.32, 0.45), marsh: new THREE.Color(0.35, 0.4, 0.24),
+  frost: new THREE.Color(0.92, 0.96, 1), wastes: new THREE.Color(0.78, 0.56, 0.36), edge: new THREE.Color(0.7, 0.4, 0.8),
+};
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
 const HEAVY_COOLDOWN = 1.0;
@@ -199,6 +204,8 @@ export class Game {
   readonly pos = new THREE.Vector3();
   velY = 0;
   grounded = true;
+  /** Seconds until the next footstep puff. */
+  private stepDust = 0;
   facing = Math.PI;
   /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
   camYaw = 0;
@@ -485,6 +492,7 @@ export class Game {
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
+    this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
     this.world.atmosphereOn = this.settings.effects;
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
@@ -613,10 +621,20 @@ export class Game {
     const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
     const wasAirborne = !this.grounded;
     this.grounded = this.pos.y <= ground;
-    if (this.grounded && wasAirborne && this.velY < -5) this.pose.land();
+    const outdoors = !inPocket(this.pos.x);
+    if (this.grounded && wasAirborne && this.velY < -5) {
+      this.pose.land();
+      if (outdoors) this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 6, 1.1);
+    }
     if (this.grounded) {
       this.pos.y = ground;
       this.velY = 0;
+    }
+    // Running feet kick up dust (snow in the frost); walking is too light to.
+    this.stepDust -= dt;
+    if (this.grounded && moving && speed > WALK_SPEED && outdoors && this.stepDust <= 0) {
+      this.stepDust = 0.3;
+      this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 1, 0.6);
     }
 
     this.attackCd -= dt;

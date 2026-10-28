@@ -1,0 +1,15 @@
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+const server = await createServer({ server: { port: 5193, strictPort: true }, logLevel: 'error' });
+await server.listen();
+const b = await chromium.launch({ channel: 'chromium', args: ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan'] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+await p.goto('http://localhost:5193/?scenario=relay');
+await p.waitForFunction('window.game !== undefined', null, { timeout: 120000 });
+await p.addStyleTag({ content: '#hud { display: none !important; }' });
+const hold = (ms) => p.evaluate(`(async () => { const g = window.game; const end = performance.now() + ${ms}; while (performance.now() < end) { g.pos.x = -7; g.pos.z = 90; g.camYaw = -Math.PI / 2; g.camPitch = 0.08; g.enemies.list.length = 0; await new Promise(r => setTimeout(r, 50)); } })()`);
+await hold(4000);
+await p.screenshot({ path: 'scripts/zz-a.png' });
+await hold(1500);
+await p.screenshot({ path: 'scripts/zz-b.png' });
+await b.close(); await server.close();
