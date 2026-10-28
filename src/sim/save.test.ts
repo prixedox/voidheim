@@ -18,8 +18,8 @@ describe('save v5', () => {
   });
 
   it('swaps retired weapons for their replacements', () => {
-    const s = parseSave(JSON.stringify({ ...good, progress: { ...good.progress, gear: [...good.progress.gear, { uid: 3, id: 'duralloy_knife', quality: 2, durability: 1 }], nextUid: 4 } }));
-    expect(s.progress.gear[2]).toMatchObject({ uid: 3, id: 'duralloy_blade', quality: 2 });
+    const s = parseSave(JSON.stringify({ ...good, version: 8, progress: { ...good.progress, gear: [...good.progress.gear, { uid: 3, id: 'duralloy_knife', quality: 2, durability: 1 }], nextUid: 4 } }));
+    expect(s.progress.gear[2]).toMatchObject({ uid: 3, id: 'duralloy_blade', quality: 1 });
   });
 
   it('rejects bad terrain edits and power states', () => {
@@ -30,7 +30,7 @@ describe('save v5', () => {
   });
 
   it('rejects tampered data with a pointed message', () => {
-    expect(() => parseSave(bad({ version: 9 }))).toThrow(/version/);
+    expect(() => parseSave(bad({ version: 99 }))).toThrow(/version/);
     expect(() => parseSave(bad({ pieces: [{ kind: 'castle', x: 0, z: 0, rot: 0, hp: 1, y: 0 }] }))).toThrow(/pieces\[0\]\.kind/);
     expect(() => parseSave(bad({ pieces: [{ kind: 'wall', x: 0, z: 0, rot: 0, hp: 9999, y: 0 }] }))).toThrow(/pieces\[0\]\.hp/);
     expect(() => parseSave(bad({ pieces: [{ kind: 'smelter', x: 0, z: 0, rot: 0, hp: 5, y: 0 }] }))).toThrow(/pieces\[0\]\.state/);
@@ -144,3 +144,27 @@ describe('renameKeys', () => {
     expect(Object.fromEntries(m)).toEqual({ 'new.a': 'A', 'old.b': 'B', 'new.b': 'kept' });
   });
 });
+
+describe('save v9', () => {
+  it('turns brews into what they made, refunds fermenters, flattens line gear and keeps the most filling meal', () => {
+    const v8 = {
+      ...good,
+      version: 8,
+      progress: { ...good.progress, inventory: { regolith: 3, healing_tonic: 2, base_vigor: 1, medkit: 1 }, gear: [good.progress.gear[0], { ...good.progress.gear[1], quality: 3, durability: 450 }] },
+      pieces: [
+        ...good.pieces,
+        { kind: 'fermenter', x: 0, z: 9, rot: 0, hp: 150, y: 0, state: { kind: 'fermenter', queue: ['base_antitox'], fuel: 0, timer: 10, output: { greater_tonic: 1 } } },
+        { kind: 'chest', x: 1, z: 9, rot: 0, hp: 100, y: 0, state: { kind: 'chest', inventory: { base_frost: 2 } } },
+      ],
+      foods: [{ item: 'glowberry', remaining: 50 }, { item: 'ration', remaining: 100 }, { item: 'charred_meat', remaining: 60 }],
+    };
+    const s = parseSave(JSON.stringify(v8));
+    expect(s.version).toBe(SAVE_VERSION);
+    expect(s.pieces.some((p) => (p.kind as string) === 'fermenter')).toBe(false);
+    expect(s.pieces.find((p) => p.x === 1 && p.z === 9)?.state).toEqual({ kind: 'chest', inventory: { frost_ward: 6 } });
+    expect(s.progress.inventory).toEqual({ regolith: 3, medkit: 1 + 2 + 2, vigor_tonic: 3, antitox: 3, sporewood: 8, resin: 4, ferrite_bar: 2 });
+    expect(s.progress.gear[1]).toMatchObject({ id: 'hide_vest', quality: 1, durability: 200 });
+    expect(s.foods).toEqual([{ item: 'ration', remaining: 100 }]);
+  });
+});
+

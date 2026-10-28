@@ -1,12 +1,12 @@
-// Timed processing stations (smelter, kiln, blast furnace, fermenter, stove), plots, chests, and the state of
+// Timed processing stations (smelter, kiln, blast furnace, stove), plots, chests, and the state of
 // power pieces (burners, batteries). Machines run only while their power network feeds them. Pure.
 import { add, count, type Inventory, type Item } from './items';
 import type { DrillState, FabQueueState } from './automation';
 import type { ReclaimerState } from './reclaim';
 
-// ---------- processors: smelter, kiln, blast furnace, fermenter ----------
+// ---------- processors: smelter, kiln, blast furnace ----------
 
-export type ProcessorKind = 'smelter' | 'kiln' | 'furnace' | 'fermenter';
+export type ProcessorKind = 'smelter' | 'kiln' | 'furnace';
 
 export interface ProcessorDef {
   name: string;
@@ -28,13 +28,6 @@ export const PROCESSORS: Record<ProcessorKind, ProcessorDef> = {
   kiln: { name: 'Kiln', fuel: null, seconds: 8, maxQueue: 20, maxFuel: 0, recipes: { sporewood: ['carbon', 1] } },
   // Argentite melts only in a blast furnace, with carbon as flux.
   furnace: { name: 'Blast Furnace', fuel: 'carbon', seconds: 20, maxQueue: 10, maxFuel: 20, recipes: { argentite_ore: ['argentite', 1] } },
-  fermenter: {
-    name: 'Fermenter', fuel: null, seconds: 90, maxQueue: 3, maxFuel: 0,
-    recipes: {
-      base_healing: ['healing_tonic', 3], base_greater: ['greater_tonic', 3], base_vigor: ['vigor_tonic', 3],
-      base_frost: ['frost_ward', 3], base_antitox: ['antitox', 3], base_burden: ['burden_tonic', 3],
-    },
-  },
 };
 
 export interface ProcessorState {
@@ -326,7 +319,6 @@ export function initialState(kind: string): PieceState | undefined {
     case 'smelter': return newProcessor('smelter');
     case 'kiln': return newProcessor('kiln');
     case 'blast_furnace': return newProcessor('furnace');
-    case 'fermenter': return newProcessor('fermenter');
     case 'stove': return newStove();
     case 'chest': return newChest();
     case 'biomass_burner': return { kind: 'burner', fuel: 2, burn: 0 };

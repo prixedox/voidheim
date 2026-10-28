@@ -716,14 +716,6 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.children[2].rotation.x = Math.PI / 2;
       g.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.4, 8), pieceMats.dark, 0, 3.2, 0));
       break;
-    case 'fermenter':
-      // A banded barrel on a cradle.
-      g.add(mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 14), pieceMats.timber, 0, 0.85, 0));
-      for (const y of [0.4, 1.3]) g.add(mesh(new THREE.TorusGeometry(0.56, 0.04, 6, 18), pieceMats.dark, 0, y, 0));
-      g.children[1].rotation.x = Math.PI / 2;
-      g.children[2].rotation.x = Math.PI / 2;
-      g.add(mesh(new THREE.BoxGeometry(1.2, 0.2, 0.3), pieceMats.dark, 0, 0.1, 0));
-      break;
     case 'cooking_pot':
       g.add(mesh(new THREE.SphereGeometry(0.45, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), pieceMats.dark, 0, 0.75, 0));
       for (const a of [0, 2.1, 4.2]) {

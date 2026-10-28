@@ -10,7 +10,7 @@ const good: SaveData = {
   player: { x: 1, y: 3.2, z: 2 },
   progress: {
     inventory: { regolith: 3 },
-    gear: [{ uid: 1, id: 'multitool', quality: 1, durability: 50 }, { uid: 2, id: 'hide_vest', quality: 2, durability: 200 }],
+    gear: [{ uid: 1, id: 'multitool', quality: 1, durability: 50 }, { uid: 2, id: 'hide_vest', quality: 1, durability: 200 }],
     equipped: { hand: 1, chest: 2 },
     o2Tanks: 1,
     nextUid: 3,

@@ -54,7 +54,7 @@ function reachable(biomes: Biome[], beaten: BossId[]): Reach {
       }
     }
     for (const boss of beaten) gain(CREATURES[BOSS_CREATURE[boss]].drops.map((d) => d.item));
-    const pieceOf: Record<ProcessorKind, keyof typeof PIECES> = { smelter: 'smelter', kiln: 'kiln', furnace: 'blast_furnace', fermenter: 'fermenter' };
+    const pieceOf: Record<ProcessorKind, keyof typeof PIECES> = { smelter: 'smelter', kiln: 'kiln', furnace: 'blast_furnace' };
     for (const [kind, def] of Object.entries(PROCESSORS) as [ProcessorKind, (typeof PROCESSORS)[ProcessorKind]][]) {
       if (!has(PIECES[pieceOf[kind]].cost) || (def.fuel !== null && !items.has(def.fuel))) continue;
       for (const [input, made] of Object.entries(def.recipes)) if (items.has(input as Item) && made) items.add(made[0]);

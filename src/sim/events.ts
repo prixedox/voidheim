@@ -72,7 +72,7 @@ export function eventProgress(kind: EventKind, dayPhase: number): number | null 
 
 /** How loud each machine is: what draws a swarm. */
 export const NOISE: Partial<Record<PieceKind, number>> = {
-  smelter: 3, kiln: 2, blast_furnace: 4, drill: 3, biomass_burner: 2, generator: 1, fermenter: 1, turret: 1, forge: 2, reclaimer: 2,
+  smelter: 3, kiln: 2, blast_furnace: 4, drill: 3, biomass_burner: 2, generator: 1, turret: 1, forge: 2, reclaimer: 2,
 };
 /** A base this loud draws a swarm on a swarm night. */
 export const SWARM_NOISE = 5;

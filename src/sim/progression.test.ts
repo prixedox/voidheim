@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GEAR, GEAR_IDS, maxDurability, scaledDamage } from './gear';
+import { GEAR, GEAR_IDS, GEAR_LINES, maxDurability, nextInLine, scaledDamage } from './gear';
 import { addGear, carryWeight, equippedIn, isEncumbered, newProgress, teleportEnergy, toggleEquip, totalArmor, wear, type Progress } from './progress';
 import { craft, gearRecipe, RECIPES, repair, upgrade, upgradeCost, upgradeLevel, type StationLevels } from './recipes';
 import { ITEMS } from './items';
@@ -17,6 +17,34 @@ const rich = (): Progress => ({
   ...newProgress(),
   inventory: Object.fromEntries(Object.keys(ITEMS).map((i) => [i, 200])),
   research: { ...newResearch(), unlocked: [...TECH_IDS] },
+});
+
+describe('gear lines', () => {
+  it('a line\'s later items are refits: crafted only from the one before, in place, with their research and station', () => {
+    expect(craft(rich(), 'ironite_sword', stations(4))).toEqual({ ok: false, reason: 'Refit a Duralloy Blade into it (Upgrade tab)' });
+    const made = craft(rich(), 'duralloy_blade', stations(2));
+    if (!made.ok) throw new Error(made.reason);
+    const uid = made.progress.gear.at(-1)!.uid;
+    expect(upgrade(made.progress, uid, stations(2)).ok).toBe(false);
+    const unresearched = { ...made.progress, research: newResearch() };
+    expect(upgrade(unresearched, uid, stations(3))).toMatchObject({ ok: false, reason: expect.stringMatching(/Research Ironite Arms/) });
+    const up = upgrade(made.progress, uid, stations(3));
+    if (!up.ok) throw new Error(up.reason);
+    expect(up.progress.gear.find((x) => x.uid === uid)).toEqual({ uid, id: 'ironite_sword', quality: 1, durability: maxDurability(GEAR.ironite_sword, 1) });
+    expect(up.progress.inventory.ironite).toBe(200 - (gearRecipe('ironite_sword').cost.ironite ?? 0));
+    expect(up.progress.gear).toHaveLength(made.progress.gear.length);
+  });
+
+  it('every line item needs a station level no lower than the item before it at the same station, and has no quality levels', () => {
+    for (const line of GEAR_LINES) {
+      for (let i = 0; i < line.length; i++) {
+        expect(GEAR[line[i]].maxQuality, line[i]).toBe(1);
+        expect(nextInLine(line[i])).toBe(line[i + 1] ?? null);
+        const [r, before] = [gearRecipe(line[i]), i > 0 ? gearRecipe(line[i - 1]) : null];
+        if (before && before.station === r.station) expect(r.level, line[i]).toBeGreaterThanOrEqual(before.level);
+      }
+    }
+  });
 });
 
 describe('catalogue', () => {
@@ -91,17 +119,17 @@ describe('recipes & stations', () => {
   });
 
   it('upgrades raise quality and need a higher station; repair is free at the crafting level', () => {
-    const made = craft(rich(), 'duralloy_blade', stations(2));
+    const made = craft(rich(), 'plasma_pistol', stations(2));
     if (!made.ok) throw new Error(made.reason);
     const uid = made.progress.gear.at(-1)!.uid;
-    expect(upgradeLevel('duralloy_blade', 2)).toBe(3);
+    expect(upgradeLevel('plasma_pistol', 2)).toBe(3);
     expect(upgrade(made.progress, uid, stations(2)).ok).toBe(false);
     const up = upgrade(made.progress, uid, stations(3));
     if (!up.ok) throw new Error(up.reason);
     const g = up.progress.gear.find((x) => x.uid === uid)!;
     expect(g.quality).toBe(2);
-    expect(g.durability).toBe(maxDurability(GEAR.duralloy_blade, 2));
-    expect(up.progress.inventory.duralloy).toBe(200 - 8 - (upgradeCost('duralloy_blade').duralloy ?? 0));
+    expect(g.durability).toBe(maxDurability(GEAR.plasma_pistol, 2));
+    expect(up.progress.inventory.duralloy).toBe(200 - (gearRecipe('plasma_pistol').cost.duralloy ?? 0) - (upgradeCost('plasma_pistol').duralloy ?? 0));
     const worn = wear(up.progress, uid, 100);
     const fixed = repair(worn, uid, stations(2));
     expect(fixed.ok && fixed.progress.gear.find((x) => x.uid === uid)!.durability).toBe(g.durability);
@@ -117,7 +145,7 @@ describe('recipes & stations', () => {
     expect(s.queue).toEqual(['ferrite']);
   });
 
-  it('the blast furnace also needs carbon flux; the fermenter makes three tonics a base', () => {
+  it('the blast furnace also needs carbon flux', () => {
     const kiln = stepProcessor({ ...newProcessor('kiln'), queue: ['sporewood', 'sporewood'] }, PROCESSORS.kiln.seconds * 2 + 0.1, true);
     expect(kiln.output).toEqual({ carbon: 2 });
     const noFlux = { ...newProcessor('furnace'), queue: ['argentite_ore' as const] };
@@ -125,8 +153,6 @@ describe('recipes & stations', () => {
     expect(stepProcessor(noFlux, 999, true).output).toEqual({});
     const hot = stepProcessor({ ...noFlux, fuel: 1 }, PROCESSORS.furnace.seconds + 0.1, true);
     expect(hot.output).toEqual({ argentite: 1 });
-    const brew = stepProcessor({ ...newProcessor('fermenter'), queue: ['base_healing'] }, PROCESSORS.fermenter.seconds + 0.1, true);
-    expect(brew.output).toEqual({ healing_tonic: 3 });
     expect(() => stepProcessor({ ...newProcessor('kiln'), queue: ['ferrite'] }, 99, true)).toThrow(/not something it processes/);
   });
 

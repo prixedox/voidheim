@@ -1,4 +1,4 @@
-// Tonics: fermented drinks with an instant heal or a timed status. Pure.
+// Suit stims: fabricated doses that give a timed status (antitox also cures poison). Healing is the medkit's job. Pure.
 import type { Item } from './items';
 import { applyTimed, type Timed, type TimedStatus } from './status';
 
@@ -10,8 +10,6 @@ export interface TonicDef {
 }
 
 export const TONICS: Partial<Record<Item, TonicDef>> = {
-  healing_tonic: { heal: 50 },
-  greater_tonic: { heal: 100 },
   vigor_tonic: { status: ['vigor', 300] },
   frost_ward: { status: ['frost_ward', 600] },
   antitox: { status: ['antitox', 300], cures: 'poisoned' },

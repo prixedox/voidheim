@@ -94,18 +94,10 @@ export const ITEMS = {
   ember_pepper: def('Ember Pepper', 0.1),
   // Processing
   carbon: def('Carbon', 0.5),
-  // Brewing: bases ferment into tonics
-  base_healing: def('Healing Brew Base', 4),
-  base_greater: def('Greater Healing Base', 4),
-  base_vigor: def('Vigor Brew Base', 4),
-  base_frost: def('Frost Ward Base', 4),
-  base_antitox: def('Antitox Base', 4),
-  base_burden: def('Burden Brew Base', 4),
-  healing_tonic: def('Healing Tonic', 0.5),
-  greater_tonic: def('Greater Healing Tonic', 0.5),
-  vigor_tonic: def('Vigor Tonic', 0.5),
-  frost_ward: def('Frost Ward Tonic', 0.5),
-  burden_tonic: def('Burden Tonic', 0.5),
+  // Suit stims, made at a fabricator
+  vigor_tonic: def('Vigor Stim', 0.5),
+  frost_ward: def('Frost Ward Gel', 0.5),
+  burden_tonic: def('Burden Stim', 0.5),
   // Trade
   data_chip: def('Data Chip', 0),
   relic: def('Precursor Relic', 1),

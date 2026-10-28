@@ -216,7 +216,7 @@ export class Game {
   terraformMode: TerraformMode = 'dig';
   /** Crouched: half speed, and creatures notice you from much closer (Ctrl toggles). */
   crouched = false;
-  /** World time each tonic can be drunk again. Not saved: a reload resets the cooldowns. */
+  /** World time each stim can be taken again. Not saved: a reload resets the cooldowns. */
   private readonly tonicReady = new Map<Item, number>();
   private readonly turretCooldown = new Map<BuiltPiece, number>();
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
@@ -865,7 +865,7 @@ export class Game {
   private discoveryHints(biome: Biome): void {
     if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
     if (biome === 'forest') this.hint('trader', 'A salvager ship is parked somewhere in this forest. It trades data chips for gear you can\'t make; ruins and dungeons hold chips, relics and void pearls.');
-    if (biome === 'marsh') this.hint('pot', 'Marsh food and brewing need a Cooking Pot next to your stove. Brew bases go into a Fermenter and come out as three tonics each.');
+    if (biome === 'marsh') this.hint('pot', 'Marsh meals need a Cooking Pot next to your stove.');
     if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Relay Vaults below hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
     if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian. Argentite ore only melts in a Blast Furnace burning carbon from a Kiln.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
@@ -1710,6 +1710,12 @@ export class Game {
     this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
     this.play('eat');
     this.gesture();
+    // A meal at a table in a pressurised habitat lifts Morale straight away.
+    const room = this.base.pressurisedRoomAt(this.pos.x, this.pos.y, this.pos.z);
+    if (room && this.base.piecesIn(room).some((p) => p.data.kind === 'table')) {
+      this.timed = applyTimed(this.timed, 'morale', moraleDuration(this.base.comfort(room)));
+      return this.hud.message(`Ate ${itemName(item)} at the table. Morale up.`);
+    }
     this.hud.message(`Ate ${itemName(item)}.`);
   }
 
@@ -2083,7 +2089,7 @@ export class Game {
     return this.crouched ? 0.35 - 0.2 * (this.skills.sneak / 100) : 1;
   }
 
-  /** Extra carry weight from a Burden Tonic. */
+  /** Extra carry weight from a Burden Stim. */
   carryBonus(): number {
     return (this.timed.unburdened ?? 0) > 0 ? UNBURDENED_CARRY : 0;
   }

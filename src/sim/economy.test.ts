@@ -4,7 +4,6 @@ import { drink, TONICS } from './tonics';
 import { FOODS } from './food';
 import { RECIPES } from './recipes';
 import { ITEMS } from './items';
-import { PROCESSORS } from './stations';
 import { BASE_CARRY, CARGO_BELT_CARRY, isEncumbered, maxCarry, newProgress, addGear, toggleEquip } from './progress';
 import { effects } from './status';
 
@@ -27,9 +26,9 @@ describe('trader', () => {
   });
 });
 
-describe('tonics', () => {
-  it('heal, grant statuses, and antitox cures poison', () => {
-    expect(drink('healing_tonic', {}).heal).toBe(50);
+describe('suit stims', () => {
+  it('grant statuses, and antitox cures poison', () => {
+    expect(drink('vigor_tonic', {}).heal).toBe(0);
     expect(drink('vigor_tonic', {}).timed.vigor).toBe(300);
     const cured = drink('antitox', { poisoned: 20 });
     expect(cured.timed.poisoned).toBeUndefined();
@@ -37,15 +36,15 @@ describe('tonics', () => {
     expect(effects({ vigor: 10 }, []).staminaRegenMult).toBeCloseTo(1.6);
   });
 
-  it('every tonic is fermented from some base', () => {
-    const made = Object.values(PROCESSORS.fermenter.recipes).map((r) => r?.[0]);
+  it('every stim is made at a fabricator', () => {
+    const made = RECIPES.filter((r) => r.station === 'fabricator' && r.output.kind === 'item').map((r) => (r.output.kind === 'item' ? r.output.item : null));
     for (const t of Object.keys(TONICS)) expect(made).toContain(t);
   });
 });
 
 describe('food tiers', () => {
   it('every meal recipe makes a real food, and the wastes outclass the plains', () => {
-    for (const r of RECIPES.filter((x) => x.station === 'stove' && x.output.kind === 'item' && !x.id.startsWith('base_'))) {
+    for (const r of RECIPES.filter((x) => x.station === 'stove' && x.output.kind === 'item')) {
       expect(r.output.kind === 'item' && r.output.item in FOODS).toBe(true);
     }
     expect(FOODS.ember_chili.health).toBeGreaterThan(FOODS.seared_protein.health * 2);

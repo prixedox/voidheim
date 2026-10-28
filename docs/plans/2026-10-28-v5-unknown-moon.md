@@ -169,11 +169,26 @@ Holding ground, the visible progress bar. This is the biggest phase.
 
 Size: about a week.
 
-### Phase 4: Fewer Valheim loops (v5.3), keeps saves
+### Phase 4: Fewer Valheim loops (v5.3), keeps saves (save v9) — shipped
+
+Deviations:
+- Weapons and armour became **gear lines**, refitted in place: blade (duralloy, ironite, argentite, void),
+  club, spear, pick, crossbow, and one line for each armour slot. A refit keeps the item's uid, pays the
+  next tier's recipe and needs its research and station. Only a line's first item is crafted.
+- Armour stays as worn armour in three slots, each one a line, instead of turning into a suit-plating
+  module. That keeps set bonuses and the equipment UI as they are; the effect for players is the same:
+  one helm, one chest piece and one pair of legs that you improve.
+- Gear outside a line (energy weapons, shields, unique weapons such as the Fang Blade and Mycelial Maul)
+  keeps its quality upgrades to ★4.
+- Line gear in old saves comes back at quality 1; the extra quality isn't refunded.
+- Meals hit twice as hard and last twice as long, so one meal still adds up to about two of the old three.
+- Stims carry the tonic item ids under new names. Healing and Greater Healing tonics come back as medkits
+  (one and two each); brew bases come back as the three stims they would have made.
+- Fermenters are dismantled on load; their cost and contents go to your inventory.
 
 Make the existing systems serve the core idea, and cut the grind that's left.
 
-- [ ] **4.1 One weapon per type, upgraded by research.**
+- [x] **4.1 One weapon per type, upgraded by research.**
   - Today there are 52 gear recipes, many of them the same weapon in another metal (duralloy, ironite,
     argentite, void).
   - Each type keeps one item (blade, mace, lance, spear, crossbow, the energy weapons, shield), with
@@ -184,14 +199,14 @@ Make the existing systems serve the core idea, and cut the grind that's left.
     argentite, then crystal). Set bonuses move to the plating tier.
   - Save: each retired item turns into the type that replaces it, at the matching level. Tests cover the
     mapping.
-- [ ] **4.2 Meals replace food and tonics.**
+- [x] **4.2 Meals replace food and tonics.**
   - There's one active meal, not three food slots, and it lasts about 20 minutes.
   - Meals are cooked at the stove. Eating at a table inside a pressurised habitat also starts Morale, which
     makes the refuge stronger.
   - Tonics: the healing ones become medkits at the fabricator. Antitox and frost ward become suit
     consumables. The fermenter goes, and existing fermenters are refunded.
   - Tests: meal stacking rules, save migration of food and tonics in inventories.
-- [ ] **4.3 Recheck the progression tests** (`progression.test.ts`, `economy.test.ts`): every biome's
+- [x] **4.3 Recheck the progression tests** (`progression.test.ts`, `economy.test.ts`): every biome's
   resources are still needed by its tier, and nothing is left without a use.
 
 Size: about 4 days.
