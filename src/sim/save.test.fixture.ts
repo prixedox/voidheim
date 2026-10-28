@@ -15,7 +15,7 @@ const good: SaveData = {
     o2Tanks: 1,
     nextUid: 3,
     modules: ['jetpack'],
-    research: { data: 12, unlocked: [...START_TECH, 'bolt_caster'], seen: { 'creature:skitter': 2, 'node:rock': 1 }, studied: ['drifter'], insights: ['flare'] },
+    research: { data: 12, unlocked: [...START_TECH, 'bolt_caster'], seen: { 'creature:skitter': 2, 'node:rock': 1 }, studied: ['drifter'], insights: ['flare'], logs: ['relay:brood_mother:0', 'site:hive'] },
   },
   skills: { ...newSkills(), blades: 12.5 },
   pieces: [

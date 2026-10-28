@@ -33,6 +33,7 @@ import {
   research, resistText, scanKey, specimenCreature, TECH_NODES, threatOf, UNKNOWN_LIFEFORM, WEAK_POINT_MULT, type Branch, type InsightId, type Research,
 } from '../sim/research';
 import { CREATURES, type CreatureKind } from '../sim/creatures';
+import { findLog, holderLog, LOG_IDS, type LogId } from '../sim/signal';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import { ACTION_IDS, type Action, type Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
@@ -258,7 +259,7 @@ export class Game {
     private readonly saveKey: string,
     private settings: Settings,
     private readonly sfx: Sfx,
-    private readonly onVictory: (stats: Stats, days: number, ending: Ending) => void,
+    private readonly onVictory: (stats: Stats, days: number, ending: Ending, logs: number) => void,
     private readonly onPause: () => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -856,7 +857,7 @@ export class Game {
     if (biome === 'forest') this.hint('forest', 'Spore Forest. Ferrite and stannite veins need the Mandible Pick. Smelt ore in a Smelter fuelled with sporewood, then alloy Duralloy at a level 2 fabricator (add a Tool Rack).');
     if (biome === 'forest') this.hint('trader', 'A salvager ship is parked somewhere in this forest. It trades data chips for gear you can\'t make; ruins and dungeons hold chips, relics and void pearls.');
     if (biome === 'marsh') this.hint('pot', 'Marsh food and brewing need a Cooking Pot next to your stove. Brew bases go into a Fermenter and come out as three tonics each.');
-    if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Drowned Vaults below hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
+    if (biome === 'marsh') this.hint('marsh', 'Acid Marsh. Relay Vaults below hold salvage — smelt it into Ironite. Their doors open for the Elder\'s Spore Key. Bring blunt weapons for blobs and husks.');
     if (biome === 'frost') this.hint('frost', 'Frost Peaks. Argentite is buried: the Resonator (from the Leviathan\'s gland) pings veins nearby. Golems guard the peaks and drop obsidian. Argentite ore only melts in a Blast Furnace burning carbon from a Kiln.');
     if (biome === 'wastes') this.hint('wastes', 'Shard Wastes. Void crystal needs an Argentite Pick and a Crystal Forge. Scavenger camps keep Shard Totems in their crates.');
     const spire = this.world.pois.find((rt) => rt.poi.kind === 'spire' && Math.hypot(rt.poi.x - this.pos.x, rt.poi.z - this.pos.z) < 30);
@@ -946,7 +947,7 @@ export class Game {
       return summon('elder', 'Spore nests breed sporelings around the forest.');
     }
     if (!has('leviathan')) {
-      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open the Drowned Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
+      if (!this.progress.gear.some((g) => g.id.startsWith('ironite'))) return 'Acid Marsh: open the Relay Vaults with the Spore Key. Mine salvage (Duralloy Pick), smelt Ironite, add a Power Coupler next to the Tool Rack (L3).';
       return summon('leviathan', 'Its fumes poison: bring Antitox.');
     }
     if (!has('wyrm')) {
@@ -1379,6 +1380,19 @@ export class Game {
     }
   }
 
+  /** Decode a Holder log: ORRA plays it, and the journal keeps it. False if it was already found. */
+  findLog(id: LogId): boolean {
+    const logs = findLog(this.progress.research.logs, id);
+    if (!logs) return false;
+    this.progress = { ...this.progress, research: { ...this.progress.research, logs } };
+    const log = holderLog(id);
+    this.hud.showHint(`Holder log, "${log.title}" (${log.by}): ${log.text}`, `D${this.day()} ${this.clock()}`);
+    this.hud.message(`Holder log decoded: ${logs.length} of ${LOG_IDS.length}. Your journal (J) keeps it.`);
+    this.play('portal');
+    this.save();
+    return true;
+  }
+
   private gainInsight(id: InsightId): void {
     const r = gainInsight(this.progress.research, id);
     if (r) this.learn(r);
@@ -1431,7 +1445,7 @@ export class Game {
     this.hud.showBanner(`${BOSS_INFO[boss].name.toUpperCase()} SLAIN`, 5);
     const next: Record<BossId, string> = {
       brood_mother: "Mother's Mandible: craft the Mandible Pick and head for the Spore Forest.",
-      elder: 'Spore Key: the Drowned Vaults in the Acid Marsh will open for you.',
+      elder: 'Spore Key: the Relay Vaults in the Acid Marsh will open for you.',
       leviathan: 'Leviathan Gland: craft the Resonator to find argentite in the Frost Peaks.',
       wyrm: 'Wyrm Scale: build a Crystal Forge to work void crystal.',
       queen: '',
@@ -1739,7 +1753,7 @@ export class Game {
       clearQueue: () => this.interactions.clearQueue(),
       ending: (choice) => {
         this.closePanels();
-        this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1, choice);
+        this.onVictory(this.stats, Math.floor(this.time / DAY_LENGTH) + 1, choice, this.progress.research.logs.length);
       },
     };
   }
@@ -1777,7 +1791,7 @@ export class Game {
 
   openEnding(): void {
     this.mouseDown = false;
-    this.panels.ending(this.panelActions());
+    this.panels.ending(this.progress.research.logs, this.panelActions());
     this.releasePointer();
   }
 

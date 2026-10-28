@@ -84,25 +84,36 @@ The unknown, using the scanner and research systems that already exist.
 
 Size: about 3 days.
 
-### Phase 2: The Signal (v5.1), relays and dungeons tell one story, keeps saves
+### Phase 2: The Signal (v5.1), relays and dungeons tell one story, keeps saves — shipped
+
+Deviations:
+- The lore went in as a draft for your review: 14 logs in `src/sim/signal.ts`, which is the only file to edit
+  to change the story. Main characters: Commander Ilse Varga, Dr. Ren Ota, and their ship, the *Long Hold*.
+- Each Signal Relay plays one log (two per Apex). Each kind of dungeon has one log in its reward room. That
+  makes 14 in all.
+- Dungeons changed their names and intro texts (Overgrown Wreck, Relay Vault, Buried Habitat), not their
+  models or props. Loot stays as it was; data chips were already in it.
+- The ending panel and the victory screen count the logs. If you've found "The vote", the ending panel
+  also notes how the Holders split.
+- Logs are kept with research, so they come along when phase 3 moves you to a new world.
 
 The unknown, applied to the world itself.
 
-- [ ] **2.1 Who was here before.** Write the story first: about 15 fragments, each a page or less.
+- [x] **2.1 Who was here before.** Write the story first: about 15 fragments, each a page or less.
   - The working idea: an earlier expedition, *the Holders*, tried the same thing and failed.
   - The relays are their network, and the moon "answers" because it remembers them.
   - The jump drive ending's choice (go home, or stay) means more once you know how they ended.
   - The lore needs your sign-off before the fragments go in.
-- [ ] **2.2 Relays give fragments.** Reading a relay still reveals an Apex. It also plays a fragment through
+- [x] **2.2 Relays give fragments.** Reading a relay still reveals an Apex. It also plays a fragment through
   ORRA and stores it in the journal. The ending screen notes how many fragments you found.
-- [ ] **2.3 Dungeons become their sites.**
+- [x] **2.3 Dungeons become their sites.**
   - The crypt becomes a *Holder wreck*.
   - The drowned vault becomes a *flooded relay vault*.
   - The ice cave becomes a *buried habitat*.
   - The hive stays alien.
   - Layouts and guards keep their code in `sim/dungeon.ts`. Their names, props and loot change, and the
     loot now includes fragments and data chips as well as metal.
-- [ ] **2.4 Tests:** every fragment can be found on a few seeds, and no fragment is required for the ending.
+- [x] **2.4 Tests:** every fragment can be found on a few seeds, and no fragment is required for the ending.
 
 Size: about 2 days, plus the writing.
 

@@ -650,7 +650,7 @@ export class World {
         root.add(rt.door);
         const w = world(0, H);
         rt.doorCollider = this.addBox(w.x, w.z, 1.3, 0.25, poi.rot);
-        // Behind the door, a hatch leads down into the Drowned Vault.
+        // Behind the door, a hatch leads down into the Relay Vault.
         root.add(makeHatch(P.acid));
         rt.entrance = { x: poi.x, z: poi.z };
         break;

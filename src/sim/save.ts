@@ -19,6 +19,7 @@ import {
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
+import { LOG_IDS, type LogId } from './signal';
 import { METEORITE_HP } from './events';
 
 export const SAVE_VERSION = 7;
@@ -227,7 +228,12 @@ function researchOf(v: unknown, v6: boolean): Research {
     if (typeof k !== 'string' || !EVENT_INSIGHTS.includes(k as InsightId)) fail(`progress.research.insights[${i}]`, `one of ${EVENT_INSIGHTS.join(', ')}`);
     return k as InsightId;
   });
-  return { data, unlocked, seen: seen as Record<string, number>, studied, insights };
+  // Saves from 5.0 came before Holder logs.
+  const logs = o.logs === undefined ? [] : arr(o.logs, 'progress.research.logs').map((k, i) => {
+    if (typeof k !== 'string' || !LOG_IDS.includes(k as LogId)) fail(`progress.research.logs[${i}]`, 'a known Holder log');
+    return k as LogId;
+  });
+  return { data, unlocked, seen: seen as Record<string, number>, studied, insights, logs };
 }
 
 function modulesOf(v: unknown): SuitModule[] {

@@ -4,6 +4,7 @@ import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
 import { recoverCache, type DeathCache } from '../sim/death';
 import { BOSS_INFO } from '../sim/bosses';
 import { creatureLabel } from '../sim/research';
+import { relayLog } from '../sim/signal';
 import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
@@ -198,7 +199,7 @@ export class Interactions {
     g.world.setVaultOpen(rt);
     g.worldState = { ...g.worldState, vaults: [...g.worldState.vaults, rt.poi.id] };
     g.play('door');
-    g.hud.message('The vault door grinds open. A hatch in the floor leads down into the Drowned Vault.');
+    g.hud.message('The vault door grinds open. A hatch in the floor leads down into the Relay Vault.');
     g.save();
   }
 
@@ -206,7 +207,11 @@ export class Interactions {
     const g = this.g;
     const boss = poi.reveals;
     if (!boss) throw new Error(`Relay ${poi.id} reveals nothing`);
-    if (g.worldState.revealed.includes(boss)) return g.hud.message(`The relay repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
+    const fresh = g.findLog(relayLog(g.world.pois.map((rt) => rt.poi), poi));
+    if (g.worldState.revealed.includes(boss)) {
+      if (!fresh) g.hud.message(`The relay repeats the ${BOSS_INFO[boss].name}'s location. It's on your map.`);
+      return;
+    }
     g.worldState = { ...g.worldState, revealed: [...g.worldState.revealed, boss] };
     g.updateBeacons();
     g.hud.showBanner(`APEX LOCATED: ${BOSS_INFO[boss].name.toUpperCase()}`);
