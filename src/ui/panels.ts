@@ -8,6 +8,7 @@ import {
   scanKey, specimenValue, TECH_IDS, TECH_NODES, threatOf, WEAK_POINT_MULT, type Branch, type Research, type TechId,
 } from '../sim/research';
 import { CREATURES, type CreatureKind } from '../sim/creatures';
+import { holderLog, LOG_IDS, type LogId } from '../sim/signal';
 import type { BossId } from '../sim/bosses';
 import { PIECES } from '../sim/build';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
@@ -412,9 +413,11 @@ export class Panels {
     if (destinations.length === 1) this.body.append(row('<span class="hint">No tagged Landing Beacons yet.</span>'));
   }
 
-  ending(a: PanelActions): void {
+  ending(logs: LogId[], a: PanelActions): void {
     this.show('ending', 'The jump drive hums', 'Choose');
     this.body.append(row('The drive is charged. One jump takes you home, out past the gas giant and the void beyond. Or you could stay: this moon is yours now.'));
+    if (logs.includes('site:icecave')) this.body.append(row('<span class="hint">The Holders made this choice too: thirty-one left, twenty-nine stayed.</span>'));
+    this.body.append(row(`<span class="hint">Holder logs recovered: ${logs.length} of ${LOG_IDS.length}.</span>`));
     this.body.append(row('', button('Jump home', () => a.ending('home')), button('Stay', () => a.ending('stay'))));
   }
 
@@ -465,6 +468,12 @@ export class Panels {
     }
     const unknown = kinds.length - known.length;
     if (unknown > 0) this.body.append(row(`<span class="hint">${unknown} lifeforms not yet identified.</span>`));
+    this.body.append(heading(`Holder logs — ${r.logs.length} of ${LOG_IDS.length}`));
+    for (const id of LOG_IDS.filter((l) => r.logs.includes(l))) {
+      const log = holderLog(id);
+      this.body.append(row(`<b>${log.title}</b> <small class="hint">${log.by}</small><br><small class="hint">${log.text}</small>`));
+    }
+    if (r.logs.length < LOG_IDS.length) this.body.append(row('<span class="hint">Read Signal Relays and reach the deepest room of each kind of dungeon to find the rest.</span>'));
   }
 
   // ---------- skills ----------

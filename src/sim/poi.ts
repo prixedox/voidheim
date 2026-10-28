@@ -7,8 +7,8 @@ import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terr
 
 export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive' | 'trader';
 export const POI_NAMES: Record<PoiKind, string> = {
-  spire: 'Signal Relay', ruin: 'Ruin', vault: 'Drowned Vault', nest: 'Spore Nest', camp: 'Scavenger Camp',
-  crypt: 'Spore Crypt', icecave: 'Ice Cave', hive: 'Hive Tunnel', trader: 'Salvager',
+  spire: 'Signal Relay', ruin: 'Ruin', vault: 'Relay Vault', nest: 'Spore Nest', camp: 'Scavenger Camp',
+  crypt: 'Overgrown Wreck', icecave: 'Buried Habitat', hive: 'Hive Tunnel', trader: 'Salvager',
 };
 
 /** Entrances and the dungeon each leads into. The vault's door needs the Spore Key first. */

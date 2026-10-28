@@ -49,13 +49,21 @@ RB heavy, d-pad build / medkit / grapple / next gear, Start pauses).
 | Biome | You find | Apex lifeform | Its sample opens | Its drop |
 |---|---|---|---|---|
 | Drift Plains | biomass, regolith, flint, glowberries, drifters | Brood Mother | tier 1 research | Mandible: the Mandible Pick mines ferrite + stannite |
-| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder | tier 2 | Spore Key: opens the Drowned Vaults |
-| Acid Marsh | Drowned Vault salvage → ironite, acid pools | Bloated Leviathan | tier 3 | Leviathan Gland: the Resonator reveals argentite |
+| Spore Forest | sporewood, ferrite, stannite, spore nests | Mycelial Elder | tier 2 | Spore Key: opens the Relay Vaults |
+| Acid Marsh | Relay Vault salvage → ironite, acid pools | Bloated Leviathan | tier 3 | Leviathan Gland: the Resonator reveals argentite |
 | Frost Peaks | argentite, obsidian, frost pelts | Frost Wyrm — flies, so bring bolts | tier 4 | Wyrm Scale: builds the Crystal Forge |
 | Shard Wastes | void crystal, scavenger camps | Hive Queen | — | Hive Core: restarts the jump drive |
 
 Each Apex prowls a territory around its den. A Signal Relay in its biome marks the territory on your map with
 a sky beacon; it shows itself when you come within 45 m, and a kill uploads its sample as survey data.
+
+## The Signal
+
+Someone reached this moon before you: the Holders, an expedition that raised the Signal Relays. Each relay
+holds one of their logs, and so does the deepest room of each kind of dungeon. Their wreck, their flooded relay
+vaults and their habitat buried in the ice are the dungeons. ORRA plays each log as you find it, and the field
+journal (J) keeps all fourteen. They explain why you crashed and what the Holders chose, but none is needed
+to finish the game.
 
 ## Research and the suit
 
@@ -163,9 +171,9 @@ a miniboss in the deepest room whose specimen makes one signature weapon.
 
 | Dungeon | Where | Trap | Miniboss → specimen → weapon |
 |---|---|---|---|
-| Spore Crypt | Spore Forest | spore vents | Spore Warden → Warden Heart → Mycelial Maul |
-| Drowned Vault (Spore Key) | Acid Marsh | acid pools | Drowned Sentinel → Sentinel Core → Sentinel Harpoon |
-| Ice Cave | Frost Peaks | ice spikes (rings) | Ice Matriarch → Matriarch Fang → Fang Blade |
+| Overgrown Wreck | Spore Forest | spore vents | Spore Warden → Warden Heart → Mycelial Maul |
+| Relay Vault (Spore Key) | Acid Marsh | acid pools | Drowned Sentinel → Sentinel Core → Sentinel Harpoon |
+| Buried Habitat | Frost Peaks | ice spikes (rings) | Ice Matriarch → Matriarch Fang → Fang Blade |
 | Hive Tunnel | Shard Wastes | spore vents | Hive Tyrant → Tyrant Carapace → Tyrant Aegis |
 
 Chests and minibosses stay looted and dead; ordinary guards come back after a reload.

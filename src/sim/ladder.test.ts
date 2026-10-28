@@ -46,7 +46,7 @@ function reachable(biomes: Biome[], beaten: BossId[]): Reach {
       if (b === 'wastes') gain(Object.keys(crateLoot(1, fakePoi('camp', b))) as Item[]);
       for (const kind of DUNGEON_KINDS) {
         const d = DUNGEONS[kind];
-        // The Drowned Vault's door needs the Elder's Spore Key.
+        // The Relay Vault's door needs the Elder's Spore Key.
         if (d.biome !== b || (kind === 'drowned' && !items.has('spore_key'))) continue;
         gain([...d.chest.map(([i]) => i), ...(Object.keys(d.reward) as Item[])]);
         for (const c of [...d.guards, d.miniboss]) gain(CREATURES[c].drops.map((x) => x.item));

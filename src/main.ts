@@ -5,6 +5,7 @@ import { Sfx } from './game/audio';
 import { parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
 import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, rebind, type Action, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
+import { LOG_IDS } from './sim/signal';
 
 const SETTINGS_KEY = 'outhold.settings.v1';
 
@@ -150,7 +151,7 @@ const ENDINGS: Record<Ending, [string, string]> = {
   stay: ['OVERSEER', 'You let the drive spin down. Below, your habitats glow on the night side. This moon is yours now, and it is home.'],
 };
 
-function showVictory(stats: Stats, days: number, ending: Ending): void {
+function showVictory(stats: Stats, days: number, ending: Ending, logs: number): void {
   if (!game) return;
   game.pause();
   document.exitPointerLock();
@@ -161,6 +162,7 @@ function showVictory(stats: Stats, days: number, ending: Ending): void {
     ['Deaths', stats.deaths],
     ['Creatures killed', stats.kills],
     ['Items fabricated', stats.crafted],
+    ['Holder logs', `${logs} of ${LOG_IDS.length}`],
   ]
     .map(([k, v]) => `<span>${k}</span><b>${v}</b>`)
     .join('');

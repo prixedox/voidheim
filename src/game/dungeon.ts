@@ -20,9 +20,9 @@ const INKS: Record<DungeonKind, InteriorInks> = {
 };
 
 const HINTS: Record<DungeonKind, string> = {
-  crypt: 'A Spore Crypt. Vents puff spores in some rooms; keep moving. Its Warden guards the deepest room.',
-  drowned: 'A Drowned Vault. Salvage heaps line the halls; acid pools burn. A Sentinel waits at the bottom.',
-  icecave: 'An Ice Cave: freezing without a Thermal Cloak. Ice spikes erupt under your feet — watch for the rings.',
+  crypt: 'An Overgrown Wreck: the Holders\' lander, wrapped in spores. Vents puff spores in some rooms; keep moving. Its Warden guards the deepest room.',
+  drowned: 'A Relay Vault the Holders built to keep their relays dry, long since flooded. Salvage heaps line the halls; acid pools burn. A Sentinel waits at the bottom.',
+  icecave: 'A Buried Habitat the Holders sank into the ice: freezing without a Thermal Cloak. Ice spikes erupt under your feet — watch for the rings.',
   hive: 'A Hive Tunnel. Spore vents and swarms; the Hive Tyrant calls skitters to its side.',
 };
 
@@ -125,6 +125,7 @@ export class Dungeons {
     if (!site || !mesh) throw new Error(`No unopened chest in room ${room}`);
     const loot = chestLoot(site.kind, site.seed, room, room === site.layout.reward);
     for (const [item, qty] of Object.entries(loot) as [Item, number][]) this.g.gain(item, qty);
+    if (room === site.layout.reward) this.g.findLog(`site:${site.kind}`);
     this.g.worldState = { ...this.g.worldState, dungeonChests: [...this.g.worldState.dungeonChests, `${site.poi.id}:${room}`] };
     this.g.world.scene.remove(mesh);
     disposeAll(mesh);

@@ -27,17 +27,17 @@ export interface DungeonDef {
 
 export const DUNGEONS: Record<DungeonKind, DungeonDef> = {
   crypt: {
-    name: 'Spore Crypt', biome: 'forest', rooms: [8, 11], guards: ['sporeling', 'stalker'], miniboss: 'warden', trap: 'spores', salvage: false,
+    name: 'Overgrown Wreck', biome: 'forest', rooms: [8, 11], guards: ['sporeling', 'stalker'], miniboss: 'warden', trap: 'spores', salvage: false,
     chest: [['resin', 3, 6], ['ancient_spore', 1, 1], ['stannite', 2, 4], ['ferrite', 2, 4], ['medkit', 1, 2], ['data_chip', 3, 6], ['relic', 1, 2]],
     reward: { ancient_spore: 2, data_chip: 10 },
   },
   drowned: {
-    name: 'Drowned Vault', biome: 'marsh', rooms: [9, 12], guards: ['husk', 'blob'], miniboss: 'sentinel', trap: 'acid', salvage: true,
+    name: 'Relay Vault', biome: 'marsh', rooms: [9, 12], guards: ['husk', 'blob'], miniboss: 'sentinel', trap: 'acid', salvage: true,
     chest: [['fossil_bone', 1, 3], ['salvage', 2, 4], ['ironite_bolt', 5, 10], ['ooze', 2, 4], ['data_chip', 4, 8], ['relic', 1, 2]],
     reward: { fossil_bone: 3, salvage: 4, data_chip: 15 },
   },
   icecave: {
-    name: 'Ice Cave', biome: 'frost', rooms: [9, 12], guards: ['ice_stalker'], miniboss: 'matriarch', trap: 'spikes', salvage: false,
+    name: 'Buried Habitat', biome: 'frost', rooms: [9, 12], guards: ['ice_stalker'], miniboss: 'matriarch', trap: 'spikes', salvage: false,
     chest: [['obsidian', 2, 4], ['frost_pelt', 1, 3], ['frost_meat', 2, 3], ['o2_canister', 1, 1], ['data_chip', 5, 10], ['void_pearl', 1, 1]],
     reward: { wyrm_egg: 1, frost_pelt: 3, data_chip: 20, void_pearl: 1 },
   },

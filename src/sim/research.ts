@@ -6,6 +6,7 @@ import type { PieceKind } from './build';
 import { CREATURES, SPAWNS, type CreatureKind } from './creatures';
 import { count, type Inventory, type Item } from './items';
 import { NODE_DEFS, type NodeKind } from './nodes';
+import type { LogId } from './signal';
 import type { DamageType } from './gear';
 import { BIOME_NAMES, type Biome } from './terrain';
 
@@ -178,10 +179,12 @@ export interface Research {
   studied: CreatureKind[];
   /** Event insights (see EVENT_INSIGHTS). */
   insights: InsightId[];
+  /** Holder logs found at relays and in dungeons. */
+  logs: LogId[];
 }
 
 export function newResearch(): Research {
-  return { data: 0, unlocked: [...START_TECH], seen: {}, studied: [], insights: [] };
+  return { data: 0, unlocked: [...START_TECH], seen: {}, studied: [], insights: [], logs: [] };
 }
 
 // ---------- what unlocks what ----------
