@@ -125,8 +125,8 @@ function plainsTurf(): Recipe {
     const fleck = speckle(u, v);
     let c = blend(soil, shade(moss, 0.85 + fleck * 0.35), cover);
     const pb = pebbles(u, v);
-    const stone = pb.id > 0.88 ? smooth(0.3, 0.16, pb.f1) * (1 - cover * 0.8) : 0;
-    c = blend(c, rgb(0x8a857a), stone);
+    const stone = pb.id > 0.94 ? smooth(0.26, 0.14, pb.f1) * (1 - cover) : 0;
+    c = blend(c, rgb(0x625e56), stone);
     return texel(c, 0.4 * cover + 0.3 * fleck * cover + 0.5 * stone, 0.85 - 0.2 * stone, 1 - 0.25 * (1 - cover) * (1 - stone));
   };
 }
@@ -244,6 +244,149 @@ function paving(): Recipe {
 
 /** Terrain layers in the order the terrain shader expects (see world.ts). */
 export const TERRAIN_RECIPES: (() => Recipe)[] = [plainsTurf, fungalLitter, marshMud, snow, crackedClay, strataRock, paving];
+
+// ---------- prop and building surfaces ----------
+
+/** Rough boulder stone: grey-brown grain with lichen-dark pits. */
+function boulder(): Recipe {
+  const grain = fbm(801, 6, 5);
+  const pits = cellular(14, 802);
+  const base: Rgb = rgb(0x7a7268);
+  return (u, v) => {
+    const g = grain(u, v);
+    const pit = smooth(0.25, 0.05, pits(u, v).f1);
+    const c = shade(base, 0.7 + 0.5 * g - 0.3 * pit);
+    return texel(c, g - 0.4 * pit, 0.85, 1 - 0.4 * pit);
+  };
+}
+
+/** Floor plate: steel with a raised diamond tread and scuffs. */
+function treadPlate(): Recipe {
+  const scuff = fbm(811, 8, 3);
+  const steel: Rgb = rgb(0x8c9096);
+  return (u, v) => {
+    const x = (u * 12) % 1;
+    const y = (v * 12 + (Math.floor(u * 12) % 2) * 0.5) % 1;
+    const diamond = smooth(0.35, 0.2, Math.abs(x - 0.5) * 0.6 + Math.abs(y - 0.5) * 1.4);
+    const sc = scuff(u, v);
+    const c = shade(steel, 0.75 + 0.3 * sc + 0.15 * diamond);
+    return texel(c, diamond, 0.45 - 0.15 * sc, 1, 1);
+  };
+}
+
+/** Wall panels: painted sheet in a grid of seams, with rivets along them. */
+function wallPanels(): Recipe {
+  const grime = fbm(821, 4, 4);
+  const paint: Rgb = rgb(0x9aa2a6);
+  return (u, v) => {
+    const px = (u * 2) % 1;
+    const py = (v * 3) % 1;
+    const seam = Math.max(smooth(0.025, 0.0, Math.min(px, 1 - px)), smooth(0.02, 0.0, Math.min(py, 1 - py)));
+    const rx = (u * 16) % 1;
+    const rivet = Math.min(px, 1 - px) < 0.07 || Math.min(py, 1 - py) < 0.07 ? smooth(0.18, 0.1, Math.hypot(rx - 0.5, ((v * 24) % 1) - 0.5)) : 0;
+    const g = grime(u, v);
+    const c = shade(paint, (0.7 + 0.3 * g) * (1 - 0.6 * seam) + 0.1 * rivet);
+    return texel(c, 0.6 - 0.5 * seam + 0.3 * rivet, 0.55 + 0.2 * (1 - g), 1 - 0.5 * seam);
+  };
+}
+
+/** Rusted metal: flaking orange-brown over dark steel. */
+function rust(): Recipe {
+  const blotch = fbm(831, 4, 5);
+  const flake = noise(80, 832);
+  const metal: Rgb = rgb(0x4a4c50);
+  const oxide: Rgb = rgb(0x8a4a24);
+  return (u, v) => {
+    const r = smooth(0.4, 0.6, blotch(u, v));
+    const f = flake(u, v);
+    const c = blend(metal, shade(oxide, 0.8 + 0.4 * f), r);
+    return texel(c, r * 0.6 + f * 0.2, mix(0.45, 0.9, r), 1 - 0.2 * r, 1 - r);
+  };
+}
+
+/** Shutter: corrugated painted metal, chipped along the ridges. */
+function shutter(): Recipe {
+  const chips = fbm(841, 10, 3);
+  const paint: Rgb = rgb(0x6a7a72);
+  return (u, v) => {
+    const ridge = 0.5 + 0.5 * Math.sin(v * 20 * Math.PI * 2);
+    const chipped = smooth(0.62, 0.7, chips(u, v)) * ridge;
+    const c = blend(shade(paint, 0.75 + 0.3 * ridge), rgb(0x5a5c60), chipped);
+    return texel(c, ridge, mix(0.5, 0.35, chipped), 0.8 + 0.2 * ridge, chipped);
+  };
+}
+
+/** Fungal stalk bark: long fibres running up the stalk, with darker grooves. */
+function stalkBark(): Recipe {
+  const fibre = fbm(851, 6, 4);
+  const knots = cellular(5, 852);
+  const base: Rgb = rgb(0x6a5a62);
+  return (u, v) => {
+    const groove = 0.5 + 0.5 * Math.sin((u * 18 + fibre(u, v * 0.3) * 4) * Math.PI * 2);
+    const knot = smooth(0.25, 0.1, knots(u, v).f1);
+    const c = shade(base, 0.6 + 0.45 * groove - 0.2 * knot);
+    return texel(c, groove - 0.3 * knot, 0.85, 0.7 + 0.3 * groove);
+  };
+}
+
+/** Leather: soft creased hide with pores. */
+function leather(): Recipe {
+  const mottle = fbm(861, 4, 4);
+  const creases = fbm(862, 8, 3);
+  const pores = cellular(48, 863);
+  const base: Rgb = rgb(0x6a4a34);
+  return (u, v) => {
+    const crease = Math.pow(1 - Math.abs(creases(u, v) * 2 - 1), 10);
+    const pore = smooth(0.18, 0.05, pores(u, v).f1);
+    const c = shade(base, 0.75 + 0.4 * mottle(u, v) - 0.3 * crease - 0.1 * pore);
+    return texel(c, 0.5 - 0.4 * crease - 0.15 * pore, 0.65, 1 - 0.3 * crease);
+  };
+}
+
+/** Planks: weathered boards with grain, staggered joints and dark gaps. */
+function planks(): Recipe {
+  const grain = fbm(871, 4, 4);
+  const tone = noise(8, 872);
+  const wood: Rgb = rgb(0x7a5e44);
+  return (u, v) => {
+    const board = Math.floor(v * 6);
+    const gap = smooth(0.04, 0.0, Math.min((v * 6) % 1, 1 - ((v * 6) % 1)));
+    const joint = smooth(0.01, 0.0, Math.abs((((u + board * 0.37) % 1) + 1) % 1 - 0.5) - 0.49) ;
+    const g = 0.5 + 0.5 * Math.sin((u * 3 + grain(u * 0.3, v) * 6 + board) * Math.PI * 2);
+    const c = shade(wood, (0.65 + 0.3 * g + 0.2 * tone(0.1 * board, 0.3)) * (1 - 0.7 * Math.max(gap, joint)));
+    return texel(c, 0.6 + 0.2 * g - 0.6 * Math.max(gap, joint), 0.8, 1 - 0.6 * gap);
+  };
+}
+
+/** Roof shingles: overlapping rows of split boards, each row's lower edge casting a shadow. */
+function shingles(): Recipe {
+  const grain = fbm(881, 6, 3);
+  const wood: Rgb = rgb(0x5e4a3c);
+  return (u, v) => {
+    const row = Math.floor(v * 8);
+    const inRow = (v * 8) % 1;
+    const col = (u * 6 + (row % 2) * 0.5) % 1;
+    const edge = smooth(0.06, 0.0, Math.min(col, 1 - col));
+    const lap = smooth(0.25, 0.0, inRow);
+    const c = shade(wood, (0.6 + 0.4 * grain(u, v)) * (1 - 0.5 * lap) * (1 - 0.6 * edge));
+    return texel(c, inRow - 0.5 * edge, 0.85, 1 - 0.5 * lap);
+  };
+}
+
+/** Brushed steel: fine streaks along one direction. */
+function brushedSteel(): Recipe {
+  const streaks = fbm(891, 2, 4);
+  const fine = noise(256, 892);
+  const steel: Rgb = rgb(0xa0a4aa);
+  return (u, v) => {
+    const s = streaks(u * 0.05, v) * 0.6 + fine(u * 0.1, v) * 0.4;
+    return texel(shade(steel, 0.8 + 0.3 * s), s * 0.3, 0.3 + 0.2 * s, 1, 1);
+  };
+}
+
+export const PROP_RECIPES = {
+  rock: boulder, floorPlate: treadPlate, panel: wallPanels, rust, shutter, stalk: stalkBark, hide: leather, planks, shingles, steel: brushedSteel,
+} satisfies Record<string, () => Recipe>;
 
 // ---------- building ----------
 

@@ -1,7 +1,6 @@
 // Assets loaded once before a world starts: terrain texture arrays, prop textures and rigged models.
 // After `loadAssets` resolves, `assets()` hands them out synchronously.
 import * as THREE from 'three';
-import { propTexturesLoaded } from './textures';
 import { buildSurface, TERRAIN_RECIPES, type SurfacePixels } from './surfacegen';
 import { loadProps, loadRigs, loadScenes, PROP_NAMES, RIG_NAMES, SCENE_NAMES } from './rigs';
 
@@ -65,7 +64,6 @@ export async function loadAssets(progress: (f: number) => void): Promise<Assets>
   const tick = () => progress(++done / total);
   const [terrain] = await Promise.all([
     terrainArrays(tick),
-    propTexturesLoaded(),
     loadRigs(tick),
     loadProps(tick),
     loadScenes(tick),
