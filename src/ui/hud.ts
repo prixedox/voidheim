@@ -47,6 +47,11 @@ export class Hud {
   private readonly log = el('log');
   private readonly status = el('status');
   private readonly objective = el('objective');
+  private readonly target = el('target');
+  private readonly targetName = el('target-name');
+  private readonly targetBar = el('target-bar');
+  private readonly targetFill = el('target-fill');
+  private readonly targetInfo = el('target-info');
   private readonly boss = el('boss');
   private readonly bossName = el('boss-name');
   private readonly bossFill = el('boss-fill');
@@ -200,6 +205,17 @@ export class Hud {
   setStatus(text: string, objective: string): void {
     if (this.status.textContent !== text) this.status.textContent = text;
     if (this.objective.textContent !== objective) this.objective.textContent = objective;
+  }
+
+  /** The visor readout of the creature in your sights; `hp` is null while it's unknown. */
+  setTarget(t: { name: string; tag: string; hp: number | null; max: number; info: string } | null): void {
+    this.target.hidden = t === null;
+    if (!t) return;
+    const name = `${t.name.toUpperCase()} <small>${t.tag}</small>`;
+    if (this.targetName.innerHTML !== name) this.targetName.innerHTML = name;
+    this.targetBar.hidden = t.hp === null;
+    if (t.hp !== null) this.targetFill.style.width = pct(t.hp, t.max);
+    if (this.targetInfo.textContent !== t.info) this.targetInfo.textContent = t.info;
   }
 
   setBoss(boss: { name: string; hp: number; max: number } | null): void {

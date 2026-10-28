@@ -32,11 +32,22 @@ companions, and the jump drive ending.
 
 ## Phases
 
-### Phase 1: Field journal (v5.0), knowledge as progression, keeps saves
+### Phase 1: Field journal (v5.0), knowledge as progression, keeps saves — shipped
+
+Deviations:
+- Ordinary creatures never had health bars, so "unknown" lives in a new **visor readout**: the creature
+  nearest the middle of your view, within 25 m. Unknown: no name and no health. Scanned: name, threat, health.
+  Observed: resistances, range, weak point.
+- Observing is three scans (one per sweep) or a kill. "Watching it hunt or flee" was left out: it needs AI
+  hooks for little gain.
+- An unknown attacker shows as "an unknown lifeform" in the death message and the taming prompt.
+- Six insights, not eight. Each one maps cleanly to a node; the rest felt forced.
+- ORRA's comments are HUD messages ("Observed: …", "Insight: …"), plus one ORRA tip on the first observation.
+- Save v7 comes in phase 1, because the research shape changed. The phase 3 world becomes save v8.
 
 The unknown, using the scanner and research systems that already exist.
 
-- [ ] **1.1 Knowledge levels (sim).** Each creature kind has a level from 0 to 3.
+- [x] **1.1 Knowledge levels (sim).** Each creature kind has a level from 0 to 3.
 
   | Level | How you reach it | What the game shows |
   |---|---|---|
@@ -51,16 +62,16 @@ The unknown, using the scanner and research systems that already exist.
     scanned as level 1.
   - Minerals and points of interest get only levels 0 and 1. An unscanned vein reads "Unknown mineral".
   - Tests: level-ups, the save migration, and that the bonus applies only at level 2 or higher.
-- [ ] **1.2 Telegraphs stay readable at level 0.**
+- [x] **1.2 Telegraphs stay readable at level 0.**
   - An unknown creature still shows its windups and attack rings.
   - The unknown hides *information*, not *fairness*. The research shows that readable danger is what keeps
     players playing.
-- [ ] **1.3 Field journal UI.**
+- [x] **1.3 Field journal UI.**
   - The bestiary panel becomes a journal: silhouettes for unknown kinds, and entries that fill in as you
     learn.
   - ORRA comments on each new entry in a line or two. ORRA is relatedness for a solo player, so give it
     a voice.
-- [ ] **1.4 Insights in research.** A tech node can ask for an **insight**, a thing you understood, as well as
+- [x] **1.4 Insights in research.** A tech node can ask for an **insight**, a thing you understood, as well as
   data. For example:
   - *Filter Mask* needs a spore creature observed (level 2).
   - *Radiation Shielding* needs one solar flare survived.
@@ -95,7 +106,7 @@ The unknown, applied to the world itself.
 
 Size: about 2 days, plus the writing.
 
-### Phase 3: Hold the ground (v5.2), reclamation and regions, new world (save v7)
+### Phase 3: Hold the ground (v5.2), reclamation and regions, new world (save v8)
 
 Holding ground, the visible progress bar. This is the biggest phase.
 
@@ -128,7 +139,7 @@ Holding ground, the visible progress bar. This is the biggest phase.
   - An outpost deep in the wastes makes a safe pocket there.
 - [ ] **3.6 Outposts.** Landing beacons gain a Reclaimer slot, so a shuttle landing site can become a held
   island. Haulers and pylons already work per site.
-- [ ] **3.7 Save v7.** Land on a new world. The character, research, knowledge, journal and inventory carry over.
+- [ ] **3.7 Save v8.** Land on a new world. The character, research, knowledge, journal and inventory carry over.
   The old base comes back as one salvage crate, as in v4.1.
 
 Size: about a week.

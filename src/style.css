@@ -50,6 +50,13 @@ html, body {
 .st > div { background-color: var(--st); }
 .o2 > div { background-color: var(--o2); }
 
+/* Visor readout of the creature in your sights, below the weight. */
+#target { position: absolute; top: 46px; right: 16px; width: 240px; background: var(--panel); border: 1px solid var(--edge); padding: 6px 10px; font-size: 12px; }
+.target-name { letter-spacing: 0.15em; color: var(--accent); margin-bottom: 4px; }
+.target-name small { color: var(--muted); letter-spacing: 0.05em; margin-left: 6px; }
+#target .bar { height: 8px; }
+#target-fill { background: var(--hp); }
+.target-info { color: var(--muted); margin-top: 4px; line-height: 1.4; }
 #weight { position: absolute; top: 12px; right: 16px; background: var(--panel); border: 1px solid var(--edge); padding: 4px 10px; }
 #weight.over { color: var(--hp); border-color: var(--hp); }
 #statuses { position: absolute; left: 16px; bottom: 120px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 420px; }
@@ -108,7 +115,7 @@ html, body {
   /* The live world shows through a dark vignette behind the menu. */
   background: radial-gradient(ellipse at center, rgba(8, 8, 16, 0.55), rgba(4, 4, 10, 0.92));
 }
-.overlay[hidden], .panel[hidden], #hud[hidden], #boss[hidden], #buildbar[hidden], #banner[hidden], #prompt[hidden], #hint[hidden] { display: none; }
+.overlay[hidden], .panel[hidden], #hud[hidden], #boss[hidden], #target[hidden], #target-bar[hidden], #buildbar[hidden], #banner[hidden], #prompt[hidden], #hint[hidden] { display: none; }
 .overlay h1 { font-size: clamp(36px, 8vw, 72px); letter-spacing: 0.3em; margin: 0 0 8px; color: var(--accent); text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); }
 .tag { color: var(--muted); max-width: 520px; }
 #menu-buttons { display: flex; gap: 12px; margin: 20px 0; }

@@ -2,7 +2,7 @@
 import { isItem, merge, type Cost, type Inventory, type Item } from './items';
 import { GEAR, isGear, maxDurability, SLOTS, type GearInstance, type Slot } from './gear';
 import { MAX_O2_TANKS, SUIT_MODULE_IDS, type Progress, type SuitModule } from './progress';
-import { newResearch, recipeTech, TECH_IDS, type Research, type TechId } from './research';
+import { EVENT_INSIGHTS, newResearch, OBSERVED, recipeTech, TECH_IDS, type InsightId, type Research, type TechId } from './research';
 import { gearRecipe, RECIPES } from './recipes';
 import { canQueue, FAB_QUEUE_MAX } from './automation';
 import { NODE_DEFS, type NodeKind } from './nodes';
@@ -21,7 +21,7 @@ import {
 import { decodeEdits, type SavedEdits } from './terraform';
 import { METEORITE_HP } from './events';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
 export const SPAWN_Z = 8;
@@ -195,17 +195,39 @@ function gearList(v: unknown, path: string): GearInstance[] {
   return gear;
 }
 
-function researchOf(v: unknown): Research {
+const SCAN_KEY = /^(creature|node|poi):[a-z_]+$/;
+
+/** v6 kept a list of scanned kinds: each counts as scanned once, and nothing as studied yet. */
+function researchOf(v: unknown, v6: boolean): Research {
   const o = obj(v, 'progress.research');
   const unlocked = arr(o.unlocked, 'progress.research.unlocked').map((t, i) => {
     if (typeof t !== 'string' || !TECH_IDS.includes(t as TechId)) fail(`progress.research.unlocked[${i}]`, 'a known tech');
     return t as TechId;
   });
-  const scanned = arr(o.scanned, 'progress.research.scanned').map((k, i) => {
-    if (typeof k !== 'string' || !/^(creature|node|poi):[a-z_]+$/.test(k)) fail(`progress.research.scanned[${i}]`, '"creature:…", "node:…" or "poi:…"');
-    return k;
+  const data = count(o.data, 'progress.research.data');
+  if (v6) {
+    const seen: Record<string, number> = {};
+    arr(o.scanned, 'progress.research.scanned').forEach((k, i) => {
+      if (typeof k !== 'string' || !SCAN_KEY.test(k)) fail(`progress.research.scanned[${i}]`, '"creature:…", "node:…" or "poi:…"');
+      seen[k] = 1;
+    });
+    return { ...newResearch(), data, unlocked, seen };
+  }
+  const seen = obj(o.seen, 'progress.research.seen');
+  for (const [k, n] of Object.entries(seen)) {
+    if (!SCAN_KEY.test(k)) fail(`progress.research.seen.${k}`, 'a key like "creature:…", "node:…" or "poi:…"');
+    const max = k.startsWith('creature:') ? OBSERVED : 1;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > max) fail(`progress.research.seen.${k}`, `a whole number in 1..${max}`);
+  }
+  const studied = arr(o.studied, 'progress.research.studied').map((k, i) => {
+    if (typeof k !== 'string' || !(k in CREATURES)) fail(`progress.research.studied[${i}]`, 'a creature kind');
+    return k as CreatureKind;
   });
-  return { data: count(o.data, 'progress.research.data'), unlocked, scanned };
+  const insights = arr(o.insights, 'progress.research.insights').map((k, i) => {
+    if (typeof k !== 'string' || !EVENT_INSIGHTS.includes(k as InsightId)) fail(`progress.research.insights[${i}]`, `one of ${EVENT_INSIGHTS.join(', ')}`);
+    return k as InsightId;
+  });
+  return { data, unlocked, seen: seen as Record<string, number>, studied, insights };
 }
 
 function modulesOf(v: unknown): SuitModule[] {
@@ -233,8 +255,8 @@ function grandfathered(p: Omit<Progress, 'research' | 'modules'>): Research {
   return { ...r, unlocked: [...techs] };
 }
 
-/** `withResearch` is false for saves from before research existed. */
-function progress(v: unknown, withResearch: boolean): Progress {
+/** `version` 5 is from before research existed; 6 kept research's scans as a list. */
+function progress(v: unknown, version: 5 | 6 | typeof SAVE_VERSION): Progress {
   const p = obj(v, 'progress');
   const gear = gearList(p.gear, 'progress.gear');
   const nextUid = count(p.nextUid, 'progress.nextUid');
@@ -242,8 +264,8 @@ function progress(v: unknown, withResearch: boolean): Progress {
   const o2Tanks = count(p.o2Tanks, 'progress.o2Tanks');
   if (o2Tanks > MAX_O2_TANKS) fail('progress.o2Tanks', `0..${MAX_O2_TANKS}`);
   const base = { inventory: inventory(p.inventory, 'progress.inventory'), gear, equipped: equippedMap(p.equipped, 'progress.equipped', gear), o2Tanks, nextUid };
-  if (!withResearch) return { ...base, modules: [], research: grandfathered(base) };
-  return { ...base, modules: modulesOf(p.modules), research: researchOf(p.research) };
+  if (version === 5) return { ...base, modules: [], research: grandfathered(base) };
+  return { ...base, modules: modulesOf(p.modules), research: researchOf(p.research, version === 6) };
 }
 
 function skills(v: unknown): Skills {
@@ -555,7 +577,7 @@ function oldContents(v: unknown, path: string): Inventory {
  */
 function landOnNewWorld(root: Record<string, unknown>): SaveData {
   const legacy = root.version === 1 || root.version === 2;
-  const carried = legacy ? oldProgress(root.progress) : progress(root.progress, false);
+  const carried = legacy ? oldProgress(root.progress) : progress(root.progress, 5);
   let salvage: Inventory = {};
   arr(root.pieces, 'pieces').forEach((p, i) => {
     const o = obj(p, `pieces[${i}]`);
@@ -604,8 +626,8 @@ export function renameKeys(storage: Pick<Storage, 'getItem' | 'setItem' | 'remov
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
   if (root.version === 1 || root.version === 2 || root.version === 3 || root.version === 4) return landOnNewWorld(root);
-  // v5 is v6 before research and suit modules.
-  if (root.version !== 5 && root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  // v5 is v6 before research and suit modules; v6 is v7 before creature knowledge.
+  if (root.version !== 5 && root.version !== 6 && root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -634,7 +656,7 @@ export function parseSave(json: string): SaveData {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
     player: { ...point(root.player, 'player'), y: playerY(root.player) },
-    progress: progress(root.progress, root.version === SAVE_VERSION),
+    progress: progress(root.progress, root.version),
     skills: skills(root.skills),
     pieces,
     time: num(root.time, 'time'),

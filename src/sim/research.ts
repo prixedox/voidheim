@@ -1,11 +1,13 @@
 // Research: survey data from scanning and from analysing specimens and Apex samples unlocks tech nodes on
-// four branches, and nodes unlock recipes and build pieces. Pure.
+// four branches, and nodes unlock recipes and build pieces. What you know about each creature, and the
+// insights some nodes ask for, live here too. Pure.
 import { BOSS_IDS, type BossId } from './bosses';
 import type { PieceKind } from './build';
 import { CREATURES, SPAWNS, type CreatureKind } from './creatures';
 import { count, type Inventory, type Item } from './items';
 import { NODE_DEFS, type NodeKind } from './nodes';
-import type { Biome } from './terrain';
+import type { DamageType } from './gear';
+import { BIOME_NAMES, type Biome } from './terrain';
 
 export type Branch = 'weapons' | 'suit' | 'habitat' | 'industry';
 export const BRANCH_NAMES: Record<Branch, string> = { weapons: 'Weapons', suit: 'Suit', habitat: 'Habitat', industry: 'Industry' };
@@ -21,6 +23,63 @@ export interface TechNode {
   requires: string[];
   recipes: string[];
   pieces: PieceKind[];
+  /** Something you must have understood first, as well as paying the data. */
+  insight?: InsightId;
+}
+
+// ---------- insights ----------
+
+export interface InsightDef {
+  /** How the tech tree asks for it, before you have it. */
+  question: string;
+  /** What you learned, once you have it. */
+  answer: string;
+  /** How to get it, shown with the question. */
+  how: string;
+  /** Insights read off what you know; the others are events the game records. */
+  check?: (r: Research) => boolean;
+}
+
+/** Kinds of lifeform you need to have observed for the fauna insight. */
+export const FAUNA_INSIGHT_KINDS = 6;
+
+const toxic = (k: CreatureKind) => (CREATURES[k].damage.toxin ?? 0) > 0 || (CREATURES[k].ranged?.damage.toxin ?? 0) > 0;
+
+export const INSIGHTS = {
+  stannite: {
+    question: 'What could harden ferrite?', answer: 'Stannite alloys with ferrite.', how: 'Scan a stannite vein.',
+    check: (r) => (r.seen['node:stannite'] ?? 0) > 0,
+  },
+  flare: { question: 'What protects against the flares?', answer: 'Dense shielding stops flare radiation.', how: 'Witness a solar flare.' },
+  spores: {
+    question: 'How do the spore creatures poison you?', answer: 'Their toxin travels in spores a mask can filter.', how: 'Observe a creature that deals toxin.',
+    check: (r) => (Object.keys(CREATURES) as CreatureKind[]).some((k) => toxic(k) && knowledgeOf(r, k) >= 2),
+  },
+  fauna: {
+    question: 'What else lives out there?', answer: 'Life here leaves traces a deeper scan can follow.', how: `Observe ${FAUNA_INSIGHT_KINDS} kinds of lifeform.`,
+    check: (r) => (Object.keys(CREATURES) as CreatureKind[]).filter((k) => knowledgeOf(r, k) >= 2).length >= FAUNA_INSIGHT_KINDS,
+  },
+  frost_night: { question: 'How does anything survive the cold?', answer: 'Frost pelts trap heat even at night.', how: 'Spend a night in the Frost Peaks.' },
+  void: {
+    question: 'What is a void crystal?', answer: 'Void crystal bends energy; it needs a forge of its own.', how: 'Scan a void crystal.',
+    check: (r) => (r.seen['node:crystal'] ?? 0) > 0,
+  },
+} satisfies Record<string, InsightDef>;
+export type InsightId = keyof typeof INSIGHTS;
+export const INSIGHT_IDS = Object.keys(INSIGHTS) as InsightId[];
+const INSIGHT_DEFS: Record<InsightId, InsightDef> = INSIGHTS;
+/** Insights the game has to record, because nothing in Research shows them. */
+export const EVENT_INSIGHTS = INSIGHT_IDS.filter((id) => !INSIGHT_DEFS[id].check);
+
+export function hasInsight(r: Research, id: InsightId): boolean {
+  const check = INSIGHT_DEFS[id].check;
+  return check ? check(r) : r.insights.includes(id);
+}
+
+/** Record an event insight; null if it was already known. */
+export function gainInsight(r: Research, id: InsightId): Research | null {
+  if (INSIGHT_DEFS[id].check) throw new Error(`Insight ${id} comes from what you know, not from an event`);
+  return r.insights.includes(id) ? null : { ...r, insights: [...r.insights, id] };
 }
 
 const n = (name: string, branch: Branch, tier: number, cost: number, requires: string[], recipes: string[], pieces: PieceKind[] = []): TechNode => ({
@@ -55,12 +114,12 @@ export const TECH = {
   servo_joints: n('Servo Joints', 'suit', 1, C[1], ['duralloy_plating'], ['servo']),
   spore_mantle: n('Spore Mantle', 'suit', 1, C[1], ['hide_lining'], ['spore_cape']),
   ironite_plating: n('Ironite Plating', 'suit', 2, C[2], ['duralloy_plating', 'ironite_tools'], ['ironite_helm', 'ironite_plate', 'ironite_greaves']),
-  filter_mask: n('Filter Mask', 'suit', 2, C[2], ['spore_mantle'], ['filter_mask']),
+  filter_mask: { ...n('Filter Mask', 'suit', 2, C[2], ['spore_mantle'], ['filter_mask']), insight: 'spores' },
   life_support_2: n('Life Support Mk 2', 'suit', 2, C[2], ['life_support_1'], ['o2tank_2']),
   grapple: n('Grapple', 'suit', 2, C[2], ['jetpack', 'ironite_tools'], ['grapple']),
-  deep_scanner: n('Deep Scanner', 'suit', 2, C[2], ['life_support_1'], ['deep_scanner']),
+  deep_scanner: { ...n('Deep Scanner', 'suit', 2, C[2], ['life_support_1'], ['deep_scanner']), insight: 'fauna' },
   resonator: n('Resonator', 'suit', 2, C[2], ['deep_scanner'], ['resonator']),
-  thermal_suit: n('Thermal Suit', 'suit', 3, C[3], ['ironite_plating'], ['pelt_cape', 'thermal_cloak']),
+  thermal_suit: { ...n('Thermal Suit', 'suit', 3, C[3], ['ironite_plating'], ['pelt_cape', 'thermal_cloak']), insight: 'frost_night' },
   argentite_plating: n('Argentite Plating', 'suit', 3, C[3], ['ironite_plating', 'blast_furnace'], ['frost_helm', 'frost_plate', 'frost_greaves']),
   life_support_3: n('Life Support Mk 3', 'suit', 3, C[3], ['life_support_2'], ['o2tank_3']),
   crystal_plating: n('Crystal Plating', 'suit', 4, C[4], ['argentite_plating', 'crystal_forge'], ['crystal_helm', 'crystal_plate', 'crystal_greaves', 'shard_cape']),
@@ -68,7 +127,7 @@ export const TECH = {
   shelter: n('Shelter', 'habitat', 0, 0, [], [], ['floor', 'wall', 'half_wall', 'window_wall', 'door', 'ramp', 'roof', 'roof_steep', 'beam', 'chest', 'bed', 'grow_plot']),
   life_support_systems: n('Life Support Systems', 'habitat', 0, 0, [], [], ['generator', 'solar_panel', 'battery', 'pylon', 'airlock', 'lamp']),
   biomass_burner: n('Biomass Burner', 'habitat', 0, C[0], ['life_support_systems'], [], ['biomass_burner']),
-  radiation_shielding: n('Radiation Shielding', 'habitat', 0, C[0], ['life_support_systems'], [], ['shield_emitter']),
+  radiation_shielding: { ...n('Radiation Shielding', 'habitat', 0, C[0], ['life_support_systems'], [], ['shield_emitter']), insight: 'flare' },
   comforts: n('Comforts', 'habitat', 0, C[0], ['shelter'], [], ['table', 'chair', 'rug', 'shelf', 'banner', 'heater']),
   defences: n('Defences', 'habitat', 0, C[0], ['shelter'], [], ['spike_wall', 'timber_stakes']),
   timber_construction: n('Timber Construction', 'habitat', 1, C[1], ['shelter'], [], [
@@ -86,12 +145,12 @@ export const TECH = {
   workshop: n('Workshop', 'industry', 0, 0, [], ['multitool', 'terraformer'], ['fabricator', 'tool_rack', 'stove', 'lab']),
   mandible_pick: n('Mandible Pick', 'industry', 0, C[0], ['workshop'], ['mandible_pick']),
   smelting: n('Smelting', 'industry', 0, C[0], ['workshop'], [], ['smelter']),
-  alloys: n('Alloys', 'industry', 1, C[1], ['smelting'], ['duralloy', 'duralloy_axe', 'duralloy_pick'], ['power_coupler']),
+  alloys: { ...n('Alloys', 'industry', 1, C[1], ['smelting'], ['duralloy', 'duralloy_axe', 'duralloy_pick'], ['power_coupler']), insight: 'stannite' },
   fermentation: n('Fermentation', 'industry', 1, C[1], ['workshop'], ['base_healing', 'base_vigor', 'base_antitox', 'base_burden', 'base_frost', 'base_greater'], ['fermenter', 'cooking_pot']),
   cargo: n('Cargo Handling', 'industry', 1, C[1], ['alloys'], ['cargo_belt', 'saddle']),
   ironite_tools: n('Ironite Tools', 'industry', 2, C[2], ['alloys'], ['ironite_pick'], ['precision_lathe', 'kiln']),
   blast_furnace: n('Blast Furnace', 'industry', 3, C[3], ['ironite_tools'], ['argentite_pick'], ['blast_furnace']),
-  crystal_forge: n('Crystal Forge', 'industry', 4, C[4], ['blast_furnace'], [], ['forge', 'void_anvil', 'crystal_lens']),
+  crystal_forge: { ...n('Crystal Forge', 'industry', 4, C[4], ['blast_furnace'], [], ['forge', 'void_anvil', 'crystal_lens']), insight: 'void' },
   drills: n('Ore Drills', 'industry', 1, C[1], ['smelting'], [], ['drill']),
   hauler_drones: n('Hauler Drones', 'industry', 2, C[2], ['drills'], [], ['hauler']),
   shuttle_repair: n('Shuttle Repair', 'industry', 2, C[2], ['ironite_tools'], ['fuel_cell'], ['landing_beacon']),
@@ -110,12 +169,19 @@ export interface Research {
   /** Unspent survey data. */
   data: number;
   unlocked: TechId[];
-  /** Kinds already scanned ("creature:skitter", "node:ferrite", "poi:ruin", "apex:elder"). */
-  scanned: string[];
+  /**
+   * Observations per kind ("creature:skitter", "node:ferrite", "poi:ruin"). Nodes and sites stop at 1
+   * (scanned); creatures count scans up to OBSERVED, and a kill counts as observed.
+   */
+  seen: Record<string, number>;
+  /** Creature kinds whose specimen was analysed at a Lab. */
+  studied: CreatureKind[];
+  /** Event insights (see EVENT_INSIGHTS). */
+  insights: InsightId[];
 }
 
 export function newResearch(): Research {
-  return { data: 0, unlocked: [...START_TECH], scanned: [] };
+  return { data: 0, unlocked: [...START_TECH], seen: {}, studied: [], insights: [] };
 }
 
 // ---------- what unlocks what ----------
@@ -167,6 +233,7 @@ export function researchProblem(r: Research, id: TechId, apexSampled: BossId[]):
   const missing = (node.requires as TechId[]).filter((q) => !r.unlocked.includes(q));
   if (missing.length) return `Needs ${missing.map((q) => TECH_NODES[q].name).join(', ')}`;
   if (node.tier > 0 && !apexSampled.includes(APEX_FOR_TIER[node.tier - 1])) return `Needs a sample of the tier ${node.tier - 1} Apex`;
+  if (node.insight && !hasInsight(r, node.insight)) return `${INSIGHT_DEFS[node.insight].question} ${INSIGHT_DEFS[node.insight].how}`;
   if (r.data < node.cost) return `Needs ${node.cost} data (you have ${r.data})`;
   return null;
 }
@@ -203,12 +270,82 @@ export function scanValue(t: ScanTarget): number {
   return 15;
 }
 
-/** Record a scan: data the first time a kind is seen, nothing after. */
+/** Record a scan: data the first time a kind is seen; further scans of a creature build up to observing it. */
 export function scan(r: Research, t: ScanTarget): { research: Research; gained: number } {
   const key = scanKey(t);
-  if (r.scanned.includes(key)) return { research: r, gained: 0 };
-  const gained = scanValue(t);
-  return { research: { ...r, data: r.data + gained, scanned: [...r.scanned, key] }, gained };
+  const before = r.seen[key] ?? 0;
+  const after = t.kind === 'creature' ? Math.min(OBSERVED, before + 1) : 1;
+  if (after === before) return { research: r, gained: 0 };
+  const gained = before === 0 ? scanValue(t) : 0;
+  return { research: { ...r, data: r.data + gained, seen: { ...r.seen, [key]: after } }, gained };
+}
+
+/** A kill shows how a creature fights: it counts as observed, and pays first-scan data if it was unknown. */
+export function observeKill(r: Research, kind: CreatureKind): { research: Research; gained: number } {
+  const key = scanKey({ kind: 'creature', creature: kind });
+  const before = r.seen[key] ?? 0;
+  if (before >= OBSERVED) return { research: r, gained: 0 };
+  const gained = before === 0 ? scanValue({ kind: 'creature', creature: kind }) : 0;
+  return { research: { ...r, data: r.data + gained, seen: { ...r.seen, [key]: OBSERVED } }, gained };
+}
+
+// ---------- what you know about a creature ----------
+
+/** Scans of one kind that count as having observed it. */
+export const OBSERVED = 3;
+/** Damage on an observed creature's weak point: its back, or while it's staggered. */
+export const WEAK_POINT_MULT = 1.2;
+
+export type KnowledgeLevel = 0 | 1 | 2 | 3;
+export const KNOWLEDGE_NAMES: Record<KnowledgeLevel, string> = { 0: 'Unknown', 1: 'Scanned', 2: 'Observed', 3: 'Studied' };
+
+export function knowledgeOf(r: Research, kind: CreatureKind): KnowledgeLevel {
+  if (r.studied.includes(kind)) return 3;
+  const seen = r.seen[scanKey({ kind: 'creature', creature: kind })] ?? 0;
+  return seen >= OBSERVED ? 2 : seen > 0 ? 1 : 0;
+}
+
+/** What the visor calls a creature you know nothing about yet. */
+export const UNKNOWN_LIFEFORM = 'Unknown lifeform';
+
+export function creatureLabel(r: Research, kind: CreatureKind): string {
+  return knowledgeOf(r, kind) === 0 ? UNKNOWN_LIFEFORM : CREATURES[kind].name;
+}
+
+const THREAT_NAMES = ['Low', 'Moderate', 'High', 'Severe', 'Extreme'];
+
+export function threatOf(kind: CreatureKind): string {
+  const b = CREATURES[kind].behaviour;
+  if (b === 'passive') return 'Harmless';
+  if (b === 'boss') return 'Apex';
+  if (b === 'miniboss') return 'Guardian';
+  return THREAT_NAMES[creatureTier(kind)];
+}
+
+const DAMAGE_NAMES: Record<DamageType, string> = { slash: 'slash', blunt: 'blunt', pierce: 'pierce', plasma: 'plasma', frost: 'frost', toxin: 'toxin' };
+
+/** "Weak to plasma · resists slash · immune to toxin", or null when it takes every type evenly. */
+export function resistText(kind: CreatureKind): string | null {
+  const parts: string[] = [];
+  const by = (pick: (m: number) => boolean) => (Object.entries(CREATURES[kind].resist) as [DamageType, number][]).filter(([, m]) => pick(m)).map(([t]) => DAMAGE_NAMES[t]);
+  const weak = by((m) => m > 1);
+  const resists = by((m) => m > 0 && m < 1);
+  const immune = by((m) => m === 0);
+  if (weak.length) parts.push(`weak to ${weak.join(', ')}`);
+  if (resists.length) parts.push(`resists ${resists.join(', ')}`);
+  if (immune.length) parts.push(`immune to ${immune.join(', ')}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/** When and where it roams, from the spawn tables: "Spore Forest by day and night". */
+export function habitatText(kind: CreatureKind): string {
+  const found: string[] = [];
+  for (const [biome, s] of Object.entries(SPAWNS) as [Biome, (typeof SPAWNS)[Biome]][]) {
+    const day = s.day.some(([k]) => k === kind);
+    const night = s.night.some(([k]) => k === kind);
+    if (day || night) found.push(`${BIOME_NAMES[biome]} ${day && night ? 'by day and night' : day ? 'by day' : 'at night'}`);
+  }
+  return found.length ? found.join('; ') : 'Dungeons and lairs';
 }
 
 /** An Apex's sample, uploaded when it dies. */
@@ -226,10 +363,18 @@ export function specimenValue(item: Item): number | null {
   return relics[item] ?? null;
 }
 
-/** Analyse one specimen from the inventory at a Lab. */
+/** The creature a specimen comes from, if it is one. */
+export function specimenCreature(item: Item): CreatureKind | null {
+  const kind = item.startsWith('trophy_') ? item.slice('trophy_'.length) : null;
+  return kind !== null && kind in CREATURES ? (kind as CreatureKind) : null;
+}
+
+/** Analyse one specimen from the inventory at a Lab; a creature specimen also studies its kind. */
 export function analyse(r: Research, inv: Inventory, item: Item): { research: Research; gained: number } {
   const v = specimenValue(item);
   if (v === null) throw new Error(`A Lab can't analyse ${item}`);
   if (count(inv, item) < 1) throw new Error(`No ${item} to analyse`);
-  return { research: { ...r, data: r.data + v }, gained: v };
+  const kind = specimenCreature(item);
+  const studied = kind && !r.studied.includes(kind) ? [...r.studied, kind] : r.studied;
+  return { research: { ...r, data: r.data + v, studied }, gained: v };
 }

@@ -14,6 +14,7 @@ export const ACTIONS = {
   alt: 'Alternate use (hold)',
   inventory: 'Inventory',
   skills: 'Skills',
+  journal: 'Field journal',
   map: 'Map',
   medkit: 'Medkit',
   heavy: 'Heavy attack',
@@ -28,7 +29,7 @@ export type Bindings = Record<Action, string>;
 
 export const DEFAULT_BINDINGS: Bindings = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space', dodge: 'KeyF',
-  crouch: 'ControlLeft', interact: 'KeyE', alt: 'ShiftLeft', inventory: 'Tab', skills: 'KeyK', map: 'KeyM', medkit: 'KeyQ',
+  crouch: 'ControlLeft', interact: 'KeyE', alt: 'ShiftLeft', inventory: 'Tab', skills: 'KeyK', journal: 'KeyJ', map: 'KeyM', medkit: 'KeyQ',
   heavy: 'KeyG', build: 'KeyB', terraform: 'KeyT', scan: 'KeyC', grapple: 'KeyR',
 };
 

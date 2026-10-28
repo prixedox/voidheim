@@ -3,6 +3,7 @@ import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import { craft, repair, upgrade, type CraftResult } from '../sim/recipes';
 import { recoverCache, type DeathCache } from '../sim/death';
 import { BOSS_INFO } from '../sim/bosses';
+import { creatureLabel } from '../sim/research';
 import { crateLoot, type Poi } from '../sim/poi';
 import { DUNGEONS } from '../sim/dungeon';
 import {
@@ -102,7 +103,7 @@ export class Interactions {
         const { e } = t;
         const tame = e.def.tame as { food: Item; feeds: number };
         if (e.tamed && e.def.mount) return e.saddled ? `Ride the ${e.def.name}` : `Saddle the ${e.def.name} (needs a Saddle)`;
-        return e.tamed ? `Feed tame ${e.def.name} (${itemName(tame.food)})` : `Feed ${e.def.name} (${e.tameness}/${tame.feeds} ${itemName(tame.food)})`;
+        return e.tamed ? `Feed tame ${e.def.name} (${itemName(tame.food)})` : `Feed the ${creatureLabel(this.g.progress.research, e.kind).toLowerCase()} (${e.tameness}/${tame.feeds} ${itemName(tame.food)})`;
       }
       case 'pod': return 'Pod fabricator';
       case 'shuttle': return this.g.flight.repaired ? 'Fly the shuttle' : 'Wrecked shuttle — repair';
