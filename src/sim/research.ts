@@ -274,22 +274,27 @@ export function scanValue(t: ScanTarget): number {
   return 15;
 }
 
+/** Data for knowing a kind better: its scan value on first sight, half again on observing a creature. */
+function insightData(t: ScanTarget, before: number, after: number): number {
+  return (before === 0 ? scanValue(t) : 0) + (before < OBSERVED && after >= OBSERVED ? Math.round(scanValue(t) * OBSERVE_SHARE) : 0);
+}
+
 /** Record a scan: data the first time a kind is seen; further scans of a creature build up to observing it. */
 export function scan(r: Research, t: ScanTarget): { research: Research; gained: number } {
   const key = scanKey(t);
   const before = r.seen[key] ?? 0;
   const after = t.kind === 'creature' ? Math.min(OBSERVED, before + 1) : 1;
   if (after === before) return { research: r, gained: 0 };
-  const gained = before === 0 ? scanValue(t) : 0;
+  const gained = insightData(t, before, after);
   return { research: { ...r, data: r.data + gained, seen: { ...r.seen, [key]: after } }, gained };
 }
 
-/** A kill shows how a creature fights: it counts as observed, and pays first-scan data if it was unknown. */
+/** A kill shows how a creature fights: it counts as observed, with the data for every step it skipped. */
 export function observeKill(r: Research, kind: CreatureKind): { research: Research; gained: number } {
   const key = scanKey({ kind: 'creature', creature: kind });
   const before = r.seen[key] ?? 0;
   if (before >= OBSERVED) return { research: r, gained: 0 };
-  const gained = before === 0 ? scanValue({ kind: 'creature', creature: kind }) : 0;
+  const gained = insightData({ kind: 'creature', creature: kind }, before, OBSERVED);
   return { research: { ...r, data: r.data + gained, seen: { ...r.seen, [key]: OBSERVED } }, gained };
 }
 
@@ -297,6 +302,8 @@ export function observeKill(r: Research, kind: CreatureKind): { research: Resear
 
 /** Scans of one kind that count as having observed it. */
 export const OBSERVED = 3;
+/** Observing a creature pays this share of its first-scan data again. */
+export const OBSERVE_SHARE = 0.5;
 /** Damage on an observed creature's weak point: its back, or while it's staggered. */
 export const WEAK_POINT_MULT = 1.2;
 

@@ -15,6 +15,11 @@ npm test        # sim unit tests
 npm run build   # static build in dist/
 ```
 
+For testing, a dev build starts straight into a prepared scenario with `?scenario=relay`, `dungeon`, `refit`,
+`reclaimer` or `ending` (see `src/dev/scenarios.ts`). Scenarios save under their own key, never a world slot.
+`npm run check:scenarios` plays all five in headless Chromium and checks the outcome; run
+`npx playwright-core install chromium` once first. It renders on the GPU through Vulkan.
+
 ## Controls
 
 Every key below except Esc, the hotbar digits and build-mode keys can be rebound in Settings. A gamepad works

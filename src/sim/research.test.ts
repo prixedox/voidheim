@@ -95,16 +95,16 @@ describe('creature knowledge', () => {
       gains.push(s.gained);
       expect(knowledgeOf(r, 'skitter')).toBe(i + 1 >= OBSERVED ? 2 : 1);
     }
-    expect(gains).toEqual([10, 0, 0, 0]);
+    expect(gains).toEqual([10, 0, 5, 0]);
     expect(creatureLabel(r, 'skitter')).toBe('Skitter');
   });
 
   it('a kill observes the creature at once, paying first-scan data only if it was unknown', () => {
     const killed = observeKill(newResearch(), 'brute');
     expect(knowledgeOf(killed.research, 'brute')).toBe(2);
-    expect(killed.gained).toBe(scanValue({ kind: 'creature', creature: 'brute' }));
+    expect(killed.gained).toBe(scanValue({ kind: 'creature', creature: 'brute' }) * 1.5);
     const scanned = scan(newResearch(), { kind: 'creature', creature: 'brute' }).research;
-    expect(observeKill(scanned, 'brute').gained).toBe(0);
+    expect(observeKill(scanned, 'brute').gained).toBe(scanValue({ kind: 'creature', creature: 'brute' }) * 0.5);
     expect(observeKill(killed.research, 'brute').research).toBe(killed.research);
   });
 
