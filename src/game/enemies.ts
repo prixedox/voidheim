@@ -2,7 +2,7 @@
 // spore nests, taming, raids, and the five scripted bosses.
 import * as THREE from 'three';
 import { blocksClimb } from '../sim/terraform';
-import type { Animator } from './rigs';
+import type { CreatureAnimator } from './creaturekit';
 import { inPocket } from '../sim/dungeon';
 import { P } from './palette';
 import { ACID_LEVEL } from '../sim/terrain';
@@ -103,7 +103,7 @@ export interface Enemy {
   /** Dungeon guards carry "poiId:room:index"; they stay put while you are underground. */
   dungeonGuard: string | null;
   /** Rigged creatures animate; the blob is a plain mesh. */
-  animator: Animator | null;
+  animator: CreatureAnimator | null;
   /** Ground speed last step (m/s), for picking walk, run or idle. */
   moved: number;
   /** Has noticed the player. Unaware creatures take backstab damage. */
@@ -119,7 +119,7 @@ export interface Enemy {
 
 interface Corpse {
   obj: THREE.Group;
-  animator: Animator | null;
+  animator: CreatureAnimator | null;
   t: number;
 }
 

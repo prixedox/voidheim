@@ -4,11 +4,13 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { AtmospherePass } from './atmosphere';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, disposeGeometry, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, PIECE_PART, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeWarningRing, PIECE_PART } from './models';
+import { makePilot, type PilotParts } from './pilot';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -55,7 +57,7 @@ import { coldHeat, coolHeat, fireHeat, type Heat } from '../sim/heat';
 import { EventDirector } from './director';
 import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
 import { PilotPose } from './pose';
-import type { LoopClip } from './rigs';
+import type { MotionLoop as LoopClip } from './creaturekit';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
 import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
@@ -89,6 +91,11 @@ const MINIBOSS_BAR_RANGE = 16;
 const TARGET_RANGE = 25;
 const TARGET_CONE = 0.25;
 const CREATURE_KINDS = Object.keys(CREATURES) as CreatureKind[];
+/** The dust your feet kick up on each ground. */
+const FOOT_DUST: Record<Biome, THREE.Color> = {
+  plains: new THREE.Color(0.55, 0.5, 0.38), forest: new THREE.Color(0.42, 0.32, 0.45), marsh: new THREE.Color(0.35, 0.4, 0.24),
+  frost: new THREE.Color(0.92, 0.96, 1), wastes: new THREE.Color(0.78, 0.56, 0.36), edge: new THREE.Color(0.7, 0.4, 0.8),
+};
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
 const HEAVY_COOLDOWN = 1.0;
@@ -154,6 +161,7 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
+  private readonly atmosphere: AtmospherePass;
   readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2500);
   readonly world: World;
   readonly enemies: Enemies;
@@ -197,11 +205,13 @@ export class Game {
   readonly pos = new THREE.Vector3();
   velY = 0;
   grounded = true;
+  /** Seconds until the next footstep puff. */
+  private stepDust = 0;
   facing = Math.PI;
   /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
   camYaw = 0;
   camPitch = 0.35;
-  readonly avatar: AstronautParts;
+  readonly avatar: PilotParts;
   attackCd = 0;
   swing = 0;
   blocking = false;
@@ -277,9 +287,16 @@ export class Game {
     this.world = new World(save.seed);
     // Post: a soft bloom lets glows glow, then tone mapping. (Screen-space AO cost 30 fps on an integrated GPU;
     // the baked AO in every texture set carries that job instead.)
-    this.composer = new EffectComposer(this.renderer);
+    // The scene renders into a target with depth, so the atmosphere pass can put air between you and the world.
+    // The composer ping-pongs between two targets, so each gets its own depth: sharing one makes a feedback loop.
+    const target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(innerWidth, innerHeight) });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.world.scene, this.camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.85));
+    this.atmosphere = new AtmospherePass();
+    this.composer.addPass(this.atmosphere);
+    // Only real glows bloom: the scene is HDR, and a threshold under the sky's brightness veils everything in white.
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 2));
     this.composer.addPass(new OutputPass());
     const edits = decodeEdits(save.terrain);
     this.world.setEdits(edits, editedChunks(edits));
@@ -311,7 +328,7 @@ export class Game {
     this.vitals = newVitals(this.maxOxygen());
     this.wasNight = this.world.isNight(this.time);
 
-    this.avatar = makeAstronaut();
+    this.avatar = makePilot();
     this.pose = new PilotPose(this.avatar.root);
     this.suit = new Suit(this);
     this.director = new EventDirector(this);
@@ -372,7 +389,11 @@ export class Game {
         envTimer = ENV_REFRESH_SECONDS;
         this.world.updateEnvironment(this.renderer);
       }
-      if (this.settings.effects) this.composer.render(dt);
+      if (this.settings.effects) {
+        this.atmosphere.enabled = this.world.scene.fog === null;
+        this.atmosphere.update(this.camera, this.world.air);
+        this.composer.render(dt);
+      }
       else this.renderer.render(this.world.scene, this.camera);
       requestAnimationFrame(frame);
     };
@@ -464,6 +485,7 @@ export class Game {
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
     this.base.step(dt, this.world.sunlight, this.director.ion);
+    this.base.animate(this.time, dt, this.world.air.sunDir);
     this.updateHeld();
     this.stepTurrets(dt);
     this.wakeApexes();
@@ -472,6 +494,8 @@ export class Game {
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
+    this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
+    this.world.atmosphereOn = this.settings.effects;
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
@@ -599,10 +623,20 @@ export class Game {
     const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
     const wasAirborne = !this.grounded;
     this.grounded = this.pos.y <= ground;
-    if (this.grounded && wasAirborne && this.velY < -5) this.pose.land();
+    const outdoors = !inPocket(this.pos.x);
+    if (this.grounded && wasAirborne && this.velY < -5) {
+      this.pose.land();
+      if (outdoors) this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 6, 1.1);
+    }
     if (this.grounded) {
       this.pos.y = ground;
       this.velY = 0;
+    }
+    // Running feet kick up dust (snow in the frost); walking is too light to.
+    this.stepDust -= dt;
+    if (this.grounded && moving && speed > WALK_SPEED && outdoors && this.stepDust <= 0) {
+      this.stepDust = 0.3;
+      this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 1, 0.6);
     }
 
     this.attackCd -= dt;

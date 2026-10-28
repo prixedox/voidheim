@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canAfford, count, formatCost, pay, type Cost } from '../sim/items';
 import { inPocket } from '../sim/dungeon';
 import { UPLINK_DATA_PER_CHIP, CURRENCY } from '../sim/trader';
-import { sceneModel } from './rigs';
+import { sceneModel } from './props';
 import type { Game } from './game';
 
 /** The crashed shuttle sits beside the pod. */

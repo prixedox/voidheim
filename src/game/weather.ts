@@ -30,6 +30,21 @@ const LOOK: Record<WeatherKind, { fog: number; color: number; fall: number; size
 const COUNT = 1800;
 const BOX = 50;
 
+/**
+ * Motes that are always in the air, weather or not: pollen on the plains, spores in the forest, fireflies over
+ * the marsh, ice glitter in the frost, ash in the wastes. `glow` motes light up after dark.
+ */
+const MOTES: Record<Biome, { color: number; size: number; rise: number; drift: number; glow: number }> = {
+  plains: { color: 0xffe6a0, size: 0.05, rise: 0.15, drift: 0.6, glow: 0 },
+  forest: { color: 0xc58cff, size: 0.09, rise: 0.25, drift: 0.3, glow: 1 },
+  marsh: { color: 0xb8ff6a, size: 0.08, rise: 0.05, drift: 0.4, glow: 1 },
+  frost: { color: 0xe8f6ff, size: 0.04, rise: -0.2, drift: 0.8, glow: 0 },
+  wastes: { color: 0xc9a27a, size: 0.05, rise: -0.1, drift: 1.2, glow: 0 },
+  edge: { color: 0xff7ad9, size: 0.07, rise: 0.4, drift: 2, glow: 1 },
+};
+const MOTE_COUNT = 450;
+const MOTE_BOX = 36;
+
 export class Weather {
   kind: WeatherKind = 'clear';
   private biome: Biome | null = null;
@@ -37,6 +52,8 @@ export class Weather {
   private fog = 0;
   private readonly points: THREE.Points;
   private readonly offsets = new Float32Array(COUNT * 3);
+  private readonly motes: THREE.Points;
+  private readonly moteOffsets = new Float32Array(MOTE_COUNT * 4);
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < COUNT * 3; i++) this.offsets[i] = Math.random() * BOX;
@@ -46,6 +63,37 @@ export class Weather {
     this.points.frustumCulled = false;
     this.points.visible = false;
     scene.add(this.points);
+    for (let i = 0; i < MOTE_COUNT * 4; i++) this.moteOffsets[i] = Math.random() * MOTE_BOX;
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOTE_COUNT * 3), 3));
+    this.motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+      size: 0.06, map: softDot(), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.motes.frustumCulled = false;
+    scene.add(this.motes);
+  }
+
+  /** Drift the always-on motes around `focus`; `daylight` 0 … 1 decides how much the glowing ones shine. */
+  updateMotes(biome: Biome, focus: THREE.Vector3, time: number, daylight: number, visible: boolean): void {
+    this.motes.visible = visible;
+    if (!visible) return;
+    const look = MOTES[biome];
+    const mat = this.motes.material as THREE.PointsMaterial;
+    // Glowing motes shine at night and nearly vanish by day; plain ones are faint flecks, a little brighter by day.
+    const shine = look.glow ? 0.15 + 1.6 * (1 - daylight) : 0.35 + 0.35 * daylight;
+    mat.color.setHex(look.color).multiplyScalar(shine);
+    mat.size = look.size;
+    const pos = this.motes.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      const o = i * 4;
+      const phase = this.moteOffsets[o + 3];
+      // Each mote wanders on its own slow loop as well as riding the drift.
+      const x = wrapIn(this.moteOffsets[o] + time * look.drift + Math.sin(time * 0.5 + phase) * 0.8 - focus.x, MOTE_BOX) + focus.x - MOTE_BOX / 2;
+      const y = wrapIn(this.moteOffsets[o + 1] + time * look.rise + Math.sin(time * 0.7 + phase * 2) * 0.4 - focus.y, MOTE_BOX / 3) + focus.y - 2;
+      const z = wrapIn(this.moteOffsets[o + 2] + time * look.drift * 0.3 + Math.cos(time * 0.4 + phase) * 0.8 - focus.z, MOTE_BOX) + focus.z - MOTE_BOX / 2;
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
   }
 
   /** Advance weather; returns the fog pull-in (0..1) the world should use. */
@@ -100,4 +148,23 @@ function roll(table: [WeatherKind, number][], r: number): WeatherKind {
     if (r < acc) return k;
   }
   return table[table.length - 1][0];
+}
+
+function wrapIn(v: number, size: number): number {
+  return ((v % size) + size) % size;
+}
+
+/** A soft round dot for motes, so they read as specks of light rather than squares. */
+function softDot(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the mote texture');
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
 }

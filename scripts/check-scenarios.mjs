@@ -84,6 +84,22 @@ const CHECKS = {
       return null;
     })()`);
   },
+  // Not a scenario of its own: the relay world, with one creature of each body plan hit, killed and cleared away.
+  async combat(page) {
+    return page.evaluate(`(async () => {
+      const g = await ${READY};
+      const kinds = ['skitter', 'nightfang', 'stalker', 'drifter', 'sporeling', 'dart_wasp', 'leech', 'husk', 'blob'];
+      const foes = kinds.map((k, i) => g.enemies.add(k, g.pos.x + 6 + i * 2, g.pos.z + 6, null, 0));
+      await new Promise((r) => setTimeout(r, 500));
+      for (const e of foes) g.enemies.damage(e, { slash: 1 }, g.pos, 1);
+      await new Promise((r) => setTimeout(r, 500));
+      for (const e of foes) g.enemies.damage(e, { slash: 99999 }, g.pos, 1);
+      if (foes.some((e) => g.enemies.list.includes(e))) return 'a creature survived a killing blow';
+      const t0 = g.time;
+      for (let i = 0; i < 300 && g.time - t0 < 8; i++) await new Promise((r) => setTimeout(r, 100));
+      return g.enemies.corpses.length === 0 ? null : g.enemies.corpses.length + ' corpses never cleared';
+    })()`);
+  },
   async ending(page) {
     return page.evaluate(`(async () => {
       const g = await ${READY};
@@ -113,7 +129,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://localhost:5198/?scenario=${name}`);
+    await page.goto(`http://localhost:5198/?scenario=${name === 'combat' ? 'relay' : name}`);
     const problem = (await check(page)) ?? (errors.length ? `page errors: ${errors.join('; ')}` : null);
     console.log(problem ? `✗ ${name}: ${problem}` : `✓ ${name}`);
     if (problem) failed++;
