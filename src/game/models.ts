@@ -5,7 +5,6 @@ import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
-import { instantiateRig, type Animator } from './rigs';
 import { propPart, sceneModel, type PropName } from './props';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWind } from './wind';
@@ -43,54 +42,6 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
 }
 
 // ---------- player ----------
-
-export interface AstronautParts {
-  root: THREE.Group;
-  /** Right hand: weapons and tools. */
-  tool: THREE.Group;
-  /** Left hand: shields. */
-  offhand: THREE.Group;
-  /** Suit materials tinted by the armour worn on head, chest and legs; `userData.base` keeps the bare colour. */
-  helmet: THREE.MeshStandardMaterial;
-  torso: THREE.MeshStandardMaterial;
-  legs: THREE.MeshStandardMaterial;
-  cloak: THREE.Mesh;
-  animator: Animator;
-}
-
-/** The pilot: the rigged astronaut, with gear sockets on the wrist bones. */
-export function makeAstronaut(): AstronautParts {
-  const { root, animator } = instantiateRig('astronaut', { size: 1.8, upright: true });
-  root.updateMatrixWorld(true);
-  const material = (name: string): THREE.MeshStandardMaterial => {
-    let found: THREE.MeshStandardMaterial | null = null;
-    root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.name === name) found = m as THREE.MeshStandardMaterial;
-    });
-    if (!found) throw new Error(`Astronaut rig has no material "${name}"`);
-    const m = found as THREE.MeshStandardMaterial;
-    m.userData.base = m.color.clone();
-    return m;
-  };
-  // Sockets ride the wrist bones; they undo the rig's scale so gear keeps its real size.
-  const socket = (bone: string): THREE.Group => {
-    const b = root.getObjectByName(bone);
-    if (!b) throw new Error(`Astronaut rig has no bone "${bone}"`);
-    const scale = b.getWorldScale(new THREE.Vector3()).x;
-    const g = new THREE.Group();
-    g.scale.setScalar(1 / scale);
-    b.add(g);
-    return g;
-  };
-  const tool = socket('WristR');
-  const offhand = socket('WristL');
-  const cloak = mesh(new THREE.BoxGeometry(0.6, 1.0, 0.05), std(P.ice, { ...HIDE }), 0, 0.95, -0.28);
-  cloak.rotation.x = 0.12;
-  cloak.visible = false;
-  root.add(cloak);
-  return { root, tool, offhand, helmet: material('SciFi_Light'), torso: material('SciFi_Main'), legs: material('SciFi_MainDark'), cloak, animator };
-}
 
 /** Armor tint by the tier of what is worn in that slot (null = bare suit). */
 export const ARMOR_TINT: Record<string, number> = {

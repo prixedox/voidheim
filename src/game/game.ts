@@ -9,7 +9,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, disposeGeometry, makeAstronaut, makeCache, makeGearMesh, makeWarningRing, PIECE_PART, type AstronautParts } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeWarningRing, PIECE_PART } from './models';
+import { makePilot, type PilotParts } from './pilot';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
 import { Weather, WEATHER_NAMES } from './weather';
@@ -56,7 +57,7 @@ import { coldHeat, coolHeat, fireHeat, type Heat } from '../sim/heat';
 import { EventDirector } from './director';
 import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } from './orbit';
 import { PilotPose } from './pose';
-import type { LoopClip } from './rigs';
+import type { MotionLoop as LoopClip } from './creaturekit';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
 import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
@@ -210,7 +211,7 @@ export class Game {
   /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
   camYaw = 0;
   camPitch = 0.35;
-  readonly avatar: AstronautParts;
+  readonly avatar: PilotParts;
   attackCd = 0;
   swing = 0;
   blocking = false;
@@ -327,7 +328,7 @@ export class Game {
     this.vitals = newVitals(this.maxOxygen());
     this.wasNight = this.world.isNight(this.time);
 
-    this.avatar = makeAstronaut();
+    this.avatar = makePilot();
     this.pose = new PilotPose(this.avatar.root);
     this.suit = new Suit(this);
     this.director = new EventDirector(this);
