@@ -1,7 +1,7 @@
 // Modal panels: inventory & equipment, crafting (craft / upgrade / repair), stations, chest, skills, research.
 // Each render takes plain state plus callbacks; the game re-renders after every action.
 import { count, formatCost, ITEMS, type Inventory, type Item } from '../sim/items';
-import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
+import { GEAR, maxDurability, nextInLine, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearId, type GearInstance, type Slot } from '../sim/gear';
 import { armorSet, isEquipped, SET_BONUS, SUIT_MODULES, type Progress } from '../sim/progress';
 import {
   BRANCH_NAMES, creatureTier, habitatText, hasInsight, INSIGHT_IDS, INSIGHTS, KNOWLEDGE_NAMES, knowledgeOf, OBSERVED, recipeUnlocked, researchProblem, resistText,
@@ -11,7 +11,7 @@ import { CREATURES, type CreatureKind } from '../sim/creatures';
 import { holderLog, LOG_IDS, type LogId } from '../sim/signal';
 import type { BossId } from '../sim/bosses';
 import { PIECES } from '../sim/build';
-import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
+import { RECIPES, STATION_NAMES, gearRecipe, isRefit, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
 import { FOODS, isFood } from '../sim/food';
 import { isTonic } from '../sim/tonics';
 import { BUYS, CURRENCY, UPLINK_DATA_PER_CHIP, type Offer } from '../sim/trader';
@@ -133,7 +133,7 @@ export class Panels {
   // ---------- inventory ----------
 
   inventory(p: Progress, weight: number, maxWeight: number, a: PanelActions): void {
-    this.show('inventory', `Inventory — ⚖ ${Math.round(weight)} / ${maxWeight}`, 'Tab or Esc to close · click gear to equip · eat up to three foods');
+    this.show('inventory', `Inventory — ⚖ ${Math.round(weight)} / ${maxWeight}`, 'Tab or Esc to close · click gear to equip · one meal at a time');
     const equip = document.createElement('div');
     equip.className = 'equip-grid';
     for (const slot of SLOTS) {
@@ -180,7 +180,7 @@ export class Panels {
       let unresearched = 0;
       for (const r of RECIPES) {
         const have = stations[r.station];
-        if (have === 0) continue;
+        if (have === 0 || isRefit(r)) continue;
         if (!recipeUnlocked(p.research, r.id)) {
           unresearched++;
           continue;
@@ -213,8 +213,17 @@ export class Panels {
       return;
     }
     if (tab === 'upgrade') {
+      const refits = p.gear.filter((g) => {
+        const next = nextInLine(g.id);
+        return next !== null && stations[gearRecipe(next).station] > 0;
+      });
+      for (const g of refits) {
+        const r = gearRecipe(nextInLine(g.id) as GearId);
+        const problem = !recipeUnlocked(p.research, r.id) ? 'needs research' : stations[r.station] < r.level ? `needs ${STATION_NAMES[r.station]} level ${r.level}` : null;
+        this.body.append(row(`${gearLine(g)}<br><small class="hint">refit → ${r.name}: ${problem ?? formatCost(r.cost)}</small>`, button('Refit', () => a.upgrade(g.uid), problem !== null)));
+      }
       const list = p.gear.filter((g) => stations[gearRecipe(g.id).station] > 0 && g.quality < GEAR[g.id].maxQuality);
-      if (list.length === 0) this.body.append(row('<span class="hint">Nothing here can be upgraded at these stations.</span>'));
+      if (list.length === 0 && refits.length === 0) this.body.append(row('<span class="hint">Nothing here can be upgraded at these stations.</span>'));
       for (const g of list) {
         const need = upgradeLevel(g.id, g.quality + 1);
         const station = gearRecipe(g.id).station;
@@ -264,8 +273,7 @@ export class Panels {
     switch (state.kind) {
       case 'smelter':
       case 'kiln':
-      case 'furnace':
-      case 'fermenter': {
+      case 'furnace': {
         const def = PROCESSORS[state.kind];
         const fuelText = def.fuel ? `, with ${ITEMS[def.fuel].name} as flux` : '';
         this.show('station', def.name, `${def.seconds}s per item while powered${fuelText}. Keeps working while you explore (not while the game is closed).`);

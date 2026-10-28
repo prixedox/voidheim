@@ -111,7 +111,7 @@ export function teleportEnergy(p: Progress): number {
 
 export const CARGO_BELT_CARRY = 150;
 
-/** Carry limit: the base, a Cargo Belt, and any temporary bonus (a Burden Tonic). */
+/** Carry limit: the base, a Cargo Belt, and any temporary bonus (a Burden Stim). */
 export function maxCarry(p: Progress, bonus = 0): number {
   return BASE_CARRY + (hasEffect(p, 'carry') ? CARGO_BELT_CARRY : 0) + bonus;
 }

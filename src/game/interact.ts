@@ -26,7 +26,7 @@ import { hasEffect, teleportEnergy } from '../sim/progress';
 const INTERACT_RANGE = 2.6;
 const POD_FAB = { x: 2.8, z: 1.5 };
 const CRAFT_PIECES: PieceKind[] = ['fabricator', 'stove', 'forge', 'tool_rack', 'power_coupler', 'precision_lathe', 'cooking_pot', 'void_anvil', 'crystal_lens'];
-const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'fermenter', 'chest', 'grow_plot', 'portal', 'turret', 'landing_beacon', 'drill'];
+const STATE_PIECES: PieceKind[] = ['smelter', 'kiln', 'blast_furnace', 'chest', 'grow_plot', 'portal', 'turret', 'landing_beacon', 'drill'];
 
 export type Target =
   | { kind: 'cache'; cache: DeathCache }

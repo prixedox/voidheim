@@ -23,7 +23,7 @@ import { LOG_IDS, type LogId } from './signal';
 import { RECLAIM_MAX_RADIUS } from './reclaim';
 import { METEORITE_HP } from './events';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 /** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
 export const SPAWN_Z = 8;
@@ -297,7 +297,7 @@ function placed(v: unknown, path: string): PlacedPiece {
 }
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
-  smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
+  smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace',
   stove: 'stove', chest: 'chest', landing_beacon: 'beacon', drill: 'drill', fabricator: 'fabqueue', reclaimer: 'reclaimer', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
@@ -314,8 +314,7 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
   switch (expected) {
     case 'smelter':
     case 'kiln':
-    case 'furnace':
-    case 'fermenter': {
+    case 'furnace': {
       const def = PROCESSORS[expected];
       const output = inventory(o.output, `${path}.output`);
       const queue = arr(o.queue, `${path}.queue`).map((q, i) => {
@@ -644,11 +643,100 @@ export function renameKeys(storage: Pick<Storage, 'getItem' | 'setItem' | 'remov
   }
 }
 
+// ---------- v9: gear lines, one meal, no fermenter ----------
+
+/** Brewing items retired in v9, and what each comes back as. */
+const RETIRED_ITEMS: Record<string, Inventory> = {
+  healing_tonic: { medkit: 1 },
+  greater_tonic: { medkit: 2 },
+  base_healing: { medkit: 3 },
+  base_greater: { medkit: 6 },
+  base_vigor: { vigor_tonic: 3 },
+  base_frost: { frost_ward: 3 },
+  base_antitox: { antitox: 3 },
+  base_burden: { burden_tonic: 3 },
+};
+const FERMENTER_COST: Inventory = { sporewood: 8, resin: 4, ferrite_bar: 2 };
+
+/** An inventory-shaped value with retired items swapped for what they became; anything else is left for the parser to judge. */
+function swapRetiredItems(v: unknown): unknown {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, n] of Object.entries(v)) {
+    const into = RETIRED_ITEMS[k];
+    if (!into || typeof n !== 'number') {
+      out[k] = typeof out[k] === 'number' && typeof n === 'number' ? (out[k] as number) + n : n;
+      continue;
+    }
+    for (const [it, per] of Object.entries(into)) out[it] = ((out[it] as number | undefined) ?? 0) + n * (per as number);
+  }
+  return out;
+}
+
+/** Line gear lost its quality levels in v9: it comes back at quality 1, durability kept within the new maximum. */
+function flattenLineGear(v: unknown): unknown {
+  if (!Array.isArray(v)) return v;
+  return v.map((g) => {
+    if (typeof g !== 'object' || g === null) return g;
+    const o = g as Record<string, unknown>;
+    const id = typeof o.id === 'string' ? (RETIRED_GEAR[o.id] ?? o.id) : null;
+    if (id === null || !isGear(id) || GEAR[id].maxQuality !== 1 || o.quality === 1) return g;
+    const max = maxDurability(GEAR[id], 1);
+    return { ...o, quality: 1, durability: typeof o.durability === 'number' ? Math.min(o.durability, max) : o.durability };
+  });
+}
+
+/**
+ * Bring a v1–v8 save up to v9's items and gear before it is read: retired brews become what they made,
+ * fermenters are dismantled into your inventory with what they held, line gear loses its quality levels,
+ * and of several meals only the most filling stays.
+ */
+function toV9(root: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...root };
+  let refund: Inventory = {};
+  if (Array.isArray(root.pieces)) {
+    out.pieces = root.pieces.flatMap((p) => {
+      if (typeof p !== 'object' || p === null) return [p];
+      const o = p as Record<string, unknown>;
+      if (o.kind === 'fermenter') {
+        const s = (o.state ?? {}) as Record<string, unknown>;
+        const queued = Array.isArray(s.queue) ? s.queue.filter((q): q is string => typeof q === 'string') : [];
+        const held = swapRetiredItems({ ...(s.output as Record<string, unknown> ?? {}), ...Object.fromEntries(queued.map((q) => [q, queued.filter((x) => x === q).length])) });
+        refund = merge(refund, merge(FERMENTER_COST, inventory(held, 'pieces[fermenter]')));
+        return [];
+      }
+      const s = o.state as Record<string, unknown> | undefined;
+      if (!s || typeof s !== 'object') return [p];
+      const state = { ...s };
+      for (const field of ['inventory', 'cargo', 'output', 'hopper', 'ammo']) if (field in state) state[field] = swapRetiredItems(state[field]);
+      return [{ ...o, state }];
+    });
+  }
+  if (typeof root.progress === 'object' && root.progress !== null) {
+    const p = root.progress as Record<string, unknown>;
+    const inv = swapRetiredItems(p.inventory);
+    out.progress = { ...p, inventory: typeof inv === 'object' && inv !== null ? merge(inv as Inventory, refund) : inv, gear: flattenLineGear(p.gear) };
+  }
+  if (Array.isArray(root.caches)) {
+    out.caches = root.caches.map((c) => (typeof c === 'object' && c !== null ? { ...c, inventory: swapRetiredItems((c as Record<string, unknown>).inventory), gear: flattenLineGear((c as Record<string, unknown>).gear) } : c));
+  }
+  if (Array.isArray(root.foods) && root.foods.length > MAX_FOODS) {
+    const filling = (f: unknown) => {
+      const it = (f as { item?: unknown }).item;
+      return typeof it === 'string' && it in FOODS ? FOODS[it as FoodItem].health + FOODS[it as FoodItem].stamina : -1;
+    };
+    out.foods = [...root.foods].sort((a, b) => filling(b) - filling(a)).slice(0, MAX_FOODS);
+  }
+  return out;
+}
+
 export function parseSave(json: string): SaveData {
-  const root = obj(JSON.parse(json), 'save');
+  const parsed = obj(JSON.parse(json), 'save');
+  const root = typeof parsed.version === 'number' && parsed.version < SAVE_VERSION ? toV9(parsed) : parsed;
   const version = root.version;
   if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7) return landOnNewWorld(root, version);
-  if (version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  // v8 is v9 before gear lines and single meals; toV9 has brought it up.
+  if (version !== 8 && version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);

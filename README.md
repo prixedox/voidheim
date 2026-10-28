@@ -140,7 +140,7 @@ Anvil and a Crystal Lens.
 - **Ore Drill**: build it beside a boulder or a vein (tier 2 at most): on power (3 kW) it fills its hopper with one
   ore every 30 s, up to 30. It's loud, so swarms will notice.
 - **Hauler Drone Pad**: within 60 m its drone empties drill hoppers, machine outputs and fabricator queues into
-  the nearest Storage Crate with room, and feeds smelters, kilns, furnaces and fermenters from crates.
+  the nearest Storage Crate with room, and feeds smelters, kilns and furnaces from crates.
 - **Production queues**: a built Fabricator's Queue tab makes materials (bars, bolts, medkits, fuel cells…) one
   every 8 s from the crates within 20 m, even while you're away.
 
@@ -166,12 +166,16 @@ Anvil and a Crystal Lens.
   don't. E on the generator tells you why a room leaks. Outdoors a running generator gives an 8 m bubble.
 - **Sleeping** needs a Bunk inside a pressurised habitat.
 
-## Economy, food and brewing
+## Economy, meals and stims
 
-- **Food tiers**: every biome has a health, a stamina and a balanced dish, each tier better than the last.
-  A stove cooks the simple ones; a **Cooking Pot** next to it (stove level 2) the hearty ones and brew bases.
-- **Brewing**: brew bases ferment in a **Fermenter** into three tonics each — Healing, Greater Healing,
-  Vigor (stamina regen), Frost Ward (no cold), Antitox, Burden (+150 carry). One minute between two of a kind.
+- **Meals**: one at a time. A meal raises max health and stamina and adds regen while it digests; the late
+  ones last about twenty minutes. You can eat the next once less than a quarter of the last is left. Every
+  biome has a health, a stamina and a balanced dish, each tier better than the last. A stove cooks the simple
+  ones; a **Cooking Pot** next to it (stove level 2) the hearty ones. Eat at a table inside a pressurised
+  habitat and Morale lifts at once.
+- **Suit stims**, made at a fabricator (research Stims and Cooking): Vigor Stim (stamina regen), Frost Ward
+  Gel (no cold), Antitox Gel, Burden Stim (+150 carry). One minute between two of a kind. Healing is the
+  medkit's job.
 - **Farming**: Grow Plots take glowberries, sunroot, spore seeds, violet beans, tubers, bog rice, frostcap and
   ember peppers (each found in its biome). Crops grow only in daylight; only frostcap survives the Frost Peaks.
 - **Metals**: a **Kiln** chars sporewood into carbon; argentite ore melts only in a carbon-fed **Blast Furnace**.
@@ -198,8 +202,10 @@ Chests and minibosses stay looted and dead; ordinary guards come back after a re
 - **Oxygen**: drains outside the pod's bubble, a running generator's bubble or a pressurised habitat; O2 tanks
   (three tiers) and canisters extend it.
 - **Gear**: weapons by damage type (slash, blunt, pierce, plasma, frost), shields, three armor slots and a
-  utility slot (Filter Mask, Thermal Cloak, Resonator). Gear wears out; repair it free at its station,
-  upgrade it to ★4 with a higher-level station.
+  utility slot (Filter Mask, Thermal Cloak, Resonator). Gear wears out; repair it free at its station.
+  Blades, clubs, spears, picks, crossbows and each armour piece are **lines**: you craft the first and then
+  **refit** it in place to the next tier (Upgrade tab), paying that tier's materials once you've researched
+  it. Gear outside a line (energy weapons, shields, unique weapons) upgrades to ★4 with a higher-level station.
 - **Combat**: creatures resist or fear damage types, carry up to two stars, and stagger; parries and heavy
   hits stagger them for double damage. Stamina regen pauses briefly after every spend.
 - **Skills**: weapon handling only — blades, clubs, spears, ranged, blocking, knives, polearms, axes, fists and sneak. They rise with

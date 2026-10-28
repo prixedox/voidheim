@@ -155,8 +155,47 @@ const GEAR_TABLE = {
 } as const satisfies Record<string, GearDef>;
 
 export type GearId = keyof typeof GEAR_TABLE;
-export const GEAR: Record<GearId, GearDef> = GEAR_TABLE;
 export const GEAR_IDS = Object.keys(GEAR_TABLE) as GearId[];
+
+/**
+ * Gear lines: one item per type that you refit in place to the next tier, instead of crafting a new one for
+ * every biome. Only a line's first item is crafted; line items have no quality levels of their own.
+ */
+export const GEAR_LINES: GearId[][] = [
+  ['duralloy_blade', 'ironite_sword', 'argentite_blade', 'void_blade'],
+  ['shard_club', 'duralloy_mace'],
+  ['flint_spear', 'ironite_lance', 'crystal_lance'],
+  ['mandible_pick', 'duralloy_pick', 'ironite_pick', 'argentite_pick'],
+  ['bolt_caster', 'ironite_crossbow'],
+  ['hide_hood', 'duralloy_helm', 'ironite_helm', 'frost_helm', 'crystal_helm'],
+  ['hide_vest', 'duralloy_plate', 'ironite_plate', 'frost_plate', 'crystal_plate'],
+  ['hide_leggings', 'duralloy_greaves', 'ironite_greaves', 'frost_greaves', 'crystal_greaves'],
+];
+const LINE_OF = new Map<GearId, GearId[]>();
+for (const line of GEAR_LINES) {
+  for (const id of line) {
+    if (LINE_OF.has(id)) throw new Error(`${id} is in two gear lines`);
+    LINE_OF.set(id, line);
+  }
+}
+
+export const GEAR: Record<GearId, GearDef> = Object.fromEntries(
+  GEAR_IDS.map((id) => [id, LINE_OF.has(id) ? { ...GEAR_TABLE[id], maxQuality: 1 } : GEAR_TABLE[id]]),
+) as Record<GearId, GearDef>;
+
+/** The item this one refits into, or null at the end of its line (or outside any). */
+export function nextInLine(id: GearId): GearId | null {
+  const line = LINE_OF.get(id);
+  if (!line) return null;
+  return line[line.indexOf(id) + 1] ?? null;
+}
+
+/** The item a refit makes this one from, or null for a line's first item (or one outside any). */
+export function previousInLine(id: GearId): GearId | null {
+  const line = LINE_OF.get(id);
+  if (!line) return null;
+  return line[line.indexOf(id) - 1] ?? null;
+}
 
 export function isGear(id: string): id is GearId {
   return id in GEAR;

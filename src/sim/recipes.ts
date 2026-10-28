@@ -1,6 +1,6 @@
 // Recipes, crafting stations and gear upgrade/repair rules. Pure.
 import { add, canAfford, formatCost, pay, scaleCost, type Cost, type Item } from './items';
-import { GEAR, maxDurability, type GearId } from './gear';
+import { GEAR, maxDurability, nextInLine, previousInLine, type GearId } from './gear';
 import { addGear, findGear, MAX_O2_TANKS, repairGear, replaceGear, SUIT_MODULES, type Progress, type SuitModule } from './progress';
 import { recipeTech, recipeUnlocked, TECH_NODES } from './research';
 
@@ -126,13 +126,11 @@ export const RECIPES: Recipe[] = [
   item('ember_chili', 'Ember Chili ×2', 'Wastes food: health.', 'stove', 2, { seared_protein: 2, ember_pepper: 2, violet_bean: 2 }, 2),
   item('void_noodles', 'Void Noodles ×2', 'Wastes food: stamina.', 'stove', 2, { bog_rice: 3, ember_pepper: 1, crystal: 1 }, 2),
   item('crystal_tart', 'Crystal Tart ×2', 'Wastes food: balanced, the best there is.', 'stove', 2, { frost_jerky: 2, sunroot: 2, crystal: 1 }, 2),
-  // Stove 2 — brew bases. A Fermenter turns each into three tonics.
-  item('base_healing', 'Healing Brew Base', 'Ferments into 3 Healing Tonics.', 'stove', 2, { glowberry: 6, resin: 2, sunroot: 2 }),
-  item('base_vigor', 'Vigor Brew Base', 'Ferments into 3 Vigor Tonics.', 'stove', 2, { spore_seed: 4, violet_bean: 3, glowberry: 2 }),
-  item('base_antitox', 'Antitox Base', 'Ferments into 3 Antitox Gels.', 'stove', 2, { bog_moss: 3, ooze: 2, bog_rice: 2 }),
-  item('base_burden', 'Burden Brew Base', 'Ferments into 3 Burden Tonics.', 'stove', 2, { violet_bean: 4, chitin: 4, sunroot: 2 }),
-  item('base_frost', 'Frost Ward Base', 'Ferments into 3 Frost Ward Tonics.', 'stove', 2, { frost_pelt: 1, frostcap: 3, resin: 2 }),
-  item('base_greater', 'Greater Healing Base', 'Ferments into 3 Greater Healing Tonics.', 'stove', 2, { frostcap: 2, ember_pepper: 2, ooze: 2 }),
+  // Fabricator 2 — suit stims, two doses a batch.
+  item('vigor_tonic', 'Vigor Stim ×2', 'Stamina regen boost for 5 minutes.', 'fabricator', 2, { spore_seed: 3, violet_bean: 2, glowberry: 1 }, 2),
+  item('antitox', 'Antitox Gel ×2', 'Cures poison and wards it off for 5 minutes.', 'fabricator', 2, { bog_moss: 2, ooze: 1, bog_rice: 1 }, 2),
+  item('burden_tonic', 'Burden Stim ×2', '+150 carry weight for 10 minutes.', 'fabricator', 2, { violet_bean: 3, chitin: 3, sunroot: 1 }, 2),
+  item('frost_ward', 'Frost Ward Gel ×2', 'No Freezing for 10 minutes.', 'fabricator', 2, { frost_pelt: 1, frostcap: 2, resin: 1 }, 2),
 ];
 
 export function findRecipe(id: string): Recipe {
@@ -167,6 +165,8 @@ export function craft(p: Progress, recipeId: string, stations: StationLevels): C
     return { ok: false, reason: p.o2Tanks >= out.tank ? 'Suit already has that tank' : `Fit O2 Tank Mk ${out.tank - 1} first` };
   }
   if (out.kind === 'module' && p.modules.includes(out.module)) return { ok: false, reason: 'Suit already has that module' };
+  const from = out.kind === 'gear' ? previousInLine(out.gear) : null;
+  if (from) return { ok: false, reason: `Refit a ${GEAR[from].name} into it (Upgrade tab)` };
   if (!canAfford(p.inventory, r.cost)) return { ok: false, reason: `Need ${formatCost(r.cost)}` };
   const paid = { ...p, inventory: pay(p.inventory, r.cost) };
   switch (out.kind) {
@@ -191,8 +191,29 @@ export function upgradeCost(id: GearId): Cost {
   return scaleCost(gearRecipe(id).cost, 0.5);
 }
 
+/** Whether a recipe is made by refitting gear you have rather than crafted: later items of a gear line. */
+export function isRefit(r: Recipe): boolean {
+  return r.output.kind === 'gear' && previousInLine(r.output.gear) !== null;
+}
+
+/** Refit line gear into the next item of its line: its recipe, research and station, keeping the uid. */
+export function refit(p: Progress, uid: number, stations: StationLevels): CraftResult {
+  const g = findGear(p, uid);
+  const next = nextInLine(g.id);
+  if (!next) return { ok: false, reason: `${GEAR[g.id].name} is the last of its line` };
+  const r = gearRecipe(next);
+  if (!recipeUnlocked(p.research, r.id)) return { ok: false, reason: `Research ${TECH_NODES[recipeTech(r.id) as keyof typeof TECH_NODES].name} at a Survey Lab first` };
+  const problem = stationProblem(r, stations);
+  if (problem) return { ok: false, reason: problem };
+  if (!canAfford(p.inventory, r.cost)) return { ok: false, reason: `Need ${formatCost(r.cost)}` };
+  const paid = { ...p, inventory: pay(p.inventory, r.cost) };
+  return { ok: true, progress: replaceGear(paid, { ...g, id: next, quality: 1, durability: maxDurability(GEAR[next], 1) }) };
+}
+
+/** Line gear refits into its next item; other gear rises a quality level. */
 export function upgrade(p: Progress, uid: number, stations: StationLevels): CraftResult {
   const g = findGear(p, uid);
+  if (nextInLine(g.id)) return refit(p, uid, stations);
   const def = GEAR[g.id];
   if (g.quality >= def.maxQuality) return { ok: false, reason: `${def.name} is at its best` };
   const next = g.quality + 1;

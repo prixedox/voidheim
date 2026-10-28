@@ -12,30 +12,22 @@ import { WORLD_HALF } from './terrain';
 import { addGear, equippedIn, newProgress, type Progress } from './progress';
 
 describe('food', () => {
-  it('holds three distinct foods and refuses a fourth', () => {
-    let foods: ActiveFood[] = [];
-    for (const f of ['ration', 'stim_gel', 'tuber_mash'] as const) {
-      const r = eat(foods, f);
-      if (!r.ok) throw new Error(r.reason);
-      foods = r.foods;
-    }
-    expect(foods.map((f) => f.item)).toEqual(['ration', 'stim_gel', 'tuber_mash']);
-    expect(eat(foods, 'spore_cake')).toEqual({ ok: false, reason: 'Stomach full. Wait for a meal to digest.' });
-  });
-
-  it('refreshes the same food only when nearly digested', () => {
-    const fresh = [{ item: 'ration' as const, remaining: FOODS.ration.duration }];
-    expect(eat(fresh, 'ration').ok).toBe(false);
+  it('holds one meal, replaced only once it is nearly digested', () => {
+    const none: ActiveFood[] = [];
+    const first = eat(none, 'ration');
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.foods).toEqual([{ item: 'ration', remaining: FOODS.ration.duration }]);
+    expect(eat(first.foods, 'spore_cake')).toEqual({ ok: false, reason: 'Still digesting your last meal.' });
     const late = [{ item: 'ration' as const, remaining: FOODS.ration.duration * 0.2 }];
-    const r = eat(late, 'ration');
-    expect(r.ok && r.foods[0].remaining).toBe(FOODS.ration.duration);
+    const r = eat(late, 'spore_cake');
+    expect(r.ok && r.foods).toEqual([{ item: 'spore_cake', remaining: FOODS.spore_cake.duration }]);
   });
 
   it('bonus fades linearly, regen stays, and expired food is removed', () => {
     const full = [{ item: 'spore_cake' as const, remaining: FOODS.spore_cake.duration }];
-    expect(foodBonus(full)).toEqual({ health: 20, stamina: 60, regen: 2 });
+    expect(foodBonus(full)).toEqual({ health: 40, stamina: 120, regen: 2 });
     const half = stepFoods(full, FOODS.spore_cake.duration / 2);
-    expect(foodBonus(half).stamina).toBeCloseTo(30);
+    expect(foodBonus(half).stamina).toBeCloseTo(60);
     expect(foodBonus(half).regen).toBe(2);
     expect(stepFoods(full, FOODS.spore_cake.duration + 1)).toEqual([]);
   });

@@ -148,7 +148,7 @@ export const TECH = {
   mandible_pick: n('Mandible Pick', 'industry', 0, C[0], ['workshop'], ['mandible_pick']),
   smelting: n('Smelting', 'industry', 0, C[0], ['workshop'], [], ['smelter']),
   alloys: { ...n('Alloys', 'industry', 1, C[1], ['smelting'], ['duralloy', 'duralloy_axe', 'duralloy_pick'], ['power_coupler']), insight: 'stannite' },
-  fermentation: n('Fermentation', 'industry', 1, C[1], ['workshop'], ['base_healing', 'base_vigor', 'base_antitox', 'base_burden', 'base_frost', 'base_greater'], ['fermenter', 'cooking_pot']),
+  fermentation: n('Stims and Cooking', 'industry', 1, C[1], ['workshop'], ['vigor_tonic', 'antitox', 'burden_tonic', 'frost_ward'], ['cooking_pot']),
   cargo: n('Cargo Handling', 'industry', 1, C[1], ['alloys'], ['cargo_belt', 'saddle']),
   ironite_tools: n('Ironite Tools', 'industry', 2, C[2], ['alloys'], ['ironite_pick'], ['precision_lathe', 'kiln']),
   blast_furnace: n('Blast Furnace', 'industry', 3, C[3], ['ironite_tools'], ['argentite_pick'], ['blast_furnace']),
