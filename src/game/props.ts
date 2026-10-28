@@ -158,6 +158,11 @@ function escapePod(): THREE.Group {
   return g;
 }
 
+/** The pod's beacon light blinks while it waits to be found. */
+export function blinkPodLight(time: number): void {
+  mats.light.emissiveIntensity = 1.2 + 1.4 * Math.max(0, Math.sin(time * 2.4)) ** 6;
+}
+
 /** A lander: a squat body on four splayed legs with pads, an engine bell beneath, and a lit cockpit band. */
 function lander(): THREE.Group {
   const g = new THREE.Group();

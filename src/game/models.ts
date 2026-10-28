@@ -392,7 +392,7 @@ const pieceMats = {
 };
 
 /** The child that animates or changes per state: door panel, the part lit while powered, plot crop, portal surface. */
-export const PIECE_PART = { panel: 'panel', lit: 'lit', crop: 'crop', surface: 'surface', head: 'head' } as const;
+export const PIECE_PART = { panel: 'panel', lit: 'lit', crop: 'crop', surface: 'surface', head: 'head', spin: 'spin', track: 'track' } as const;
 
 /** How each building material looks: wall, floor and roof surfaces, framing, and an optional trim stripe. */
 const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material; floor: THREE.Material; roof: THREE.Material; frame: THREE.Material; trim: THREE.Material | null }> = {
@@ -564,7 +564,9 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.0, 6), pieceMats.dark, 0, 0.5, 0));
       // A dark cell array tilted toward the sun's path, in a light frame.
       const array = new THREE.Group();
+      array.name = PIECE_PART.track;
       array.position.y = 1.05;
+      array.rotation.order = 'YXZ';
       array.rotation.x = -0.5;
       array.add(mesh(new THREE.BoxGeometry(1.7, 0.05, 1.2), pieceMats.solar, 0, 0, 0));
       array.add(mesh(new THREE.BoxGeometry(1.76, 0.04, 0.05), pieceMats.frame, 0, 0, 0.62), mesh(new THREE.BoxGeometry(1.76, 0.04, 0.05), pieceMats.frame, 0, 0, -0.62));
@@ -607,6 +609,8 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(sceneModel('lander', 2.2));
       g.add(mesh(new THREE.TorusGeometry(0.75, 0.05, 6, 24), pieceMats.o2, 0, 1.0, 0));
       g.children[1].rotation.x = Math.PI / 2;
+      // The ring turns slowly while it pumps air.
+      g.children[1].name = PIECE_PART.spin;
       break;
     case 'fabricator':
       g.add(mesh(new THREE.BoxGeometry(1.2, 1, 1.2), pieceMats.dark, 0, 0.5, 0));
@@ -621,7 +625,12 @@ export function makePiece(kind: PieceKind): THREE.Group {
         g.add(leg);
       }
       g.add(mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), MATERIAL_LOOK.ironite.wall, 0, 2.4, 0));
-      g.add(mesh(new THREE.CylinderGeometry(0.12, 0.03, 2.2, 8), pieceMats.dark, 0, 1.1, 0));
+      // The bit turns while the drill works (Base.animate); a flute stripe makes the spin visible.
+      const bit = new THREE.Group();
+      bit.name = PIECE_PART.spin;
+      bit.add(mesh(new THREE.CylinderGeometry(0.12, 0.03, 2.2, 8), pieceMats.dark, 0, 1.1, 0));
+      bit.add(mesh(new THREE.BoxGeometry(0.03, 1.8, 0.2), pieceMats.stripe, 0.05, 1.2, 0));
+      g.add(bit);
       g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.5), pieceMats.dark, 0.9, 0.25, 0));
       const lamp = mesh(new THREE.BoxGeometry(0.2, 0.08, 0.05), pieceMats.stripe, 0, 2.4, 0.42);
       lamp.name = PIECE_PART.lit;
@@ -838,7 +847,10 @@ export function makeAltar(color: number): { root: THREE.Group; beam: THREE.Mesh 
 export function makeSpire(): THREE.Group {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(0.3, 0.9, 7, 5), std(P.plum, { ...ROCK }), 0, 3.5, 0));
-  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), glow(P.mint, 2), 0, 7.6, 0));
+  // The crystal turns and the rings breathe (World.update).
+  const crystal = mesh(new THREE.OctahedronGeometry(0.5, 0), glow(P.mint, 2), 0, 7.6, 0);
+  crystal.name = PIECE_PART.spin;
+  g.add(crystal);
   for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.7 - i * 0.12, 0.04, 4, 12), glow(P.mint, 1), 0, 2 + i * 1.6, 0));
   return g;
 }

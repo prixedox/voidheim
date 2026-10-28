@@ -120,9 +120,43 @@ export class Base {
   toggleDoor(p: BuiltPiece): void {
     p.open = !p.open;
     this.roomCache = null;
-    const panel = p.obj.getObjectByName(PIECE_PART.panel);
-    if (!panel) throw new Error('door model has no "panel" child');
-    panel.rotation.y = p.open ? -Math.PI / 2 : 0;
+    if (!p.obj.getObjectByName(PIECE_PART.panel)) throw new Error('door model has no "panel" child');
+  }
+
+  /**
+   * Visual life, every frame: doors swing toward open or shut, drill bits spin while drilling, solar arrays
+   * follow the sun, generator rings turn while pumping, Reclaimer vents breathe while reclaiming, fires flicker.
+   * Nothing here changes what anything does.
+   */
+  animate(time: number, dt: number, sunDir: THREE.Vector3): void {
+    for (const p of this.pieces) {
+      const kind = p.data.kind;
+      const panel = p.obj.getObjectByName(PIECE_PART.panel);
+      if (panel && shapeOf(kind) === 'door') {
+        const target = p.open ? -Math.PI / 2 : 0;
+        panel.rotation.y += (target - panel.rotation.y) * Math.min(1, dt * 9);
+      }
+      const spin = p.obj.getObjectByName(PIECE_PART.spin);
+      if (spin) {
+        const working = kind === 'drill' ? p.powered && p.state?.kind === 'drill' && drillBusy(p.state) : p.powered;
+        if (working) spin.rotation[kind === 'generator' ? 'z' : 'y'] += dt * (kind === 'drill' ? 9 : 0.8);
+      }
+      const track = p.obj.getObjectByName(PIECE_PART.track);
+      if (track && sunDir.y > -0.05) {
+        // Face the sun's bearing, tilted to its height; a piece's own turn is undone first.
+        const bearing = Math.atan2(sunDir.x, sunDir.z) - p.obj.rotation.y;
+        const tilt = -(Math.PI / 2 - Math.asin(Math.min(1, Math.max(0.05, sunDir.y))));
+        track.rotation.y += (bearing - track.rotation.y) * Math.min(1, dt * 0.5);
+        track.rotation.x += (tilt * 0.9 - track.rotation.x) * Math.min(1, dt * 0.5);
+      }
+      const lit = p.obj.getObjectByName(PIECE_PART.lit);
+      if (lit && lit.visible) {
+        if (kind === 'reclaimer') lit.scale.setScalar(this.reclaiming(p) ? 1 + 0.12 * Math.sin(time * 2.2) : 1);
+        if (kind === 'biomass_burner' || kind === 'smelter' || kind === 'kiln' || kind === 'blast_furnace') {
+          lit.scale.y = 0.85 + 0.15 * Math.sin(time * 17 + p.data.x) * Math.sin(time * 7.3 + p.data.z);
+        }
+      }
+    }
   }
 
   /** Same slot at (roughly) the same height is taken. */

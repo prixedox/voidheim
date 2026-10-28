@@ -485,6 +485,7 @@ export class Game {
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
     this.base.step(dt, this.world.sunlight, this.director.ion);
+    this.base.animate(this.time, dt, this.world.air.sunDir);
     this.updateHeld();
     this.stepTurrets(dt);
     this.wakeApexes();

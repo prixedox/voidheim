@@ -13,7 +13,7 @@ import {
 } from '../sim/dungeon';
 import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
-import { sceneModel } from './props';
+import { blinkPodLight, sceneModel } from './props';
 import type { AirState } from './atmosphere';
 import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
@@ -119,6 +119,8 @@ export class World {
   private readonly fog: THREE.Fog;
   /** Extra fog pull-in from weather, 0..1. */
   fogDensity = 0;
+  /** Set pieces that turn on their own (relay crystals). */
+  private readonly spinners: THREE.Object3D[] = [];
   /** When the atmosphere pass draws the air, the scene's own linear fog stays off outdoors. */
   atmosphereOn = false;
   /** The air for the atmosphere pass, as of the last update. */
@@ -210,6 +212,10 @@ export class World {
     }
     for (const poi of pois) this.buildPoi(poi);
     this.spawnNodes(pois);
+    // Relay crystals turn; collected once, since the world's set pieces never change.
+    this.scene.traverse((o) => {
+      if (o.name === PIECE_PART.spin) this.spinners.push(o);
+    });
   }
 
   /** Ground height, including terrain edits. Dungeon floors are flat at zero. */
@@ -401,6 +407,11 @@ export class World {
     windUniforms.windTime.value = time;
     windUniforms.windStrength.value = 0.3 + 0.7 * this.fogDensity;
     pulseGlows(time);
+    blinkPodLight(time);
+    for (const s of this.spinners) {
+      s.rotation.y = time * 0.6;
+      s.position.y = 7.6 + Math.sin(time * 1.2) * 0.15;
+    }
     if (!inside && !orbit) this.updateAir(this.biome(focus.x, focus.z), daylight * lit, dt);
     // Sun (or moon, at night) orbits around the focus so shadows stay crisp near the player.
     const night = elevation < 0;
