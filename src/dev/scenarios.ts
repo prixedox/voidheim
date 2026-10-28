@@ -94,6 +94,22 @@ export const SCENARIOS = {
       ],
     };
   },
+  /** A settlement of a hundred pieces by the pod, for measuring frame time with a grown base. */
+  town: (): SaveData => {
+    const s = base();
+    const pieces: SavedPiece[] = [];
+    // Ten 1×2 huts in two rows; heights come from the ground and the pieces under them.
+    for (let i = 0; i < 10; i++) {
+      const x = 14 + (i % 5) * 6;
+      const z = i < 5 ? -8 : 2;
+      pieces.push(
+        piece('floor', x, z), piece('floor', x, z + 2),
+        piece('wall', x, z - 1), piece('wall', x, z + 3), piece('wall', x - 1, z, 1), piece('wall', x - 1, z + 2, 1), piece('wall', x + 1, z, 1),
+        piece('airlock', x + 1, z + 2, 1), piece('roof', x, z), piece('roof', x, z + 2),
+      );
+    }
+    return { ...s, time: DAY_LENGTH * 1.5, player: { x: 10, y: null, z: -3 }, pieces };
+  },
   /** Every Holder log found, the jump drive researched and its parts carried. */
   ending: (): SaveData => {
     const s = base(merge(JUMP_DRIVE_REPAIR, { fuel_cell: 5 }));
