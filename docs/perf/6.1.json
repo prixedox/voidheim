@@ -1,0 +1,42 @@
+[
+  {
+    "quality": "high",
+    "scene": "crash-site",
+    "fps": 15,
+    "scale": 1,
+    "workMs": 21.6,
+    "workP95": 243.3,
+    "calls": 875,
+    "triangles": 1165157
+  },
+  {
+    "quality": "high",
+    "scene": "forest-edge",
+    "fps": 15,
+    "scale": 1,
+    "workMs": 20,
+    "workP95": 274,
+    "calls": 581,
+    "triangles": 961203
+  },
+  {
+    "quality": "high",
+    "scene": "town",
+    "fps": 17,
+    "scale": 1,
+    "workMs": 23.2,
+    "workP95": 210.8,
+    "calls": 1107,
+    "triangles": 1015212
+  },
+  {
+    "quality": "high",
+    "scene": "dungeon",
+    "fps": 39,
+    "scale": 1,
+    "workMs": 16,
+    "workP95": 70.6,
+    "calls": 780,
+    "triangles": 125282
+  }
+]

@@ -1,12 +1,17 @@
 // Reference shots: six fixed views of the world for judging visual changes side by side.
-// Run: node scripts/shots.mjs <label>   → docs/shots/<view>-<label>.jpg
+// Run: node scripts/shots.mjs <label> [view|all] [low|medium|high]   → docs/shots/<view>-<label>.jpg (High by default)
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
 const label = process.argv[2];
 /** Optional: only this view. */
-const only = process.argv[3] ?? null;
+const only = process.argv[3] && process.argv[3] !== 'all' ? process.argv[3] : null;
+const quality = process.argv[4] ?? 'high';
+if (!['low', 'medium', 'high'].includes(quality)) {
+  console.error(`Unknown graphics preset "${quality}"; use low, medium or high`);
+  process.exit(2);
+}
 if (!label || !/^[a-z0-9-]+$/.test(label)) {
   console.error('Usage: node scripts/shots.mjs <label>   (lowercase letters, digits and dashes, e.g. "before")');
   process.exit(2);
@@ -31,6 +36,7 @@ await server.listen();
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.addInitScript((q) => localStorage.setItem('outhold.settings.v1', JSON.stringify({ quality: q })), quality);
   await page.goto('http://localhost:5196/?scenario=reclaimer');
   await page.waitForFunction('window.game !== undefined', null, { timeout: 120000 });
   await page.addStyleTag({ content: '#hud { display: none !important; }' });

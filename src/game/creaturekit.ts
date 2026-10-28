@@ -3,6 +3,7 @@
 // matched to speed, bodies breathe, heads look about, attacks lunge, hits flinch, deaths fold up and topple.
 // The animator answers the same calls the enemy code makes of any creature (loops, one-shots, death).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { skin, type SkinKind } from './proctex';
 
 export type BodyPlan = 'crawler' | 'hunter' | 'strider' | 'grazer' | 'hopper' | 'flyer' | 'serpent' | 'walker';
@@ -539,7 +540,52 @@ export function buildCreature(spec: CreatureSpec): { obj: THREE.Group; animator:
   model.scale.setScalar(spec.size);
   const obj = new THREE.Group();
   obj.add(model);
+  skinRigid(obj);
   const animator = new ProceduralAnimator(spec.plan, body);
   animator.update(0);
   return { obj, animator };
+}
+
+/**
+ * Draw a whole creature as one skinned mesh per material. Every part mesh stays in the hierarchy as a hidden
+ * bone, so the animator moves joints and breathing pieces as before, and the GPU moves the vertices: a creature
+ * costs a draw call per material instead of one per part.
+ */
+function skinRigid(root: THREE.Group): void {
+  root.updateMatrixWorld(true);
+  const parts: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh && !Array.isArray(o.material)) parts.push(o);
+  });
+  const byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const p of parts) {
+    const list = byMaterial.get(p.material as THREE.Material);
+    if (list) list.push(p);
+    else byMaterial.set(p.material as THREE.Material, [p]);
+  }
+  // Bones are the parts themselves; skinning reads only their world matrices.
+  const bones = parts as unknown as THREE.Bone[];
+  const skeleton = new THREE.Skeleton(bones, parts.map((p) => p.matrixWorld.clone().invert()));
+  for (const [material, meshes] of byMaterial) {
+    // Only attributes every part has survive the merge, and all parts must agree on being indexed.
+    const names = Object.keys(meshes[0].geometry.attributes).filter((n) => meshes.every((m) => n in m.geometry.attributes));
+    const geometries = meshes.map((m) => {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n);
+      g.applyMatrix4(m.matrixWorld);
+      const count = g.attributes.position.count;
+      const bone = parts.indexOf(m);
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4).map((_, i) => (i % 4 === 0 ? bone : 0)), 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(count * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+      return g;
+    });
+    const merged = mergeGeometries(geometries);
+    if (!merged) throw new Error(`Skinning ${meshes.length} creature parts failed (attributes ${names.join(', ')})`);
+    const skinned = new THREE.SkinnedMesh(merged, material);
+    skinned.castShadow = true;
+    skinned.receiveShadow = true;
+    root.add(skinned);
+    skinned.bind(skeleton, new THREE.Matrix4());
+  }
+  for (const p of parts) p.visible = false;
 }

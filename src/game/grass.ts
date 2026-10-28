@@ -103,6 +103,10 @@ export class Grass {
   private readonly shardMat: THREE.MeshStandardMaterial;
   /** Live cells and whether each was built at outer-ring density. */
   private readonly cells = new Map<string, Cell>();
+  /** Live cells whose ground changed; each is regrown in place, one per frame, so nothing blinks out. */
+  private readonly stale = new Set<string>();
+  /** Share of the full clump count (a quality setting). */
+  private density = 1;
   private readonly uniforms = { time: { value: 0 }, focus: { value: new THREE.Vector3() }, radius: { value: RADIUS - 6 }, glow: { value: 0 } };
 
   constructor(
@@ -155,16 +159,31 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
       if (want.get(key) === cell.outer) continue;
       this.drop(key);
     }
-    // At most one new cell per frame keeps the cost of walking spread out.
-    for (const [key, outer] of want) {
-      if (this.cells.has(key)) continue;
-      const [x, z] = key.split(',').map(Number);
-      const cell = { blades: this.buildBlades(x, z, outer), shards: this.buildShards(x, z), outer };
-      this.cells.set(key, cell);
-      if (cell.blades.count > 0) this.world.scene.add(cell.blades);
-      if (cell.shards.count > 0) this.world.scene.add(cell.shards);
-      break;
+    // At most one cell built per frame keeps the cost of walking, building and terraforming spread out:
+    // missing cells first, then one changed cell regrown.
+    const missing = [...want].find(([key]) => !this.cells.has(key));
+    if (missing) this.build(missing[0], missing[1]);
+    else {
+      const key = this.stale.values().next().value;
+      if (key !== undefined) this.build(key, (this.cells.get(key) as Cell).outer);
     }
+  }
+
+  /** Grow the cell `key`, replacing what grew there before. */
+  private build(key: string, outer: boolean): void {
+    this.drop(key);
+    const [x, z] = key.split(',').map(Number);
+    const cell = { blades: this.buildBlades(x, z, outer), shards: this.buildShards(x, z), outer };
+    this.cells.set(key, cell);
+    if (cell.blades.count > 0) this.world.scene.add(cell.blades);
+    if (cell.shards.count > 0) this.world.scene.add(cell.shards);
+  }
+
+  /** Grow `share` (0 … 1) of the full ground cover; live cells regrow over the next frames. */
+  setDensity(share: number): void {
+    if (share === this.density) return;
+    this.density = share;
+    for (const key of this.cells.keys()) this.stale.add(key);
   }
 
   private drop(key: string): void {
@@ -175,21 +194,22 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
       m.dispose();
     }
     this.cells.delete(key);
+    this.stale.delete(key);
   }
 
-  /** Regrow cells overlapping an area (after terraforming or building). */
+  /** Regrow cells overlapping an area (after terraforming or building), over the next frames. */
   invalidate(x: number, z: number, r: number): void {
     for (const key of [...this.cells.keys()]) {
       const [cx, cz] = key.split(',').map(Number);
       if (x + r < cx * CELL || x - r > (cx + 1) * CELL || z + r < cz * CELL || z - r > (cz + 1) * CELL) continue;
-      this.drop(key);
+      this.stale.add(key);
     }
   }
 
   /** The outer ring is seen from further away: half the clumps do. */
   private buildBlades(cx: number, cz: number, outer: boolean): THREE.InstancedMesh {
     const rand = mulberry32((cx * 73856093) ^ (cz * 19349663));
-    const max = Math.round(CELL * CELL * CLUMPS_PER_M2 * (outer ? 0.5 : 1));
+    const max = Math.round(CELL * CELL * CLUMPS_PER_M2 * (outer ? 0.5 : 1) * this.density);
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, max);
     mesh.receiveShadow = true;
     const m = new THREE.Matrix4();

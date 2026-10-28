@@ -137,6 +137,8 @@ export interface NodePart {
   matrix: THREE.Matrix4;
   /** Takes the biome's rock tint per instance (rocks); everything else keeps its own colour. */
   tinted?: true;
+  /** A lighter form drawn far away; parts without one look the same at any distance. */
+  farGeometry?: THREE.BufferGeometry;
 }
 
 const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1): NodePart => ({
@@ -182,10 +184,14 @@ function fernMaterial(): THREE.Material {
   return m;
 }
 
-/** A photoscanned prop as a node part. */
+/** Far rocks: 80 triangles instead of 500. */
+const FAR_ROCK_DETAIL = 1;
+
+/** A generated prop as a node part. */
 function prop(name: PropName, size: number, tinted = false): NodePart {
   const { geometry, material } = propPart(name, size);
-  return { geometry, material, matrix: new THREE.Matrix4(), ...(tinted ? { tinted: true as const } : {}) };
+  const farGeometry = name === 'fern_02' ? undefined : propPart(name, size, FAR_ROCK_DETAIL).geometry;
+  return { geometry, material, matrix: new THREE.Matrix4(), farGeometry, ...(tinted ? { tinted: true as const } : {}) };
 }
 
 /** A giant fungus: a gently flared stalk, a domed cap with a lip, and dark gills underneath. */

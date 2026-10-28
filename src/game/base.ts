@@ -1,6 +1,8 @@
 // The player's built structures: placement heights, stacking, support, collision, stations, power networks,
 // sealed rooms, comfort and O2.
 import * as THREE from 'three';
+import { mergeStatic } from './merge';
+import { PieceBatches } from './piecebatch';
 import { P } from './palette';
 import {
   bordersCell, comfortLevel, computeSupport, CRAFT_RADIUS, damagePiece, EXTENSION_RADIUS, GENERATOR_RADIUS, GRID,
@@ -46,7 +48,12 @@ export interface BuiltPiece {
   light: THREE.PointLight | null;
   /** Consumers: fed by their network this tick. Everything else: true. */
   powered: boolean;
+  /** The model's merged static meshes, drawn through the kind's batch once the piece has settled in. */
+  parts: THREE.Mesh[];
 }
+
+/** A new piece draws itself this long (its pop-in) before joining its kind's batch, in seconds. */
+const BATCH_DELAY = 0.6;
 
 /** Warmth reaches this far from a powered heater. */
 export const HEATER_WARMTH = 8;
@@ -62,6 +69,9 @@ export class Base {
   networks: NetworkSummary[] = [];
   /** An ion storm is blacking out electronics. */
   ionStorm = false;
+  private readonly batches: PieceBatches;
+  /** Pieces waiting to join their batch, with seconds left. Rovers move, so they never join. */
+  private readonly unbatched = new Map<BuiltPiece, number>();
 
   constructor(
     private readonly world: World,
@@ -69,11 +79,13 @@ export class Base {
     private readonly retire: (obj: THREE.Object3D) => void,
   ) {
     world.scene.add(makeBubble(POD_O2_RADIUS));
+    this.batches = new PieceBatches(world.scene);
   }
 
   /** `y` is the build height; pass null to place at ground level (migrated saves). */
   add(data: PlacedPiece, hp: number, y: number | null, state?: PieceState): BuiltPiece {
     const obj = makePiece(data.kind);
+    const parts = mergeStatic(obj);
     const groundFeet = this.world.height(data.x, data.z) + 0.5;
     obj.position.set(data.x, y ?? this.supportHeight(data, groundFeet), data.z);
     obj.rotation.y = (data.rot * Math.PI) / 2;
@@ -89,8 +101,9 @@ export class Base {
       obj.add(light);
     }
     this.world.scene.add(obj);
-    const piece: BuiltPiece = { data, obj, hp, open: false, state: state ?? initialState(data.kind), support: 1, light, powered: PIECES[data.kind].power?.role !== 'consumer' };
+    const piece: BuiltPiece = { data, obj, hp, open: false, state: state ?? initialState(data.kind), support: 1, light, powered: PIECES[data.kind].power?.role !== 'consumer', parts };
     this.pieces.push(piece);
+    if (data.kind !== 'sled') this.unbatched.set(piece, BATCH_DELAY);
     this.roomCache = null;
     this.refreshVisuals(piece);
     return piece;
@@ -102,6 +115,9 @@ export class Base {
     if (i < 0) return;
     this.pieces.splice(i, 1);
     this.roomCache = null;
+    // Its own meshes take over again for the fall.
+    this.batches.remove(p);
+    this.unbatched.delete(p);
     // Creatures may still hold a reference mid-bite; zero HP marks it gone for them.
     p.hp = 0;
     this.retire(p.obj);
@@ -112,6 +128,7 @@ export class Base {
     if (!this.pieces.includes(p)) return false;
     p.hp = damagePiece(p.hp, amount);
     p.obj.position.x = p.data.x + (Math.random() - 0.5) * 0.08;
+    this.batches.move(p, p.obj);
     if (p.hp > 0) return false;
     this.remove(p);
     return true;
@@ -129,6 +146,14 @@ export class Base {
    * Nothing here changes what anything does.
    */
   animate(time: number, dt: number, sunDir: THREE.Vector3): void {
+    for (const [p, left] of this.unbatched) {
+      if (left > dt) {
+        this.unbatched.set(p, left - dt);
+        continue;
+      }
+      this.unbatched.delete(p);
+      this.batches.add(p, p.data.kind, p.obj, p.parts);
+    }
     for (const p of this.pieces) {
       const kind = p.data.kind;
       const panel = p.obj.getObjectByName(PIECE_PART.panel);

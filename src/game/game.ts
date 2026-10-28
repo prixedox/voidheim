@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { QUALITY } from './quality';
+import { ResolutionGovernor } from './resolution';
 import { AtmospherePass } from './atmosphere';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
@@ -162,6 +164,9 @@ export class Game {
   readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly atmosphere: AtmospherePass;
+  private readonly bloom: UnrealBloomPass;
+  /** Holds the preset's frame rate by render scale; null when the preset keeps a fixed scale. */
+  private governor: ResolutionGovernor | null = null;
   readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2500);
   readonly world: World;
   readonly enemies: Enemies;
@@ -278,11 +283,12 @@ export class Game {
     private readonly onPause: () => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.9;
+    // Count a whole frame's passes, not just the last one; the frame loop resets it.
+    this.renderer.info.autoReset = false;
 
     this.world = new World(save.seed);
     // Post: a soft bloom lets glows glow, then tone mapping. (Screen-space AO cost 30 fps on an integrated GPU;
@@ -296,7 +302,8 @@ export class Game {
     this.atmosphere = new AtmospherePass();
     this.composer.addPass(this.atmosphere);
     // Only real glows bloom: the scene is HDR, and a threshold under the sky's brightness veils everything in white.
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 2));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 2);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     const edits = decodeEdits(save.terrain);
     this.world.setEdits(edits, editedChunks(edits));
@@ -357,7 +364,6 @@ export class Game {
     this.pos.y = this.base.groundHeight(x, z, y ?? this.world.height(x, z) + 0.5);
     this.updateBeacons();
     this.music = new Music(sfx);
-    this.applySettings(settings);
 
     this.interactions = new Interactions(this);
     this.building = new Building(this);
@@ -365,6 +371,7 @@ export class Game {
     // No grass on paving, underground, or under anything built.
     this.grass = new Grass(this.world, (x, z) =>
       inPocket(x) || isPaved(this.world.edits, x, z) || this.base.nearest(x, z, 1.6, (p) => pieceFootprint(p.data).solid || isSurface(p.data.kind)) !== null);
+    this.applySettings(settings);
     const underground = this.world.siteAt(this.pos.x, this.pos.z);
     if (underground) this.dungeons.resume(underground);
     this.bindInput();
@@ -381,15 +388,35 @@ export class Game {
   start(): void {
     const clock = new THREE.Clock();
     let envTimer = 0;
+    const fps = el('fps');
+    let fpsFrames = 0;
+    let fpsSince = performance.now();
+    let lastFrame = performance.now();
     const frame = () => {
       const dt = Math.min(clock.getDelta(), 0.05);
+      this.renderer.info.reset();
+      const now = performance.now();
+      const real = (now - lastFrame) / 1000;
+      lastFrame = now;
+      // A long gap is a hidden tab or a stall, not the preset running slow.
+      if (real < 0.5 && this.governor?.frame(real)) this.setRenderScale(this.governor.scale);
+      fps.hidden = !this.settings.showFps;
+      fpsFrames++;
+      if (now - fpsSince >= 500) {
+        fps.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} fps · ${this.settings.quality} · ${Math.round(this.renderer.getPixelRatio() * 100)}% scale`;
+        fpsFrames = 0;
+        fpsSince = now;
+      }
       if (!this.paused) this.update(dt);
+      // Underground and in orbit the sun is off; skip its shadow pass instead of drawing everything twice.
+      this.renderer.shadowMap.autoUpdate = !inPocket(this.pos.x);
       envTimer -= dt;
       if (envTimer <= 0) {
         envTimer = ENV_REFRESH_SECONDS;
         this.world.updateEnvironment(this.renderer);
       }
-      if (this.settings.effects) {
+      const q = QUALITY[this.settings.quality];
+      if (q.air || q.bloom) {
         this.atmosphere.enabled = this.world.scene.fog === null;
         this.atmosphere.update(this.camera, this.world.air);
         this.composer.render(dt);
@@ -439,6 +466,17 @@ export class Game {
     this.sfx.setVolume(s.volume);
     this.sfx.setMusicVolume(s.music);
     document.documentElement.style.setProperty('--ui-scale', String(s.uiScale));
+    const q = QUALITY[s.quality];
+    const max = Math.min(devicePixelRatio, q.maxPixelRatio);
+    this.governor = q.targetFps === null ? null : new ResolutionGovernor(Math.min(max, q.minPixelRatio), max, q.targetFps);
+    this.setRenderScale(max);
+    this.world.atmosphereOn = q.air;
+    this.bloom.enabled = q.bloom;
+    this.world.setShadowMap(q.shadowMap);
+    this.world.setTerrainTiles(q.terrainTiles);
+    this.world.setViewDistance(q.viewDistance);
+    this.grass.setDensity(q.grass);
+    this.weather.setMoteShare(q.motes);
   }
 
   play(name: SfxName): void {
@@ -495,7 +533,6 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
-    this.world.atmosphereOn = this.settings.effects;
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
@@ -2198,6 +2235,12 @@ export class Game {
     } catch (err) {
       this.hud.message(`Save failed: ${(err as Error).message}`);
     }
+  }
+
+  private setRenderScale(pixelRatio: number): void {
+    this.renderer.setPixelRatio(pixelRatio);
+    this.composer.setPixelRatio(pixelRatio);
+    this.resize();
   }
 
   private resize(): void {

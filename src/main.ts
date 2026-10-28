@@ -3,7 +3,7 @@ import { Game, SAVE_SLOTS, el, newSave, saveKey } from './game/game';
 import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
 import { parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
-import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, rebind, type Action, type Settings } from './sim/settings';
+import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, QUALITIES, rebind, type Action, type Quality, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
 import { LOG_IDS } from './sim/signal';
 
@@ -90,7 +90,8 @@ function bindSettings(): void {
   const music = el<HTMLInputElement>('set-music');
   const ui = el<HTMLInputElement>('set-ui');
   const inv = el<HTMLInputElement>('set-invert');
-  const fx = el<HTMLInputElement>('set-effects');
+  const showFps = el<HTMLInputElement>('set-fps');
+  const quality = el<HTMLSelectElement>('set-quality');
   const sync = () => {
     sens.value = String(settings.sensitivity);
     fov.value = String(settings.fov);
@@ -98,18 +99,19 @@ function bindSettings(): void {
     music.value = String(settings.music);
     ui.value = String(settings.uiScale);
     inv.checked = settings.invertY;
-    fx.checked = settings.effects;
+    showFps.checked = settings.showFps;
+    quality.value = settings.quality;
   };
   sync();
   renderKeys();
   const update = () => {
     settings = {
       ...settings, sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), music: Number(music.value),
-      uiScale: Number(ui.value), invertY: inv.checked, effects: fx.checked,
+      uiScale: Number(ui.value), invertY: inv.checked, showFps: showFps.checked, quality: parseQuality(quality.value),
     };
     saveSettings();
   };
-  for (const input of [sens, fov, vol, music, ui, inv, fx]) input.addEventListener('input', update);
+  for (const input of [sens, fov, vol, music, ui, inv, showFps, quality]) input.addEventListener('input', update);
   el('keys-reset').addEventListener('click', () => {
     settings = { ...settings, keys: { ...DEFAULT_BINDINGS } };
     saveSettings();
@@ -119,6 +121,12 @@ function bindSettings(): void {
     settingsPanel.hidden = true;
     menu.hidden = false;
   });
+}
+
+function parseQuality(value: string): Quality {
+  const q = QUALITIES.find((x) => x === value);
+  if (!q) throw new Error(`Graphics setting "${value}" is not one of ${QUALITIES.join(', ')}; the settings page and QUALITIES disagree`);
+  return q;
 }
 
 function openSettings(): void {
