@@ -53,9 +53,12 @@ const ROCKS: Record<Exclude<PropName, 'fern_02'>, RockShape> = {
   namaqualand_boulder_04: { seed: 53, stretch: [1.3, 0.85, 1.1], lumps: 0.28, facets: 0.35 },
 };
 
-/** A rock: an icosphere pushed in and out by noise, its planes sharpened, its base flattened into the ground. */
-function rockGeometry(shape: RockShape): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, 4);
+/**
+ * A rock: an icosphere pushed in and out by noise, its planes sharpened, its base flattened into the ground.
+ * `detail` subdivides the icosphere: the same noise at a lower detail gives the same rock in fewer triangles.
+ */
+function rockGeometry(shape: RockShape, detail: number): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(1, detail);
   const n = noise3(shape.seed);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
@@ -234,9 +237,12 @@ export function sceneModel(name: SceneName, size: number): THREE.Group {
   return fit(SCENES[name](), size);
 }
 
-/** A prop's geometry scaled so its largest extent is `size` metres, standing on y = 0, and its material. */
-export function propPart(name: PropName, size: number): { geometry: THREE.BufferGeometry; material: THREE.Material } {
-  const geometry = name === 'fern_02' ? fernGeometry() : rockGeometry(ROCKS[name]);
+/**
+ * A prop's geometry scaled so its largest extent is `size` metres, standing on y = 0, and its material. Rocks
+ * take a `detail` (icosphere subdivisions, 4 = 500 triangles); the fern has one form.
+ */
+export function propPart(name: PropName, size: number, detail = 4): { geometry: THREE.BufferGeometry; material: THREE.Material } {
+  const geometry = name === 'fern_02' ? fernGeometry() : rockGeometry(ROCKS[name], detail);
   geometry.computeBoundingBox();
   const box = geometry.boundingBox as THREE.Box3;
   const ext = box.getSize(new THREE.Vector3());

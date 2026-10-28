@@ -1,5 +1,6 @@
 // Scene, terrain, sky, day/night, resource nodes (chunked instancing), lairs and points of interest.
 import * as THREE from 'three';
+import { mergeStatic } from './merge';
 import {
   ACID_LEVEL, biomeAt, FROST_LINE, inAcid, TERRAIN_SEGMENTS, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome,
 } from '../sim/terrain';
@@ -28,7 +29,8 @@ import {
 } from './models';
 
 export const DAY_LENGTH = 360;
-const CHUNK = 160;
+/** Saves index depleted nodes in an order that grouped them by kind and 160 m chunk; nodes keep that order. */
+const SAVE_ORDER_CHUNK = 160;
 const DUNGEON_SPAN = DUNGEON_GRID * ROOM_SIZE;
 const LAIR_CLEAR = 16;
 
@@ -43,10 +45,20 @@ export interface ResourceNode {
   hp: number;
   /** World time at which a depleted node regrows; null while standing. */
   respawnAt: number | null;
+  /** The instanced meshes drawing this node now (near or far set of its kind); empty while out of view. */
   meshes: THREE.InstancedMesh[];
-  /** This node's instance index inside each of `meshes`. */
+  /** This node's instance index inside each of `meshes`; -1 while out of view. */
   index: number;
   parts: NodePart[];
+  /** Biome colour for its tinted parts. */
+  tint: THREE.Color;
+}
+
+/** Every node of one kind draws through two sets of instanced meshes: near ones cast shadows, far ones don't. */
+interface NodeLayers {
+  parts: NodePart[];
+  near: THREE.InstancedMesh[];
+  far: THREE.InstancedMesh[];
 }
 
 /** Oriented box collider (POI walls, doors). */
@@ -111,6 +123,10 @@ export class World {
   /** The same sky, small, alone in a scene: the source of image-based lighting and fog colour. */
   private readonly envScene = new THREE.Scene();
   private envTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly envCube = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType });
+  private readonly envCamera = new THREE.CubeCamera(0.1, 500, this.envCube);
+  /** A fog probe read is on its way back from the GPU. */
+  private fogReading = false;
   private pmrem: THREE.PMREMGenerator | null = null;
   private readonly fogProbe = new THREE.WebGLRenderTarget(8, 8, { type: THREE.FloatType });
   private readonly fogCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
@@ -132,6 +148,13 @@ export class World {
   private readonly depleted = new Set<ResourceNode>();
   private readonly shaking = new Map<ResourceNode, number>();
   private readonly hiddenMeshes: THREE.InstancedMesh[] = [];
+  private readonly nodeLayers = new Map<NodeKind, NodeLayers>();
+  /** Nodes in the instanced meshes now. */
+  private drawnNodes: ResourceNode[] = [];
+  /** Where the drawn set was chosen; it is chosen again once the focus moves further than NODE_RECULL. */
+  private readonly culledAt = new THREE.Vector2(Infinity, Infinity);
+  /** Nodes further than this from the focus aren't drawn (metres). */
+  viewDistance = 320;
   private resonating = false;
   private readonly boxes: BoxCollider[] = [];
   private readonly circles: CircleCollider[] = [];
@@ -142,6 +165,8 @@ export class World {
   /** One texel per chunk: 255 where a patch replaces the base mesh. */
   private readonly patchMask = new THREE.DataTexture(new Uint8Array(CHUNKS * CHUNKS), CHUNKS, CHUNKS, THREE.RedFormat);
   private readonly patchMaterial: THREE.MeshStandardMaterial;
+  /** The whole-world terrain's material (edited chunks draw with patchMaterial). */
+  private readonly terrainMaterial: THREE.MeshStandardMaterial;
   private readonly patches = new Map<number, THREE.Mesh>();
 
   constructor(readonly seed: number) {
@@ -184,16 +209,20 @@ export class World {
     this.scene.add(this.heavens.root);
     this.patchMask.needsUpdate = true;
     this.patchMaterial = terrainMaterial(this.patchMask, false);
+    this.terrainMaterial = terrainMaterial(this.patchMask, true);
     this.terrainBase = this.sampleTerrain();
     this.scene.add(this.makeTerrain());
     this.scene.add(this.makeVoidWall());
-    this.scene.add(makeCrashPod());
+    const pod = makeCrashPod();
+    mergeStatic(pod);
+    this.scene.add(pod);
 
     const beacons: Partial<Record<BossId, THREE.Mesh>> = {};
     for (const b of BOSS_IDS) {
       const altar = makeAltar(BOSS_INK[b]);
       const p = this.lairs[b];
       altar.root.position.set(p.x, this.height(p.x, p.z), p.z);
+      mergeStatic(altar.root, new Set([altar.beam]));
       this.scene.add(altar.root);
       beacons[b] = altar.beam;
       altar.beam.visible = false;
@@ -276,30 +305,35 @@ export class World {
    */
   updateEnvironment(renderer: THREE.WebGLRenderer): void {
     if (this.inside) return;
+    // A small cube is plenty for sky light and blurry reflections; PMREM's own 256 px cube cost far more.
+    this.envCamera.update(renderer, this.envScene);
     this.pmrem ??= new THREE.PMREMGenerator(renderer);
-    const next = this.pmrem.fromScene(this.envScene, 0, 0.1, 500);
-    this.envTarget?.dispose();
-    this.envTarget = next;
-    this.scene.environment = next.texture;
+    this.envTarget = this.pmrem.fromCubemap(this.envCube.texture, this.envTarget);
+    this.scene.environment = this.envTarget.texture;
     // Fog takes the colour of the horizon opposite the sun, so distant land melts into the sky.
+    if (this.fogReading) return;
     this.fogCamera.position.set(0, 0, 0);
     this.fogCamera.lookAt(-this.sunDir.x, 0.08, -this.sunDir.z);
     renderer.setRenderTarget(this.fogProbe);
     renderer.render(this.envScene, this.fogCamera);
     renderer.setRenderTarget(null);
+    // Read back without waiting: a blocking float read stalled a frame for half a second on integrated graphics.
+    this.fogReading = true;
     const px = new Float32Array(8 * 8 * 4);
-    renderer.readRenderTargetPixels(this.fogProbe, 0, 0, 8, 8, px);
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    for (let i = 0; i < 64; i++) {
-      r += px[i * 4];
-      g += px[i * 4 + 1];
-      b += px[i * 4 + 2];
-    }
-    // The sky renders in absolute radiance; scale it into the scene's exposure range.
-    const k = 0.55 / 64;
-    this.fog.color.setRGB(Math.min(1, r * k), Math.min(1, g * k), Math.min(1, b * k));
+    void renderer.readRenderTargetPixelsAsync(this.fogProbe, 0, 0, 8, 8, px).then(() => {
+      this.fogReading = false;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (let i = 0; i < 64; i++) {
+        r += px[i * 4];
+        g += px[i * 4 + 1];
+        b += px[i * 4 + 2];
+      }
+      // The sky renders in absolute radiance; scale it into the scene's exposure range.
+      const k = 0.55 / 64;
+      this.fog.color.setRGB(Math.min(1, r * k), Math.min(1, g * k), Math.min(1, b * k));
+    });
   }
 
   /** Ease the air toward what this biome, hour and weather call for. */
@@ -418,6 +452,7 @@ export class World {
     this.sun.position.set(focus.x + Math.sin(phase) * (night ? -60 : 60), focus.y + Math.max(Math.abs(elevation), 0.15) * 80, focus.z + 30);
     this.sun.target.position.copy(focus);
 
+    this.cullScenery(focus);
     for (const node of this.depleted) {
       if (node.respawnAt !== null && time >= node.respawnAt) {
         node.respawnAt = null;
@@ -499,7 +534,7 @@ export class World {
    */
   nodeCopy(node: ResourceNode): { obj: THREE.Group; color: THREE.Color; height: number; dispose: () => void } {
     const obj = new THREE.Group();
-    const tint = new THREE.Color(ROCK_TINT[this.biome(node.x, node.z)]);
+    const tint = node.tint;
     const cloned: THREE.Material[] = [];
     for (const part of node.parts) {
       let material = part.material;
@@ -535,6 +570,7 @@ export class World {
   }
 
   private writeNode(node: ResourceNode, wobble: number): void {
+    if (node.index < 0) return;
     const gone = node.respawnAt !== null;
     const s = gone ? 0 : 0.7 + node.size * 0.6;
     const base = new THREE.Matrix4().compose(
@@ -555,23 +591,17 @@ export class World {
     const spawns = generateNodes(this.seed, blocked);
     for (const d of this.dungeons) for (const room of d.layout.rooms) for (const s of salvageSpots(d.origin, room)) spawns.push({ kind: 'salvage', x: s.x, z: s.z, scale: 0.5, rot: 0 });
 
-    // Bucket by chunk and kind so each bucket becomes one InstancedMesh per part (frustum-culled per chunk).
-    const buckets = new Map<string, typeof spawns>();
-    for (const s of spawns) {
-      const key = `${s.kind}:${Math.floor(s.x / CHUNK)}:${Math.floor(s.z / CHUNK)}`;
-      let list = buckets.get(key);
-      if (!list) buckets.set(key, (list = []));
-      list.push(s);
-    }
-    const partsByKind = new Map<NodeKind, NodePart[]>();
-    for (const [key, list] of buckets) {
-      const kind = key.split(':')[0] as NodeKind;
-      let parts = partsByKind.get(kind);
-      if (!parts) partsByKind.set(kind, (parts = nodeParts(kind)));
-      const meshes = parts.map((pt) => {
-        const m = new THREE.InstancedMesh(pt.geometry, pt.material, list.length);
-        m.castShadow = true;
+    const counts = new Map<NodeKind, number>();
+    for (const sp of spawns) counts.set(sp.kind, (counts.get(sp.kind) ?? 0) + 1);
+    for (const [kind, count] of counts) {
+      const parts = nodeParts(kind);
+      const layer = (near: boolean) => parts.map((pt) => {
+        const m = new THREE.InstancedMesh(near ? pt.geometry : pt.farGeometry ?? pt.geometry, pt.material, count);
+        m.count = 0;
+        m.castShadow = near;
         m.receiveShadow = true;
+        // The drawn set is a disc around the focus, which the camera always looks into.
+        m.frustumCulled = false;
         this.scene.add(m);
         if (NODE_DEFS[kind].hidden) {
           m.visible = false;
@@ -579,27 +609,94 @@ export class World {
         }
         return m;
       });
-      const tint = new THREE.Color();
-      list.forEach((s, index) => {
-        const def = NODE_DEFS[s.kind];
-        const node: ResourceNode = {
-          kind: s.kind, def, x: s.x, z: s.z, y: this.height(s.x, s.z), size: s.scale, rot: s.rot, hp: def.hp,
-          respawnAt: null, meshes, index, parts: parts as NodePart[],
-        };
-        this.nodes.push(node);
-        const cell = Math.floor(s.x / 16) * 1000 + Math.floor(s.z / 16);
-        let bucket = this.grid.get(cell);
-        if (!bucket) this.grid.set(cell, (bucket = []));
-        bucket.push(node);
-        this.writeNode(node, 0);
-        tint.setHex(ROCK_TINT[this.biome(s.x, s.z)]);
-        meshes.forEach((m, i) => m.setColorAt(index, (parts as NodePart[])[i].tinted ? tint : WHITE));
-      });
-      for (const m of meshes) {
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.computeBoundingSphere();
+      this.nodeLayers.set(kind, { parts, near: layer(true), far: layer(false) });
+    }
+    const buckets = new Map<string, typeof spawns>();
+    for (const sp of spawns) {
+      const key = `${sp.kind}:${Math.floor(sp.x / SAVE_ORDER_CHUNK)}:${Math.floor(sp.z / SAVE_ORDER_CHUNK)}`;
+      let list = buckets.get(key);
+      if (!list) buckets.set(key, (list = []));
+      list.push(sp);
+    }
+    for (const sp of [...buckets.values()].flat()) {
+      const def = NODE_DEFS[sp.kind];
+      const node: ResourceNode = {
+        kind: sp.kind, def, x: sp.x, z: sp.z, y: this.height(sp.x, sp.z), size: sp.scale, rot: sp.rot, hp: def.hp,
+        respawnAt: null, meshes: [], index: -1, parts: (this.nodeLayers.get(sp.kind) as NodeLayers).parts,
+        tint: new THREE.Color(ROCK_TINT[this.biome(sp.x, sp.z)]),
+      };
+      this.nodes.push(node);
+      const cell = Math.floor(sp.x / 16) * 1000 + Math.floor(sp.z / 16);
+      let bucket = this.grid.get(cell);
+      if (!bucket) this.grid.set(cell, (bucket = []));
+      bucket.push(node);
+    }
+  }
+
+  /**
+   * Show the set pieces within `viewDistance` of `focus` and put the nodes within it into the instanced meshes,
+   * those within NODE_SHADOW_REACH into the shadow-casting set. Cheap enough for every NODE_RECULL metres moved.
+   */
+  private cullScenery(focus: THREE.Vector3): void {
+    if (Math.hypot(focus.x - this.culledAt.x, focus.z - this.culledAt.y) < NODE_RECULL) return;
+    this.culledAt.set(focus.x, focus.z);
+    // Set pieces past the view distance go too; a destroyed nest stays gone.
+    for (const rt of this.pois) {
+      rt.root.visible = Math.hypot(rt.poi.x - focus.x, rt.poi.z - focus.z) < this.viewDistance && !(rt.poi.kind === 'nest' && rt.nestHp <= 0);
+    }
+    for (const n of this.drawnNodes) {
+      n.meshes = [];
+      n.index = -1;
+    }
+    for (const l of this.nodeLayers.values()) for (const m of [...l.near, ...l.far]) m.count = 0;
+    const drawn: ResourceNode[] = [];
+    const r = this.viewDistance;
+    for (let cx = Math.floor((focus.x - r) / 16); cx <= Math.floor((focus.x + r) / 16); cx++) {
+      for (let cz = Math.floor((focus.z - r) / 16); cz <= Math.floor((focus.z + r) / 16); cz++) {
+        for (const n of this.grid.get(cx * 1000 + cz) ?? []) {
+          const d = Math.hypot(n.x - focus.x, n.z - focus.z);
+          if (d > r) continue;
+          const layers = this.nodeLayers.get(n.kind) as NodeLayers;
+          n.meshes = d < NODE_SHADOW_REACH ? layers.near : layers.far;
+          n.index = n.meshes[0].count;
+          n.meshes.forEach((m, i) => {
+            m.count++;
+            m.setColorAt(n.index, n.parts[i].tinted ? n.tint : WHITE);
+          });
+          this.writeNode(n, 0);
+          drawn.push(n);
+        }
       }
     }
+    for (const l of this.nodeLayers.values()) for (const m of [...l.near, ...l.far]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    this.drawnNodes = drawn;
+  }
+
+  /**
+   * Terrain texture tiles per layer (a quality setting): 2 mixes a rotated far tile in to hide repetition,
+   * 1 halves the terrain's texture reads for weak GPUs.
+   */
+  setTerrainTiles(tiles: 1 | 2): void {
+    for (const m of [this.terrainMaterial, this.patchMaterial]) {
+      m.defines = tiles === 1 ? { TERRAIN_ONE_TILE: '' } : {};
+      m.needsUpdate = true;
+    }
+  }
+
+  /** Sun shadows at `size`² texels, or none (a quality setting). */
+  setShadowMap(size: number | null): void {
+    this.sun.castShadow = size !== null;
+    if (size === null || this.sun.shadow.mapSize.x === size) return;
+    this.sun.shadow.mapSize.set(size, size);
+    // The renderer makes a new map at the new size when the old one is gone.
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+
+  /** Draw nodes out to `metres` from the focus (a quality setting). */
+  setViewDistance(metres: number): void {
+    this.viewDistance = metres;
+    this.culledAt.set(Infinity, Infinity);
   }
 
   // ---------- collision ----------
@@ -775,6 +872,7 @@ export class World {
         break;
       }
     }
+    mergeStatic(root, new Set([rt.crate, rt.door].filter((o): o is THREE.Object3D => o !== null)));
     this.pois.push(rt);
   }
 
@@ -831,7 +929,7 @@ export class World {
     geo.setAttribute('acid', new THREE.BufferAttribute(t.acid, 1));
     geo.setAttribute('paved', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, terrainMaterial(this.patchMask, true));
+    const m = new THREE.Mesh(geo, this.terrainMaterial);
     m.receiveShadow = true;
     return m;
   }
@@ -1004,6 +1102,10 @@ export class World {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** Nodes this close to the focus cast shadows; the sun's shadow map covers about ±45 m around it. */
+const NODE_SHADOW_REACH = 60;
+/** How far the focus moves before the drawn nodes are chosen again (metres). */
+const NODE_RECULL = 8;
 /** Within this distance of void crystal, gravity drops to LOW_GRAVITY of normal. */
 const LOW_GRAVITY_RADIUS = 22;
 const LOW_GRAVITY = 0.45;
@@ -1106,6 +1208,9 @@ float tNoise( vec2 p ) {
 // Near tile and a rotated far tile, mixed by low-frequency noise: kills visible repetition.
 vec4 tLayer( sampler2DArray tex, float layer, vec2 uv, float m ) {
   vec4 a = texture( tex, vec3( uv, layer ) );
+  #ifdef TERRAIN_ONE_TILE
+    return a;
+  #endif
   vec2 r = mat2( 0.8, -0.6, 0.6, 0.8 ) * uv * 0.37 + vec2( 0.31, 0.17 );
   vec4 b = texture( tex, vec3( r, layer ) );
   return mix( a, b, m );
