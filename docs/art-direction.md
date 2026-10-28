@@ -1,6 +1,6 @@
 # Art direction: grounded alien survival
 
-Voidheim aims for readable, grounded survival on an alien moon: real-looking ground, soft sky light, hazy distance,
+Outhold aims for readable, grounded survival on an alien moon: real-looking ground, soft sky light, hazy distance,
 animated creatures, and props that sit in the world rather than float on it. The alien part comes from tint
 and shape (violet forests, giant fungi, glowing ores), not from cartoon colours.
 

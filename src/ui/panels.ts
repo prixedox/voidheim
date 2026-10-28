@@ -4,8 +4,10 @@ import { count, formatCost, ITEMS, type Inventory, type Item } from '../sim/item
 import { GEAR, maxDurability, scaledArmor, scaledBlock, scaledDamage, SLOTS, totalDamage, type GearInstance, type Slot } from '../sim/gear';
 import { armorSet, isEquipped, SET_BONUS, SUIT_MODULES, type Progress } from '../sim/progress';
 import {
-  BRANCH_NAMES, recipeUnlocked, researchProblem, specimenValue, TECH_IDS, TECH_NODES, type Branch, type TechId,
+  BRANCH_NAMES, creatureTier, habitatText, hasInsight, INSIGHT_IDS, INSIGHTS, KNOWLEDGE_NAMES, knowledgeOf, OBSERVED, recipeUnlocked, researchProblem, resistText,
+  scanKey, specimenValue, TECH_IDS, TECH_NODES, threatOf, WEAK_POINT_MULT, type Branch, type Research, type TechId,
 } from '../sim/research';
+import { CREATURES, type CreatureKind } from '../sim/creatures';
 import type { BossId } from '../sim/bosses';
 import { PIECES } from '../sim/build';
 import { RECIPES, STATION_NAMES, gearRecipe, upgradeCost, upgradeLevel, type StationKind, type StationLevels } from '../sim/recipes';
@@ -21,7 +23,7 @@ import {
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
 
-export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'trader' | 'research' | 'travel' | 'ending';
+export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'journal' | 'trader' | 'research' | 'travel' | 'ending';
 export type CraftTab = 'craft' | 'upgrade' | 'repair' | 'queue';
 
 export interface PanelActions {
@@ -429,6 +431,40 @@ export class Panels {
       const n = count(inv, item);
       this.body.append(row(`${ITEMS[item].name} ×${n} <small class="hint">${price} chips each</small>`, button('Sell all', () => a.sell(item), n === 0)));
     }
+  }
+
+  // ---------- field journal ----------
+
+  journal(r: Research): void {
+    const kinds = (Object.keys(CREATURES) as CreatureKind[]).sort((a, b) => creatureTier(a) - creatureTier(b));
+    const known = kinds.filter((k) => knowledgeOf(r, k) > 0);
+    this.show('journal', `Field journal — ${known.length} of ${kinds.length} lifeforms`, 'J or Esc to close · scan with the visor, bring creatures down, analyse specimens at a Survey Lab');
+    this.body.append(heading('Insights'));
+    for (const id of INSIGHT_IDS) {
+      const def = INSIGHTS[id];
+      this.body.append(row(hasInsight(r, id) ? `◆ <b>${def.answer}</b>` : `◇ ${def.question} <small class="hint">${def.how}</small>`));
+    }
+    this.body.append(heading('Lifeforms'));
+    for (const k of known) {
+      const def = CREATURES[k];
+      const level = knowledgeOf(r, k);
+      const lines = [`threat ${threatOf(k).toLowerCase()}`];
+      if (level === 1) lines.push(`scanned ${r.seen[scanKey({ kind: 'creature', creature: k })]}/${OBSERVED}: scan it again or bring one down to observe it`);
+      if (level >= 2) {
+        const resist = resistText(k);
+        if (resist) lines.push(resist);
+        lines.push(habitatText(k), `weak point: its back, or while staggered (+${Math.round((WEAK_POINT_MULT - 1) * 100)} %)`);
+      }
+      if (level === 3) {
+        lines.push(`drops ${def.drops.map((d) => ITEMS[d.item].name).join(', ')}`);
+        if (def.tame) lines.push(`tames with ${ITEMS[def.tame.food].name}`);
+      } else if (level === 2) {
+        lines.push('analyse a specimen at a Survey Lab to study it');
+      }
+      this.body.append(row(`<b>${def.name}</b> <small class="hint">${KNOWLEDGE_NAMES[level]}</small><br><small class="hint">${lines.join(' · ')}</small>`));
+    }
+    const unknown = kinds.length - known.length;
+    if (unknown > 0) this.body.append(row(`<span class="hint">${unknown} lifeforms not yet identified.</span>`));
   }
 
   // ---------- skills ----------

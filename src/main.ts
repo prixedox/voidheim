@@ -2,11 +2,17 @@ import './style.css';
 import { Game, SAVE_SLOTS, el, newSave, saveKey } from './game/game';
 import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
-import { parseSave, type SaveData, type Stats } from './sim/save';
+import { parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
 import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, rebind, type Action, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
 
-const SETTINGS_KEY = 'voidheim.settings.v1';
+const SETTINGS_KEY = 'outhold.settings.v1';
+
+// The game was called Voidheim until 4.7; move its settings and worlds to the new keys.
+renameKeys(localStorage, [
+  ['voidheim.settings.v1', SETTINGS_KEY],
+  ...Array.from({ length: SAVE_SLOTS }, (_, i) => [saveKey(i + 1).replace(/^outhold\./, 'voidheim.'), saveKey(i + 1)] as const),
+]);
 
 // ---------- boot / menus ----------
 

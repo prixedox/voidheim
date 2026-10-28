@@ -84,6 +84,7 @@ These come up again and again in Valheim community threads and reviews. We drop 
 
 1. **Name.** "Voidheim" ends in the Norse *-heim*. My suggestion is to rename it: *Voidfall*, *Driftline* or
    *Outpost Zero*. Or keep it as is. This changes nothing in the gameplay.
+   Decided after 4.7: the game is now called **Outhold**.
 2. **Save reset.** Phases 2 and 3 change progression enough that existing worlds can't be migrated cleanly.
    - Option A, which I recommend: phase 1 keeps saves; at phase 2, a new world, but the character and
      inventory carry over.

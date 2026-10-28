@@ -1,4 +1,4 @@
-# VOIDHEIM
+# OUTHOLD
 
 Survival on an alien moon of a ringed gas giant, in the browser (Three.js + TypeScript).
 
@@ -32,6 +32,7 @@ RB heavy, d-pad build / medkit / grapple / next gear, Start pauses).
 | Interact, pick up, craft, loot, feed, ride | E |
 | Inventory & equipment | Tab |
 | Skills | K |
+| Field journal: what you know about each lifeform | J |
 | Map (click to pin, right-click to unpin) | M |
 | Medkit | Q |
 | Build mode | B, then wheel piece, Z/C category, R rotate, LMB place, X dismantle, V repair |
@@ -61,8 +62,15 @@ a sky beacon; it shows itself when you come within 45 m, and a kill uploads its 
 - **Survey data**: scan with the visor (C) — every new kind of creature, resource and site pays once.
   Analyse specimens (creature drops, and relics like ancient spores, fossil bones, wyrm eggs and shard totems)
   at a **Survey Lab** for more; an Apex sample pays a lot.
+- **Creature knowledge**: every lifeform starts unknown. A first scan identifies it (name, threat, health in
+  the visor readout). Three scans or a kill observe it: its resistances, where and when it roams, and its weak
+  point, where your hits do +20 % (from behind, or while it's staggered). Analysing its specimen at a Survey
+  Lab studies it: drops and taming food. The **field journal** (J) keeps it all.
 - **Tech tree**: 49 nodes on four branches (weapons, suit, habitat, industry). Every recipe but meals and every
   build piece is unlocked by research at a powered Survey Lab; tier N nodes need the tier N−1 Apex's sample.
+  Six nodes also ask for an **insight**, something you understood first: scan stannite (Alloys), witness a
+  solar flare (Radiation Shielding), observe a toxin creature (Filter Mask), observe six lifeforms (Deep
+  Scanner), spend a night in the Frost Peaks (Thermal Suit), scan a void crystal (Crystal Forge).
 - **Suit modules** (fitted at a fabricator once researched): Jetpack (hold Space in the air), Grapple (R, up
   to 20 m), Deep Scanner (twice the range; finds an Apex through hills), Servo Joints (faster sprint, higher
   jump). Both the jetpack and the grapple run on the suit cell, which recharges, twice as fast in a habitat.

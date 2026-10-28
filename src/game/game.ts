@@ -28,7 +28,11 @@ import { eat, foodBonus, isFood, stepFoods, type ActiveFood } from '../sim/food'
 import { incomingDamage, PARRY_WINDOW, scaleDamage } from '../sim/combat';
 import { dropOnDeath, type DeathCache } from '../sim/death';
 import { APEX_WAKE, BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
-import { analyse, apexSample, research, TECH_NODES, type Branch } from '../sim/research';
+import {
+  analyse, apexSample, gainInsight, habitatText, hasInsight, INSIGHT_IDS, INSIGHTS, knowledgeOf, KNOWLEDGE_NAMES, observeKill, OBSERVED,
+  research, resistText, scanKey, specimenCreature, TECH_NODES, threatOf, UNKNOWN_LIFEFORM, WEAK_POINT_MULT, type Branch, type InsightId, type Research,
+} from '../sim/research';
+import { CREATURES, type CreatureKind } from '../sim/creatures';
 import { decodeExplored, encodeExplored, markExplored } from '../sim/explore';
 import { ACTION_IDS, type Action, type Settings } from '../sim/settings';
 import { damageMultiplier, raiseSkill, staminaMultiplier, type SkillId, type Skills, SKILLS } from '../sim/skills';
@@ -56,12 +60,11 @@ import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../s
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 
-/** Key kept from v0.1 so prototype saves are migrated in place. */
-/** Save slots in localStorage; slot 1 keeps the original key so older saves stay where they were. */
+/** Save slots in localStorage; slot 1 has no suffix because it predates the other slots. */
 export const SAVE_SLOTS = 3;
 export function saveKey(slot: number): string {
   if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOTS) throw new Error(`No save slot ${slot}`);
-  return slot === 1 ? 'voidheim.save.v1' : `voidheim.save.v1.slot${slot}`;
+  return slot === 1 ? 'outhold.save.v1' : `outhold.save.v1.slot${slot}`;
 }
 const WALK_SPEED = 5;
 const SPRINT_SPEED = 8.5;
@@ -80,6 +83,10 @@ const POD_PAD_RADIUS = 7;
 /** Seconds between sky-lighting refreshes (environment map + fog colour). */
 const ENV_REFRESH_SECONDS = 2;
 const MINIBOSS_BAR_RANGE = 16;
+/** The visor reads out the nearest creature this close to the middle of your view. */
+const TARGET_RANGE = 25;
+const TARGET_CONE = 0.25;
+const CREATURE_KINDS = Object.keys(CREATURES) as CreatureKind[];
 const HEAVY_COOLDOWN = 1.0;
 const BACKSTAB_MULT = 3;
 const CAPE_TINT: Partial<Record<string, number>> = { hide_cape: 0xa07a58, spore_cape: 0x8a4f88, pelt_cape: 0xe8eef6, shard_cape: 0x9a62c8, thermal_cloak: P.ice };
@@ -730,9 +737,11 @@ export class Game {
     if (wading) this.hint('acid', 'Acid! Wading burns and poisons you. A Filter Mask (Fabricator L3) keeps the fumes out; a Rover hovers over it.');
     const room = this.base.pressurisedRoomAt(this.pos.x, this.pos.y, this.pos.z);
     const shielded = room !== null && this.base.shielded(room);
+    if (this.director.flare && outdoors) this.gainInsight('flare');
     if (this.director.flare && outdoors && !shielded) this.hint('flare', 'Radiation! Get underground, or inside a pressurised habitat with a powered Radiation Shield.');
     const warm = hasEffect(this.progress, 'thermal') || (this.timed.frost_ward ?? 0) > 0 || room !== null || this.base.warmHeaterNear(this.pos.x, this.pos.z) !== null;
     const night = this.world.isNight(this.time);
+    if (biome === 'frost' && night && outdoors) this.gainInsight('frost_night');
     this.activeStatuses = derived({
       frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, pressurised: room !== null,
       encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
@@ -873,6 +882,7 @@ export class Game {
     // A miniboss's bar shows only once you are in its room, not from the other end of the dungeon.
     const shown = boss && (boss.boss !== null || Math.hypot(boss.x - this.pos.x, boss.z - this.pos.z) < MINIBOSS_BAR_RANGE) ? boss : null;
     this.hud.setBoss(shown ? { name: shown.def.name, hp: shown.hp, max: shown.maxHp } : null);
+    this.hud.setTarget(this.targetReadout());
 
     const night = this.world.isNight(this.time) ? ' · NIGHT' : '';
     const site = this.world.siteAt(this.pos.x, this.pos.z);
@@ -1139,7 +1149,7 @@ export class Game {
       this.hud.message('Backstab!');
       this.train('sneak', 2);
     }
-    const r = this.enemies.damage(e, dmg, this.pos, stagger);
+    const r = this.hitCreature(e, dmg, this.pos, stagger);
     this.play(r.dealt <= 0 ? 'block' : 'hit');
     if (r.dealt > 0) this.bleed(e, backstab ? 12 : 5);
     if (r.dealt <= 0 && e.flying) this.hud.message('Out of reach — shoot it with bolts!');
@@ -1180,7 +1190,7 @@ export class Game {
     this.play('shoot');
     this.wearGear(g.uid, 1);
     this.enemies.fire('plasma', from, dir, 60, dmg, (e) => {
-      const r = this.enemies.damage(e, dmg, from, 1);
+      const r = this.hitCreature(e, dmg, from, 1);
       this.play('hit');
       this.fx.chips(new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.6, e.z), new THREE.Color(0.4, 1, 0.85), 6, { power: 3, size: 0.05 });
       if (r.dealt > 0) this.train('ranged', 1);
@@ -1192,7 +1202,7 @@ export class Game {
       const a = new THREE.Vector3(e.x, e.obj.position.y + e.def.height * 0.6, e.z);
       const b = new THREE.Vector3(next.x, next.obj.position.y + next.def.height * 0.6, next.z);
       this.fx.beam(a, b, 0xb98cff, 0.25);
-      const jr = this.enemies.damage(next, scaleDamage(dmg, 0.5), a, 1);
+      const jr = this.hitCreature(next, scaleDamage(dmg, 0.5), a, 1);
       if (jr.drops) this.onKill(next, jr.drops);
     });
   }
@@ -1255,7 +1265,7 @@ export class Game {
       }
     } else {
       end = from.clone().addScaledVector(dir, hitT);
-      const r = this.enemies.damage(hit, dmg, from, 0);
+      const r = this.hitCreature(hit, dmg, from, 0);
       if (Math.random() < slice * 15) this.fx.chips(end, new THREE.Color(1, 0.6, 0.3), 2, { power: 2, size: 0.04 });
       if (r.drops) {
         this.onKill(hit, r.drops);
@@ -1287,7 +1297,7 @@ export class Game {
     const bonus = ammo === 'ironite_bolt' ? 14 : 0;
     const dmg = scaleDamage({ ...scaledDamage(def, g.quality), pierce: (scaledDamage(def, g.quality).pierce ?? 0) + bonus }, damageMultiplier(this.skills, 'ranged'));
     this.enemies.fire('bolt', from, dir, 55, dmg, (e) => {
-      const r = this.enemies.damage(e, dmg, from, 0);
+      const r = this.hitCreature(e, dmg, from, 0);
       this.play('hit');
       if (r.dealt > 0) this.bleed(e, 4);
       if (r.dealt > 0) this.train('ranged', 1);
@@ -1345,8 +1355,68 @@ export class Game {
     }
   }
 
+  /** Your hits land harder on an observed creature's weak point: its back, or while it's staggered. */
+  private hitCreature(e: Enemy, dmg: Damage, from: THREE.Vector3, stagger: number): ReturnType<Enemies['damage']> {
+    const behind = Math.cos(Math.atan2(from.x - e.x, from.z - e.z) - e.obj.rotation.y) < 0;
+    const weak = knowledgeOf(this.progress.research, e.kind) >= 2 && (behind || e.staggered > 0);
+    return this.enemies.damage(e, weak ? scaleDamage(dmg, WEAK_POINT_MULT) : dmg, from, stagger);
+  }
+
+  /** Take new research, and tell the player what they now understand: creatures observed, insights reached. */
+  learn(next: Research): void {
+    const before = this.progress.research;
+    this.progress = { ...this.progress, research: next };
+    for (const k of CREATURE_KINDS) {
+      if (knowledgeOf(before, k) < 2 && knowledgeOf(next, k) === 2) {
+        this.hud.message(`Observed: ${CREATURES[k].name}. Its weak point is open to you: hit its back, or hit it while it's staggered.`);
+        this.hint('observed', 'Observed creatures take +20 % damage on their weak point: from behind, or while staggered. Your field journal (J) keeps what you learn.');
+      }
+    }
+    for (const id of INSIGHT_IDS) {
+      if (hasInsight(before, id) || !hasInsight(next, id)) continue;
+      this.hud.message(`Insight: ${INSIGHTS[id].answer}`);
+      this.play('levelup');
+    }
+  }
+
+  private gainInsight(id: InsightId): void {
+    const r = gainInsight(this.progress.research, id);
+    if (r) this.learn(r);
+  }
+
+  /** What the visor shows about the creature in your sights; more the better you know it. */
+  private targetReadout(): Parameters<Hud['setTarget']>[0] {
+    const yaw = this.camYaw + Math.PI;
+    let e: Enemy | null = null;
+    let nearest = TARGET_RANGE;
+    for (const o of this.enemies.list) {
+      if (o.tamed || o.boss) continue;
+      const dx = o.x - this.pos.x;
+      const dz = o.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      const a = Math.atan2(dx, dz) - yaw;
+      if (d >= nearest || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > TARGET_CONE) continue;
+      e = o;
+      nearest = d;
+    }
+    if (!e) return null;
+    const r = this.progress.research;
+    const level = knowledgeOf(r, e.kind);
+    if (level === 0) return { name: UNKNOWN_LIFEFORM, tag: KNOWLEDGE_NAMES[0], hp: null, max: e.maxHp, info: 'Scan it with the visor to identify it.' };
+    const tag = `${KNOWLEDGE_NAMES[level]} · threat ${threatOf(e.kind).toLowerCase()}`;
+    if (level === 1) {
+      const scans = r.seen[scanKey({ kind: 'creature', creature: e.kind })] ?? 0;
+      return { name: e.def.name, tag, hp: e.hp, max: e.maxHp, info: `Scanned ${scans}/${OBSERVED}. Scan it again or bring one down to learn its weak point.` };
+    }
+    const info = [resistText(e.kind), habitatText(e.kind), 'weak point: its back, or while staggered'].filter((t) => t !== null).join(' · ');
+    return { name: e.def.name, tag, hp: e.hp, max: e.maxHp, info };
+  }
+
   onKill(e: Enemy, drops: [Item, number][]): void {
     this.stats.kills++;
+    const seen = observeKill(this.progress.research, e.kind);
+    if (seen.gained > 0) this.hud.message(`Identified: ${e.def.name}. +${seen.gained} survey data.`);
+    this.learn(seen.research);
     for (const [item, qty] of drops) this.gain(item, qty);
     this.dungeons.onKill(e);
     if (!e.boss) return;
@@ -1400,7 +1470,7 @@ export class Game {
     if (r.outcome === 'dodged') return;
     this.vitals = { ...this.vitals, health: Math.max(0, this.vitals.health - r.damage), stamina: Math.max(0, this.vitals.stamina - r.staminaCost) };
     if (r.damage > 0 && this.vitals.health > 0) this.avatar.animator.play(Math.random() < 0.5 ? 'hit' : 'hit_2');
-    this.lastHitBy = by;
+    this.lastHitBy = attacker && knowledgeOf(this.progress.research, attacker.kind) === 0 ? 'an unknown lifeform' : by;
     if (r.outcome === 'parried') {
       this.play('parry');
       this.train('blocking', 2);
@@ -1645,9 +1715,12 @@ export class Game {
       },
       analyse: (item) => {
         const r = analyse(this.progress.research, this.progress.inventory, item);
-        this.progress = { ...this.progress, research: r.research, inventory: pay(this.progress.inventory, { [item]: 1 }) };
+        const kind = specimenCreature(item);
+        const fresh = kind !== null && knowledgeOf(this.progress.research, kind) < 3;
+        this.learn(r.research);
+        this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { [item]: 1 }) };
         this.play('craft');
-        this.hud.message(`${itemName(item)} analysed: +${r.gained} data.`);
+        this.hud.message(`${itemName(item)} analysed: +${r.gained} data.${fresh ? ` The ${CREATURES[kind].name} is studied: its full entry is in your journal.` : ''}`);
         this.openResearch();
       },
       setResearchTab: (b) => {
@@ -1927,6 +2000,11 @@ export class Game {
     if (action === 'skills') {
       if (this.panels.kind === 'skills') return this.closePanels();
       this.panels.skills(this.skills);
+      return this.releasePointer();
+    }
+    if (action === 'journal') {
+      if (this.panels.kind === 'journal') return this.closePanels();
+      this.panels.journal(this.progress.research);
       return this.releasePointer();
     }
     if (action === 'interact') return this.interactions.interact();

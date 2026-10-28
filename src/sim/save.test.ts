@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSave, SALVAGE_SPOT, SAVE_VERSION } from './save';
+import { parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
 import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
@@ -133,5 +133,14 @@ describe('landing on a new world (saves before v5)', () => {
     expect(s.progress.gear.map((g) => g.id)).toEqual(['multitool', 'mandible_pick']);
     expect(s.caches[0].inventory).toEqual({ ferrite: 2 });
     expect(s.stats.kills).toBe(4);
+  });
+});
+
+describe('renameKeys', () => {
+  it('moves old keys to new ones without overwriting', () => {
+    const m = new Map([['old.a', 'A'], ['old.b', 'B'], ['new.b', 'kept']]);
+    const storage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    renameKeys(storage, [['old.a', 'new.a'], ['old.b', 'new.b'], ['old.c', 'new.c']]);
+    expect(Object.fromEntries(m)).toEqual({ 'new.a': 'A', 'old.b': 'B', 'new.b': 'kept' });
   });
 });

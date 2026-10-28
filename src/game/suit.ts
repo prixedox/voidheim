@@ -2,7 +2,7 @@
 // it sees and turns first sightings into survey data.
 import * as THREE from 'three';
 import { hasModule } from '../sim/progress';
-import { scan, type ScanTarget } from '../sim/research';
+import { scan, scanKey, type ScanTarget } from '../sim/research';
 import { NODE_DEFS } from '../sim/nodes';
 import { POI_NAMES } from '../sim/poi';
 import { inPocket } from '../sim/dungeon';
@@ -222,15 +222,23 @@ export class Suit {
     g.play('portal');
     let gained = 0;
     const fresh: string[] = [];
+    let research = g.progress.research;
+    // A sweep counts each kind once, however many of it are in view.
+    const counted = new Set<string>();
     for (const f of found) {
-      const r = scan(g.progress.research, f.target);
-      if (r.gained > 0) {
-        g.progress = { ...g.progress, research: r.research };
-        gained += r.gained;
-        fresh.push(f.name);
+      const key = scanKey(f.target);
+      if (!counted.has(key)) {
+        counted.add(key);
+        const r = scan(research, f.target);
+        research = r.research;
+        if (r.gained > 0) {
+          gained += r.gained;
+          fresh.push(f.name);
+        }
       }
       this.ping(f.name, f.color, f.at, f.lift);
     }
+    g.learn(research);
     if (gained > 0) g.hud.message(`New: ${fresh.join(', ')}. +${gained} survey data (${g.progress.research.data}).`);
     else if (found.length === 0) g.hud.message('Visor: nothing new in view.');
     g.hint('scan', 'The visor tags what you scan for 30 s. Every new kind of creature, resource or site logs survey data: spend it on research at a Survey Lab.');
