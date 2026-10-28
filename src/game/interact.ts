@@ -398,7 +398,7 @@ export class Interactions {
     const g = this.g;
     const p = g.openStation;
     if (!p || !g.base.pieces.includes(p)) return g.closePanels();
-    const notes = [this.powerNote(p), this.roomNote(p)].filter((n): n is string => n !== null);
+    const notes = [this.powerNote(p), this.roomNote(p), this.reclaimNote(p)].filter((n): n is string => n !== null);
     if (p.state) return g.panels.station(p.state, g.progress.inventory, g.panelActions(), notes);
     const def = PIECES[p.data.kind];
     g.panels.device(def.name, def.description, notes);
@@ -412,6 +412,14 @@ export class Interactions {
     const status = spec.role === 'consumer' ? (p.powered ? '<b class="done">Powered</b> · ' : '<b class="burnt">No power</b> · ') : '';
     const stored = net.capacity > 0 ? `batteries ${Math.round((100 * net.stored) / net.capacity)} %` : 'no battery';
     return `${status}Network: makes ${net.supply.toFixed(1)} kW, feeds ${net.served.toFixed(1)} of ${net.demand.toFixed(1)} kW wanted, ${stored}.`;
+  }
+
+  /** For a Reclaimer: whether it is reclaiming, and if not, why. */
+  private reclaimNote(p: BuiltPiece): string | null {
+    if (p.data.kind !== 'reclaimer') return null;
+    if (this.g.base.reclaiming(p)) return '<b class="done">Reclaiming</b>';
+    if (!p.powered) return '<b class="burnt">Not reclaiming</b>: it needs power.';
+    return '<b class="burnt">Not reclaiming</b>: link it by pylon to the network of an O2 generator inside a sealed room.';
   }
 
   /** For an O2 generator: whether its room holds air, and if not, why. */

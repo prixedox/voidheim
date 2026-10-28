@@ -128,6 +128,7 @@ export const TECH = {
   shelter: n('Shelter', 'habitat', 0, 0, [], [], ['floor', 'wall', 'half_wall', 'window_wall', 'door', 'ramp', 'roof', 'roof_steep', 'beam', 'chest', 'bed', 'grow_plot']),
   life_support_systems: n('Life Support Systems', 'habitat', 0, 0, [], [], ['generator', 'solar_panel', 'battery', 'pylon', 'airlock', 'lamp']),
   biomass_burner: n('Biomass Burner', 'habitat', 0, C[0], ['life_support_systems'], [], ['biomass_burner']),
+  reclamation: n('Reclamation', 'habitat', 0, C[0], ['life_support_systems'], [], ['reclaimer']),
   radiation_shielding: { ...n('Radiation Shielding', 'habitat', 0, C[0], ['life_support_systems'], [], ['shield_emitter']), insight: 'flare' },
   comforts: n('Comforts', 'habitat', 0, C[0], ['shelter'], [], ['table', 'chair', 'rug', 'shelf', 'banner', 'heater']),
   defences: n('Defences', 'habitat', 0, C[0], ['shelter'], [], ['spike_wall', 'timber_stakes']),

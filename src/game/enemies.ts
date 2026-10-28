@@ -10,8 +10,9 @@ import type { Item } from '../sim/items';
 import { APEX_TERRITORY, type BossId } from '../sim/bosses';
 import { totalDamage, type Damage } from '../sim/gear';
 import { resistedDamage, staggerAmount } from '../sim/combat';
+import { spawnCap } from '../sim/reclaim';
 import {
-  BOSS_CREATURE, CREATURES, pickSpawn, rollCreatureDrops, rollStars, SPAWNS, starDamage, starHp,
+  BOSS_CREATURE, CREATURES, pickSpawn, rollCreatureDrops, rollStars, SITE_WILDNESS, SPAWNS, starDamage, starHp,
   type CreatureDef, type CreatureKind,
 } from '../sim/creatures';
 import type { Poi } from '../sim/poi';
@@ -20,6 +21,8 @@ import { disposeAll, makeCloud, makeCreature, makeProjectile, makeStars, makeWar
 import type { World } from './world';
 import type { BuiltPiece } from './base';
 
+/** Raid waves start this far from what they come for. */
+export const RAID_DISTANCE = 34;
 const ATTACK_COOLDOWN = 1.4;
 /** Visible lunge before a normal bite lands — the dodge/block window. */
 const WINDUP = 0.45;
@@ -135,6 +138,10 @@ export interface EnemyContext {
   /** Multiplies the distance creatures notice the player from: 1 normally, much less crouched. */
   stealth: number;
   isBreathable: (x: number, z: number) => boolean;
+  /** Held ground (reclaimed, or the pod's patch): nothing wild spawns there. */
+  isHeld: (x: number, z: number) => boolean;
+  /** 0 on held ground … 1 far from it: sets how strong creatures come. */
+  wildness: (x: number, z: number) => number;
   resolveCollision: (x: number, z: number, radius: number, feetY: number) => { x: number; z: number };
   pieceNear: (x: number, z: number, range: number) => BuiltPiece | null;
   hitPiece: (p: BuiltPiece, damage: number, attacker: Enemy) => void;
@@ -280,13 +287,13 @@ export class Enemies {
     for (const p of [...this.projectiles]) this.removeProjectile(p);
   }
 
-  /** A raid wave converging on a base centre from one direction. */
-  spawnRaid(center: { x: number; z: number }, count: number, roster: CreatureKind[]): void {
+  /** A raid wave converging on a base centre from one direction, starting `distance` metres out. */
+  spawnRaid(center: { x: number; z: number }, count: number, roster: CreatureKind[], distance = RAID_DISTANCE): void {
     const a = Math.random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
       const spread = a + (Math.random() - 0.5) * 0.8;
-      const d = 34 + Math.random() * 6;
-      const e = this.add(roster[i % roster.length], center.x + Math.cos(spread) * d, center.z + Math.sin(spread) * d, null, rollStars(Math.random, true));
+      const d = distance + Math.random() * 6;
+      const e = this.add(roster[i % roster.length], center.x + Math.cos(spread) * d, center.z + Math.sin(spread) * d, null, rollStars(Math.random, true, SITE_WILDNESS));
       e.raidTarget = { ...center };
       e.alert = true;
     }
@@ -411,21 +418,22 @@ export class Enemies {
     const biome = this.world.biome(player.x, player.z);
     const night = this.world.isNight(ctx.time);
     const table = SPAWNS[biome];
-    const cap = table.cap[night ? 1 : 0];
-    const wild = this.list.filter((e) => !e.boss && !e.tamed && e.nestId === null && e.dungeonGuard === null).length;
-    if (wild >= cap || Math.random() < 0.35) return;
+    const cap = spawnCap(table.cap[night ? 1 : 0], ctx.wildness(player.x, player.z));
+    const roaming = this.list.filter((e) => !e.boss && !e.tamed && e.nestId === null && e.dungeonGuard === null).length;
+    if (roaming >= cap || Math.random() < 0.35) return;
     const a = Math.random() * Math.PI * 2;
     const d = 28 + Math.random() * 14;
     const x = player.x + Math.cos(a) * d;
     const z = player.z + Math.sin(a) * d;
-    if (ctx.isBreathable(x, z) || Math.hypot(x, z) > 410) return;
+    if (ctx.isBreathable(x, z) || ctx.isHeld(x, z) || Math.hypot(x, z) > 410) return;
     const kind = pickSpawn(night ? table.night : table.day, Math.random());
     if (!kind) return;
     const def = CREATURES[kind];
     if (def.aquatic !== undefined && !this.world.inAcid(x, z)) return;
     if (def.aquatic === undefined && this.world.inAcid(x, z)) return;
     const n = def.pack ?? 1;
-    for (let i = 0; i < n; i++) this.add(kind, x + (Math.random() - 0.5) * 4, z + (Math.random() - 0.5) * 4, null, rollStars(Math.random, night));
+    const wild = ctx.wildness(x, z);
+    for (let i = 0; i < n; i++) this.add(kind, x + (Math.random() - 0.5) * 4, z + (Math.random() - 0.5) * 4, null, rollStars(Math.random, night, wild));
   }
 
   /** Ruins, vaults and camps get guards when you come near; nests keep breeding sporelings. */
@@ -458,7 +466,7 @@ export class Enemies {
       };
       const key = poi.kind === 'ruin' ? `ruin_${poi.biome}` : poi.kind;
       for (const kind of roster[key] ?? []) {
-        const guard = this.add(kind, poi.x + (Math.random() - 0.5) * 5, poi.z + (Math.random() - 0.5) * 5, null, rollStars(Math.random, this.world.isNight(ctx.time)));
+        const guard = this.add(kind, poi.x + (Math.random() - 0.5) * 5, poi.z + (Math.random() - 0.5) * 5, null, rollStars(Math.random, this.world.isNight(ctx.time), ctx.wildness(poi.x, poi.z)));
         guard.asleep = true;
       }
     }

@@ -117,11 +117,25 @@ The unknown, applied to the world itself.
 
 Size: about 2 days, plus the writing.
 
-### Phase 3: Hold the ground (v5.2), reclamation and regions, new world (save v8)
+### Phase 3: Hold the ground (v5.2), reclamation and regions, new world (save v8) — shipped
+
+Deviations:
+- Held ground comes from each Reclaimer's radius, not from a stored per-cell grid. It needs no extra save
+  data. A destroyed Reclaimer loses its ground at once; an unpowered one shrinks by 12 m a day.
+- A fixed growth of 24 m a day up to 60 m, not 40 to 80 m by power share: a consumer is either powered or not.
+- Fog doesn't thin. Held ground shows as a green tint on the terrain, calm green ground cover, and no
+  crystal shards.
+- No Reclaimer slot on landing beacons. A Reclaimer works anywhere on a network with a pressurised habitat,
+  so an outpost needs a small sealed room, a generator and power.
+- Wildness is measured from the edge of held ground, including the pod's 30 m patch. It sets star chances,
+  and spawn caps from half at the edge to full at 220 m out.
+- Regions are a Voronoi split over a jittered 105 m grid. Sites within 125 m of the crash are plains.
+- Apex dens now sit at least 90 m from the pod, which fixes the Brood Mother waiting at the crash site.
+- As in v4.1, companions, pins and the explored map stay behind on landing.
 
 Holding ground, the visible progress bar. This is the biggest phase.
 
-- [ ] **3.1 Reclamation grid (sim).**
+- [x] **3.1 Reclamation grid (sim).**
   - A grid of 8 m cells, like the fog-of-war grid `explore.ts`. Each cell holds a level from 0 to 1.
   - A new piece, the **Reclaimer**:
     - It draws 3 kW and must be on a network with a pressurised habitat.
@@ -129,28 +143,28 @@ Holding ground, the visible progress bar. This is the biggest phase.
       (40 m to 80 m).
     - Without power, its cells slowly fall back.
   - Pure functions with tests: growth, the cap, decay, and overlapping reclaimers.
-- [ ] **3.2 What held ground does.**
+- [x] **3.2 What held ground does.**
   - **No wild spawns.** `Enemies.spawn` already skips breathable spots; it also skips held cells.
   - **Outdoor O2 drains at half the rate** on held ground. The helmet stays on, so air still matters.
   - **It looks different:** ground cover turns into calmer, greener alien flora (`grass.ts`), fog thins and
     hostile flora dies back.
   - **The map** shows held ground as a tint, and a stat counts what share of the moon you hold.
-- [ ] **3.3 Pushing out costs safety.** A Reclaimer adds noise, so it counts toward swarms. Swarms aim at the
+- [x] **3.3 Pushing out costs safety.** A Reclaimer adds noise, so it counts toward swarms. Swarms aim at the
   edge of held ground, and a destroyed or unpowered Reclaimer loses ground. Expanding becomes a choice.
-- [ ] **3.4 Biomes become regions, not rings.**
+- [x] **3.4 Biomes become regions, not rings.**
   - `biomeAt` changes from a warped radius to seeded regions (Voronoi cells).
   - The crash site is always on the Drift Plains. Harder biomes still *tend* to lie further out, but they
     lie in different directions, and the borders between them don't run in circles.
   - Each biome still gives its own resources.
   - Tests: every biome exists on every seed in the test set, and the start is plains.
-- [ ] **3.5 Danger comes from wildness.**
+- [x] **3.5 Danger comes from wildness.**
   - **Wildness** = distance to the nearest held cell, measured outward from the crash pod.
   - It sets star levels (`rollStars`) and spawn caps. A biome sets *which* creatures appear; wildness sets
     *how dangerous* they are.
   - An outpost deep in the wastes makes a safe pocket there.
-- [ ] **3.6 Outposts.** Landing beacons gain a Reclaimer slot, so a shuttle landing site can become a held
+- [x] **3.6 Outposts.** Landing beacons gain a Reclaimer slot, so a shuttle landing site can become a held
   island. Haulers and pylons already work per site.
-- [ ] **3.7 Save v8.** Land on a new world. The character, research, knowledge, journal and inventory carry over.
+- [x] **3.7 Save v8.** Land on a new world. The character, research, knowledge, journal and inventory carry over.
   The old base comes back as one salvage crate, as in v4.1.
 
 Size: about a week.

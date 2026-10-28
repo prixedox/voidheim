@@ -24,6 +24,8 @@ export interface VitalsInput {
   dps: number;
   /** Carrying too much: stamina drains slowly even at rest. */
   encumbered: boolean;
+  /** Multiplier on oxygen drain (held ground thins the poison). */
+  o2DrainMult: number;
 }
 
 export const BASE_O2 = 100;
@@ -42,7 +44,7 @@ export function newVitals(maxOxygen: number): Vitals {
 
 /** Inputs for a quiet step with no buffs or hazards (tests, menus). */
 export function calmInput(dt: number, breathable: boolean, sprinting: boolean): VitalsInput {
-  return { dt, breathable, sprinting, healthRegen: 0, healthRegenAllowed: true, staminaRegenMult: 1, sprintDrainMult: 1, dps: 0, encumbered: false };
+  return { dt, breathable, sprinting, healthRegen: 0, healthRegenAllowed: true, staminaRegenMult: 1, sprintDrainMult: 1, dps: 0, encumbered: false, o2DrainMult: 1 };
 }
 
 const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
@@ -51,7 +53,7 @@ export function stepVitals(v: Vitals, input: VitalsInput): Vitals {
   const { dt, breathable, sprinting } = input;
   const oxygen = breathable
     ? clamp(v.oxygen + O2_REFILL * dt, v.maxOxygen)
-    : clamp(v.oxygen - O2_DRAIN * (sprinting ? O2_SPRINT_MULT : 1) * dt, v.maxOxygen);
+    : clamp(v.oxygen - O2_DRAIN * (sprinting ? O2_SPRINT_MULT : 1) * input.o2DrainMult * dt, v.maxOxygen);
   let health = v.health - input.dps * dt;
   if (oxygen <= 0) health -= SUFFOCATION_DPS * dt;
   else if (input.healthRegenAllowed) health += (input.healthRegen + (breathable ? SHELTER_REGEN : 0)) * dt;

@@ -28,6 +28,9 @@ const BIOME_COVER: Record<Biome, { density: number; color: THREE.Color; height: 
   edge: { density: 0, color: new THREE.Color(1, 1, 1), height: 0, shards: 0.6, shard: new THREE.Color(1, 0.3, 0.8) },
 };
 
+/** Held ground grows soft, even, calm green cover, and no crystal shards. */
+const HELD_COVER = { density: 0.9, color: new THREE.Color(0.04, 0.16, 0.06), height: 0.5 };
+
 /** One clump: a few tapered ribbons curling outward. UV.y runs root (0) to tip (1) for the wind, gradient and glow. */
 function clumpGeometry(): THREE.BufferGeometry {
   const rand = mulberry32(7);
@@ -201,7 +204,7 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
       const spin = rand() * Math.PI * 2;
       const size = 0.7 + rand() * 0.6;
       const shade = 0.8 + rand() * 0.35;
-      const g = BIOME_COVER[this.world.biome(x, z)];
+      const g = this.world.isHeld(x, z) ? HELD_COVER : BIOME_COVER[this.world.biome(x, z)];
       if (keep > g.density || this.world.inAcid(x, z) || this.blocked(x, z)) continue;
       q.setFromAxisAngle(up, spin);
       m.compose(new THREE.Vector3(x, this.world.height(x, z) - 0.05, z), q, new THREE.Vector3(size, size * g.height, size));
@@ -230,7 +233,7 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
       const spin = rand() * Math.PI * 2;
       const size = 0.6 + rand() * 1.1;
       const g = BIOME_COVER[this.world.biome(x, z)];
-      if (keep > g.shards || this.world.inAcid(x, z) || this.blocked(x, z)) continue;
+      if (keep > g.shards || this.world.inAcid(x, z) || this.blocked(x, z) || this.world.isHeld(x, z)) continue;
       q.setFromAxisAngle(up, spin);
       m.compose(new THREE.Vector3(x, this.world.height(x, z) - 0.05, z), q, new THREE.Vector3(size, size, size));
       mesh.setMatrixAt(n, m);

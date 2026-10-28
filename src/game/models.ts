@@ -759,6 +759,20 @@ export function makePiece(kind: PieceKind): THREE.Group {
       g.add(coils);
       break;
     }
+    case 'reclaimer': {
+      // A squat pump on a ring of vents that breathes calm air into the ground; the vents glow while it works.
+      g.add(mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.5, 12), pieceMats.dark, 0, 0.25, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.6, 10), MATERIAL_LOOK.ironite.wall, 0, 1.2, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pieceMats.glass, 0, 2.0, 0));
+      const vents = new THREE.Group();
+      vents.name = PIECE_PART.lit;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        vents.add(mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), pieceMats.o2, Math.cos(a) * 0.75, 0.52, Math.sin(a) * 0.75));
+      }
+      g.add(vents);
+      break;
+    }
     case 'lamp': {
       g.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.8, 5), pieceMats.dark, 0, 0.9, 0));
       const bulb = mesh(new THREE.SphereGeometry(0.22, 8, 6), pieceMats.lamp, 0, 1.9, 0);

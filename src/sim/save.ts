@@ -15,14 +15,15 @@ import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { CREATURES, MAX_STARS, type CreatureKind } from './creatures';
 import type { Timed, TimedStatus } from './status';
 import {
-  BURNER_MAX_FUEL, ROVER_CARGO_KINDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
+  BURNER_MAX_FUEL, ROVER_CARGO_KINDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, stateContents, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
   type PieceState,
 } from './stations';
 import { decodeEdits, type SavedEdits } from './terraform';
 import { LOG_IDS, type LogId } from './signal';
+import { RECLAIM_MAX_RADIUS } from './reclaim';
 import { METEORITE_HP } from './events';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
 export const SPAWN_Z = 8;
@@ -261,8 +262,8 @@ function grandfathered(p: Omit<Progress, 'research' | 'modules'>): Research {
   return { ...r, unlocked: [...techs] };
 }
 
-/** `version` 5 is from before research existed; 6 kept research's scans as a list. */
-function progress(v: unknown, version: 5 | 6 | typeof SAVE_VERSION): Progress {
+/** `version` 5 is from before research existed; 6 kept research's scans as a list; 7 is the current shape. */
+function progress(v: unknown, version: 5 | 6 | 7): Progress {
   const p = obj(v, 'progress');
   const gear = gearList(p.gear, 'progress.gear');
   const nextUid = count(p.nextUid, 'progress.nextUid');
@@ -297,7 +298,7 @@ function placed(v: unknown, path: string): PlacedPiece {
 
 const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   smelter: 'smelter', kiln: 'kiln', blast_furnace: 'furnace', fermenter: 'fermenter',
-  stove: 'stove', chest: 'chest', landing_beacon: 'beacon', drill: 'drill', fabricator: 'fabqueue', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
+  stove: 'stove', chest: 'chest', landing_beacon: 'beacon', drill: 'drill', fabricator: 'fabqueue', reclaimer: 'reclaimer', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
 function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
@@ -387,6 +388,11 @@ function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | und
       });
       if (queue.length > FAB_QUEUE_MAX) fail(`${path}.queue`, `at most ${FAB_QUEUE_MAX} recipes`);
       return { kind: 'fabqueue', queue, t: num(o.t, `${path}.t`), output: inventory(o.output, `${path}.output`) };
+    }
+    case 'reclaimer': {
+      const radius = num(o.radius, `${path}.radius`);
+      if (radius < 0 || radius > RECLAIM_MAX_RADIUS) fail(`${path}.radius`, `0..${RECLAIM_MAX_RADIUS}`);
+      return { kind: 'reclaimer', radius };
     }
     case 'beacon': {
       if (typeof o.tag !== 'string' || o.tag.length > PORTAL_TAG_MAX) fail(`${path}.tag`, `a string of at most ${PORTAL_TAG_MAX} characters`);
@@ -577,15 +583,24 @@ function oldContents(v: unknown, path: string): Inventory {
 }
 
 /**
- * v5 brought power and sealed habitats, which old bases weren't built for: you land on a new world. The
- * character comes along (gear, inventory, skills, stats); the old base's build costs and contents and any
- * death caches wait in one salvage crate beside the pod.
+ * Worlds change under old saves, and you land on a new one. v5 brought power and sealed habitats, which
+ * older bases weren't built for; v8 laid the moon out in regions, so a v5–v7 world's ground no longer
+ * matches its base. The character comes along (gear, inventory, skills, stats, and research and knowledge
+ * from v6 on); the old base's build costs and contents and any death caches wait in one salvage crate beside
+ * the pod. Companions, pins and the map stay behind.
  */
-function landOnNewWorld(root: Record<string, unknown>): SaveData {
-  const legacy = root.version === 1 || root.version === 2;
-  const carried = legacy ? oldProgress(root.progress) : progress(root.progress, 5);
+function landOnNewWorld(root: Record<string, unknown>, version: 1 | 2 | 3 | 4 | 5 | 6 | 7): SaveData {
+  const legacy = version === 1 || version === 2;
+  const carried = legacy ? oldProgress(root.progress) : progress(root.progress, version === 6 || version === 7 ? version : 5);
   let salvage: Inventory = {};
   arr(root.pieces, 'pieces').forEach((p, i) => {
+    if (version >= 5) {
+      // Pieces from v5 on are today's pieces: read them in full, then refund them.
+      const piece = placed(p, `pieces[${i}]`);
+      const state = pieceState((p as Record<string, unknown>).state, `pieces[${i}].state`, piece.kind);
+      salvage = merge(merge(salvage, PIECES[piece.kind].cost), stateContents(state));
+      return;
+    }
     const o = obj(p, `pieces[${i}]`);
     if (typeof o.kind !== 'string') fail(`pieces[${i}].kind`, 'a piece name');
     const cost = o.kind in PIECES ? PIECES[o.kind as PieceKind].cost : RETIRED_PIECES[o.kind];
@@ -614,7 +629,7 @@ function landOnNewWorld(root: Record<string, unknown>): SaveData {
     caches: hasSalvage ? [{ id: 1, ...SALVAGE_SPOT, inventory: salvage, gear, equipped: {} }] : [],
     foods: [],
     explored: '',
-    stats: root.version === 1 ? { deaths: 0, kills: 0, crafted: 0 } : statsOf(root.stats),
+    stats: version === 1 ? { deaths: 0, kills: 0, crafted: 0 } : statsOf(root.stats),
     ...emptyExtras(),
   };
 }
@@ -631,9 +646,9 @@ export function renameKeys(storage: Pick<Storage, 'getItem' | 'setItem' | 'remov
 
 export function parseSave(json: string): SaveData {
   const root = obj(JSON.parse(json), 'save');
-  if (root.version === 1 || root.version === 2 || root.version === 3 || root.version === 4) return landOnNewWorld(root);
-  // v5 is v6 before research and suit modules; v6 is v7 before creature knowledge.
-  if (root.version !== 5 && root.version !== 6 && root.version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  const version = root.version;
+  if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7) return landOnNewWorld(root, version);
+  if (version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -662,7 +677,7 @@ export function parseSave(json: string): SaveData {
     version: SAVE_VERSION,
     seed: num(root.seed, 'seed'),
     player: { ...point(root.player, 'player'), y: playerY(root.player) },
-    progress: progress(root.progress, root.version),
+    progress: progress(root.progress, 7),
     skills: skills(root.skills),
     pieces,
     time: num(root.time, 'time'),

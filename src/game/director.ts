@@ -10,6 +10,7 @@ import type { Item } from '../sim/items';
 import { disposeGeometry, makeMeteor, makeMeteorite } from './models';
 import { DAY_LENGTH } from './world';
 import type { Game } from './game';
+import { RAID_DISTANCE } from './enemies';
 
 const FALL_SECONDS = 2.2;
 const IMPACT_RADIUS = 4;
@@ -201,14 +202,18 @@ export class EventDirector {
     g.enemies.spawnRaid({ x: g.pos.x, z: g.pos.z }, Math.min(3, HUNTERS - out), ['lumen_hunter']);
   }
 
-  /** The swarm homes in on the loudest base near you, if it's loud enough. */
+  /**
+   * The swarm homes in on the loudest base near you, if it's loud enough. A Reclaimer's swarm gathers at the
+   * edge of the ground it holds, so pushing outward is what draws them.
+   */
   private startSwarm(): void {
     const g = this.g;
-    let best: { x: number; z: number; noise: number } | null = null;
-    for (const gen of g.base.generators()) {
-      const near = g.base.pieces.filter((p) => Math.hypot(p.data.x - gen.data.x, p.data.z - gen.data.z) < 30).map((p) => p.data.kind);
+    let best: { x: number; z: number; noise: number; from: number } | null = null;
+    for (const heart of [...g.base.generators(), ...g.base.ofKind('reclaimer')]) {
+      const near = g.base.pieces.filter((p) => Math.hypot(p.data.x - heart.data.x, p.data.z - heart.data.z) < 30).map((p) => p.data.kind);
       const noise = noiseOf(near);
-      if (!best || noise > best.noise) best = { x: gen.data.x, z: gen.data.z, noise };
+      const from = heart.state?.kind === 'reclaimer' ? heart.state.radius + RAID_DISTANCE / 4 : RAID_DISTANCE;
+      if (!best || noise > best.noise) best = { x: heart.data.x, z: heart.data.z, noise, from };
     }
     if (!best || best.noise < SWARM_NOISE || Math.hypot(g.pos.x - best.x, g.pos.z - best.z) > SWARM_RANGE || g.deadFor !== null) {
       g.hud.message('The swarm found nothing loud enough to come for. Quiet bases are safe.');
@@ -217,7 +222,7 @@ export class EventDirector {
     const nightNo = this.day() + 1;
     const size = Math.min(12, 4 + Math.floor(nightNo / 3));
     const raid = pickRaid(g.bossesDefeated, Math.random());
-    g.enemies.spawnRaid(best, size, raid.roster);
+    g.enemies.spawnRaid(best, size, raid.roster, best.from);
     g.hud.showBanner(`SWARM: ${raid.name.toUpperCase()}`);
     g.hud.message(`${raid.warning} (${size} of them, drawn by noise ${best.noise})`);
     g.hint('swarm', 'Swarms home in on noise: smelters, furnaces, burners and generators. A quiet base, or turrets and spikes by the loud ones, keeps you safe.');

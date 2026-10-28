@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { biomeAt, terrainHeight, WORLD_HALF, type Biome } from './terrain';
-import { BOSS_IDS, BOSS_INFO, lairPosition } from './bosses';
+import { biomeAt, regionAt, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome } from './terrain';
+import { BOSS_IDS, BOSS_INFO, LAIR_MIN_RADIUS, lairPosition } from './bosses';
 
 describe('world v2', () => {
   it('places every lair in its biome for many seeds', () => {
@@ -48,5 +48,38 @@ describe('nodes & POIs', () => {
     expect(nodes.length).toBeLessThan(8000);
     const kinds = new Set(nodes.map((n) => n.kind));
     for (const k of ['sporetree', 'ferrite', 'stannite', 'moss', 'argentite', 'egg', 'crystal']) expect(kinds.has(k as never)).toBe(true);
+  });
+});
+
+describe('regions', () => {
+  it('start in the plains, keep every lair clear of the pod, and have every region on every seed', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const s = seed * 7919;
+      expect(biomeAt(s, 0, 0)).toBe('plains');
+      for (const b of BOSS_IDS) expect(Math.hypot(lairPosition(s, b).x, lairPosition(s, b).z)).toBeGreaterThanOrEqual(LAIR_MIN_RADIUS - 1);
+      const found = new Set<string>();
+      for (let x = -WORLD_RADIUS; x <= WORLD_RADIUS; x += 15) for (let z = -WORLD_RADIUS; z <= WORLD_RADIUS; z += 15) if (Math.hypot(x, z) < WORLD_RADIUS) found.add(regionAt(s, x, z));
+      expect([...found].sort(), `seed ${s}`).toEqual(['forest', 'marsh', 'plains', 'wastes']);
+    }
+  });
+
+  it('are not rings: on most seeds, some way out of the plains leads straight into marsh or wastes', () => {
+    let skips = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = seed * 7919;
+      for (let k = 0; k < 72; k++) {
+        const a = (k / 72) * Math.PI * 2;
+        let first: string | null = null;
+        for (let r = 0; r < WORLD_RADIUS && first === null; r += 5) {
+          const region = regionAt(s, Math.cos(a) * r, Math.sin(a) * r);
+          if (region !== 'plains') first = region;
+        }
+        if (first === 'marsh' || first === 'wastes') {
+          skips++;
+          break;
+        }
+      }
+    }
+    expect(skips).toBeGreaterThanOrEqual(5);
   });
 });

@@ -23,6 +23,7 @@ import {
 } from '../sim/stations';
 import { SKILL_IDS, SKILLS, type Skills } from '../sim/skills';
 import { el, mmss, pct } from './hud';
+import { RECLAIM_DECAY, RECLAIM_GROWTH, RECLAIM_MAX_RADIUS } from '../sim/reclaim';
 
 export type PanelKind = 'inventory' | 'craft' | 'station' | 'skills' | 'journal' | 'trader' | 'research' | 'travel' | 'ending';
 export type CraftTab = 'craft' | 'upgrade' | 'repair' | 'queue';
@@ -356,6 +357,10 @@ export class Panels {
       }
       case 'fabqueue':
         throw new Error('A fabricator opens the craft panel, not a station panel');
+      case 'reclaimer':
+        this.show('station', 'Reclaimer', `Holds the ground within its radius: no wild spawns, half the oxygen drain. It gains ${RECLAIM_GROWTH} m a day while working, up to ${RECLAIM_MAX_RADIUS} m, and loses ${RECLAIM_DECAY} m a day while not.`);
+        this.body.append(row(`Held: <b>${Math.round(state.radius)} m</b> of ${RECLAIM_MAX_RADIUS} m`));
+        return;
       case 'beacon': {
         this.show('station', 'Landing Beacon', 'Tag it, and the repaired shuttle can land here. E on a tagged beacon calls the shuttle home.');
         const input = document.createElement('input');
