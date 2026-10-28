@@ -28,6 +28,8 @@ html, body {
 #view { display: block; width: 100vw; height: 100vh; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
+#fps { position: absolute; bottom: 84px; left: 16px; font: 12px ui-monospace, monospace; color: #cfe; text-shadow: 0 1px 2px #000; }
+#fps[hidden] { display: none; }
 
 #status { position: absolute; top: 12px; left: 16px; color: var(--fg); text-shadow: 1px 1px 0 var(--night); }
 #objective {
@@ -124,6 +126,7 @@ html, body {
   border: 1px solid var(--accent); cursor: pointer; letter-spacing: 0.15em;
 }
 #menu button:hover { background: var(--accent); color: var(--night); }
+#settings select { font: inherit; font-size: 13px; padding: 3px 8px; background: var(--night); color: var(--fg); border: 1px solid var(--accent); cursor: pointer; }
 .controls { color: var(--muted); font-size: 13px; line-height: 1.9; }
 .controls b { color: var(--fg); }
 .error { color: var(--hp); max-width: 520px; }

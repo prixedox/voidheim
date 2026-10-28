@@ -9,6 +9,7 @@
     <canvas id="view"></canvas>
 
     <div id="hud" hidden>
+      <div id="fps" hidden></div>
       <div id="status"></div>
       <div id="objective"></div>
       <div id="boss" hidden>
@@ -64,7 +65,12 @@
       <label>Music <input id="set-music" type="range" min="0" max="1" step="0.05" /></label>
       <label>Interface size <input id="set-ui" type="range" min="0.8" max="1.5" step="0.05" /></label>
       <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse Y</label>
-      <label class="check"><input id="set-effects" type="checkbox" /> Bloom (turn off if the game stutters)</label>
+      <label class="check"><input id="set-fps" type="checkbox" /> Show frame rate</label>
+      <label>Graphics (Low for integrated GPUs) <select id="set-quality">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select></label>
       <h3>Keys <small class="hint">click one, then press the new key · a gamepad works too</small></h3>
       <div id="set-keys" class="keys"></div>
       <button id="keys-reset" class="wide">Reset keys</button>

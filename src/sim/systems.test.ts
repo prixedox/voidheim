@@ -186,8 +186,11 @@ describe('settings', () => {
     expect(parseSettings('[1]').error).toMatch(/not an object/);
     expect(parseSettings('{"sensitivity": 50, "fov": 10}').settings).toEqual({ ...DEFAULT_SETTINGS, sensitivity: 3, fov: 50 });
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
-    expect(parseSettings('{"effects": false}').settings).toEqual({ ...DEFAULT_SETTINGS, effects: false });
-    expect(parseSettings('{"effects": "yes"}').settings.effects).toBe(true);
+    expect(parseSettings('{"showFps": true}').settings).toEqual({ ...DEFAULT_SETTINGS, showFps: true });
+    expect(parseSettings('{"quality": "high"}').settings).toEqual({ ...DEFAULT_SETTINGS, quality: 'high' });
+    expect(parseSettings('{"quality": "ultra"}').settings.quality).toBe('medium');
+    expect(parseSettings('{"effects": false}').settings.quality).toBe('low');
+    expect(parseSettings('{"effects": true}').settings.quality).toBe('medium');
     expect(parseSettings('{"music": 7, "uiScale": 0.1}').settings).toMatchObject({ music: 1, uiScale: 0.8 });
   });
 

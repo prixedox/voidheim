@@ -49,20 +49,25 @@ export function rebind(b: Bindings, action: Action, code: string): Bindings {
   return out;
 }
 
+export type Quality = 'low' | 'medium' | 'high';
+export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
+
 export interface Settings {
   sensitivity: number;
   invertY: boolean;
   volume: number;
   music: number;
   fov: number;
-  /** Bloom post-processing; off for the weakest GPUs. */
-  effects: boolean;
+  /** Graphics preset: which effects run, how far you see, how dense the ground cover is. */
+  quality: Quality;
+  /** Frames per second in a corner, to check a preset holds its frame rate. */
+  showFps: boolean;
   /** HUD and panel size. */
   uiScale: number;
   keys: Bindings;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, music: 0.5, fov: 65, effects: true, uiScale: 1, keys: { ...DEFAULT_BINDINGS } };
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, music: 0.5, fov: 65, quality: 'medium', showFps: false, uiScale: 1, keys: { ...DEFAULT_BINDINGS } };
 
 const RANGES = { sensitivity: [0.2, 3], volume: [0, 1], music: [0, 1], fov: [50, 90], uiScale: [0.8, 1.5] } as const;
 
@@ -84,7 +89,10 @@ export function parseSettings(json: string | null): { settings: Settings; error:
     if (typeof v === 'number' && Number.isFinite(v)) settings[key] = Math.min(RANGES[key][1], Math.max(RANGES[key][0], v));
   }
   if (typeof o.invertY === 'boolean') settings.invertY = o.invertY;
-  if (typeof o.effects === 'boolean') settings.effects = o.effects;
+  if (typeof o.showFps === 'boolean') settings.showFps = o.showFps;
+  if (QUALITIES.includes(o.quality as Quality)) settings.quality = o.quality as Quality;
+  // Before presets there was one switch for the post effects: off meant the weakest GPUs.
+  else if (o.effects === false) settings.quality = 'low';
   // Bindings: keep each valid one; anything missing or odd falls back to its default.
   if (typeof o.keys === 'object' && o.keys !== null && !Array.isArray(o.keys)) {
     const keys = { ...DEFAULT_BINDINGS };

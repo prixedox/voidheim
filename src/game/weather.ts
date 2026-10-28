@@ -53,6 +53,8 @@ export class Weather {
   private readonly points: THREE.Points;
   private readonly offsets = new Float32Array(COUNT * 3);
   private readonly motes: THREE.Points;
+  /** How many of the MOTE_COUNT motes fly (a quality setting). */
+  private moteCount = MOTE_COUNT;
   private readonly moteOffsets = new Float32Array(MOTE_COUNT * 4);
 
   constructor(scene: THREE.Scene) {
@@ -73,6 +75,12 @@ export class Weather {
     scene.add(this.motes);
   }
 
+  /** Fly `share` (0 … 1) of the motes. */
+  setMoteShare(share: number): void {
+    this.moteCount = Math.round(MOTE_COUNT * share);
+    this.motes.geometry.setDrawRange(0, this.moteCount);
+  }
+
   /** Drift the always-on motes around `focus`; `daylight` 0 … 1 decides how much the glowing ones shine. */
   updateMotes(biome: Biome, focus: THREE.Vector3, time: number, daylight: number, visible: boolean): void {
     this.motes.visible = visible;
@@ -84,7 +92,7 @@ export class Weather {
     mat.color.setHex(look.color).multiplyScalar(shine);
     mat.size = look.size;
     const pos = this.motes.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < MOTE_COUNT; i++) {
+    for (let i = 0; i < this.moteCount; i++) {
       const o = i * 4;
       const phase = this.moteOffsets[o + 3];
       // Each mote wanders on its own slow loop as well as riding the drift.
