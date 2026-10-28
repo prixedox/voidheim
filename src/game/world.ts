@@ -14,6 +14,7 @@ import {
 import { TERRAIN_REPEAT } from './textures';
 import { assets } from './assets';
 import { sceneModel } from './rigs';
+import type { AirState } from './atmosphere';
 import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
 import { BOSS_INK, P } from './palette';
@@ -117,6 +118,13 @@ export class World {
   private readonly fog: THREE.Fog;
   /** Extra fog pull-in from weather, 0..1. */
   fogDensity = 0;
+  /** When the atmosphere pass draws the air, the scene's own linear fog stays off outdoors. */
+  atmosphereOn = false;
+  /** The air for the atmosphere pass, as of the last update. */
+  readonly air: AirState = {
+    fog: new THREE.Color(), sun: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0), sunlight: 1,
+    density: 0.003, falloff: 0.035, shafts: 0, tint: new THREE.Color(1, 1, 1), saturation: 1, contrast: 1,
+  };
   private readonly grid = new Map<number, ResourceNode[]>();
   private readonly depleted = new Set<ResourceNode>();
   private readonly shaking = new Map<ResourceNode, number>();
@@ -137,12 +145,19 @@ export class World {
     this.lairs = Object.fromEntries(BOSS_IDS.map((b) => [b, lairPosition(seed, b)])) as Record<BossId, { x: number; z: number }>;
     this.fog = new THREE.Fog(0xb8c4d6, 60, 340);
     this.scene.fog = this.fog;
-    // A thin, slightly violet atmosphere: a touch more Rayleigh and haze than Earth's.
+    // A clear, slightly violet atmosphere: more Rayleigh than Earth's and little haze.
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 5;
-    u.rayleigh.value = 2.2;
-    u.mieCoefficient.value = 0.006;
+    u.turbidity.value = 2.5;
+    u.rayleigh.value = 3;
+    u.mieCoefficient.value = 0.004;
     u.mieDirectionalG.value = 0.82;
+    // Preetham's noon sky is far brighter than the ground it lights and clips to white; scale it into range so
+    // it keeps its colour. The environment lighting and fog are sampled from this same sky, so they follow.
+    const m = this.sky.material;
+    const end = 'gl_FragColor = vec4( retColor, 1.0 );';
+    if (!m.fragmentShader.includes(end)) throw new Error('Sky shader changed: cannot apply the sky gain; update World');
+    u.skyGain = { value: SKY_GAIN };
+    m.fragmentShader = `uniform float skyGain;\n${m.fragmentShader.replace(end, 'gl_FragColor = vec4( retColor * skyGain, 1.0 );')}`;
     this.sky.scale.setScalar(2000);
     this.scene.add(this.sky);
     const envSky = new Sky();
@@ -280,6 +295,28 @@ export class World {
     this.fog.color.setRGB(Math.min(1, r * k), Math.min(1, g * k), Math.min(1, b * k));
   }
 
+  /** Ease the air toward what this biome, hour and weather call for. */
+  private updateAir(biome: Biome, sunlight: number, dt: number): void {
+    const a = this.air;
+    const grade = GRADE[biome];
+    const k = Math.min(1, dt * 0.6);
+    a.fog.copy(this.fog.color);
+    // A low sun burns orange through the haze; a high one is white-gold.
+    a.sun.setRGB(1.6, 1.05 + 0.45 * sunlight, 0.55 + 0.65 * sunlight).multiplyScalar(0.4 + 0.6 * sunlight);
+    a.sunDir.copy(this.sunDir);
+    a.sunlight = sunlight;
+    const density = grade.density + 0.028 * this.fogDensity;
+    a.density += (density - a.density) * k;
+    a.falloff = 0.035;
+    a.shafts += (grade.shafts * (1 - 0.6 * this.fogDensity) - a.shafts) * k;
+    // Night pulls everything cool and a little flatter.
+    const night = 1 - sunlight;
+    const tint = new THREE.Color(grade.tint[0], grade.tint[1], grade.tint[2]).lerp(new THREE.Color(0.82, 0.9, 1.12), night * 0.7);
+    a.tint.lerp(tint, k);
+    a.saturation += (grade.saturation * (1 - 0.25 * night) - a.saturation) * k;
+    a.contrast += (grade.contrast - a.contrast) * k;
+  }
+
   /** Show a boss's sky beacon (lair revealed and boss still alive). */
   setBeacon(boss: BossId, visible: boolean): void {
     this.beacons[boss].visible = visible;
@@ -335,13 +372,16 @@ export class World {
     const skySun = this.sky.material.uniforms.sunPosition.value as THREE.Vector3;
     skySun.copy(this.sunDir);
     skySun.y -= this.heavens.eclipse * (this.sunDir.y + 0.3);
-    this.scene.environmentIntensity = inside ? 0.08 : (0.25 + 0.75 * daylight) * lit;
+    // The sky gain dims the environment map too; ENV_BOOST gives the sky light back without the white sky.
+    this.scene.environmentIntensity = inside ? 0.08 : (0.35 + 0.65 * daylight) * lit * ENV_BOOST;
     this.fog.near = 90 - 70 * this.fogDensity;
     this.fog.far = 480 - 400 * this.fogDensity;
-    // Low sun reddens and dims the light; at night the moonless sky is near black.
-    this.sun.color.setRGB(1, 0.75 + 0.2 * daylight, 0.55 + 0.35 * daylight);
-    this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) * lit + 0.15;
-    this.hemi.intensity = inside ? 0.25 : (0.12 + 0.3 * daylight) * lit;
+    // Low sun reddens and dims the light. After sunset the same light turns into cool moonlight from the
+    // other side of the sky, so nights are dark and blue but readable.
+    const moon = 1 - THREE.MathUtils.smoothstep(daylight, 0, 0.25);
+    this.sun.color.setRGB(1, 0.75 + 0.2 * daylight, 0.55 + 0.35 * daylight).lerp(MOONLIGHT, moon);
+    this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) * lit + 0.15 + MOON_INTENSITY * moon * (1 - 0.6 * this.fogDensity);
+    this.hemi.intensity = inside ? 0.25 : (0.22 + 0.2 * daylight) * lit;
     if (inside) {
       this.fog.color.setHex(0x05040a);
       this.fog.near = 6;
@@ -355,8 +395,11 @@ export class World {
       this.hemi.intensity = 0.15;
       this.scene.environmentIntensity = 0.3;
     }
-    // Sun orbits around the focus so shadows stay crisp near the player.
-    this.sun.position.set(focus.x + Math.sin(phase) * 60, focus.y + Math.max(elevation, 0.15) * 80, focus.z + 30);
+    this.scene.fog = this.atmosphereOn && !inside && !orbit ? null : this.fog;
+    if (!inside && !orbit) this.updateAir(this.biome(focus.x, focus.z), daylight * lit, dt);
+    // Sun (or moon, at night) orbits around the focus so shadows stay crisp near the player.
+    const night = elevation < 0;
+    this.sun.position.set(focus.x + Math.sin(phase) * (night ? -60 : 60), focus.y + Math.max(Math.abs(elevation), 0.15) * 80, focus.z + 30);
     this.sun.target.position.copy(focus);
 
     for (const node of this.depleted) {
@@ -960,6 +1003,22 @@ function fadeUp(): THREE.Texture {
 
 /** How strongly each biome's night sky shows auroras (the cold north most). */
 const AURORA: Record<Biome, number> = { plains: 0.25, forest: 0.2, marsh: 0.3, frost: 1, wastes: 0.5, edge: 0.8 };
+
+/** How bright the sky dome draws, against the radiance the sky model gives. */
+const SKY_GAIN = 0.4;
+const ENV_BOOST = 1.6;
+const MOONLIGHT = new THREE.Color(0.5, 0.62, 1);
+const MOON_INTENSITY = 1.2;
+
+/** Each biome's air: base fog density, light-shaft strength, and colour grade (tint, saturation, contrast). */
+const GRADE: Record<Biome, { density: number; shafts: number; tint: [number, number, number]; saturation: number; contrast: number }> = {
+  plains: { density: 0.0028, shafts: 0.5, tint: [1.0, 1.0, 0.96], saturation: 1.12, contrast: 1.08 },
+  forest: { density: 0.0045, shafts: 1.0, tint: [0.96, 0.93, 1.05], saturation: 1.18, contrast: 1.1 },
+  marsh: { density: 0.0075, shafts: 0.6, tint: [0.94, 1.03, 0.88], saturation: 0.95, contrast: 1.06 },
+  frost: { density: 0.004, shafts: 0.5, tint: [0.93, 0.98, 1.08], saturation: 0.88, contrast: 1.05 },
+  wastes: { density: 0.0035, shafts: 0.4, tint: [1.07, 0.97, 0.88], saturation: 1.06, contrast: 1.12 },
+  edge: { density: 0.012, shafts: 0, tint: [1.05, 0.9, 1.1], saturation: 1.1, contrast: 1.1 },
+};
 
 /** Metres per terrain texture tile. */
 const TERRAIN_TILE = 6;

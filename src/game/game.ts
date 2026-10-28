@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { AtmospherePass } from './atmosphere';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P } from './palette';
 import { World, DAY_LENGTH, type ResourceNode } from './world';
@@ -154,6 +155,7 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
+  private readonly atmosphere: AtmospherePass;
   readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2500);
   readonly world: World;
   readonly enemies: Enemies;
@@ -277,9 +279,16 @@ export class Game {
     this.world = new World(save.seed);
     // Post: a soft bloom lets glows glow, then tone mapping. (Screen-space AO cost 30 fps on an integrated GPU;
     // the baked AO in every texture set carries that job instead.)
-    this.composer = new EffectComposer(this.renderer);
+    // The scene renders into a target with depth, so the atmosphere pass can put air between you and the world.
+    // The composer ping-pongs between two targets, so each gets its own depth: sharing one makes a feedback loop.
+    const target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(innerWidth, innerHeight) });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.world.scene, this.camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.85));
+    this.atmosphere = new AtmospherePass();
+    this.composer.addPass(this.atmosphere);
+    // Only real glows bloom: the scene is HDR, and a threshold under the sky's brightness veils everything in white.
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 2));
     this.composer.addPass(new OutputPass());
     const edits = decodeEdits(save.terrain);
     this.world.setEdits(edits, editedChunks(edits));
@@ -372,7 +381,11 @@ export class Game {
         envTimer = ENV_REFRESH_SECONDS;
         this.world.updateEnvironment(this.renderer);
       }
-      if (this.settings.effects) this.composer.render(dt);
+      if (this.settings.effects) {
+        this.atmosphere.enabled = this.world.scene.fog === null;
+        this.atmosphere.update(this.camera, this.world.air);
+        this.composer.render(dt);
+      }
       else this.renderer.render(this.world.scene, this.camera);
       requestAnimationFrame(frame);
     };
@@ -472,6 +485,7 @@ export class Game {
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
+    this.world.atmosphereOn = this.settings.effects;
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
