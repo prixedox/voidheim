@@ -1,0 +1,143 @@
+## The moon's shape, from its seed: heights and geological regions. Pure (no nodes), safe to call from
+## worker threads, deterministic for a seed.
+##
+## The moon is dead when you land: basalt plains, crater fields, frozen highlands, sulphur dunes and deep
+## canyons. Low ground forms basins that terraforming later fills with water.
+class_name TerrainGen
+extends RefCounted
+
+enum Region { BASALT, CRATERS, ICE, DUNES, CANYONS }
+
+const REGION_NAMES: Array[String] = ["Basalt Plains", "Crater Fields", "Frozen Highlands", "Sulphur Dunes", "Rift Canyons"]
+## Beyond this distance from the centre is the void storm's edge (metres).
+const RADIUS := 1600.0
+## The landing site is flattened so you start on level ground (metres).
+const LANDING_FLAT := 14.0
+## Region cells are about this wide (metres).
+const REGION_SIZE := 320.0
+## The landing site's plains reach this far from the centre (metres), whatever the regions around do.
+const HOME_PLAINS := REGION_SIZE * 0.45
+## How far into a region (in the border noise's units) its relief takes to rise to full.
+const BORDER_BLEND := 0.5
+## Crater cells are about this wide (metres); not every cell holds a crater.
+const CRATER_CELL := 140.0
+
+var world_seed: int
+var _base := FastNoiseLite.new()
+var _detail := FastNoiseLite.new()
+var _ridge := FastNoiseLite.new()
+var _warp := FastNoiseLite.new()
+var _region_cells := FastNoiseLite.new()
+var _region_border := FastNoiseLite.new()
+var _crater_dist := FastNoiseLite.new()
+var _crater_value := FastNoiseLite.new()
+var _crater_border := FastNoiseLite.new()
+
+
+func _init(for_seed: int) -> void:
+	world_seed = for_seed
+	_base.noise_type = FastNoiseLite.TYPE_PERLIN
+	_base.seed = for_seed
+	_base.frequency = 1.0 / 900.0
+	_base.fractal_octaves = 3
+	_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_detail.seed = for_seed + 1
+	_detail.frequency = 1.0 / 60.0
+	_detail.fractal_octaves = 4
+	_ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_ridge.seed = for_seed + 2
+	_ridge.frequency = 1.0 / 420.0
+	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_ridge.fractal_octaves = 4
+	_warp.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_warp.seed = for_seed + 3
+	_warp.frequency = 1.0 / 260.0
+	for n: FastNoiseLite in [_region_cells, _region_border, _crater_dist, _crater_value, _crater_border]:
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.fractal_type = FastNoiseLite.FRACTAL_NONE
+		n.cellular_jitter = 0.85
+	for n: FastNoiseLite in [_region_cells, _region_border]:
+		n.seed = for_seed + 4
+		n.frequency = 1.0 / REGION_SIZE
+	_region_cells.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	_region_border.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	for n: FastNoiseLite in [_crater_dist, _crater_value, _crater_border]:
+		n.seed = for_seed + 5
+		n.cellular_jitter = 0.6
+		n.frequency = 1.0 / CRATER_CELL
+		n.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	_crater_dist.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	_crater_value.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	_crater_border.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+
+
+## Which region a point belongs to. Borders are warped so they meander instead of running straight.
+## The landing site always sits on the basalt plains.
+func region(x: float, z: float) -> Region:
+	if Vector2(x, z).length() < HOME_PLAINS:
+		return Region.BASALT
+	var w := _warp.get_noise_2d(x, z) * 60.0
+	var v := _region_cells.get_noise_2d(x + w, z - w)
+	return int(floorf((v * 0.5 + 0.5) * Region.size() * 0.9999)) as Region
+
+
+## 0 on a border between regions … 1 well inside one: each region's relief fades out toward its edges, so
+## neighbouring regions meet on common ground instead of at a cliff.
+func region_inside(x: float, z: float) -> float:
+	var w := _warp.get_noise_2d(x, z) * 60.0
+	var gap := (_region_border.get_noise_2d(x + w, z - w) + 1.0) * 0.5
+	# The home plains' round edge is a border too.
+	var home := smoothstep(HOME_PLAINS, HOME_PLAINS + 70.0, Vector2(x, z).length())
+	return smoothstep(0.0, BORDER_BLEND, gap) * home
+
+
+## Ground height in metres at a point.
+func height(x: float, z: float) -> float:
+	var r := region(x, z)
+	var h := _base.get_noise_2d(x, z) * 28.0 + _detail.get_noise_2d(x, z) * 1.6
+	var relief := 0.0
+	match r:
+		Region.ICE:
+			relief = 18.0 + absf(_ridge.get_noise_2d(x, z)) * 26.0
+		Region.CANYONS:
+			# Ridged noise inverted: winding cuts between high mesas.
+			relief = 10.0 - pow(1.0 - absf(_ridge.get_noise_2d(x, z)), 3.0) * 30.0
+		Region.DUNES:
+			relief = sin((x + _warp.get_noise_2d(z, x) * 80.0) / 11.0) * 1.4
+		Region.CRATERS:
+			relief = _crater(x, z, 1.0)
+		_:
+			relief = _crater(x, z, 0.35)
+	h += relief * region_inside(x, z)
+	return lerpf(h, _landing_height(), _landing_weight(x, z))
+
+
+## Shape of the crater (if any) whose cell holds the point: a bowl sunk below the plain with a raised rim.
+func _crater(x: float, z: float, chance: float) -> float:
+	var pick := _crater_value.get_noise_2d(x, z) * 0.5 + 0.5
+	if pick > chance:
+		return 0.0
+	# Distance to the cell's centre, in units of half a cell.
+	var d := (_crater_dist.get_noise_2d(x, z) + 1.0) * 0.5 * 2.2
+	var size := 0.25 + 0.25 * fmod(pick * 7.13, 1.0)
+	var t := d / size
+	var depth := 22.0 * size
+	var shape := -depth * (1.0 - t * t) + depth * 0.25 * t * t * t if t < 1.0 else depth * 0.25 * exp(-(t - 1.0) * 5.0)
+	# Whatever reaches a cell's edge fades there, so a crater never ends in a step.
+	var gap := (_crater_border.get_noise_2d(x, z) + 1.0) * 0.5
+	return shape * smoothstep(0.0, 0.15, gap)
+
+
+func _landing_height() -> float:
+	return _base.get_noise_2d(0.0, 0.0) * 28.0
+
+
+func _landing_weight(x: float, z: float) -> float:
+	return 1.0 - smoothstep(LANDING_FLAT, LANDING_FLAT * 3.0, Vector2(x, z).length())
+
+
+## Ground normal from the height field, sampled `e` metres either side.
+func normal(x: float, z: float, e: float = 1.0) -> Vector3:
+	var dx := height(x + e, z) - height(x - e, z)
+	var dz := height(x, z + e) - height(x, z - e)
+	return Vector3(-dx, 2.0 * e, -dz).normalized()

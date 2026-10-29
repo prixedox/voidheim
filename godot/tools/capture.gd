@@ -1,0 +1,42 @@
+## Screenshot capture for checks: run `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>]`.
+## Waits for the world to settle, saves captures/<name>.png per requested shot and quits. Does nothing
+## unless asked, so it's safe as an autoload.
+extends Node
+
+## Scenes pose themselves per shot (camera, time of day) on this signal, before the frame is taken.
+signal shot_requested(name: String)
+
+var _shots: PackedStringArray = []
+var _wait := 180
+var _busy := false
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture="):
+			_shots = arg.trim_prefix("--capture=").split(",")
+		elif arg.begins_with("--capture-wait="):
+			_wait = int(arg.trim_prefix("--capture-wait="))
+	set_process(not _shots.is_empty())
+
+
+func _process(_delta: float) -> void:
+	_wait -= 1
+	if _wait > 0 or _busy:
+		return
+	_busy = true
+	var shot := _shots[0]
+	_shots.remove_at(0)
+	shot_requested.emit(shot)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures"))
+	var image := get_viewport().get_texture().get_image()
+	image.save_png("res://captures/%s.png" % shot)
+	print("captured ", shot)
+	if _shots.is_empty():
+		set_process(false)
+		get_tree().quit()
+	else:
+		_wait = 30
+	_busy = false

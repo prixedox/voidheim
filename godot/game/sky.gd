@@ -1,0 +1,56 @@
+## Sun, sky and the day: the sun crosses once per DAY_SECONDS. The sky is the thin, dusty air of a dead
+## moon; terraforming will thicken it later.
+class_name SkyCycle
+extends Node3D
+
+const DAY_SECONDS := 1200.0
+
+## Seconds since the first dawn; time of day is its fraction of a day.
+var time := DAY_SECONDS * 0.3
+var sun := DirectionalLight3D.new()
+var environment := Environment.new()
+var _sky_material := ProceduralSkyMaterial.new()
+
+
+func _ready() -> void:
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 160.0
+	sun.light_angular_distance = 0.6
+	add_child(sun)
+	_sky_material.sky_top_color = Color(0.10, 0.11, 0.16)
+	_sky_material.sky_horizon_color = Color(0.74, 0.62, 0.52)
+	_sky_material.ground_horizon_color = Color(0.5, 0.42, 0.36)
+	_sky_material.ground_bottom_color = Color(0.12, 0.1, 0.1)
+	_sky_material.sun_angle_max = 8.0
+	var godot_sky := Sky.new()
+	godot_sky.sky_material = _sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = godot_sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.72, 0.6, 0.5)
+	environment.fog_density = 0.0016
+	environment.fog_sky_affect = 0.4
+	environment.ssao_enabled = true
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+
+
+## 0 at midnight … 0.5 at noon.
+func day_fraction() -> float:
+	return fmod(time, DAY_SECONDS) / DAY_SECONDS
+
+
+func _process(delta: float) -> void:
+	time += delta
+	var angle := (day_fraction() - 0.25) * TAU
+	# The sun rises in the east (+x), crosses high to the south, and sets in the west.
+	var dir := Vector3(cos(angle), sin(angle), -0.35).normalized()
+	sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
+	var daylight := clampf(dir.y * 4.0 + 0.2, 0.0, 1.0)
+	sun.light_energy = 1.6 * daylight
+	sun.light_color = Color(1.0, 0.86, 0.7).lerp(Color(1.0, 0.97, 0.92), clampf(dir.y * 2.0, 0.0, 1.0))
+	environment.ambient_light_energy = 0.25 + 0.6 * daylight
+	_sky_material.sky_energy_multiplier = 0.15 + 0.85 * daylight
