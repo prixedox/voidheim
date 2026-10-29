@@ -23,12 +23,12 @@ const LOOK: Record<WeatherKind, { fog: number; color: number; fall: number; size
   dust: { fog: 0.45, color: P.ochre, fall: 0.5, size: 0.06, drift: 6 },
   spores: { fog: 0.35, color: P.acid, fall: -0.4, size: 0.07, drift: 1 },
   acid_rain: { fog: 0.4, color: P.acid, fall: 22, size: 0.04, drift: 1 },
-  blizzard: { fog: 0.75, color: 0xffffff, fall: 6, size: 0.09, drift: 9 },
+  blizzard: { fog: 0.75, color: 0xffffff, fall: 6, size: 0.22, drift: 9 },
   shard_storm: { fog: 0.55, color: P.crystal, fall: 2, size: 0.06, drift: 12 },
 };
 
 const COUNT = 1800;
-const BOX = 50;
+const BOX = 30;
 
 /**
  * Motes that are always in the air, weather or not: pollen on the plains, spores in the forest, fireflies over
@@ -63,7 +63,9 @@ export class Weather {
     for (let i = 0; i < COUNT * 3; i++) this.offsets[i] = Math.random() * BOX;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.06, transparent: true, opacity: 0.7, depthWrite: false }));
+    // Round flakes and drops; they write depth past a small alpha cut, so the air pass fogs each at its own
+    // distance instead of washing them out as if they were sky.
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.06, map: softDot(), transparent: true, opacity: 0.85, alphaTest: 0.25, depthWrite: true }));
     this.points.frustumCulled = false;
     this.points.visible = false;
     scene.add(this.points);
