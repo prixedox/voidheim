@@ -20,6 +20,7 @@ import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, isEdited, NO_EDITS, type TerrainEdits } from '../sim/terraform';
 import { TerrainField } from './terrainfield';
+import { bakeImpostor, impostorMesh } from './impostor';
 import { CLOUD_GLSL, cloudUniforms, Clouds } from './clouds';
 import { BOSS_INK, P, SIGNALS, type Signals } from './palette';
 import { Heavens } from './sky';
@@ -61,6 +62,9 @@ interface NodeLayers {
   parts: NodePart[];
   near: THREE.InstancedMesh[];
   far: THREE.InstancedMesh[];
+  /** Trees: a card per node beyond IMPOSTOR_FROM, once baked (needs the renderer). */
+  impostor: THREE.InstancedMesh | null;
+  room: number;
 }
 
 /** Oriented box collider (POI walls, doors). */
@@ -152,6 +156,7 @@ export class World {
   private readonly shaking = new Map<ResourceNode, number>();
   private readonly hiddenMeshes: THREE.InstancedMesh[] = [];
   private readonly nodeLayers = new Map<NodeKind, NodeLayers>();
+  private impostorsBaked = false;
   /** Nodes in the instanced meshes now. */
   private drawnNodes: ResourceNode[] = [];
   /** Where the drawn set was chosen; it is chosen again once the focus moves further than NODE_RECULL. */
@@ -309,6 +314,10 @@ export class World {
    * the horizon for the fog colour. A few milliseconds, so the game calls it every couple of seconds.
    */
   updateEnvironment(renderer: THREE.WebGLRenderer): void {
+    if (!this.impostorsBaked) {
+      this.impostorsBaked = true;
+      this.bakeImpostors(renderer);
+    }
     if (this.inside) return;
     // A small cube is plenty for sky light and blurry reflections; PMREM's own 256 px cube cost far more.
     this.envCamera.update(renderer, this.envScene);
@@ -465,6 +474,10 @@ export class World {
     this.sun.target.position.copy(focus);
 
     this.cullScenery(focus);
+    // The cards carry baked daylight; dim them with the real light so far woods darken at dusk with the near.
+    for (const l of this.nodeLayers.values()) {
+      if (l.impostor) (l.impostor.material as THREE.MeshBasicMaterial).color.setScalar(0.12 + 0.88 * this.sunlight);
+    }
     this.terrain.update(dt, focus);
     for (const node of this.depleted) {
       if (node.respawnAt !== null && time >= node.respawnAt) {
@@ -647,7 +660,7 @@ export class World {
         }
         return m;
       });
-      this.nodeLayers.set(kind, { parts, near: layer(true), far: layer(false) });
+      this.nodeLayers.set(kind, { parts, near: layer(true), far: layer(false), impostor: null, room });
     }
     const buckets = new Map<string, typeof spawns>();
     for (const sp of spawns) {
@@ -686,7 +699,7 @@ export class World {
       n.meshes = [];
       n.index = -1;
     }
-    for (const l of this.nodeLayers.values()) for (const m of [...l.near, ...l.far]) m.count = 0;
+    for (const l of this.nodeLayers.values()) for (const m of this.layerMeshes(l)) m.count = 0;
     const drawn: ResourceNode[] = [];
     const r = this.viewDistance;
     for (let cx = Math.floor((focus.x - r) / 16); cx <= Math.floor((focus.x + r) / 16); cx++) {
@@ -695,7 +708,7 @@ export class World {
           const d = Math.hypot(n.x - focus.x, n.z - focus.z);
           if (d > r) continue;
           const layers = this.nodeLayers.get(n.kind) as NodeLayers;
-          n.meshes = d < NODE_SHADOW_REACH ? layers.near : layers.far;
+          n.meshes = d < NODE_SHADOW_REACH ? layers.near : d > IMPOSTOR_FROM && layers.impostor ? [layers.impostor] : layers.far;
           // A cluster denser than the room allows: the furthest of it waits for the next cull.
           if (n.meshes[0].count >= n.meshes[0].instanceMatrix.count) {
             n.meshes = [];
@@ -711,7 +724,7 @@ export class World {
         }
       }
     }
-    for (const l of this.nodeLayers.values()) for (const m of [...l.near, ...l.far]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    for (const l of this.nodeLayers.values()) for (const m of this.layerMeshes(l)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
     this.drawnNodes = drawn;
   }
 
@@ -748,6 +761,21 @@ export class World {
     // The renderer makes a new map at the new size when the old one is gone.
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+  }
+
+  private layerMeshes(l: NodeLayers): THREE.InstancedMesh[] {
+    return l.impostor ? [...l.near, ...l.far, l.impostor] : [...l.near, ...l.far];
+  }
+
+  /** Bake the tree cards (once, with the renderer) and redraw the nodes so far trees use them. */
+  private bakeImpostors(renderer: THREE.WebGLRenderer): void {
+    for (const kind of IMPOSTOR_KINDS) {
+      const l = this.nodeLayers.get(kind);
+      if (!l || l.impostor) continue;
+      l.impostor = impostorMesh(bakeImpostor(renderer, l.parts), l.room);
+      this.scene.add(l.impostor);
+    }
+    this.culledAt.set(Infinity, Infinity);
   }
 
   /** Draw nodes out to `metres` from the focus (a quality setting). */
@@ -998,6 +1026,9 @@ export class World {
 const WHITE = new THREE.Color(1, 1, 1);
 /** Share of weather fog that held ground clears away. */
 const HELD_FOG_CUT = 0.6;
+/** Trees further than this are drawn as cards (metres). */
+const IMPOSTOR_FROM = 140;
+const IMPOSTOR_KINDS: NodeKind[] = ['sporetree', 'shroom'];
 /** The longest view distance any preset uses (see quality.ts). */
 const MAX_VIEW_DISTANCE = 320;
 /** Nodes this close to the focus cast shadows; the sun's shadow map covers about ±45 m around it. */
