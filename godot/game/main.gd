@@ -89,6 +89,8 @@ const FACTORY_CATCH_UP := 600.0
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
 var pause := PauseMenu.new()
+var audio := Audio.new()
+var _step_timer := 0.0
 var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -136,6 +138,7 @@ func _ready() -> void:
 	add_child(vegetation)
 	_load_quality()
 	add_child(pause)
+	add_child(audio)
 	pause.resume.connect(pause.toggle)
 	pause.to_title.connect(func() -> void:
 		write_save()
@@ -186,6 +189,7 @@ func _ready() -> void:
 	add_child(nodes)
 	nodes.broken.connect(_on_node_broken)
 	player.swung.connect(_on_swung)
+	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	for id in save.defeated:
 		defeated[id] = true
@@ -228,6 +232,7 @@ func _process(delta: float) -> void:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_net(delta)
+	_update_sound(delta)
 	_update_power(delta)
 	_update_logistics(delta)
 	_update_ships()
@@ -389,6 +394,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 			if Net.role == Net.Role.HOST:
 				c.last_hit_by = multiplayer.get_unique_id()
 			c.take_hit(damage)
+			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			landed = true
 	if landed:
@@ -411,6 +417,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		Effects.burst(self, at, Color(0.6, 0.6, 0.6), 4)
 		return
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
+	audio.play("hit_rock", at)
 	nodes.hit(body, float(Gear.DEFS[drill].damage))
 
 
@@ -423,6 +430,7 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 		parts.append("+%d %s" % [got[item], Items.display_name(item)])
 	hud.message(", ".join(parts))
 	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
+	audio.play("break_rock", at, 2.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -549,6 +557,7 @@ func _load_quality() -> void:
 
 func _apply_settings(s: Dictionary) -> void:
 	quality = s.quality
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(s.volume))))
 	player.sensitivity = float(s.sensitivity)
 	_apply_quality()
 
@@ -813,6 +822,23 @@ func apply_world_tick(state: Dictionary) -> void:
 	_restore_factory_contents(state.factory)
 
 
+## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
+func _update_sound(delta: float) -> void:
+	var moving := player.piloting == null and player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 1.0
+	_step_timer -= delta
+	if moving and _step_timer <= 0.0:
+		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
+		audio.play("step", player.global_position, -10.0)
+	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
+	var wet := Weather.rain(save.world_seed, sky.time, planet)
+	audio.loop_level("wind", 0.05 + 0.6 * air + 0.3 * wet)
+	audio.loop_level("rain", wet)
+	var firing := 0.0
+	if player.piloting != null:
+		firing = 0.15 + 0.85 * clampf(player.piloting.move_input.length(), 0.0, 1.0)
+	audio.loop_level("thruster", firing)
+
+
 ## The world as it is now, as JSON, for a guest who has just joined (host only).
 func snapshot() -> String:
 	_gather_save()
@@ -892,6 +918,7 @@ func _update_logistics(delta: float) -> void:
 			save.shipments.append(shipment)
 			_pad_wait.erase(cell)
 			base.launch_from(key)
+			audio.play("launch", Vector3(Build.cell_centre(cell).x, base.pieces[key].y, Build.cell_centre(cell).y), 4.0)
 			hud.message("Cargo rocket away to %s." % SolarSystem.BODIES[dest].name)
 	for sh: Dictionary in save.shipments.duplicate():
 		if float(sh.arrive_at) > sky.time:
@@ -1567,6 +1594,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
+	c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
 	c.died.connect(_on_creature_died.bind(c))
 	creatures.append(c)
 	return c
@@ -1603,6 +1631,7 @@ func on_struck(cid: int, damage: float) -> void:
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
+	audio.play("hurt" if outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
 	if outcome == Combat.Outcome.PARRIED:
 		do_op({"op": "stun", "cid": cid})
 		hud.message("Parried!")

@@ -12,6 +12,8 @@ const LAYER := 4
 signal died(kind: String, at: Vector3)
 ## A strike lands on its target; the world resolves it.
 signal struck(creature: Creature, damage: float)
+## It rears back to strike (the world plays its hiss).
+signal telegraphed(creature: Creature)
 
 var kind: String
 var def: Dictionary
@@ -156,6 +158,7 @@ func _physics_process(delta: float) -> void:
 				_enter(State.WANDER)
 			elif dist < float(def.reach):
 				_enter(State.WINDUP)
+				telegraphed.emit(self)
 			else:
 				move = to_target / dist * float(def.speed)
 		State.WINDUP:

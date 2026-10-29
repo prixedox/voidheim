@@ -35,6 +35,14 @@ func _ready() -> void:
 	s.custom_minimum_size.x = 220
 	s.value_changed.connect(func(v: float) -> void: _store("sensitivity", v))
 	add_child(_row("Mouse sensitivity", s))
+	var v := HSlider.new()
+	v.min_value = 0.0
+	v.max_value = 1.0
+	v.step = 0.05
+	v.value = settings.volume
+	v.custom_minimum_size.x = 220
+	v.value_changed.connect(func(x: float) -> void: _store("volume", x))
+	add_child(_row("Volume", v))
 
 
 func _store(key: String, value: Variant) -> void:

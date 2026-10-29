@@ -35,6 +35,7 @@ var _swing_cooldown := 0.0
 ## A swing lands on something: the world decides what (set by Main).
 signal swung(from: Vector3, direction: Vector3)
 signal died
+signal swing_started
 
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
@@ -187,6 +188,7 @@ func _try_swing() -> void:
 	# Face where the camera looks, so the blow goes where you aim.
 	_facing = view_yaw + PI
 	rig.swing()
+	swing_started.emit()
 	await get_tree().create_timer(SWING_IMPACT).timeout
 	swung.emit(camera.global_position, -camera.global_basis.z)
 

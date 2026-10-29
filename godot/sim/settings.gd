@@ -3,7 +3,7 @@
 class_name Settings
 extends RefCounted
 
-const DEFAULTS := {"quality": "medium", "sensitivity": 1.0}
+const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8}
 const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
 
 
@@ -31,10 +31,15 @@ static func parse(text: String) -> Dictionary:
 					out.sensitivity = float(value)
 				else:
 					errors.append("mouse sensitivity '%s' must be %s to %s; using %s" % [value, SENSITIVITY_RANGE.x, SENSITIVITY_RANGE.y, DEFAULTS.sensitivity])
+			"volume":
+				if value.is_valid_float() and float(value) >= 0.0 and float(value) <= 1.0:
+					out.volume = float(value)
+				else:
+					errors.append("volume '%s' must be 0 to 1; using %s" % [value, DEFAULTS.volume])
 			_:
 				errors.append("unknown setting '%s' ignored" % key)
 	return {"settings": out, "errors": errors}
 
 
 static func format(s: Dictionary) -> String:
-	return "quality=%s\nsensitivity=%s\n" % [s.quality, s.sensitivity]
+	return "quality=%s\nsensitivity=%s\nvolume=%s\n" % [s.quality, s.sensitivity, s.volume]

@@ -125,8 +125,8 @@ func test_version_two_saves_migrate() -> void:
 
 
 func test_settings_parse_and_round_trip() -> void:
-	var r := Settings.parse("quality=high\nsensitivity=1.5\n")
-	check(r.settings.quality == "high" and r.settings.sensitivity == 1.5 and r.errors.is_empty(), "parse: %s" % [r])
+	var r := Settings.parse("quality=high\nsensitivity=1.5\nvolume=0.3\n")
+	check(r.settings.quality == "high" and r.settings.sensitivity == 1.5 and r.settings.volume == 0.3 and r.errors.is_empty(), "parse: %s" % [r])
 	check(Settings.parse(Settings.format(r.settings)).settings == r.settings, "round trip changed settings")
 	check(Settings.parse("low").settings.quality == "low", "old one-word settings file not read")
 	var bad := Settings.parse("quality=ultra\nsensitivity=99\nfov=200")

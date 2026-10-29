@@ -16,6 +16,7 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(MAIN)
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(SettingsPanel.load_settings().volume))))
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.04, 0.06)
