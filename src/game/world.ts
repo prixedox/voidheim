@@ -20,6 +20,7 @@ import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, isEdited, NO_EDITS, type TerrainEdits } from '../sim/terraform';
 import { TerrainField } from './terrainfield';
+import { CLOUD_GLSL, cloudUniforms, Clouds } from './clouds';
 import { BOSS_INK, P, SIGNALS, type Signals } from './palette';
 import { Heavens } from './sky';
 import { inStation } from './orbit';
@@ -168,6 +169,7 @@ export class World {
   private readonly tmp = new THREE.Matrix4();
   edits: TerrainEdits = NO_EDITS;
   private readonly terrainMaterial: THREE.MeshStandardMaterial;
+  private readonly clouds: Clouds;
   /** The ground, streamed in tiles around the focus. */
   private readonly terrain: TerrainField;
 
@@ -213,6 +215,7 @@ export class World {
     this.heavens = new Heavens(seed);
     this.scene.add(this.heavens.root);
     this.terrainMaterial = terrainMaterial();
+    this.clouds = new Clouds(this.scene);
     this.terrain = new TerrainField(this.scene, seed, this.terrainMaterial, this.edits, this.radius);
     this.scene.add(this.makeVoidWall());
     const pod = makeCrashPod();
@@ -408,6 +411,8 @@ export class World {
     if (!inside) {
       this.heavens.update(time, time / DAY_LENGTH, focus, this.sunDir, orbit ? 0 : daylight, orbit ? 0 : AURORA[this.biome(focus.x, focus.z)], orbit ? 0 : this.fogDensity);
     }
+    // Underground and in orbit there's no sky to hold clouds.
+    this.clouds.update(dt, focus, this.sunDir, daylight, windUniforms.windStrength.value, 0.38 + 0.5 * this.fogDensity, this.fog.color, !inPocket(focus.x));
     // The big moon over the sun: the light drains out of the day.
     const lit = 1 - 0.85 * this.heavens.eclipse;
     this.sunlight = daylight * lit;
@@ -1073,6 +1078,7 @@ function terrainMaterial(): THREE.MeshStandardMaterial {
     shader.uniforms.heldTint = heldUniforms.tint;
     shader.uniforms.heldLift = heldUniforms.lift;
     shader.uniforms.windTime = windUniforms.windTime;
+    Object.assign(shader.uniforms, cloudUniforms);
     shader.uniforms.heldCount = heldUniforms.count;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 biomeWeights;\nattribute float acid;\nattribute float paved;\nvarying vec4 vBiome;\nvarying float vAcid;\nvarying float vPaved;\nvarying vec2 vTerrainXZ;\nvarying float vUp;')
@@ -1087,6 +1093,7 @@ uniform vec4 heldAreas[ ${MAX_HELD} ];
 uniform vec3 heldTint;
 uniform vec3 heldLift;
 uniform float windTime;
+${CLOUD_GLSL}
 uniform int heldCount;
 varying vec4 vBiome;
 varying float vAcid;
@@ -1159,7 +1166,11 @@ normal = normalize( tbn * mapN );`)
       .replace('#include <aomap_fragment>', `
 float tAo = mix( tArm.r, 1.0, vAcid );
 reflectedLight.indirectDiffuse *= tAo;
-reflectedLight.indirectSpecular *= tAo;`)
+reflectedLight.indirectSpecular *= tAo;
+// Cloud shadows slide over the ground: they take part of the direct sun.
+float tCloud = 1.0 - cloudShadow( vTerrainXZ );
+reflectedLight.directDiffuse *= tCloud;
+reflectedLight.directSpecular *= tCloud;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * ( 0.008 + 0.04 * tR1 * tR2 ) * vec3( ${glslColor(P.acid)} );`);
     for (const needle of ['tLayer( layerAlbedo', 'tHeld = max', 'uniform vec4 heldAreas', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y']) {
       if (!shader.fragmentShader.includes(needle) && !shader.vertexShader.includes(needle)) {
