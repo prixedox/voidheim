@@ -45,6 +45,8 @@ const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof"
 ## The planet's terraforming values.
 var planet := {}
 var water: MeshInstance3D
+var clouds := Clouds.new()
+var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
 var _build_kind := "floor"
@@ -72,6 +74,8 @@ func _ready() -> void:
 	planet = save.planet.duplicate()
 	water = _water_plane()
 	add_child(water)
+	add_child(clouds)
+	add_child(rain)
 	for key: String in save.pieces:
 		base.place(key, save.pieces[key].kind, save.pieces[key].y)
 	craft.craft_requested.connect(_on_craft)
@@ -304,7 +308,15 @@ func _update_planet(delta: float) -> void:
 	var rates := Terraform.step({}, machines, 1.0)
 	hud.show_planet(planet, rates)
 	var air := Terraform.atmosphere(planet)
+	# Rain darkens the sky, thickens the haze and fills in the clouds.
+	var wet := Weather.rain(save.world_seed, sky.time, planet)
+	air.sky_top = (air.sky_top as Color).darkened(0.45 * wet)
+	air.sky_horizon = (air.sky_horizon as Color).darkened(0.3 * wet)
+	air.fog_density = float(air.fog_density) * (1.0 + 2.5 * wet)
+	air.overcast = wet
 	sky.set_atmosphere(air)
+	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
+	rain.follow(player.camera.global_position, wet)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
 
@@ -711,6 +723,18 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.42
 			player.view_yaw = 2.4
 			player.view_pitch = -0.12
+		"rain", "rain_later":
+			planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
+			var t := 0.0
+			while Weather.rain(save.world_seed, t, planet) < 0.9:
+				t += Weather.WINDOW * 0.5
+			sky.time = floorf(t / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
+			while Weather.rain(save.world_seed, sky.time, planet) < 0.9:
+				sky.time += Weather.WINDOW * 0.5
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			player.view_yaw = 2.4
+			player.view_pitch = -0.05
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
