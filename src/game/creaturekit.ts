@@ -44,6 +44,8 @@ export interface CreatureAnimator {
   revive(): void;
   /** Turn the head toward something `yaw` radians off the body's heading, or let it glance about (null). */
   look?(yaw: number | null): void;
+  /** How fast the body is turning (radians per second, + to the left), to lean into turns. */
+  turn?(rate: number): void;
 }
 
 // ---------- parts ----------

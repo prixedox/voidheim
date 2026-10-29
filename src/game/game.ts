@@ -760,6 +760,10 @@ export class Game {
 
     const anim = this.avatar.animator;
     anim.setLoop(this.loopClip(moving && this.dodgeT <= 0, sprinting, move), moving ? speed / (sprinting ? SPRINT_SPEED : WALK_SPEED) : 1);
+    // Lean into turns: how fast the facing swung this frame.
+    const swung = Math.atan2(Math.sin(this.facing - this.lastFacing), Math.cos(this.facing - this.lastFacing));
+    this.lastFacing = this.facing;
+    if (dt > 0) anim.turn?.(swung / dt);
     anim.update(dt);
     this.placeAvatar();
     this.pose.apply(dt, { crouched: this.crouched, look: this.camYaw + Math.PI - this.facing });
@@ -2360,6 +2364,7 @@ export class Game {
   private smokeTimer = 0;
   private readonly flyers: Flyers;
   private breathTimer = 0;
+  private lastFacing = Math.PI;
   /** Camera shake left, in metres; and seconds of hit-stop left. */
   private shake = 0;
   private hitStop = 0;
