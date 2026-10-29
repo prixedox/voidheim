@@ -1137,16 +1137,20 @@ float tNoise( vec2 p ) {
   return mix( mix( tHash( i ), tHash( i + vec2( 1, 0 ) ), f.x ), mix( tHash( i + vec2( 0, 1 ) ), tHash( i + vec2( 1, 1 ) ), f.x ), f.y );
 }
 // Near tile and a rotated far tile, mixed by low-frequency noise: kills visible repetition.
+// Mip bias that grows with distance: far ground keeps its colour but loses the tile's pattern, which from a
+// hilltop reads as a grid. Set per fragment before the layers are read.
+float tBias = 0.0;
 vec4 tLayer( sampler2DArray tex, float layer, vec2 uv, float m ) {
-  vec4 a = texture( tex, vec3( uv, layer ) );
+  vec4 a = texture( tex, vec3( uv, layer ), tBias );
   #ifdef TERRAIN_ONE_TILE
     return a;
   #endif
   vec2 r = mat2( 0.8, -0.6, 0.6, 0.8 ) * uv * 0.37 + vec2( 0.31, 0.17 );
-  vec4 b = texture( tex, vec3( r, layer ) );
+  vec4 b = texture( tex, vec3( r, layer ), tBias );
   return mix( a, b, m );
 }`)
             .replace('#include <map_fragment>', `
+tBias = smoothstep( 30.0, 260.0, length( vViewPosition ) ) * 7.0;
 vec2 tUv = vTerrainXZ / ${TERRAIN_TILE.toFixed(1)};
 float tMix = smoothstep( 0.3, 0.7, tNoise( vTerrainXZ * 0.045 ) );
 float tRock = smoothstep( 0.78, 0.6, vUp ) * ( 1.0 - vPaved );
