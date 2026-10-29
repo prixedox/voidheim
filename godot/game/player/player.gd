@@ -21,6 +21,8 @@ const SWING_IMPACT := 0.3
 const BLOCK_POWER := 12.0
 
 var rig := PilotRig.new()
+## This body's gravity relative to Outhold's.
+var gravity_scale := 1.0
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
@@ -126,7 +128,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY
 	else:
-		velocity.y -= GRAVITY * delta
+		velocity.y -= GRAVITY * gravity_scale * delta
 	move_and_slide()
 
 	var moving := input.length() > 0.1

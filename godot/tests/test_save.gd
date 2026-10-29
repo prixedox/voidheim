@@ -21,17 +21,17 @@ func test_round_trip() -> void:
 func test_rejects_bad_files() -> void:
 	for bad: String in [
 		"", "not json", "[]", '{"version": 99}', '{"version": 1, "seed": 1.5, "player": [0,0,0], "view_yaw": 0, "time": 0}',
-		'{"version": 2, "seed": 1.5, "player": [0,0,0], "view_yaw": 0, "time": 0}',
-		'{"version": 2, "seed": 1, "player": [0,0], "view_yaw": 0, "time": 0}',
-		'{"version": 2, "seed": 1, "player": [0,"x",0], "view_yaw": 0, "time": 0}',
-		'{"version": 2, "seed": 1, "player": [0,0,1e9], "view_yaw": 0, "time": 0}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": "a", "time": 0}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": -5}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1], "inventory": {}}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"gold": 1}}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"ice": 0.5}, "mined": []}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {}, "mined": [3]}',
-		'{"version": 2, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {}, "mined": [], "stations": [{"kind": "castle", "x": 0, "z": 0, "yaw": 0}]}',
+		'{"version": 3, "seed": 1.5, "player": [0,0,0], "view_yaw": 0, "time": 0}',
+		'{"version": 3, "seed": 1, "player": [0,0], "view_yaw": 0, "time": 0}',
+		'{"version": 3, "seed": 1, "player": [0,"x",0], "view_yaw": 0, "time": 0}',
+		'{"version": 3, "seed": 1, "player": [0,0,1e9], "view_yaw": 0, "time": 0}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": "a", "time": 0}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": -5}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1], "inventory": {}}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"gold": 1}}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"ice": 0.5}, "mined": []}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {}, "mined": [3]}',
+		'{"version": 3, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {}, "mined": [], "stations": [{"kind": "castle", "x": 0, "z": 0, "yaw": 0}]}',
 	]:
 		var r: Dictionary = SaveData.parse(bad)
 		check(r.data == null and r.error != "", "accepted bad save: %s" % bad)
@@ -93,3 +93,32 @@ func test_every_field_round_trips() -> void:
 	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "fed", "pieces", "planet", "factory_items", "battery"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
+
+
+func test_travel_keeps_each_world() -> void:
+	var s := SaveData.new()
+	s.world_seed = 5
+	s.inventory = {"stone": 9}
+	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}}
+	s.planet = {"heat": 500.0}
+	s.switch_to("cinder", 1000.0)
+	check(s.body == "cinder" and s.pieces.is_empty() and s.planet.is_empty(), "Cinder didn't start fresh: %s %s" % [s.pieces, s.planet])
+	check(s.inventory == {"stone": 9}, "your pack didn't come along")
+	s.pieces = {"cell:5:5": {"kind": "floor", "y": 2.0}}
+	var back: Dictionary = SaveData.parse(s.to_json())
+	check(back.error == "", "two-world save rejected: %s" % back.error)
+	var r := back.data as SaveData
+	r.switch_to("outhold", 2000.0)
+	check(r.pieces.has("cell:0:0") and float(r.planet.heat) == 500.0 and r.left_at == 1000.0, "Outhold's world lost on the way: %s %s %s" % [r.pieces, r.planet, r.left_at])
+	check((r.worlds.cinder as SaveData).pieces.has("cell:5:5"), "Cinder's world lost")
+
+
+func test_version_two_saves_migrate() -> void:
+	var s := SaveData.new()
+	var d := s.to_dict()
+	d.version = 2.0
+	d.erase("body")
+	d.erase("worlds")
+	d.erase("left_at")
+	var r := SaveData.from_dict(JSON.parse_string(JSON.stringify(d)), false)
+	check(r.error == "" and (r.data as SaveData).body == "outhold", "v2 save: %s" % r.error)

@@ -4,9 +4,13 @@ extends Node3D
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
 const AUTOSAVE_SECONDS := 60.0
+## The save handed from one scene to the next across a trip (so travel works without a file, in checks).
+static var carried: SaveData = null
+var _travelling := false
 
 var save := _load_save()
-var terrain_gen := TerrainGen.new(save.world_seed)
+var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body))
+var system_map := SystemMap.new()
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -89,6 +93,7 @@ func _ready() -> void:
 	ground.shader = preload("res://game/terrain/terrain.gdshader")
 	ground.set_shader_parameter("grain", _noise_texture(1, 0.02, false))
 	ground.set_shader_parameter("grit", _noise_texture(2, 0.09, true))
+	ground.set_shader_parameter("palette", SolarSystem.BODIES[save.body].palette)
 	terrain = TerrainField.new(terrain_gen, ground)
 	add_child(terrain)
 	add_child(sky)
@@ -96,6 +101,9 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(craft)
 	add_child(production)
+	add_child(system_map)
+	system_map.travel_requested.connect(travel)
+	player.gravity_scale = SolarSystem.gravity_scale(save.body)
 	battery_charge = save.battery
 	add_child(base)
 	planet = save.planet.duplicate()
@@ -112,6 +120,11 @@ func _ready() -> void:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
 		_add_ship(sb)
+	# Arriving from another body: you're in the ship you came in, high over the landing site.
+	if save.aboard >= 0 and save.aboard < ships.size():
+		player.board.call_deferred(ships[save.aboard])
+		hud.message("Arrived at %s." % SolarSystem.BODIES[save.body].name)
+	_catch_up()
 	_fps_label.position = Vector2(24, 24)
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
@@ -197,9 +210,16 @@ func _exit_tree() -> void:
 
 func write_save() -> void:
 	_since_save = 0.0
-	# Screenshot runs pose the world; they never touch the player's save.
-	if Capture.active():
+	# Screenshot runs pose the world; they never touch the player's save. Mid-trip, the save already
+	# holds the destination's world and must not be overwritten with this one's.
+	if Capture.active() or _travelling:
 		return
+	_gather_save()
+	_write_file()
+
+
+## Everything in the world now, into `save`.
+func _gather_save() -> void:
 	# Local position: on quit the player may already be out of the tree, and Main sits at the origin.
 	save.player_position = player.position
 	save.view_yaw = player.view_yaw
@@ -215,6 +235,7 @@ func write_save() -> void:
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
 	save.ships = []
+	save.aboard = ships.find(player.piloting) if player.piloting != null else -1
 	for sb in ships:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
@@ -227,6 +248,11 @@ func write_save() -> void:
 	save.stations = []
 	for st in stations:
 		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
+
+
+func _write_file() -> void:
+	if Capture.active():
+		return
 	# Write beside the save and swap, so a crash mid-write never leaves half a file.
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -243,6 +269,10 @@ func write_save() -> void:
 ## The saved world, or a new one. A save that can't be read is set aside (never overwritten) and a new
 ## world starts, with the reason in the log.
 func _load_save() -> SaveData:
+	if carried != null:
+		var s := carried
+		carried = null
+		return s
 	if FileAccess.file_exists(SAVE_PATH) and not Capture.active():
 		var result := SaveData.parse(FileAccess.get_file_as_string(SAVE_PATH))
 		if result.data != null:
@@ -398,6 +428,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("Graphics: %s" % quality.capitalize())
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
+	elif event.is_action_pressed("system_map"):
+		if system_map.visible:
+			system_map.close()
+		elif player.piloting == null:
+			hud.message("You need a ship to travel.")
+		elif _altitude(player.piloting) < SolarSystem.ESCAPE_ALTITUDE:
+			hud.message("Climb above %d m to leave %s (now %d m)." % [int(SolarSystem.ESCAPE_ALTITUDE), SolarSystem.BODIES[save.body].name, int(_altitude(player.piloting))])
+		else:
+			system_map.open(save.body, player.piloting.h2)
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
@@ -433,6 +472,10 @@ func _update_planet(delta: float) -> void:
 	air.sky_horizon = (air.sky_horizon as Color).darkened(0.3 * wet)
 	air.fog_density = float(air.fog_density) * (1.0 + 2.5 * wet)
 	air.overcast = wet
+	# Each body's own cast on its sky: Cinder burns orange, Rime is pale and cold.
+	var cast: Color = SolarSystem.BODIES[save.body].palette
+	air.sky_horizon = ((air.sky_horizon as Color) * cast).clamp()
+	air.sky_top = ((air.sky_top as Color) * cast).clamp()
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
@@ -468,6 +511,45 @@ func _apply_quality() -> void:
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
+
+
+func _altitude(sb: ShipBody) -> float:
+	return sb.global_position.y - terrain_gen.height(sb.global_position.x, sb.global_position.z)
+
+
+## Make the trip in the ship you fly: it burns the fuel, the cruise passes in game time, this body's world
+## is put away, and you arrive above the destination's landing site in the same ship.
+func travel(dest: String) -> void:
+	var sb := player.piloting
+	var cost := SolarSystem.trip_fuel(save.body, dest)
+	if sb == null or sb.h2 < cost:
+		return
+	system_map.close()
+	_gather_save()
+	var ship_data: Dictionary = save.ships[save.aboard]
+	save.ships.remove_at(save.aboard)
+	ship_data.h2 = sb.h2 - cost
+	save.time += SolarSystem.trip_seconds(save.body, dest)
+	save.switch_to(dest, sky.time)
+	var dest_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, dest))
+	var arrive := Vector3(30, dest_gen.height(30, 30) + 150.0, 30)
+	ship_data.transform = Transform3D(Basis(), arrive)
+	save.ships.append(ship_data)
+	save.aboard = save.ships.size() - 1
+	save.player_position = arrive
+	_write_file()
+	_travelling = true
+	carried = save
+	get_tree().reload_current_scene()
+
+
+## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
+func _catch_up() -> void:
+	var away := save.time - save.left_at
+	if save.left_at <= 0.0 or away <= 0.0:
+		return
+	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), away, 1.0)
+	save.left_at = 0.0
 
 
 ## Load hydrogen cells from your pack into the ship's tanks, as many as fit.
@@ -549,6 +631,7 @@ func remove_ship_block() -> bool:
 
 
 func _add_ship(sb: ShipBody) -> void:
+	sb.gravity = float(SolarSystem.BODIES[save.body].gravity)
 	add_child(sb)
 	ships.append(sb)
 	sb.block_destroyed.connect(_on_block_destroyed)
@@ -1321,6 +1404,30 @@ func _pose_for_shot(shot: String) -> void:
 				_add_ship(sb)
 				player.board(sb)
 				player.view_pitch = -0.25
+		"go_cinder", "go_rime":
+			var sb := ShipBody.new()
+			sb.position = player.global_position + Vector3(0, SolarSystem.ESCAPE_ALTITUDE + 60.0, 0)
+			sb.ship.add(Vector3i.ZERO, "cockpit")
+			sb.ship.add(Vector3i(0, -1, 0), "hydrogen_thruster", 3)
+			sb.ship.add(Vector3i(1, 0, 0), "hydrogen_tank")
+			sb.h2 = 4000.0
+			_add_ship(sb)
+			player.board(sb)
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			travel.call_deferred("cinder" if shot == "go_cinder" else "rime")
+		"arrived":
+			# Step out onto the new world and look around.
+			if player.piloting != null:
+				var sb := player.piloting
+				player.leave_ship()
+				sb.global_position = player.global_position + Vector3(8, 4, -8)
+			var at := Vector3(30, 0, 30)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			player.view_yaw = 2.4
+			player.view_pitch = -0.12
+			sky.time = floorf(sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
+			_update_planet(0.0)
+			sky.snap_atmosphere()
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

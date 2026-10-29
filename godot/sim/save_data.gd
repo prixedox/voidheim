@@ -3,7 +3,9 @@
 class_name SaveData
 extends RefCounted
 
-const VERSION := 2
+const VERSION := 3
+## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -35,11 +37,29 @@ var factory_items := {}
 var battery := 0.0
 ## Ships: [{transform: Transform3D, blocks: [[x, y, z, kind, dir]]}]
 var ships: Array[Dictionary] = []
+## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
+var body := "outhold"
+var worlds := {}
+## Which of the ships you're aboard (index), or -1.
+var aboard := -1
+## When you last left this body (seconds since the first dawn), so it can catch up when you return.
+var left_at := 0.0
 
 
 func to_json() -> String:
-	return JSON.stringify({
+	return JSON.stringify(to_dict(), "\t")
+
+
+func to_dict() -> Dictionary:
+	var other := {}
+	for id: String in worlds:
+		other[id] = (worlds[id] as SaveData).to_dict()
+	return {
 		"version": VERSION,
+		"body": body,
+		"worlds": other,
+		"left_at": left_at,
+		"aboard": aboard,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -58,7 +78,30 @@ func to_json() -> String:
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
 			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0)}),
-	}, "\t")
+	}
+
+
+## Leave this body for `dest` at time `now`: this world goes into `worlds`, and the destination's comes
+## out (or a fresh one, first time there).
+func switch_to(dest: String, now: float) -> void:
+	var here := SaveData.new()
+	for f in WORLD_FIELDS:
+		here.set(f, _copy(get(f)))
+	here.body = body
+	here.left_at = now
+	worlds[body] = here
+	var fresh := SaveData.new()
+	var there: SaveData = worlds.get(dest, fresh)
+	for f in WORLD_FIELDS:
+		set(f, _copy(there.get(f)))
+	if there == fresh:
+		left_at = now
+	worlds.erase(dest)
+	body = dest
+
+
+static func _copy(v: Variant) -> Variant:
+	return v.duplicate(true) if v is Dictionary or v is Array else v
 
 
 ## Reads a save; on a bad file returns the error text in `error` and null in `data`.
@@ -69,11 +112,20 @@ static func parse(text: String) -> Dictionary:
 	var root: Variant = json.data
 	if typeof(root) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save is not a JSON object"}
-	var d := root as Dictionary
+	return from_dict(root as Dictionary, false)
+
+
+## Reads one save object; `nested` is a stored world inside another save, which holds no worlds itself.
+static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	# Version 1 (8.0.0-a) had only the world, the player's place and the time: fill in a fresh start.
 	if d.get("version") == 1.0:
 		d = d.duplicate()
 		d.merge({"vitals": [100.0, 100.0, 100.0], "inventory": {"hand_drill": 1.0}, "mined": [], "stations": [], "caches": []})
+		d.version = 2.0
+	# Version 2 (8.0.0-b … f) knew one body: Outhold.
+	if d.get("version") == 2.0:
+		d = d.duplicate()
+		d.merge({"body": "outhold", "worlds": {}, "left_at": 0.0})
 		d.version = float(VERSION)
 	if d.get("version") != float(VERSION):
 		return {"data": null, "error": "save version %s is not %d" % [d.get("version"), VERSION]}
@@ -227,6 +279,28 @@ static func parse(text: String) -> Dictionary:
 		if typeof(h2) != TYPE_FLOAT or not is_finite(float(h2)) or float(h2) < 0.0:
 			return {"data": null, "error": "save ship hydrogen must be 0 or more, got %s" % [h2]}
 		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2)})
+	var bd: Variant = d.get("body", "outhold")
+	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
+		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}
+	s.body = str(bd)
+	var la: Variant = d.get("left_at", 0.0)
+	if typeof(la) != TYPE_FLOAT or not is_finite(float(la)) or float(la) < 0.0:
+		return {"data": null, "error": "save left_at must be 0 or more, got %s" % [la]}
+	s.left_at = float(la)
+	var ab: Variant = d.get("aboard", -1.0)
+	if typeof(ab) != TYPE_FLOAT or float(ab) != floorf(float(ab)) or float(ab) < -1.0 or float(ab) >= float(s.ships.size()):
+		return {"data": null, "error": "save aboard must be -1 or a ship's index, got %s" % [ab]}
+	s.aboard = int(ab)
+	var ws: Variant = d.get("worlds", {})
+	if typeof(ws) != TYPE_DICTIONARY or (nested and not (ws as Dictionary).is_empty()):
+		return {"data": null, "error": "save worlds must be an object (and empty inside a stored world), got %s" % [ws]}
+	for id: Variant in (ws as Dictionary):
+		if not SolarSystem.BODIES.has(id) or id == s.body or typeof((ws as Dictionary)[id]) != TYPE_DICTIONARY:
+			return {"data": null, "error": "save world %s is not another known body's world" % [id]}
+		var sub := from_dict((ws as Dictionary)[id], true)
+		if sub.error != "":
+			return {"data": null, "error": "in the stored world of %s: %s" % [id, sub.error]}
+		s.worlds[str(id)] = sub.data
 	return {"data": s, "error": ""}
 
 

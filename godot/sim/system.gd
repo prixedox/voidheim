@@ -1,0 +1,48 @@
+## The solar system: the bodies you can travel between, what each is like, and what a trip costs.
+## Each body has its own seed (its land), gravity, palette and resources; only the one you're on is
+## simulated in full, the others advance as rates when you come back. Pure.
+class_name SolarSystem
+extends RefCounted
+
+## id -> {name, seed offset, orbit (AU-ish, for trip costs), gravity (m/s² for ships; walking scales by
+## it), heat (how warm it starts, for terraforming), tint [basalt, craters, ice, dunes, canyons] scale,
+## unique resources}
+const BODIES := {
+	"outhold": {"name": "Outhold", "seed": 0, "orbit": 1.0, "gravity": 3.6, "palette": Color(1.0, 1.0, 1.0), "landable": true,
+		"blurb": "The moon you crashed on. Basalt, iron, ice."},
+	"cinder": {"name": "Cinder", "seed": 7101, "orbit": 0.55, "gravity": 6.2, "palette": Color(1.25, 0.8, 0.6), "landable": true,
+		"blurb": "Hot inner world. Sulphur, copper and uranium; heat-loving things that bite."},
+	"rime": {"name": "Rime", "seed": 9203, "orbit": 1.8, "gravity": 2.4, "palette": Color(0.8, 0.95, 1.2), "landable": true,
+		"blurb": "Frozen outer moon. Ice, aluminium, deuterium; the cold is the enemy."},
+	"ring_station": {"name": "Ring Station", "seed": 0, "orbit": 1.25, "gravity": 0.0, "palette": Color(1, 1, 1), "landable": false,
+		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},
+}
+
+## A ship must climb this high above the ground to leave a body (metres).
+const ESCAPE_ALTITUDE := 400.0
+## Hydrogen per AU of orbit difference, plus a fixed cost to break free of gravity per m/s².
+const H2_PER_AU := 600.0
+const H2_PER_GRAVITY := 80.0
+## Seconds of game time a trip takes per AU (the cruise, fast-forwarded).
+const SECONDS_PER_AU := 1800.0
+
+
+## Hydrogen a trip from one body to another burns.
+static func trip_fuel(from: String, to: String) -> float:
+	var a: Dictionary = BODIES[from]
+	var b: Dictionary = BODIES[to]
+	return absf(float(a.orbit) - float(b.orbit)) * H2_PER_AU + float(a.gravity) * H2_PER_GRAVITY
+
+
+static func trip_seconds(from: String, to: String) -> float:
+	return absf(float(BODIES[from].orbit) - float(BODIES[to].orbit)) * SECONDS_PER_AU
+
+
+## The terrain seed for a body in a world started from `world_seed`.
+static func body_seed(world_seed: int, body: String) -> int:
+	return world_seed + int(BODIES[body].seed)
+
+
+## How much a body's walking gravity is of the moon's (the player was tuned on Outhold).
+static func gravity_scale(body: String) -> float:
+	return float(BODIES[body].gravity) / float(BODIES.outhold.gravity)
