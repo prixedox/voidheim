@@ -339,7 +339,7 @@ export class Game {
     this.base = new Base(this.world, (obj) => this.fx.collapse(obj, surfaceColor(obj), () => disposeGeometry(obj)));
     this.weather = new Weather(this.world.scene);
     this.flyers = new Flyers(this.world.scene, (x, z) => this.world.height(x, z));
-    this.map = new MapView(this.world.radius + 40, this.world.radius, (x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
+    this.map = new MapView(this.world.seed, this.world.radius + 40, this.world.radius, (x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
     this.map.onPin = (x, z, remove) => this.pin(x, z, remove);
     this.progress = save.progress;
     this.skills = save.skills;
