@@ -70,6 +70,8 @@ export class Base {
   /** An ion storm is blacking out electronics. */
   ionStorm = false;
   private readonly batches: PieceBatches;
+  /** Told of every piece added or removed (co-op hosts pass it on to guests). */
+  onChange: ((change: 'added' | 'removed', p: BuiltPiece) => void) | null = null;
   /** Pieces waiting to join their batch, with seconds left. Rovers move, so they never join. */
   private readonly unbatched = new Map<BuiltPiece, number>();
 
@@ -106,6 +108,7 @@ export class Base {
     if (data.kind !== 'sled') this.unbatched.set(piece, BATCH_DELAY);
     this.roomCache = null;
     this.refreshVisuals(piece);
+    this.onChange?.('added', piece);
     return piece;
   }
 
@@ -118,6 +121,7 @@ export class Base {
     // Its own meshes take over again for the fall.
     this.batches.remove(p);
     this.unbatched.delete(p);
+    this.onChange?.('removed', p);
     // Creatures may still hold a reference mid-bite; zero HP marks it gone for them.
     p.hp = 0;
     this.retire(p.obj);

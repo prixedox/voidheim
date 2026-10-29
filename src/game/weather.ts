@@ -50,6 +50,8 @@ export class Weather {
   private biome: Biome | null = null;
   private timer = 0;
   private fog = 0;
+  /** Co-op guests take the host's weather instead of rolling their own. */
+  private following = false;
   private readonly points: THREE.Points;
   private readonly offsets = new Float32Array(COUNT * 3);
   private readonly motes: THREE.Points;
@@ -104,10 +106,16 @@ export class Weather {
     pos.needsUpdate = true;
   }
 
+  /** Co-op guests: show `kind`, the host's weather, from now on. */
+  follow(kind: WeatherKind): void {
+    this.following = true;
+    this.kind = kind;
+  }
+
   /** Advance weather; returns the fog pull-in (0..1) the world should use. */
   update(dt: number, biome: Biome, focus: THREE.Vector3, time: number): number {
     this.timer -= dt;
-    if (biome !== this.biome || this.timer <= 0) {
+    if (!this.following && (biome !== this.biome || this.timer <= 0)) {
       this.biome = biome;
       this.timer = 120 + Math.random() * 120;
       this.kind = roll(TABLE[biome], Math.random());

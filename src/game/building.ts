@@ -131,7 +131,12 @@ export class Building {
     const { piece, y, support } = this.target;
     const problem = this.placementProblem(piece, y, support);
     if (problem) return g.hud.message(problem);
-    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, PIECES[piece.kind].cost) };
+    if (g.coop?.role === 'guest') {
+      // The host builds it; it's paid for when the host's word comes back.
+      g.coop.requestPlace(piece, y);
+      return g.play('place');
+    }
+    this.payFor(piece.kind);
     const built = g.base.add(piece, PIECES[piece.kind].maxHp, y);
     g.fx.popIn(built.obj);
     if (built.state?.kind === 'drill') built.state = { ...built.state, node: this.deposit(piece.x, piece.z) };
@@ -141,6 +146,17 @@ export class Building {
     if (piece.kind === 'smelter') g.hint('smelter', 'Smelter: add ore [E]. It needs power (3 kW) while it works, and keeps going while you explore; come back for ingots.');
     if (piece.kind === 'portal') g.hint('portal', 'Tag two teleport pads the same name [E] to link them. Anything goes through; each jump burns biomass by what you carry.');
     g.save();
+  }
+
+  payFor(kind: PieceKind): void {
+    const g = this.g;
+    g.progress = { ...g.progress, inventory: pay(g.progress.inventory, PIECES[kind].cost) };
+  }
+
+  /** A dismantled piece's cost and whatever it held go back to the inventory. */
+  refundFor(p: BuiltPiece): void {
+    const g = this.g;
+    g.progress = { ...g.progress, inventory: merge(refund(g.progress.inventory, PIECES[p.data.kind].cost), stateContents(p.state)) };
   }
 
   /** The deposit a drill at (x, z) would tap: the nearest drillable node in reach. */
@@ -172,7 +188,8 @@ export class Building {
     const best = this.pieceAtGhost();
     if (!best) return g.hud.message('Nothing to dismantle there.');
     if (best === g.riding) return g.hud.message('Get off the sled first.');
-    g.progress = { ...g.progress, inventory: merge(refund(g.progress.inventory, PIECES[best.data.kind].cost), stateContents(best.state)) };
+    if (g.coop?.role === 'guest') return g.coop.requestDismantle(best);
+    this.refundFor(best);
     g.base.remove(best);
     g.play('break');
     g.hud.message(`${PIECES[best.data.kind].name} dismantled. Materials refunded.`);

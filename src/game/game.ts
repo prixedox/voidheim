@@ -21,15 +21,16 @@ import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
 import { MapView, type Marker } from '../ui/map';
 import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
 import { add, count, itemName, merge, pay, type Item } from '../sim/items';
+import type { CoopSession } from './coop';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearDef, type GearInstance, type Slot } from '../sim/gear';
 import {
   activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
   type Progress, addGear, newProgress, hasModule,
 } from '../sim/progress';
 import { BASE_O2, calmInput, newVitals, spendStamina, stepVitals, type Vitals } from '../sim/vitals';
-import { emptyExtras, NEW_WORLD_TIME, SALVAGE_SPOT, SAVE_VERSION, SPAWN_Z, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
+import { emptyExtras, keepCharacter, NEW_WORLD_TIME, parseSave, SALVAGE_SPOT, SAVE_VERSION, SPAWN_Z, type MapPin, type SaveData, type Stats, type WorldState } from '../sim/save';
 import { eat, foodBonus, isFood, stepFoods, type ActiveFood } from '../sim/food';
-import { incomingDamage, PARRY_WINDOW, scaleDamage } from '../sim/combat';
+import { incomingDamage, PARRY_WINDOW, resistedDamage, scaleDamage } from '../sim/combat';
 import { dropOnDeath, type DeathCache } from '../sim/death';
 import { APEX_WAKE, BOSS_IDS, BOSS_INFO, type BossId } from '../sim/bosses';
 import {
@@ -207,6 +208,8 @@ export class Game {
   readonly hints: Set<string>;
   spawn: { x: number; z: number } | null;
 
+  /** A co-op session this game hosts or joined; null when playing alone. */
+  coop: CoopSession | null = null;
   readonly pos = new THREE.Vector3();
   velY = 0;
   grounded = true;
@@ -407,7 +410,8 @@ export class Game {
         fpsFrames = 0;
         fpsSince = now;
       }
-      if (!this.paused) this.update(dt);
+      // Others keep playing while your menu is open, so a co-op world never stops.
+      if (!this.paused || this.coop) this.update(dt);
       // Underground and in orbit the sun is off; skip its shadow pass instead of drawing everything twice.
       this.renderer.shadowMap.autoUpdate = !inPocket(this.pos.x);
       envTimer -= dt;
@@ -525,10 +529,16 @@ export class Game {
     this.base.step(dt, this.world.sunlight, this.director.ion);
     this.base.animate(this.time, dt, this.world.air.sunDir);
     this.updateHeld();
-    this.stepTurrets(dt);
-    this.wakeApexes();
-    this.director.update(dt);
-    this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
+    if (this.coop?.role === 'guest') {
+      // The host runs creatures, events and Apexes; a guest shows them.
+      this.coop.update(dt);
+    } else {
+      this.stepTurrets(dt);
+      this.wakeApexes();
+      this.director.update(dt);
+      this.enemies.update(this.enemyContext(dt), this.world.pois.map((rt) => ({ poi: rt.poi, alive: rt.poi.kind !== 'nest' || rt.nestHp > 0 })));
+      this.coop?.update(dt);
+    }
     this.dungeons.update(dt);
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
@@ -566,6 +576,7 @@ export class Game {
       player: this.pos,
       playerAlive: this.deadFor === null,
       playerCalm: !this.isSprinting() && this.swing <= 0,
+      others: this.coop?.role === 'host' ? this.coop.targets() : [],
       stealth: this.stealth(),
       isBreathable: (x: number, z: number) => this.base.isBreathable(x, z, this.world.height(x, z)),
       isHeld: (x: number, z: number) => isHeld(this.heldGround, x, z),
@@ -741,6 +752,8 @@ export class Game {
   }
 
   private terraform(g: GearInstance): void {
+    // shortcut: terrain edits aren't shared yet, so a guest's would split their world from the host's.
+    if (this.coop?.role === 'guest') return this.hud.message('In co-op, only the host can reshape the ground for now.');
     const mode = this.terraformMode;
     const costs = mode === 'raise' || mode === 'pave';
     if (costs && count(this.progress.inventory, 'regolith') < 1) return this.hud.message(`${mode === 'raise' ? 'Raising' : 'Paving'} needs regolith.`);
@@ -1406,6 +1419,7 @@ export class Game {
     this.fx.chips(at, this.world.nodeColor(node), 6, { power: 3, size: 0.06 });
     const drops = this.world.damageNode(node, tool.power, this.time);
     if (!drops) return;
+    if (this.coop?.role === 'guest') this.coop.tookNode(this.world.nodes.indexOf(node));
     const copy = this.world.nodeCopy(node);
     if (method === 'chop') {
       this.fx.topple(copy.obj, toward + Math.PI, copy.height, copy.color, () => this.play('break'), copy.dispose);
@@ -1455,7 +1469,14 @@ export class Game {
   private hitCreature(e: Enemy, dmg: Damage, from: THREE.Vector3, stagger: number): ReturnType<Enemies['damage']> {
     const behind = Math.cos(Math.atan2(from.x - e.x, from.z - e.z) - e.obj.rotation.y) < 0;
     const weak = knowledgeOf(this.progress.research, e.kind) >= 2 && (behind || e.staggered > 0);
-    return this.enemies.damage(e, weak ? scaleDamage(dmg, WEAK_POINT_MULT) : dmg, from, stagger);
+    const dealt = weak ? scaleDamage(dmg, WEAK_POINT_MULT) : dmg;
+    if (this.coop?.role === 'guest') {
+      // The host owns the creature: it takes the hit there, and a kill comes back as a message.
+      this.coop.hit(e.id, dealt, stagger);
+      e.hitPulse = 0.18;
+      return { dealt: resistedDamage(dealt, e.def.resist), drops: null };
+    }
+    return this.enemies.damage(e, dealt, from, stagger);
   }
 
   /** Take new research, and tell the player what they now understand: creatures observed, insights reached. */
@@ -1522,18 +1543,30 @@ export class Game {
   }
 
   onKill(e: Enemy, drops: [Item, number][]): void {
+    this.personalKill(e, drops);
+    this.worldKill(e);
+  }
+
+  /** What a kill gives the one who made it: the count, what they learn, the drops and an Apex sample. */
+  personalKill(e: Enemy | null, drops: [Item, number][]): void {
     this.stats.kills++;
+    for (const [item, qty] of drops) this.gain(item, qty);
+    if (!e) return;
     const seen = observeKill(this.progress.research, e.kind);
     if (seen.gained > 0) this.hud.message(`Identified: ${e.def.name}. +${seen.gained} survey data.`);
     this.learn(seen.research);
-    for (const [item, qty] of drops) this.gain(item, qty);
+    if (!e.boss) return;
+    const sample = apexSample(e.boss);
+    this.progress = { ...this.progress, research: { ...this.progress.research, data: this.progress.research.data + sample } };
+    this.hud.message(`Apex sample uploaded: +${sample} survey data. Tier ${BOSS_IDS.indexOf(e.boss) + 1} research is open.`);
+  }
+
+  /** What a kill changes in the world, whoever made it: dungeon rooms, and a fallen Apex. */
+  worldKill(e: Enemy): void {
     this.dungeons.onKill(e);
     if (!e.boss) return;
     const boss = e.boss;
     this.bossesDefeated = [...this.bossesDefeated, boss];
-    const sample = apexSample(boss);
-    this.progress = { ...this.progress, research: { ...this.progress.research, data: this.progress.research.data + sample } };
-    this.hud.message(`Apex sample uploaded: +${sample} survey data. Tier ${BOSS_IDS.indexOf(boss) + 1} research is open.`);
     this.updateBeacons();
     this.hud.setBoss(null);
     this.play('boss');
@@ -2208,8 +2241,9 @@ export class Game {
 
   // ---------- persistence ----------
 
-  save(): void {
-    const data: SaveData = {
+  /** The world and character as they are now, in save form. */
+  saveData(): SaveData {
+    return {
       version: SAVE_VERSION,
       seed: this.world.seed,
       player: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
@@ -2230,7 +2264,17 @@ export class Game {
       spawn: this.spawn,
       terrain: encodeEdits(this.world.edits),
     };
+  }
+
+  /** Save to this game's slot. A co-op guest saves only their character, into their own world's slot. */
+  save(): void {
     try {
+      let data = this.saveData();
+      if (this.coop?.role === 'guest') {
+        const own = localStorage.getItem(this.saveKey);
+        if (own === null) throw new Error(`the slot ${this.saveKey} this character came from is gone`);
+        data = keepCharacter(parseSave(own), data);
+      }
       localStorage.setItem(this.saveKey, JSON.stringify(data));
     } catch (err) {
       this.hud.message(`Save failed: ${(err as Error).message}`);

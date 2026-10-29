@@ -1,0 +1,16 @@
+# Outhold co-op signalling worker. Not deployed: deploying it is your call (see worker/src/index.ts).
+name = "outhold-signal"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# The page the game is served from; requests from anywhere else are refused.
+ALLOWED_ORIGIN = "https://REPLACE-WITH-THE-GAME-ORIGIN"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

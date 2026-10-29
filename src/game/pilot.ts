@@ -168,6 +168,10 @@ class PilotAnimator implements CreatureAnimator {
 
   constructor(private readonly j: Record<Joint, THREE.Bone>) {}
 
+  get clip(): MotionLoop {
+    return this.loop;
+  }
+
   setLoop(clip: MotionLoop, speed = 1): void {
     this.loop = clip;
     this.speed = speed;

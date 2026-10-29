@@ -153,6 +153,8 @@ export class World {
   private drawnNodes: ResourceNode[] = [];
   /** Where the drawn set was chosen; it is chosen again once the focus moves further than NODE_RECULL. */
   private readonly culledAt = new THREE.Vector2(Infinity, Infinity);
+  /** Told of every node taken (co-op hosts pass it on to guests). */
+  onDeplete: ((index: number, respawnAt: number) => void) | null = null;
   /** Nodes further than this from the focus aren't drawn (metres). */
   viewDistance = 320;
   private resonating = false;
@@ -507,11 +509,19 @@ export class World {
   }
 
   private deplete(node: ResourceNode, time: number): [Item, number][] {
-    node.respawnAt = time + node.def.respawn;
+    this.depleteAt(this.nodes.indexOf(node), time + node.def.respawn);
+    return rollDrops(node.def, this.rand);
+  }
+
+  /** Take node `index` away until `respawnAt` (also for nodes another co-op player took). */
+  depleteAt(index: number, respawnAt: number): void {
+    const node = this.nodes[index];
+    if (!node) throw new Error(`No node ${index} in this world (${this.nodes.length} nodes)`);
+    node.respawnAt = respawnAt;
     this.depleted.add(node);
     this.shaking.delete(node);
     this.writeNode(node, 0);
-    return rollDrops(node.def, this.rand);
+    this.onDeplete?.(index, respawnAt);
   }
 
   depletedNodes(): [number, number][] {
