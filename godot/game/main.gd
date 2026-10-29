@@ -59,6 +59,9 @@ var planet := {}
 var water: MeshInstance3D
 var clouds := Clouds.new()
 var vegetation: Vegetation
+var quality := "medium"
+const SETTINGS_PATH := "user://settings.cfg"
+var _fps_label := Label.new()
 var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -92,6 +95,10 @@ func _ready() -> void:
 	add_child(clouds)
 	vegetation = Vegetation.new(terrain_gen)
 	add_child(vegetation)
+	_load_quality()
+	_fps_label.position = Vector2(24, 24)
+	_fps_label.visible = false
+	hud.add_child(_fps_label)
 	add_child(rain)
 	for key: String in save.pieces:
 		var piece: Dictionary = save.pieces[key]
@@ -146,7 +153,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
-	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position)
+	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position) or Terraform.reached(planet, "breathable")
+	if _fps_label.visible:
+		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_power(delta)
 	_update_planet(delta)
@@ -322,6 +331,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_build_dir = (_build_dir + 1) % 4
 		_ghost_key = ""
 		_show_build_hint()
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F2:
+		quality = Quality.next(quality)
+		_apply_quality()
+		_save_quality()
+		hud.message("Graphics: %s" % quality.capitalize())
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
+		_fps_label.visible = not _fps_label.visible
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
@@ -365,6 +381,35 @@ func _update_planet(delta: float) -> void:
 	_update_life()
 
 
+func _load_quality() -> void:
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var r := Quality.parse(FileAccess.get_file_as_string(SETTINGS_PATH))
+		if r.error != "":
+			push_error(r.error)
+		quality = r.quality
+	_apply_quality()
+
+
+func _save_quality() -> void:
+	if Capture.active():
+		return
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f == null:
+		push_error("Could not save settings to %s: %s" % [SETTINGS_PATH, error_string(FileAccess.get_open_error())])
+		return
+	f.store_string(quality)
+
+
+func _apply_quality() -> void:
+	var q: Dictionary = Quality.PRESETS[quality]
+	get_viewport().scaling_3d_scale = q.scale
+	sky.sun.shadow_enabled = q.shadows
+	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
+	vegetation.grass_share = q.grass
+	vegetation.grass_radius = q.grass_radius
+	vegetation.tree_radius = q.tree_radius
+
+
 ## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
 func life_sources() -> Array:
 	var out := []
@@ -383,7 +428,7 @@ var _sources_cache: Array = []
 ## Every second: tell the ground shader where life is, and let plants grow or wither around you.
 func _update_life() -> void:
 	# Plants get a couple of patches built every frame; where life is, is worked out once a second.
-	vegetation.update_focus(player.global_position, _sources_cache, planet)
+	vegetation.build_some()
 	_life_timer -= get_process_delta_time()
 	if _life_timer > 0.0:
 		return
@@ -403,6 +448,7 @@ func _update_life() -> void:
 	m.set_shader_parameter("life_everywhere", Flora.everywhere(planet))
 	m.set_shader_parameter("moss_open", 1.0 if Flora.layer_open("moss", planet) else 0.0)
 	m.set_shader_parameter("grass_open", 1.0 if Flora.layer_open("grass", planet) else 0.0)
+	vegetation.update_focus(player.global_position, sources, planet)
 
 
 ## A wide sheet of water that follows you at the planet's water level; below the lowest basins while the
@@ -838,6 +884,9 @@ func _update_creatures(delta: float) -> void:
 	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS:
 		return
 	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night())
+	# Where the ground is alive and trees have come, grazers come with them.
+	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
+		kinds = ["grazer"]
 	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
 
 

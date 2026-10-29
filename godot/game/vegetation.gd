@@ -4,8 +4,10 @@ class_name Vegetation
 extends Node3D
 
 const PATCH := 24.0
-const GRASS_RADIUS := 70.0
-const TREE_RADIUS := 150.0
+## Set from the graphics preset.
+var grass_radius := 60.0
+var tree_radius := 140.0
+var grass_share := 0.7
 ## Candidate spots per patch side for grass, shrubs and trees.
 const GRASS_GRID := 22
 const SHRUB_GRID := 3
@@ -20,6 +22,8 @@ var _grass_mesh: Mesh
 var _shrub_mesh: Mesh
 var _tree_mesh: Mesh
 var _sources: Array = []
+## Patches waiting to be built: [[patch, near, signature]], nearest first.
+var _queue: Array[Array] = []
 var _values := {}
 
 
@@ -30,42 +34,48 @@ func _init(terrain: TerrainGen) -> void:
 	_tree_mesh = _tree()
 
 
+## Work out which patches are wanted around `focus` and which need building (once a second is enough);
+## build_some() then builds them a few per frame, nearest first.
 func update_focus(focus: Vector3, sources: Array, values: Dictionary) -> void:
 	_sources = sources
 	_values = values
-	var r := int(ceil(TREE_RADIUS / PATCH))
+	var r := int(ceil(tree_radius / PATCH))
 	var fx := floori(focus.x / PATCH)
 	var fz := floori(focus.z / PATCH)
 	var wanted := {}
 	for px in range(fx - r, fx + r + 1):
 		for pz in range(fz - r, fz + r + 1):
 			var d := Vector2((px + 0.5) * PATCH - focus.x, (pz + 0.5) * PATCH - focus.z).length()
-			if d < TREE_RADIUS:
-				wanted[Vector2i(px, pz)] = d < GRASS_RADIUS
+			if d < tree_radius:
+				wanted[Vector2i(px, pz)] = d < grass_radius
 	for p: Vector2i in _patches.keys():
 		if not wanted.has(p):
 			(_patches[p].node as Node).queue_free()
 			_patches.erase(p)
-	var built := 0
-	# Nearest patches first, so a change shows around you before the distance.
-	var order := wanted.keys()
-	var centre := Vector2(focus.x, focus.z) / PATCH
-	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (Vector2(a) - centre).length_squared() < (Vector2(b) - centre).length_squared())
-	for p: Vector2i in order:
+	_queue.clear()
+	for p: Vector2i in wanted:
 		var sig := _signature(p, wanted[p])
-		if _patches.has(p) and _patches[p].sig == sig:
-			continue
+		if not _patches.has(p) or _patches[p].sig != sig:
+			_queue.append([p, wanted[p], sig])
+	var centre := Vector2(focus.x, focus.z) / PATCH
+	_queue.sort_custom(func(a: Array, b: Array) -> bool: return (Vector2(a[0]) - centre).length_squared() < (Vector2(b[0]) - centre).length_squared())
+
+
+## Build the next few queued patches (call every frame).
+func build_some() -> void:
+	for i in BUILDS_PER_FRAME:
+		if _queue.is_empty():
+			return
+		var job: Array = _queue.pop_front()
+		var p: Vector2i = job[0]
 		if _patches.has(p):
 			(_patches[p].node as Node).queue_free()
-		_patches[p] = {"node": _build(p, wanted[p]), "sig": sig}
-		built += 1
-		if built >= BUILDS_PER_FRAME:
-			return
+		_patches[p] = {"node": _build(p, job[1]), "sig": job[2]}
 
 
 ## What a patch would show, coarsely: rebuilt only when this changes.
 func _signature(p: Vector2i, near: bool) -> String:
-	var parts: PackedStringArray = [str(near)]
+	var parts: PackedStringArray = [str(near), str(grass_share)]
 	for layer: String in Flora.LAYERS:
 		parts.append("1" if Flora.layer_open(layer, _values) else "0")
 	for corner: Vector2 in [Vector2(0.2, 0.2), Vector2(0.8, 0.2), Vector2(0.2, 0.8), Vector2(0.8, 0.8), Vector2(0.5, 0.5)]:
@@ -79,7 +89,7 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([gen.world_seed, p.x, p.y])
 	if near and Flora.layer_open("grass", _values):
-		holder.add_child(_scatter(p, GRASS_GRID, _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
+		holder.add_child(_scatter(p, roundi(GRASS_GRID * sqrt(grass_share)), _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
 	if near and Flora.layer_open("shrubs", _values):
 		holder.add_child(_scatter(p, SHRUB_GRID, _shrub_mesh, rng, 1.05, Vector2(0.5, 1.1), 0.1))
 	if Flora.layer_open("trees", _values):
