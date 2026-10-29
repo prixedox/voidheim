@@ -42,3 +42,10 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
 - **7.0.0-c.** The map zooms about the cursor (wheel) from the whole world down to 120 m across, pans by
   dragging, opens centred on you, and has a scale bar. Detail comes in 128 px tiles drawn in a worker as
   you zoom; the coarse whole-world image shows until they arrive. Clicks still pin.
+- **7.0.0-d.** Clouds: a dome-curved layer drifting with the wind, its cover following the weather, and its
+  shadows sliding over the ground (the terrain reads the same noise along the sun's ray).
+- **7.0.0-e.** Wide worlds' forests are woods: about 42 000 more spore trees and mushrooms (one to 40 m² of
+  forest), appended after the other nodes so saved references to them don't move; mushrooms have a
+  third-of-the-segments far model. Load placement fixed: nodes were checked against every site (60 million
+  distance tests); a 32 m bucket grid made that 3 to 4 times faster. The wide forest measures Low 63 fps at
+  61 % scale, Medium 49 at 60 %, High 29 (`scripts/perf.mjs` now has that scene).
