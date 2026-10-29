@@ -423,6 +423,9 @@ const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material;
   },
 };
 
+/** How far a roof panel runs past the wall under its low edge (metres). */
+const ROOF_EAVE = 0.35;
+
 /** A structural piece: geometry from its shape, surfaces from its material. */
 function makeStructure(kind: PieceKind): THREE.Group {
   const g = new THREE.Group();
@@ -486,10 +489,20 @@ function makeStructure(kind: PieceKind): THREE.Group {
       const rise = slopeRise(kind);
       const length = Math.hypot(GRID, rise);
       const isRamp = def.shape === 'ramp';
-      const slab = mesh(new THREE.BoxGeometry(GRID, isRamp ? 0.2 : 0.12, length), isRamp ? look.floor : look.roof, 0, rise / 2, 0);
-      // Climbs toward +z: tilt the +z end up.
-      slab.rotation.x = -Math.atan2(rise, GRID);
+      const tilt = -Math.atan2(rise, GRID);
+      // Roofs run past the wall below as an eave, so a roof reads as a roof and not a lid.
+      const eave = isRamp ? 0 : ROOF_EAVE;
+      const slab = mesh(new THREE.BoxGeometry(GRID, isRamp ? 0.2 : 0.16, length + eave), isRamp ? look.floor : look.roof, 0, rise / 2, 0);
+      // Climbs toward +z: tilt the +z end up. The eave hangs off the low (-z) end.
+      slab.rotation.x = tilt;
+      slab.position.add(new THREE.Vector3(0, Math.sin(-tilt) * -eave / 2, Math.cos(tilt) * -eave / 2));
       g.add(slab);
+      if (!isRamp) {
+        // A fascia board along the eave's edge.
+        const fascia = mesh(new THREE.BoxGeometry(GRID + 0.04, 0.22, 0.06), look.frame, 0, Math.sin(-tilt) * -(length / 2 + eave) + rise / 2 - 0.04, -Math.cos(tilt) * (length / 2 + eave));
+        fascia.rotation.x = tilt;
+        g.add(fascia);
+      }
       if (isRamp) {
         const step = look.trim ?? look.frame;
         for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), step, 0, 0.2 + (i + 0.5) * (W / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
