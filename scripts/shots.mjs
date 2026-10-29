@@ -27,7 +27,7 @@ const VIEWS = [
   { name: 'marsh-night', x: -133, z: -139, time: at(0.93), yaw: -Math.PI / 2, pitch: 0.1, weather: 'clear' },
   { name: 'frost-blizzard', x: 25, z: 148, time: at(0.45), yaw: 2.4, pitch: 0.1, weather: 'blizzard' },
   { name: 'wastes-midday', x: -247, z: -65, time: at(0.52), yaw: 1.2, pitch: 0.1, weather: 'clear' },
-  { name: 'base-dusk', x: 2, z: 2, time: at(0.76), yaw: 2.6, pitch: 0.15, weather: 'clear' },
+  { name: 'base-dusk', x: 2, z: 4, time: at(0.76), yaw: -0.6, pitch: 0.15, weather: 'clear' },
 ];
 
 mkdirSync('docs/shots', { recursive: true });

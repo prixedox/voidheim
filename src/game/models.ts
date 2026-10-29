@@ -819,7 +819,9 @@ export function makeCrashPod(): THREE.Group {
   pod.rotation.set(0.32, 0.6, 0.18);
   pod.position.y = -0.5;
   g.add(pod);
-  const scorch = mesh(new THREE.CircleGeometry(4.5, 16), toon({ color: P.ink }), 0, 0.03, 0);
+  // A burn on the ground, not a hole in it: translucent, so the ground's own texture shows through.
+  const scorch = mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshBasicMaterial({ color: P.ink, transparent: true, opacity: 0.45, depthWrite: false }), 0, 0.03, 0);
+  scorch.receiveShadow = false;
   scorch.rotation.x = -Math.PI / 2;
   g.add(scorch);
   g.add(mesh(new THREE.BoxGeometry(1.2, 1, 1.2), pieceMats.dark, 2.8, 0.5, 1.5));

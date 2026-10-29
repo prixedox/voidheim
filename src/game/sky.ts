@@ -325,8 +325,9 @@ export class Heavens {
     this.sunGlow.position.copy(sunDir).multiplyScalar(SKY_DISTANCE);
     (this.sunGlow.material as THREE.SpriteMaterial).opacity = THREE.MathUtils.smoothstep(sunDir.y, -0.08, 0.05) * (1 - this.eclipse * 0.6) * clear;
 
-    // A few stars stay visible through the thin daytime sky; an eclipse brings them all out.
-    (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0.12, 1 - daylight, this.eclipse) * clear;
+    // A few stars stay visible through the thin daytime sky; the rest come out as twilight deepens (not while
+    // the sky is still light), and an eclipse brings them all out.
+    (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0.12, (1 - daylight) ** 3, this.eclipse) * clear;
 
     const night = 1 - daylight;
     for (const a of this.auroras) {
