@@ -24,6 +24,8 @@ const MACHINES := {
 	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
 	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# Takes in from belts what it will send away; puts out in front what arrived from other worlds.
+	"landing_pad": {"recipes": [], "seconds": 0.0, "power": 2.0},
 }
 ## Routers hold this many items in passing.
 const ROUTER_CAP := 2
@@ -111,7 +113,7 @@ func _tick(dt: float, power: float) -> void:
 
 func _work(m: Dictionary, dt: float) -> void:
 	var def: Dictionary = MACHINES[m.kind]
-	if m.kind == "chest":
+	if m.kind in ["chest", "landing_pad"]:
 		return
 	if m.kind in ["splitter", "merger"]:
 		# Routers pass what they took straight to their way out.
@@ -210,7 +212,7 @@ func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
 
 
 func _accepts(m: Dictionary, id: String) -> bool:
-	if m.kind == "chest":
+	if m.kind in ["chest", "landing_pad"]:
 		return true
 	if m.kind in ["splitter", "merger"]:
 		return _held(m.input) + _held(m.output) < ROUTER_CAP

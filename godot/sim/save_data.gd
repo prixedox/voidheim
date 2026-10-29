@@ -40,6 +40,8 @@ var ships: Array[Dictionary] = []
 ## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
 var body := "outhold"
 var worlds := {}
+## Cargo in flight between worlds: [{from, to, items, arrive_at}]. Yours, not a world's.
+var shipments: Array[Dictionary] = []
 ## Which of the ships you're aboard (index), or -1.
 var aboard := -1
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
@@ -60,6 +62,7 @@ func to_dict() -> Dictionary:
 		"worlds": other,
 		"left_at": left_at,
 		"aboard": aboard,
+		"shipments": shipments,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -220,6 +223,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 				if not recipes.has(pd.recipe):
 					return {"data": null, "error": "save %s at %s can't make %s" % [entry.kind, key, pd.recipe]}
 				entry["recipe"] = str(pd.recipe)
+			if pd.has("dest"):
+				if typeof(pd.dest) != TYPE_STRING or not (pd.dest == "" or SolarSystem.BODIES.has(pd.dest)):
+					return {"data": null, "error": "save landing pad at %s sends to unknown %s" % [key, pd.dest]}
+				entry["dest"] = str(pd.dest)
 			if pd.has("ore"):
 				if not Factory.ORE_OF.values().has(pd.ore):
 					return {"data": null, "error": "save miner at %s digs unknown %s" % [key, pd.ore]}
@@ -291,6 +298,17 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ab) != TYPE_FLOAT or float(ab) != floorf(float(ab)) or float(ab) < -1.0 or float(ab) >= float(s.ships.size()):
 		return {"data": null, "error": "save aboard must be -1 or a ship's index, got %s" % [ab]}
 	s.aboard = int(ab)
+	var sp: Variant = d.get("shipments", [])
+	if typeof(sp) != TYPE_ARRAY:
+		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}
+	for sh: Variant in (sp as Array):
+		var sd := sh as Dictionary if typeof(sh) == TYPE_DICTIONARY else {}
+		if not SolarSystem.BODIES.has(sd.get("from")) or not SolarSystem.BODIES.has(sd.get("to")) or typeof(sd.get("arrive_at")) != TYPE_FLOAT:
+			return {"data": null, "error": "save shipment must name two bodies and an arrival time, got %s" % [sh]}
+		var cargo := _items(sd.get("items"), "shipment")
+		if cargo.error != "":
+			return {"data": null, "error": cargo.error}
+		s.shipments.append({"from": str(sd.from), "to": str(sd.to), "items": cargo.items, "arrive_at": float(sd.arrive_at)})
 	var ws: Variant = d.get("worlds", {})
 	if typeof(ws) != TYPE_DICTIONARY or (nested and not (ws as Dictionary).is_empty()):
 		return {"data": null, "error": "save worlds must be an object (and empty inside a stored world), got %s" % [ws]}
