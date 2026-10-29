@@ -20,7 +20,7 @@ loading.
 3. **New worlds at about 1.6 km radius** (done, 7.0.0-b) (14× the area): regions, resources and sites spread to fill it,
    with farther, harder land toward the edge. The dungeon pockets (x ≥ 3000) and the station stay where
    they are.
-4. **A map that zooms and pans** for the larger world, and fast travel that stays earned (teleport pads).
+4. **A map that zooms and pans** (done, 7.0.0-c) for the larger world, and fast travel that stays earned (teleport pads).
 5. **More of the world worth crossing:** a shoreline sea with waves on the moon's lowest ground, and two
    more regions between the ones there are.
 6. **Look:** clouds and cloud shadows, water, denser and more varied fungal forests at a distance (impostor
@@ -39,3 +39,6 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
   two per Apex); lairs spread with the world. It loads in 6 to 9 s here, against about 5 s for a classic
   one: every site is built at load, which is the next thing to make lazy. The map shows the whole wide
   world, so explored ground is a speck on it until the map zooms (step 4).
+- **7.0.0-c.** The map zooms about the cursor (wheel) from the whole world down to 120 m across, pans by
+  dragging, opens centred on you, and has a scale bar. Detail comes in 128 px tiles drawn in a worker as
+  you zoom; the coarse whole-world image shows until they arrive. Clicks still pin.
