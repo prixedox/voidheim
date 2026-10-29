@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { biomeAt, regionAt, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome } from './terrain';
+import { biomeAt, CLASSIC_RADIUS, regionAt, terrainHeight, type Biome } from './terrain';
+
+/** The seeds here are classic worlds. */
+const WORLD_RADIUS = CLASSIC_RADIUS;
+const WORLD_HALF = CLASSIC_RADIUS + 40;
 import { BOSS_IDS, BOSS_INFO, LAIR_MIN_RADIUS, lairPosition } from './bosses';
 
 describe('world v2', () => {

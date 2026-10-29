@@ -1,5 +1,5 @@
 // Apex lifeforms (the bosses): identities, order, and where their territories lie. Pure.
-import { biomeAt, inAcid, terrainHeight, type Biome } from './terrain';
+import { biomeAt, CLASSIC_RADIUS, inAcid, terrainHeight, worldRadius, type Biome } from './terrain';
 
 export const BOSS_IDS = ['brood_mother', 'elder', 'leviathan', 'wyrm', 'queen'] as const;
 export type BossId = (typeof BOSS_IDS)[number];
@@ -43,15 +43,17 @@ export const LAIR_MIN_RADIUS = APEX_WAKE * 2;
 export function lairPosition(seed: number, boss: BossId): { x: number; z: number } {
   const info = BOSS_INFO[boss];
   const base = seedAngle(seed) + BOSS_IDS.indexOf(boss) * 2.4;
+  const scale = worldRadius(seed) / CLASSIC_RADIUS;
   let best: { x: number; z: number; h: number; off: number } | null = null;
   for (let i = 0; i < 1500; i++) {
     const a = base + i * GOLDEN;
-    const r = LAIR_MIN_RADIUS + ((i * 13) % 37) * 9;
+    // Wide worlds spread the lairs out in proportion; classic worlds have scale 1.
+    const r = (LAIR_MIN_RADIUS + ((i * 13) % 37) * 9) * scale;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const h = terrainHeight(seed, x, z);
     if (biomeAt(seed, x, z, h) !== info.biome || inAcid(seed, x, z, h)) continue;
-    const off = Math.abs(r - info.radius);
+    const off = Math.abs(r - info.radius * scale);
     if (!best || (boss === 'wyrm' ? h > best.h : off < best.off)) best = { x, z, h, off };
   }
   if (!best) throw new Error(`No ${info.biome} spot found for the ${info.name}'s lair with seed ${seed}`);

@@ -8,7 +8,7 @@ import {
 } from './build';
 import { decodeExplored, encodeExplored, EXPLORE_SIZE, isExplored, markExplored, newExplored } from './explore';
 import { bindable, DEFAULT_BINDINGS, DEFAULT_SETTINGS, parseSettings, rebind } from './settings';
-import { WORLD_HALF } from './terrain';
+import { GRID_HALF } from './terrain';
 import { addGear, equippedIn, newProgress, type Progress } from './progress';
 
 describe('food', () => {
@@ -163,7 +163,7 @@ describe('explore', () => {
     expect(isExplored(g, mid + 4, mid)).toBe(false);
     expect(markExplored(g, 0, 0, 20)).toBe(false);
     expect(markExplored(g, 9999, 9999, 20)).toBe(false);
-    expect(() => markExplored(g, -WORLD_HALF, -WORLD_HALF, 30)).not.toThrow();
+    expect(() => markExplored(g, -GRID_HALF, -GRID_HALF, 30)).not.toThrow();
     expect(isExplored(g, 0, 0)).toBe(true);
   });
 
@@ -173,7 +173,7 @@ describe('explore', () => {
     expect(decodeExplored(encodeExplored(g))).toEqual(g);
     expect(decodeExplored('')).toEqual(newExplored());
     expect(() => decodeExplored('%%%')).toThrow(/base64/);
-    expect(() => decodeExplored(btoa('short'))).toThrow(/cells/);
+    expect(() => decodeExplored(btoa('short'))).toThrow(/bytes/);
   });
 });
 

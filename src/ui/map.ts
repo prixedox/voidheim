@@ -1,6 +1,6 @@
 // Full-screen map (M) and the compass strip. Reads state, draws to canvas/DOM.
-import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
-import { ACID_LEVEL, type Biome, WORLD_HALF } from '../sim/terrain';
+import { EXPLORE_CELL, EXPLORE_SIZE } from '../sim/explore';
+import { ACID_LEVEL, GRID_HALF, type Biome } from '../sim/terrain';
 import { css, P, rgb, signals } from '../game/palette';
 import { heldShare, type HeldArea } from '../sim/reclaim';
 
@@ -31,22 +31,34 @@ export class MapView {
   private readonly title = el('map-title');
   private readonly compass = el('compass');
   private readonly terrain: HTMLCanvasElement;
+  /** Unexplored ground as a small image, one pixel per explore cell across the map, redrawn on each draw. */
+  private readonly fog: HTMLCanvasElement;
+  private readonly fogCells: number;
 
   /** Click on the map: left adds a pin, right removes the nearest. World coordinates. */
   onPin: ((x: number, z: number, remove: boolean) => void) | null = null;
 
-  constructor(height: (x: number, z: number) => number, biome: (x: number, z: number) => Biome) {
+  /** `half`: half the side of the square the map shows, in metres (a little more than the world's radius). */
+  constructor(
+    private readonly half: number,
+    private readonly radius: number,
+    height: (x: number, z: number) => number,
+    biome: (x: number, z: number) => Biome,
+  ) {
+    this.fogCells = Math.ceil((half * 2) / EXPLORE_CELL);
+    this.fog = document.createElement('canvas');
+    this.fog.width = this.fog.height = this.fogCells;
     this.canvas.width = this.canvas.height = MAP_PX;
     this.terrain = document.createElement('canvas');
     this.terrain.width = this.terrain.height = TERRAIN_RES;
     const ctx = this.terrain.getContext('2d');
     if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
     const img = ctx.createImageData(TERRAIN_RES, TERRAIN_RES);
-    const scale = (WORLD_HALF * 2) / TERRAIN_RES;
+    const scale = (half * 2) / TERRAIN_RES;
     for (let j = 0; j < TERRAIN_RES; j++) {
       for (let i = 0; i < TERRAIN_RES; i++) {
-        const x = (i + 0.5) * scale - WORLD_HALF;
-        const z = (j + 0.5) * scale - WORLD_HALF;
+        const x = (i + 0.5) * scale - half;
+        const z = (j + 0.5) * scale - half;
         const h = height(x, z);
         // Posterised into height bands, with every band edge inked as a contour line.
         const band = Math.floor(h / MAP_BAND);
@@ -62,8 +74,8 @@ export class MapView {
     const toWorld = (e: MouseEvent) => {
       const rect = this.canvas.getBoundingClientRect();
       return {
-        x: ((e.clientX - rect.left) / rect.width) * WORLD_HALF * 2 - WORLD_HALF,
-        z: ((e.clientY - rect.top) / rect.height) * WORLD_HALF * 2 - WORLD_HALF,
+        x: ((e.clientX - rect.left) / rect.width) * this.half * 2 - this.half,
+        z: ((e.clientY - rect.top) / rect.height) * this.half * 2 - this.half,
       };
     };
     this.canvas.addEventListener('click', (e) => {
@@ -89,21 +101,18 @@ export class MapView {
     if (!this.open) return;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
-    const px = (v: number) => ((v + WORLD_HALF) / (WORLD_HALF * 2)) * MAP_PX;
+    const px = (v: number) => ((v + this.half) / (this.half * 2)) * MAP_PX;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.terrain, 0, 0, MAP_PX, MAP_PX);
-    const cell = (EXPLORE_CELL / (WORLD_HALF * 2)) * MAP_PX;
-    ctx.fillStyle = css(P.night);
-    for (let j = 0; j < EXPLORE_SIZE; j++) {
-      for (let i = 0; i < EXPLORE_SIZE; i++) if (!isExplored(explored, i, j)) ctx.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
-    }
+    this.drawFog(explored);
+    ctx.drawImage(this.fog, 0, 0, MAP_PX, MAP_PX);
     ctx.fillStyle = signals.heldMap;
     for (const a of held) {
       ctx.beginPath();
-      ctx.arc(px(a.x), px(a.z), (a.r / (WORLD_HALF * 2)) * MAP_PX, 0, Math.PI * 2);
+      ctx.arc(px(a.x), px(a.z), (a.r / (this.half * 2)) * MAP_PX, 0, Math.PI * 2);
       ctx.fill();
     }
-    const title = `Survey Map — ${(heldShare(held) * 100).toFixed(1)} % of the moon held`;
+    const title = `Survey Map — ${(heldShare(held, this.radius) * 100).toFixed(1)} % of the moon held`;
     if (this.title.textContent !== title) this.title.textContent = title;
     ctx.font = '11px ui-monospace, monospace';
     for (const m of markers) {
@@ -126,6 +135,25 @@ export class MapView {
     ctx.lineTo(5, -5);
     ctx.fill();
     ctx.restore();
+  }
+
+  /** Unexplored cells inked night-dark, explored ones clear; the explore grid spans GRID_HALF, the map `half`. */
+  private drawFog(explored: Uint8Array): void {
+    const ctx = this.fog.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable; cannot draw the map');
+    const n = this.fogCells;
+    const img = ctx.createImageData(n, n);
+    const [r, g, b] = rgb(P.night);
+    const offset = Math.round((GRID_HALF - this.half) / EXPLORE_CELL);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const gi = i + offset;
+        const gj = j + offset;
+        const seen = gi >= 0 && gj >= 0 && gi < EXPLORE_SIZE && gj < EXPLORE_SIZE && explored[gj * EXPLORE_SIZE + gi] === 1;
+        if (!seen) img.data.set([r, g, b, 255], (j * n + i) * 4);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   /** `yaw` is the camera heading: forward = (-sin yaw, -cos yaw). */

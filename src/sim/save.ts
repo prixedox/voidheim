@@ -10,7 +10,7 @@ import { PIECES, shapeOf, type PieceKind, type PlacedPiece } from './build';
 import { BOSS_IDS, type BossId } from './bosses';
 import { FOODS, MAX_FOODS, type ActiveFood, type FoodItem } from './food';
 import type { DeathCache } from './death';
-import { decodeExplored } from './explore';
+import { classicExplored, decodeExplored } from './explore';
 import { MAX_SKILL, newSkills, SKILL_IDS, type Skills } from './skills';
 import { CREATURES, MAX_STARS, type CreatureKind } from './creatures';
 import type { Timed, TimedStatus } from './status';
@@ -18,12 +18,12 @@ import {
   BURNER_MAX_FUEL, ROVER_CARGO_KINDS, canCook, canPlant, canProcess, CHEST_MAX_KINDS, PORTAL_TAG_MAX, PROCESSORS, stateContents, STOVE_SLOTS, TURRET_AMMO, TURRET_MAX_AMMO, turretAmmo,
   type PieceState,
 } from './stations';
-import { decodeEdits, type SavedEdits } from './terraform';
+import { decodeEdits, shiftClassicEdits, type SavedEdits } from './terraform';
 import { LOG_IDS, type LogId } from './signal';
 import { RECLAIM_MAX_RADIUS } from './reclaim';
 import { METEORITE_HP } from './events';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** Where you stand on a fresh world: in front of the crash pod, clear of its hull. */
 export const SPAWN_Z = 8;
@@ -441,6 +441,15 @@ function foodList(v: unknown): ActiveFood[] {
   return foods;
 }
 
+function classicExploredMap(v: unknown): string {
+  if (typeof v !== 'string') fail('explored', 'a string');
+  try {
+    return classicExplored(v);
+  } catch (err) {
+    return fail('explored', `a valid map (${(err as Error).message})`);
+  }
+}
+
 function explored(v: unknown): string {
   if (typeof v !== 'string') fail('explored', 'a string');
   try {
@@ -749,8 +758,10 @@ export function parseSave(json: string): SaveData {
   const root = typeof parsed.version === 'number' && parsed.version < SAVE_VERSION ? toV9(parsed) : parsed;
   const version = root.version;
   if (version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7) return landOnNewWorld(root, version);
-  // v8 is v9 before gear lines and single meals; toV9 has brought it up.
-  if (version !== 8 && version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  // v8 is v9 before gear lines and single meals; toV9 has brought it up. v8 and v9 kept terrain edits and
+  // the explored map on the classic grids; v10's grids are wide enough for wide worlds.
+  if (version !== 8 && version !== 9 && version !== SAVE_VERSION) fail('version', `1 to ${SAVE_VERSION}`);
+  const classicGrids = version === 8 || version === 9;
 
   const pieces = arr(root.pieces, 'pieces').map((p, i): SavedPiece => {
     const piece = placed(p, `pieces[${i}]`);
@@ -786,7 +797,7 @@ export function parseSave(json: string): SaveData {
     bossesDefeated: bossList(root.bossesDefeated),
     caches,
     foods: foodList(root.foods),
-    explored: explored(root.explored),
+    explored: classicGrids ? classicExploredMap(root.explored) : explored(root.explored),
     stats: statsOf(root.stats),
     world: worldState(root.world),
     tamed: tamedList(root.tamed),
@@ -797,7 +808,7 @@ export function parseSave(json: string): SaveData {
     }),
     statuses: timedStatuses(root.statuses),
     spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
-    terrain: terrainEdits(root.terrain),
+    terrain: classicGrids ? shiftClassicEdits(terrainEdits(root.terrain)) : terrainEdits(root.terrain),
     // Saves from before pilots have one, unnamed.
     pilot: root.pilot === undefined ? 'Pilot' : pilotName(root.pilot, 'pilot'),
     bench: root.bench === undefined ? [] : benchList(root),

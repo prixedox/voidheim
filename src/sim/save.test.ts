@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addPilot, joinWorld, keepCharacter, switchPilot, parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
+import { decodeExplored, EXPLORE_CELL, EXPLORE_SIZE } from './explore';
+import { decodeEdits, deltaAt } from './terraform';
+import { GRID_HALF } from './terrain';
 import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
@@ -18,7 +21,7 @@ describe('save v5', () => {
   });
 
   it('swaps retired weapons for their replacements', () => {
-    const s = parseSave(JSON.stringify({ ...good, version: 8, progress: { ...good.progress, gear: [...good.progress.gear, { uid: 3, id: 'duralloy_knife', quality: 2, durability: 1 }], nextUid: 4 } }));
+    const s = parseSave(JSON.stringify({ ...good, version: 8, explored: '', progress: { ...good.progress, gear: [...good.progress.gear, { uid: 3, id: 'duralloy_knife', quality: 2, durability: 1 }], nextUid: 4 } }));
     expect(s.progress.gear[2]).toMatchObject({ uid: 3, id: 'duralloy_blade', quality: 1 });
   });
 
@@ -149,7 +152,7 @@ describe('save v9', () => {
   it('turns brews into what they made, refunds fermenters, flattens line gear and keeps the most filling meal', () => {
     const v8 = {
       ...good,
-      version: 8,
+      version: 8, explored: '',
       progress: { ...good.progress, inventory: { regolith: 3, healing_tonic: 2, base_vigor: 1, medkit: 1 }, gear: [good.progress.gear[0], { ...good.progress.gear[1], quality: 3, durability: 450 }] },
       pieces: [
         ...good.pieces,
@@ -217,5 +220,26 @@ describe('pilots', () => {
     const s = parseSave(JSON.stringify(old));
     expect(s.pilot).toBe('Pilot');
     expect(s.bench).toEqual([]);
+  });
+});
+
+describe('save v9 to v10', () => {
+  it('moves classic terrain edits and the explored map onto the wide grids, on the same ground', () => {
+    // Classic grid: 865 vertices a row from 460 m out, 920/864 m apart; this one is at about (1.6, 3.2).
+    const step = 920 / 864;
+    const key = 435 * 865 + 433;
+    const classicMap = btoa(Array.from({ length: 115 * 115 }, (_, k) => String.fromCharCode(k === 57 * 115 + 57 ? 1 : 0)).join(''));
+    const s = parseSave(JSON.stringify({ ...good, version: 9, explored: classicMap, terrain: { d: [key, 20], p: [key] } }));
+    expect(s.version).toBe(SAVE_VERSION);
+    const edits = decodeEdits(s.terrain);
+    const x = -460 + 433 * step;
+    const z = -460 + 435 * step;
+    expect(deltaAt(edits, x, z)).toBeCloseTo(1);
+    expect(deltaAt(edits, x + 3 * step, z)).toBe(0);
+    // The centre cell of the classic map (around the crash site) is seen on the new map too.
+    const grid = decodeExplored(s.explored);
+    const at = (wx: number, wz: number) => grid[Math.floor((wz + GRID_HALF) / EXPLORE_CELL) * EXPLORE_SIZE + Math.floor((wx + GRID_HALF) / EXPLORE_CELL)];
+    expect(at(0, 0)).toBe(1);
+    expect(at(40, 40)).toBe(0);
   });
 });

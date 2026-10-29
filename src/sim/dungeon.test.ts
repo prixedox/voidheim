@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chestLoot, DIRS, DUNGEON_GRID, DUNGEON_KINDS, DUNGEONS, generateLayout, inPocket, pocketOrigin, reachableRooms, ROOM_SIZE, type Dir } from './dungeon';
 import { CREATURES } from './creatures';
 import { ITEMS } from './items';
-import { WORLD_HALF } from './terrain';
+import { GRID_HALF } from './terrain';
 
 describe('dungeon layouts', () => {
   it('every room is reachable, doors pair up, and the reward room is the deepest — 50 seeds per kind', () => {
@@ -51,13 +51,13 @@ describe('dungeon layouts', () => {
     const slots = Array.from({ length: 40 }, (_, i) => pocketOrigin(i));
     for (const o of slots) {
       expect(inPocket(o.x)).toBe(true);
-      expect(o.x).toBeGreaterThan(WORLD_HALF + 1000);
+      expect(o.x).toBeGreaterThan(GRID_HALF + 1000);
     }
     const span = DUNGEON_GRID * ROOM_SIZE;
     for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
       expect(Math.abs(slots[i].x - slots[j].x) >= span || Math.abs(slots[i].z - slots[j].z) >= span).toBe(true);
     }
-    expect(inPocket(WORLD_HALF)).toBe(false);
+    expect(inPocket(GRID_HALF)).toBe(false);
   });
 });
 

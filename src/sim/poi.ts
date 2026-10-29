@@ -3,7 +3,7 @@ import { BOSS_IDS, BOSS_INFO, type BossId } from './bosses';
 import type { DungeonKind } from './dungeon';
 import type { Inventory, Item } from './items';
 import { mulberry32 } from './rng';
-import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terrain';
+import { biomeAt, CLASSIC_RADIUS, inAcid, terrainHeight, worldRadius, type Biome } from './terrain';
 
 export type PoiKind = 'spire' | 'ruin' | 'vault' | 'nest' | 'camp' | 'crypt' | 'icecave' | 'hive' | 'trader';
 export const POI_NAMES: Record<PoiKind, string> = {
@@ -47,6 +47,8 @@ const COUNTS: { kind: PoiKind; biome: Biome; n: number }[] = [
   { kind: 'trader', biome: 'forest', n: 1 },
 ];
 const SPIRES_PER_BOSS = 2;
+/** How many times a classic world's sites a wide world has. */
+const WIDE_SITE_SCALE = 7;
 
 /** Lairs first, then POIs at least this far from any other feature. */
 const MIN_SPACING = 30;
@@ -58,7 +60,7 @@ export function generatePois(seed: number, lairs: Record<BossId, { x: number; z:
   const place = (kind: PoiKind, biome: Biome, reveals?: BossId): void => {
     for (let attempt = 0; attempt < 4000; attempt++) {
       const a = rand() * Math.PI * 2;
-      const r = 20 + Math.sqrt(rand()) * (WORLD_RADIUS - 30);
+      const r = 20 + Math.sqrt(rand()) * (worldRadius(seed) - 30);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       const rot = rand() * Math.PI * 2;
@@ -74,7 +76,10 @@ export function generatePois(seed: number, lairs: Record<BossId, { x: number; z:
     throw new Error(`Could not place a ${kind} in the ${biome} for seed ${seed}`);
   };
   for (const b of BOSS_IDS) for (let i = 0; i < SPIRES_PER_BOSS; i++) place('spire', BOSS_INFO[b].biome, b);
-  for (const c of COUNTS) for (let i = 0; i < c.n; i++) place(c.kind, c.biome);
+  // Wide worlds get more of every site (about half as dense as a classic world, so there's room between),
+  // and up to three salvagers; the relays stay two per Apex, as the story has them.
+  const scale = worldRadius(seed) === CLASSIC_RADIUS ? 1 : WIDE_SITE_SCALE;
+  for (const c of COUNTS) for (let i = 0; i < (c.kind === 'trader' ? Math.min(3, c.n * scale) : c.n * scale); i++) place(c.kind, c.biome);
   return pois;
 }
 

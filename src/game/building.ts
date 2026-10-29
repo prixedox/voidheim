@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { P } from './palette';
 import { canAfford, formatCost, merge, pay, refund } from '../sim/items';
 import { CATEGORY_ORDER, MIN_SUPPORT, PIECES, snapPiece, type PieceCategory, type PieceKind, type PlacedPiece } from '../sim/build';
-import { WORLD_RADIUS } from '../sim/terrain';
 import { stateContents } from '../sim/stations';
 import { DRILL_REACH, drillYield } from '../sim/automation';
 import type { NodeKind } from '../sim/nodes';
@@ -94,7 +93,7 @@ export class Building {
     const cost = PIECES[p.kind].cost;
     if (!canAfford(g.progress.inventory, cost)) return `Need ${formatCost(cost)}.`;
     if (Math.hypot(p.x, p.z) < 4.5) return 'Too close to the pod.';
-    if (Math.hypot(p.x, p.z) > WORLD_RADIUS - 3) return 'The void storm would tear it apart.';
+    if (Math.hypot(p.x, p.z) > g.world.radius - 3) return 'The void storm would tear it apart.';
     if (g.base.occupied(p, y)) return 'Something is already built there.';
     if (p.kind !== 'fabricator' && g.base.stationLevels(p.x, p.z).fabricator === 0 && !g.base.nearest(p.x, p.z, BUILD_STATION_RANGE, (b) => b.data.kind === 'fabricator') && Math.hypot(p.x - 2.8, p.z - 1.5) > BUILD_STATION_RANGE) {
       return 'Too far from a fabricator. Build one here first.';

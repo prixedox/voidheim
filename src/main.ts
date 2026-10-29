@@ -7,6 +7,7 @@ import { GuestSession, hello, HostSession } from './game/coop';
 import { startJoin } from './net/link';
 import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, PALETTES, parseSettings, QUALITIES, rebind, type Action, type PaletteName, type Quality, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
+import { WIDE_SEEDS, wideSeed } from './sim/terrain';
 import { LOG_IDS } from './sim/signal';
 
 const SETTINGS_KEY = 'outhold.settings.v1';
@@ -268,7 +269,7 @@ function showJoin(): void {
             // An empty slot gets a fresh pilot (and world of their own) to go home to; a benched pilot is
             // brought forward in their world, so their character is the one that goes back there.
             const saved = loadSave(n);
-            const own = saved ? (pick >= 0 ? switchPilot(saved, pick) : saved) : { ...newSave(null), pilot: who };
+            const own = saved ? (pick >= 0 ? switchPilot(saved, pick) : saved) : { ...newSave(wideSeed(Math.floor(Math.random() * 1e9))), pilot: who };
             localStorage.setItem(key, JSON.stringify(own));
             const g = begin(joinWorld(parseSave(w.world), own, w.at), key);
             g.coop = new GuestSession(g, link, w.id);
@@ -347,14 +348,15 @@ function showMainMenu(): void {
     row.className = 'slot-row';
     const info = document.createElement('span');
     info.innerHTML = save
-      ? `<b>World ${slot}</b> <small class="hint">${escapeHtml(save.pilot)} · day ${Math.floor(save.time / 360) + 1} · seed ${save.seed} · ${save.bossesDefeated.length}/5 Apex</small>`
+      ? `<b>World ${slot}</b> <small class="hint">${escapeHtml(save.pilot)} · day ${Math.floor(save.time / 360) + 1} · ${save.seed >= WIDE_SEEDS ? `wide, seed ${save.seed - WIDE_SEEDS}` : `classic, seed ${save.seed}`} · ${save.bossesDefeated.length}/5 Apex</small>`
       : `<b>World ${slot}</b> <small class="hint">empty</small>`;
     row.append(info);
     if (save) row.append(button('CONTINUE', () => begin(save, saveKey(slot))), button('PILOTS', () => showPilots(slot, save)));
     else row.append(document.createElement('span'), document.createElement('span'));
     row.append(button('NEW', () => {
       if (save && !confirm(`Start a new world in slot ${slot}? World ${slot} will be overwritten.`)) return;
-      begin(newSave(seedFrom(seed.value)), saveKey(slot));
+      // New worlds are wide (v7); a typed seed picks which one.
+      begin(newSave(wideSeed(seedFrom(seed.value) ?? Math.floor(Math.random() * 1e9))), saveKey(slot));
     }));
     rows.push(row);
   }

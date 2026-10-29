@@ -19,7 +19,7 @@ import { Weather, WEATHER_NAMES } from './weather';
 import { Hud } from '../ui/hud';
 import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
 import { MapView, type Marker } from '../ui/map';
-import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
+import { BIOME_NAMES, type Biome } from '../sim/terrain';
 import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import type { CoopSession } from './coop';
 import type { Stroke } from '../net/protocol';
@@ -339,7 +339,7 @@ export class Game {
     this.base = new Base(this.world, (obj) => this.fx.collapse(obj, surfaceColor(obj), () => disposeGeometry(obj)));
     this.weather = new Weather(this.world.scene);
     this.flyers = new Flyers(this.world.scene, (x, z) => this.world.height(x, z));
-    this.map = new MapView((x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
+    this.map = new MapView(this.world.radius + 40, this.world.radius, (x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
     this.map.onPin = (x, z, remove) => this.pin(x, z, remove);
     this.progress = save.progress;
     this.skills = save.skills;
@@ -690,8 +690,8 @@ export class Game {
       const next = this.collide(this.pos.x + move.x * speed * dt, this.pos.z + move.z * speed * dt, PLAYER_RADIUS, this.pos.y);
       // Dungeon interiors live outside the map (pocket space); their walls keep you in instead.
       const underground = inPocket(this.pos.x);
-      const nx = underground ? next.x : THREE.MathUtils.clamp(next.x, -WORLD_HALF + 2, WORLD_HALF - 2);
-      const nz = underground ? next.z : THREE.MathUtils.clamp(next.z, -WORLD_HALF + 2, WORLD_HALF - 2);
+      const nx = underground ? next.x : THREE.MathUtils.clamp(next.x, -this.world.radius - 38, this.world.radius + 38);
+      const nz = underground ? next.z : THREE.MathUtils.clamp(next.z, -this.world.radius - 38, this.world.radius + 38);
       // Dug and raised walls can't be walked up; a jump that already carries your feet over the lip can.
       const toGround = this.world.height(nx, nz);
       const wall = blocksClimb(this.world.height(this.pos.x, this.pos.z), toGround, Math.hypot(nx - this.pos.x, nz - this.pos.z),
@@ -709,8 +709,8 @@ export class Game {
     }
     // The void storm shoves you back toward the world.
     const r = Math.hypot(this.pos.x, this.pos.z);
-    if (r > WORLD_RADIUS && !inPocket(this.pos.x)) {
-      const push = Math.min(12, (r - WORLD_RADIUS) * 0.8 + 3) * dt;
+    if (r > this.world.radius && !inPocket(this.pos.x)) {
+      const push = Math.min(12, (r - this.world.radius) * 0.8 + 3) * dt;
       this.pos.x -= (this.pos.x / r) * push;
       this.pos.z -= (this.pos.z / r) * push;
     }
@@ -892,7 +892,7 @@ export class Game {
     const lights = sled.obj.getObjectByName(PIECE_PART.lit);
     if (lights) lights.visible = this.world.isNight(this.time) || inPocket(this.pos.x);
     const r = Math.hypot(next.x, next.z);
-    const k = r > WORLD_RADIUS - 2 ? (WORLD_RADIUS - 2) / r : 1;
+    const k = r > this.world.radius - 2 ? (this.world.radius - 2) / r : 1;
     this.base.moveRover(sled, next.x * k, next.z * k, h);
     this.pos.set(sled.data.x, sled.obj.position.y + 0.7, sled.data.z);
     this.facing = h;
@@ -918,7 +918,7 @@ export class Game {
     if (biome === 'frost' && night && outdoors) this.gainInsight('frost_night');
     this.activeStatuses = derived({
       frost: biome === 'frost', night, blizzard: outdoors && this.weather.freezing && biome === 'frost', warm, pressurised: room !== null,
-      encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > WORLD_RADIUS,
+      encumbered: isEncumbered(this.progress, this.carryBonus()), inVoid: outdoors && Math.hypot(this.pos.x, this.pos.z) > this.world.radius,
       irradiated: this.director.flare && outdoors && !shielded,
     });
     if (this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing')) {
@@ -2089,7 +2089,7 @@ export class Game {
     const h = this.beastHeading;
     const next = this.collide(e.x + Math.sin(h) * this.sledSpeed * dt, e.z + Math.cos(h) * this.sledSpeed * dt, e.def.radius, this.pos.y);
     const r = Math.hypot(next.x, next.z);
-    const k = r > WORLD_RADIUS - 2 && !inPocket(next.x) ? (WORLD_RADIUS - 2) / r : 1;
+    const k = r > this.world.radius - 2 && !inPocket(next.x) ? (this.world.radius - 2) / r : 1;
     e.x = next.x * k;
     e.z = next.z * k;
     const ground = this.world.height(e.x, e.z);

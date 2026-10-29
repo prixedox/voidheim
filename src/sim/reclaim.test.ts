@@ -37,10 +37,10 @@ describe('held ground', () => {
   });
 
   it('measures the share of the moon held', () => {
-    const pod = heldShare([podArea()]);
+    const pod = heldShare([podArea()], 420);
     expect(pod).toBeGreaterThan(0.003);
     expect(pod).toBeLessThan(0.008);
-    expect(heldShare(areas)).toBeGreaterThan(pod);
+    expect(heldShare(areas, 420)).toBeGreaterThan(pod);
   });
 
   it('halves outdoor oxygen drain', () => {
