@@ -727,7 +727,8 @@ export class Game {
     anim.update(dt);
     this.placeAvatar();
     this.pose.apply(dt, { crouched: this.crouched, look: this.camYaw + Math.PI - this.facing });
-    this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 0;
+    // The lamp lights underground, and comes on outdoors as night falls, so you can see yourself and the path.
+    this.headLamp.intensity = inPocket(this.pos.x) ? 30 : 14 * (1 - THREE.MathUtils.smoothstep(this.world.daylight, 0.05, 0.3));
     this.updateBrushRing();
   }
 

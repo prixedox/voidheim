@@ -202,6 +202,8 @@ export class World {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff1dc, 3);
     this.sun.castShadow = true;
+    // Shadows keep a quarter of the light: bounce light fills them, and a dusk scene isn't half black.
+    this.sun.shadow.intensity = 0.75;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -45;
@@ -430,7 +432,8 @@ export class World {
     const moon = 1 - THREE.MathUtils.smoothstep(daylight, 0, 0.25);
     this.sun.color.setRGB(1, 0.75 + 0.2 * daylight, 0.55 + 0.35 * daylight).lerp(MOONLIGHT, moon);
     this.sun.intensity = inside ? 0 : 3.2 * daylight * (1 - 0.5 * this.fogDensity) * lit + 0.15 + MOON_INTENSITY * moon * (1 - 0.6 * this.fogDensity);
-    this.hemi.intensity = inside ? 0.25 : (0.22 + 0.2 * daylight) * lit;
+    // A floor of sky light, a little higher after dark, so shade and night read as dim rather than black.
+    this.hemi.intensity = inside ? 0.25 : (0.3 + 0.12 * daylight) * lit;
     if (inside) {
       this.fog.color.setHex(0x05040a);
       this.fog.near = 6;
