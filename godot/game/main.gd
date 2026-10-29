@@ -11,6 +11,7 @@ var _travelling := false
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
 var system_map := SystemMap.new()
+var trade := TradePanel.new()
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -45,7 +46,7 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -107,6 +108,12 @@ func _ready() -> void:
 	add_child(craft)
 	add_child(production)
 	add_child(system_map)
+	add_child(trade)
+	trade.sell_requested.connect(func(id: String, n: int) -> void: _trade(Trade.sell(player.inventory, id, n)))
+	trade.buy_requested.connect(func(id: String, n: int) -> void: _trade(Trade.buy(player.inventory, id, n)))
+	trade.closed.connect(func() -> void:
+		trade.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	system_map.travel_requested.connect(travel)
 	player.gravity_scale = SolarSystem.gravity_scale(save.body)
 	battery_charge = save.battery
@@ -194,6 +201,7 @@ func _process(delta: float) -> void:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_power(delta)
+	_update_logistics(delta)
 	_update_ships()
 	_update_planet(delta)
 	_draw_items()
@@ -528,6 +536,9 @@ func _altitude(sb: ShipBody) -> float:
 ## is put away, and you arrive above the destination's landing site in the same ship.
 func travel(dest: String) -> void:
 	var sb := player.piloting
+	if dest == "ring_station":
+		dock_at_station()
+		return
 	var cost := SolarSystem.trip_fuel(save.body, dest)
 	if sb == null or sb.h2 < cost:
 		return
@@ -550,6 +561,27 @@ func travel(dest: String) -> void:
 	get_tree().reload_current_scene()
 
 
+## A round trip to the Ring Station: the fuel and the time go, the market opens, and you're back in the
+## sky where you left.
+func dock_at_station() -> void:
+	var sb := player.piloting
+	var cost := SolarSystem.trip_fuel(save.body, "ring_station") * 2.0
+	if sb == null or sb.h2 < cost:
+		return
+	system_map.close()
+	sb.h2 -= cost
+	sky.time += SolarSystem.trip_seconds(save.body, "ring_station") * 2.0
+	trade.open(player.inventory)
+
+
+func _trade(after: Variant) -> void:
+	if after == null:
+		hud.message("Can't make that trade.")
+		return
+	player.inventory = after
+	trade.refresh(player.inventory)
+
+
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
 func _catch_up() -> void:
 	var away := save.time - save.left_at
@@ -559,6 +591,57 @@ func _catch_up() -> void:
 	# The factory runs for the time away too, up to a cap: stepping it costs real time on load.
 	factory.run(minf(away, FACTORY_CATCH_UP))
 	save.left_at = 0.0
+
+
+## Seconds each pad has had something aboard without launching.
+var _pad_wait := {}
+
+
+## Pads launch what belts brought them; shipments land when their trip is over, on the pad of the world
+## they were sent to — this one, or another stored in the save.
+func _update_logistics(delta: float) -> void:
+	for cell: Vector2i in factory.machines:
+		var m: Dictionary = factory.machines[cell]
+		if m.kind != "landing_pad":
+			continue
+		var key := "fac:%d:%d" % [cell.x, cell.y]
+		var dest: String = base.pieces[key].get("dest", "")
+		if dest == "" or (m.input as Dictionary).is_empty():
+			_pad_wait.erase(cell)
+			continue
+		_pad_wait[cell] = float(_pad_wait.get(cell, 0.0)) + delta
+		var shipment: Variant = Logistics.try_launch(m, save.body, dest, sky.time, _pad_wait[cell])
+		if shipment != null:
+			save.shipments.append(shipment)
+			_pad_wait.erase(cell)
+			base.launch_from(key)
+			hud.message("Cargo rocket away to %s." % SolarSystem.BODIES[dest].name)
+	for sh: Dictionary in save.shipments.duplicate():
+		if float(sh.arrive_at) > sky.time:
+			continue
+		if _land(sh):
+			save.shipments.erase(sh)
+
+
+## Put a shipment on a pad of its destination; false if that world has no pad yet (it waits in orbit).
+func _land(sh: Dictionary) -> bool:
+	if sh.to == save.body:
+		for cell: Vector2i in factory.machines:
+			if factory.machines[cell].kind == "landing_pad":
+				Logistics.deliver(sh, factory.machines[cell])
+				hud.message("Cargo landed from %s." % SolarSystem.BODIES[sh.from].name)
+				return true
+		return false
+	var world: SaveData = save.worlds.get(sh.to)
+	if world == null:
+		return false
+	for key: String in world.pieces:
+		if world.pieces[key].kind == "landing_pad":
+			var held: Dictionary = world.factory_items.get(key, {"input": {}, "output": {}, "belt": []})
+			held.output = Inventory.merge(held.output, sh.items)
+			world.factory_items[key] = held
+			return true
+	return false
 
 
 ## Load hydrogen cells from your pack into the ship's tanks, as many as fit.
@@ -958,6 +1041,19 @@ func _use_factory(key: String) -> bool:
 			player.inventory = Inventory.merge(player.inventory, m.input)
 			hud.message("Took everything from the chest.")
 			m.input = {}
+		return true
+	if m.kind == "landing_pad":
+		var choices: Array[String] = [""]
+		for id: String in SolarSystem.BODIES:
+			if id != save.body and SolarSystem.BODIES[id].landable:
+				choices.append(id)
+		var now: String = base.pieces[key].get("dest", "")
+		var next: String = choices[(choices.find(now) + 1) % choices.size()]
+		base.pieces[key]["dest"] = next
+		if next == "":
+			hud.message("Landing pad: receiving only.")
+		else:
+			hud.message("Landing pad sends to %s (%d hydrogen cells a trip)." % [SolarSystem.BODIES[next].name, Logistics.cells_for(save.body, next)])
 		return true
 	var options: Array = Factory.MACHINES[m.kind].recipes
 	if options.is_empty():
@@ -1437,6 +1533,9 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = floorf(sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
 			_update_planet(0.0)
 			sky.snap_atmosphere()
+		"trade":
+			player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
+			trade.open(player.inventory)
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

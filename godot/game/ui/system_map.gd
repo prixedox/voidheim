@@ -44,14 +44,15 @@ func open(here: String, fuel: float) -> void:
 		var go := Button.new()
 		go.custom_minimum_size.x = 150
 		go.text = b.name
-		var cost := SolarSystem.trip_fuel(here, id)
-		go.disabled = id == here or not b.landable or cost > fuel
+		# The station is a round trip from here: dock, trade, come back to where you were.
+		var cost := SolarSystem.trip_fuel(here, id) * (2.0 if id == "ring_station" else 1.0)
+		go.disabled = id == here or cost > fuel
 		go.pressed.connect(func() -> void: travel_requested.emit(id))
 		row.add_child(go)
 		var info := Label.new()
 		info.custom_minimum_size.x = 540
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD
-		var why := "you are here" if id == here else "can't land here yet" if not b.landable else "%d hydrogen, %d min" % [int(cost), int(SolarSystem.trip_seconds(here, id) / 60.0)]
+		var why := "you are here" if id == here else "dock & trade, %d hydrogen there and back" % int(cost) if not b.landable else "%d hydrogen, %d min" % [int(cost), int(SolarSystem.trip_seconds(here, id) / 60.0)]
 		info.text = "%s  (%s)" % [b.blurb, why]
 		row.add_child(info)
 		_list.add_child(row)
