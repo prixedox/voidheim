@@ -11,6 +11,11 @@ var _wait := 180
 var _busy := false
 
 
+## Whether this run is a screenshot run.
+func active() -> bool:
+	return not _shots.is_empty() or _busy
+
+
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
