@@ -11,9 +11,9 @@ var _wait := 180
 var _busy := false
 
 
-## Whether this run is a screenshot run.
+## Whether this run is a screenshot or play-check run, which must never touch the player's save.
 func active() -> bool:
-	return not _shots.is_empty() or _busy
+	return not _shots.is_empty() or _busy or Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--check="))
 
 
 func _ready() -> void:

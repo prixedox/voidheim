@@ -13,12 +13,21 @@ const CAMERA_DISTANCE := 6.5
 const MOUSE_SENSITIVITY := 0.0025
 ## Past this weight, stamina drains even at rest.
 const CARRY_LIMIT := 300.0
+const SWING_COOLDOWN := 0.7
+const SWING_STAMINA := 6.0
+## When in the swing the blow lands (seconds).
+const SWING_IMPACT := 0.3
 
 var rig := PilotRig.new()
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
 var breathable := false
+## Seconds until the tool can swing again.
+var _swing_cooldown := 0.0
+
+## A swing lands on something: the world decides what (set by Main).
+signal swung(from: Vector3, direction: Vector3)
 var camera := Camera3D.new()
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
@@ -38,6 +47,7 @@ func _ready() -> void:
 	col.position.y = 0.9
 	add_child(col)
 	add_child(rig)
+	rig.tool_socket.add_child(_hand_drill())
 	# The view rig follows the body without inheriting its turns.
 	_yaw_pivot.top_level = true
 	add_child(_yaw_pivot)
@@ -55,8 +65,10 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_try_swing()
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -96,7 +108,52 @@ func _physics_process(delta: float) -> void:
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
-func _process(_delta: float) -> void:
+func _try_swing() -> void:
+	if _swing_cooldown > 0.0:
+		return
+	var spent := vitals.spend_stamina(SWING_STAMINA)
+	if spent == null:
+		return
+	vitals = spent
+	_swing_cooldown = SWING_COOLDOWN
+	# Face where the camera looks, so the blow goes where you aim.
+	_facing = view_yaw + PI
+	rig.swing()
+	await get_tree().create_timer(SWING_IMPACT).timeout
+	swung.emit(camera.global_position, -camera.global_basis.z)
+
+
+## The hand drill: a stubby grip, a body and a bit, pointing ahead from the hand.
+func _hand_drill() -> Node3D:
+	var drill := Node3D.new()
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.2, 0.2, 0.23)
+	dark.metallic = 0.6
+	dark.roughness = 0.4
+	var orange := StandardMaterial3D.new()
+	orange.albedo_color = Color(0.95, 0.55, 0.15)
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.1, 0.12, 0.3)
+	body.mesh = box
+	body.material_override = orange
+	body.position = Vector3(0, 0.02, 0.12)
+	drill.add_child(body)
+	var bit := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.04
+	cone.height = 0.22
+	bit.mesh = cone
+	bit.material_override = dark
+	bit.rotation.x = PI / 2
+	bit.position = Vector3(0, 0.02, 0.38)
+	drill.add_child(bit)
+	return drill
+
+
+func _process(delta: float) -> void:
+	_swing_cooldown -= delta
 	_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch

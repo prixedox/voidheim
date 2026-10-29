@@ -15,6 +15,8 @@ var stamina := 100.0
 var oxygen := 100.0
 ## {item id: count}
 var inventory := {}
+## Ids of resource nodes mined out.
+var mined := PackedStringArray()
 
 
 func to_json() -> String:
@@ -26,6 +28,7 @@ func to_json() -> String:
 		"time": time,
 		"vitals": [health, stamina, oxygen],
 		"inventory": inventory,
+		"mined": mined,
 	}, "\t")
 
 
@@ -77,4 +80,8 @@ static func parse(text: String) -> Dictionary:
 		if typeof(n) != TYPE_FLOAT or float(n) != floorf(float(n)) or float(n) < 1.0:
 			return {"data": null, "error": "save inventory count of %s must be a whole number above 0, got %s" % [id, n]}
 		s.inventory[str(id)] = int(n)
+	var m: Variant = d.get("mined")
+	if typeof(m) != TYPE_ARRAY or (m as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING):
+		return {"data": null, "error": "save mined must be a list of node ids, got %s" % [m]}
+	s.mined = PackedStringArray(m as Array)
 	return {"data": s, "error": ""}

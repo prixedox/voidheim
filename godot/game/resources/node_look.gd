@@ -1,0 +1,76 @@
+## How each resource node looks: a lumpy low-poly rock (one mesh per kind, shared by all its nodes) in
+## the kind's colour, with crystals or ice where they belong. Built from our own noise, no imported art.
+class_name NodeLook
+extends RefCounted
+
+const COLORS := {
+	"rock": Color(0.36, 0.35, 0.37),
+	"iron": Color(0.45, 0.32, 0.26),
+	"ice": Color(0.72, 0.86, 0.95),
+	"copper": Color(0.42, 0.5, 0.42),
+	"sulphur": Color(0.85, 0.78, 0.3),
+	"silica": Color(0.82, 0.76, 0.62),
+	"meteor": Color(0.16, 0.15, 0.17),
+	"cobalt": Color(0.25, 0.32, 0.6),
+	"crystal": Color(0.75, 0.9, 1.0),
+}
+
+
+## A unit-sized lumpy rock: a sphere pushed in and out by noise, flattened at the base, flat-shaded.
+static func mesh(kind: String) -> Mesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.6
+	sphere.height = 1.0 if kind != "silica" else 0.6
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	var noise := FastNoiseLite.new()
+	noise.seed = hash(kind)
+	noise.frequency = 1.6
+	var crystals := kind in ["crystal", "ice", "cobalt"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var arrays := sphere.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for idx in indices:
+		var v := verts[idx]
+		var push := 1.0 + noise.get_noise_3dv(v * 1.0) * (0.25 if not crystals else 0.12)
+		v *= push
+		v.y = maxf(v.y, -0.05) + 0.35
+		st.add_vertex(v)
+	st.generate_normals()
+	var out := st.commit()
+	# Ore shows in its crystals; the rock around it stays rock.
+	var host := "rock" if kind in ["iron", "copper"] else kind
+	out.surface_set_material(0, material(host))
+	# Crystals and ice grow prisms out of the top.
+	if crystals or kind == "iron" or kind == "copper":
+		var prism := SurfaceTool.new()
+		prism.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(kind) + 1
+		for i in (5 if crystals else 3):
+			var c := CylinderMesh.new()
+			c.top_radius = 0.0
+			c.bottom_radius = rng.randf_range(0.08, 0.16) * (1.6 if crystals else 1.0)
+			c.height = rng.randf_range(0.4, 0.9) * (1.5 if crystals else 0.7)
+			c.radial_segments = 5
+			c.rings = 1
+			var t := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6), rng.randf() * TAU, rng.randf_range(-0.6, 0.6))), Vector3(rng.randf_range(-0.3, 0.3), 0.7 + c.height * 0.3, rng.randf_range(-0.3, 0.3)))
+			prism.append_from(c, 0, t)
+		prism.generate_normals()
+		prism.commit(out)
+		out.surface_set_material(1, material(kind))
+	return out
+
+
+static func material(kind: String) -> Material:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = COLORS[kind]
+	m.roughness = 0.2 if kind in ["ice", "crystal"] else 0.85
+	m.metallic = 0.5 if kind in ["meteor", "cobalt"] else 0.0
+	if kind in ["crystal", "cobalt"]:
+		m.emission_enabled = true
+		m.emission = COLORS[kind]
+		m.emission_energy_multiplier = 0.4
+	return m

@@ -27,7 +27,8 @@ func test_rejects_bad_files() -> void:
 		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": -5}',
 		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1], "inventory": {}}',
 		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"gold": 1}}',
-		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"ice": 0.5}}',
+		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {"ice": 0.5}, "mined": []}',
+		'{"version": 1, "seed": 1, "player": [0,0,0], "view_yaw": 0, "time": 0, "vitals": [1,1,1], "inventory": {}, "mined": [3]}',
 	]:
 		var r: Dictionary = SaveData.parse(bad)
 		check(r.data == null and r.error != "", "accepted bad save: %s" % bad)
