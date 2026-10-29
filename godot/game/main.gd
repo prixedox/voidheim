@@ -11,6 +11,7 @@ var _travelling := false
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
 var system_map := SystemMap.new()
+var trade := TradePanel.new()
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -107,6 +108,12 @@ func _ready() -> void:
 	add_child(craft)
 	add_child(production)
 	add_child(system_map)
+	add_child(trade)
+	trade.sell_requested.connect(func(id: String, n: int) -> void: _trade(Trade.sell(player.inventory, id, n)))
+	trade.buy_requested.connect(func(id: String, n: int) -> void: _trade(Trade.buy(player.inventory, id, n)))
+	trade.closed.connect(func() -> void:
+		trade.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	system_map.travel_requested.connect(travel)
 	player.gravity_scale = SolarSystem.gravity_scale(save.body)
 	battery_charge = save.battery
@@ -529,6 +536,9 @@ func _altitude(sb: ShipBody) -> float:
 ## is put away, and you arrive above the destination's landing site in the same ship.
 func travel(dest: String) -> void:
 	var sb := player.piloting
+	if dest == "ring_station":
+		dock_at_station()
+		return
 	var cost := SolarSystem.trip_fuel(save.body, dest)
 	if sb == null or sb.h2 < cost:
 		return
@@ -549,6 +559,27 @@ func travel(dest: String) -> void:
 	_travelling = true
 	carried = save
 	get_tree().reload_current_scene()
+
+
+## A round trip to the Ring Station: the fuel and the time go, the market opens, and you're back in the
+## sky where you left.
+func dock_at_station() -> void:
+	var sb := player.piloting
+	var cost := SolarSystem.trip_fuel(save.body, "ring_station") * 2.0
+	if sb == null or sb.h2 < cost:
+		return
+	system_map.close()
+	sb.h2 -= cost
+	sky.time += SolarSystem.trip_seconds(save.body, "ring_station") * 2.0
+	trade.open(player.inventory)
+
+
+func _trade(after: Variant) -> void:
+	if after == null:
+		hud.message("Can't make that trade.")
+		return
+	player.inventory = after
+	trade.refresh(player.inventory)
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
@@ -1502,6 +1533,9 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = floorf(sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
 			_update_planet(0.0)
 			sky.snap_atmosphere()
+		"trade":
+			player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
+			trade.open(player.inventory)
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
