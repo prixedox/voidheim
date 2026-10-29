@@ -15,12 +15,17 @@ interface Chip {
   life: number;
 }
 
+const SMOKE = new THREE.Color(0.5, 0.48, 0.47);
+
 interface Dust {
   sprite: THREE.Sprite;
   vel: THREE.Vector3;
   life: number;
   max: number;
   grow: number;
+  /** How fast it slows (per second): dust settles quickly, smoke keeps rising. */
+  drag: number;
+  opacity: number;
 }
 
 /** A transient object the effect owns until `step` reports it finished; then it is removed and `dispose`d. */
@@ -111,8 +116,20 @@ export class Fx {
       this.scene.add(sprite);
       const a = Math.random() * Math.PI * 2;
       const max = 0.9 + Math.random() * 0.6;
-      this.dust.push({ sprite, vel: new THREE.Vector3(Math.cos(a) * 0.8, 0.5 + Math.random() * 0.5, Math.sin(a) * 0.8), life: max, max, grow: size * 1.4 });
+      this.dust.push({ sprite, vel: new THREE.Vector3(Math.cos(a) * 0.8, 0.5 + Math.random() * 0.5, Math.sin(a) * 0.8), life: max, max, grow: size * 1.4, drag: 1.5, opacity: 0.55 });
     }
+  }
+
+  /** One wisp of chimney smoke: rises slowly, drifts with the wind, spreads and thins out. */
+  smoke(at: THREE.Vector3, wind: number): void {
+    if (this.dust.length >= MAX_DUST) this.retireDust(this.dust[0]);
+    // It writes depth (past a small alpha cut), so the air pass fogs it at its own distance rather than as sky.
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dustMap, color: SMOKE, transparent: true, depthWrite: true, alphaTest: 0.04, opacity: 0 }));
+    sprite.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.15, 0, (Math.random() - 0.5) * 0.15));
+    this.scene.add(sprite);
+    const max = 3 + Math.random() * 1.5;
+    const drift = 0.25 + wind * 0.9;
+    this.dust.push({ sprite, vel: new THREE.Vector3(drift, 0.8 + Math.random() * 0.3, drift * 0.55), life: max, max, grow: 3.2, drag: 0.15, opacity: 0.85 });
   }
 
   /**
@@ -282,10 +299,11 @@ export class Fx {
         continue;
       }
       d.sprite.position.addScaledVector(d.vel, dt);
-      d.vel.multiplyScalar(1 - dt * 1.5);
+      d.vel.multiplyScalar(1 - dt * d.drag);
       const k = 1 - d.life / d.max;
       d.sprite.scale.setScalar(d.grow * (0.45 + k));
-      (d.sprite.material as THREE.SpriteMaterial).opacity = 0.55 * (1 - k);
+      // Fades in over its first moments (smoke shouldn't pop out of a chimney) and out over its life.
+      (d.sprite.material as THREE.SpriteMaterial).opacity = d.opacity * Math.min(1, k * 8) * (1 - k);
     }
 
     for (const m of [...this.motions]) {

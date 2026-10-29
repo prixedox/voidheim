@@ -8,10 +8,10 @@ import { QUALITY } from './quality';
 import { ResolutionGovernor } from './resolution';
 import { AtmospherePass } from './atmosphere';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { BOSS_INK, css, P } from './palette';
-import { World, DAY_LENGTH, type ResourceNode } from './world';
+import { BOSS_INK, css, P, setSignals, signals } from './palette';
+import { setHeldColours, World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeWarningRing, PIECE_PART } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeMarkerRing, PIECE_PART, SMOKE_FROM } from './models';
 import { makePilot, type PilotParts } from './pilot';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
@@ -63,7 +63,9 @@ import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } f
 import { PilotPose } from './pose';
 import type { MotionLoop as LoopClip } from './creaturekit';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
-import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
+import { CHEST_MAX_KINDS, fireTurret, isProcessor, processorBusy, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
+import { windUniforms } from './wind';
+import { VisorRain } from './visor';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 import { HELD_O2_DRAIN, isHeld, podArea, wildness, type HeldArea } from '../sim/reclaim';
@@ -102,6 +104,8 @@ const FOOT_DUST: Record<Biome, THREE.Color> = {
 };
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
+/** Chimney smoke shows within this distance (metres). */
+const SMOKE_RANGE = 70;
 const HEAVY_COOLDOWN = 1.0;
 const BACKSTAB_MULT = 3;
 const CAPE_TINT: Partial<Record<string, number>> = { hide_cape: 0xa07a58, spore_cape: 0x8a4f88, pelt_cape: 0xe8eef6, shard_cape: 0x9a62c8, thermal_cloak: P.ice };
@@ -208,6 +212,9 @@ export class Game {
   pins: MapPin[];
   readonly hints: Set<string>;
   spawn: { x: number; z: number } | null;
+  /** Who is playing, and the world's other pilots (kept as loaded; the menu switches between them). */
+  private readonly pilot: string;
+  private readonly bench: SaveData['bench'];
 
   /** A co-op session this game hosts or joined; null when playing alone. */
   coop: CoopSession | null = null;
@@ -239,7 +246,7 @@ export class Game {
   private readonly tonicReady = new Map<Item, number>();
   private readonly turretCooldown = new Map<BuiltPiece, number>();
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
-  private readonly brushRing = makeWarningRing(1.8, P.mint);
+  private readonly brushRing = makeMarkerRing(1.8, P.mint);
   sledSpeed = 0;
   /** Seconds spent in a pressurised habitat since Morale last lifted. */
   private moraleTimer = 0;
@@ -253,6 +260,7 @@ export class Game {
   lastHitBy = 'suffocation';
   private saveTimer = AUTOSAVE_SECONDS;
   private exploreTimer = 0;
+  private reclaimTimer = 0;
   private resonatorTimer = 0;
   private exhaustedMsgAt = -10;
   readonly pad = new Pad();
@@ -333,6 +341,8 @@ export class Game {
     this.pins = [...save.pins];
     this.hints = new Set(save.hints);
     this.spawn = save.spawn;
+    this.pilot = save.pilot;
+    this.bench = save.bench;
     this.caches = [];
     for (const c of save.caches) this.addCache(c);
     this.explored = decodeExplored(save.explored);
@@ -471,6 +481,15 @@ export class Game {
     this.sfx.setVolume(s.volume);
     this.sfx.setMusicVolume(s.music);
     document.documentElement.style.setProperty('--ui-scale', String(s.uiScale));
+    setSignals(s.palette);
+    const root = document.documentElement.style;
+    root.setProperty('--hp', css(signals.health));
+    root.setProperty('--st', css(signals.stamina));
+    root.setProperty('--o2', css(signals.oxygen));
+    root.setProperty('--accent', css(signals.accent));
+    root.setProperty('--accent2', css(signals.accent2));
+    setHeldColours(signals);
+    this.grass.regrow();
     const q = QUALITY[s.quality];
     const max = Math.min(devicePixelRatio, q.maxPixelRatio);
     this.governor = q.targetFps === null ? null : new ResolutionGovernor(Math.min(max, q.minPixelRatio), max, q.targetFps);
@@ -530,6 +549,13 @@ export class Game {
     // A guest's stations run on the host; their states arrive with its updates.
     if (this.coop?.role !== 'guest') this.base.step(dt, this.world.sunlight, this.director.ion);
     this.base.animate(this.time, dt, this.world.air.sunDir);
+    this.emitSmoke(dt);
+    // A working Reclaimer nearby breathes in time with its vents (their swell, Base.animate).
+    this.reclaimTimer -= dt;
+    if (this.reclaimTimer <= 0) {
+      this.reclaimTimer = (Math.PI * 2) / 2.2;
+      if (this.base.nearest(this.pos.x, this.pos.z, 16, (p) => p.data.kind === 'reclaimer' && this.base.reclaiming(p))) this.play('reclaim');
+    }
     this.updateHeld();
     if (this.coop?.role === 'guest') {
       // The host runs creatures, events and Apexes; a guest shows them.
@@ -545,6 +571,9 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
+    // Rain reaches the visor outdoors, not under a roof or underground.
+    const sheltered = inPocket(this.pos.x) || this.base.roomAt(this.pos.x, this.pos.y, this.pos.z) !== null;
+    this.visor.update(dt, this.weather.wetting && !sheltered ? 1 : 0);
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
@@ -1472,6 +1501,9 @@ export class Game {
     this.world.setHeld(this.heldGround);
     const key = this.heldGround.map((a) => `${a.x},${a.z},${Math.floor(a.r / HELD_COVER_STEP)}`).join('|');
     if (key === this.heldKey) return;
+    // Held ground that grows within earshot sounds it (not on load, when it all appears at once).
+    const reach = (areas: HeldArea[]) => areas.reduce((n, a) => n + a.r, 0);
+    if (this.heldKey !== '' && reach(this.heldGround) > reach(before) && this.heldGround.some((a) => Math.hypot(a.x - this.pos.x, a.z - this.pos.z) < a.r + 30)) this.play('grow');
     this.heldKey = key;
     for (const a of [...before, ...this.heldGround]) this.grass.invalidate(a.x, a.z, a.r + HELD_COVER_STEP);
   }
@@ -1494,6 +1526,7 @@ export class Game {
   learn(next: Research): void {
     const before = this.progress.research;
     this.progress = { ...this.progress, research: next };
+    if (CREATURE_KINDS.some((k) => knowledgeOf(next, k) > knowledgeOf(before, k))) this.play('journal');
     for (const k of CREATURE_KINDS) {
       if (knowledgeOf(before, k) < 2 && knowledgeOf(next, k) === 2) {
         this.hud.message(`Observed: ${CREATURES[k].name}. Its weak point is open to you: hit its back, or hit it while it's staggered.`);
@@ -1503,7 +1536,7 @@ export class Game {
     for (const id of INSIGHT_IDS) {
       if (hasInsight(before, id) || !hasInsight(next, id)) continue;
       this.hud.message(`Insight: ${INSIGHTS[id].answer}`);
-      this.play('levelup');
+      this.play('insight');
     }
   }
 
@@ -1515,7 +1548,7 @@ export class Game {
     const log = holderLog(id);
     this.hud.showHint(`"${log.title}", ${log.by}. ${log.text}`, `D${this.day()} ${this.clock()}`);
     this.hud.message(`Holder log decoded: ${logs.length} of ${LOG_IDS.length}. Your journal (J) keeps it.`);
-    this.play('portal');
+    this.play('log');
     this.save();
     return true;
   }
@@ -2252,6 +2285,23 @@ export class Game {
 
   // ---------- persistence ----------
 
+  private smokeTimer = 0;
+  private readonly visor = new VisorRain(el('hud'));
+
+  /** Smelters, kilns, furnaces and stoves at work smoke from the top, if you're near enough to see it. */
+  private emitSmoke(dt: number): void {
+    this.smokeTimer -= dt;
+    if (this.smokeTimer > 0) return;
+    this.smokeTimer = 0.22;
+    for (const p of this.base.pieces) {
+      const s = p.state;
+      const working = (s && isProcessor(s) && processorBusy(s)) || (s?.kind === 'stove' && s.slots.length > 0);
+      const from = SMOKE_FROM[p.data.kind];
+      if (!working || !from || Math.hypot(p.data.x - this.pos.x, p.data.z - this.pos.z) > SMOKE_RANGE) continue;
+      this.fx.smoke(p.obj.localToWorld(new THREE.Vector3(...from)), windUniforms.windStrength.value);
+    }
+  }
+
   /** Where every player in this world stands: you, and co-op guests if you host. */
   playerSpots(): { x: number; z: number }[] {
     return [this.pos, ...(this.coop?.role === 'host' ? this.coop.targets().map((t) => t.pos) : [])];
@@ -2279,6 +2329,8 @@ export class Game {
       statuses: this.timed,
       spawn: this.spawn,
       terrain: encodeEdits(this.world.edits),
+      pilot: this.pilot,
+      bench: this.bench,
     };
   }
 

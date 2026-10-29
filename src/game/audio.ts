@@ -3,7 +3,8 @@
 export type SfxName =
   | 'swing' | 'hit' | 'harvest' | 'break' | 'hurt' | 'craft' | 'place' | 'enemy'
   | 'block' | 'dodge' | 'boss' | 'death' | 'pickup' | 'slam' | 'alarm' | 'door'
-  | 'parry' | 'shoot' | 'burst' | 'roar' | 'levelup' | 'portal' | 'sleep' | 'tame' | 'eat' | 'heavy' | 'stagger';
+  | 'parry' | 'shoot' | 'burst' | 'roar' | 'levelup' | 'portal' | 'sleep' | 'tame' | 'eat' | 'heavy' | 'stagger'
+  | 'journal' | 'insight' | 'log' | 'reclaim' | 'grow';
 
 interface Tone {
   type: OscillatorType | 'noise';
@@ -53,6 +54,31 @@ const SOUNDS: Record<SfxName, Tone[]> = {
   eat: [{ type: 'noise', from: 900, to: 500, dur: 0.12, gain: 0.12 }, { type: 'noise', from: 900, to: 500, dur: 0.12, gain: 0.12, delay: 0.18 }],
   heavy: [{ type: 'noise', from: 1400, to: 300, dur: 0.3, gain: 0.18 }],
   stagger: [{ type: 'triangle', from: 300, to: 120, dur: 0.3, gain: 0.18 }],
+  // A page turns and a soft two-note chime: the journal learned something.
+  journal: [
+    { type: 'noise', from: 2600, to: 1400, dur: 0.09, gain: 0.05 },
+    { type: 'sine', from: 740, to: 740, dur: 0.14, gain: 0.09, delay: 0.06 },
+    { type: 'sine', from: 988, to: 988, dur: 0.22, gain: 0.08, delay: 0.16 },
+  ],
+  // A rising shimmer over a held fifth: something clicked into place.
+  insight: [
+    { type: 'sine', from: 392, to: 392, dur: 0.9, gain: 0.07 },
+    { type: 'sine', from: 587, to: 587, dur: 0.9, gain: 0.06, delay: 0.05 },
+    { type: 'triangle', from: 1175, to: 2350, dur: 0.6, gain: 0.04, delay: 0.25 },
+  ],
+  // Old machinery wakes: a low detuned pair beating slowly, a far-off carrier on top.
+  log: [
+    { type: 'sine', from: 110, to: 110, dur: 1.6, gain: 0.12 },
+    { type: 'sine', from: 113, to: 113, dur: 1.6, gain: 0.1 },
+    { type: 'triangle', from: 1661, to: 1568, dur: 1.2, gain: 0.025, delay: 0.3 },
+  ],
+  // A Reclaimer's slow breath: a soft low swell and the hiss of its vents.
+  reclaim: [{ type: 'sine', from: 70, to: 92, dur: 1.1, gain: 0.08 }, { type: 'noise', from: 500, to: 300, dur: 1.1, gain: 0.03 }],
+  // Held ground reaches further: an airy rise, then a warm settling note.
+  grow: [
+    { type: 'noise', from: 400, to: 2200, dur: 0.9, gain: 0.05 },
+    { type: 'sine', from: 330, to: 440, dur: 0.9, gain: 0.08, delay: 0.3 },
+  ],
 };
 
 export class Sfx {

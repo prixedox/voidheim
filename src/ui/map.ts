@@ -1,7 +1,7 @@
 // Full-screen map (M) and the compass strip. Reads state, draws to canvas/DOM.
 import { EXPLORE_CELL, EXPLORE_SIZE, isExplored } from '../sim/explore';
 import { ACID_LEVEL, type Biome, WORLD_HALF } from '../sim/terrain';
-import { css, P, rgb } from '../game/palette';
+import { css, P, rgb, signals } from '../game/palette';
 import { heldShare, type HeldArea } from '../sim/reclaim';
 
 export interface Marker {
@@ -97,7 +97,7 @@ export class MapView {
     for (let j = 0; j < EXPLORE_SIZE; j++) {
       for (let i = 0; i < EXPLORE_SIZE; i++) if (!isExplored(explored, i, j)) ctx.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
     }
-    ctx.fillStyle = 'rgba(80, 220, 120, 0.35)';
+    ctx.fillStyle = signals.heldMap;
     for (const a of held) {
       ctx.beginPath();
       ctx.arc(px(a.x), px(a.z), (a.r / (WORLD_HALF * 2)) * MAP_PX, 0, Math.PI * 2);

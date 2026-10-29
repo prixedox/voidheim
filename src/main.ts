@@ -2,10 +2,10 @@ import './style.css';
 import { Game, SAVE_SLOTS, el, newSave, saveKey } from './game/game';
 import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
-import { joinWorld, parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
+import { addPilot, joinWorld, MAX_PILOTS, parseSave, renameKeys, switchPilot, type SaveData, type Stats } from './sim/save';
 import { GuestSession, hello, HostSession } from './game/coop';
 import { startJoin } from './net/link';
-import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, QUALITIES, rebind, type Action, type Quality, type Settings } from './sim/settings';
+import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, PALETTES, parseSettings, QUALITIES, rebind, type Action, type PaletteName, type Quality, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
 import { LOG_IDS } from './sim/signal';
 
@@ -93,6 +93,7 @@ function bindSettings(): void {
   const ui = el<HTMLInputElement>('set-ui');
   const inv = el<HTMLInputElement>('set-invert');
   const showFps = el<HTMLInputElement>('set-fps');
+  const palette = el<HTMLSelectElement>('set-palette');
   const quality = el<HTMLSelectElement>('set-quality');
   const sync = () => {
     sens.value = String(settings.sensitivity);
@@ -102,6 +103,7 @@ function bindSettings(): void {
     ui.value = String(settings.uiScale);
     inv.checked = settings.invertY;
     showFps.checked = settings.showFps;
+    palette.value = settings.palette;
     quality.value = settings.quality;
   };
   sync();
@@ -109,11 +111,11 @@ function bindSettings(): void {
   const update = () => {
     settings = {
       ...settings, sensitivity: Number(sens.value), fov: Number(fov.value), volume: Number(vol.value), music: Number(music.value),
-      uiScale: Number(ui.value), invertY: inv.checked, showFps: showFps.checked, quality: parseQuality(quality.value),
+      uiScale: Number(ui.value), invertY: inv.checked, showFps: showFps.checked, palette: parsePalette(palette.value), quality: parseQuality(quality.value),
     };
     saveSettings();
   };
-  for (const input of [sens, fov, vol, music, ui, inv, showFps, quality]) input.addEventListener('input', update);
+  for (const input of [sens, fov, vol, music, ui, inv, showFps, palette, quality]) input.addEventListener('input', update);
   el('keys-reset').addEventListener('click', () => {
     settings = { ...settings, keys: { ...DEFAULT_BINDINGS } };
     saveSettings();
@@ -129,6 +131,12 @@ function parseQuality(value: string): Quality {
   const q = QUALITIES.find((x) => x === value);
   if (!q) throw new Error(`Graphics setting "${value}" is not one of ${QUALITIES.join(', ')}; the settings page and QUALITIES disagree`);
   return q;
+}
+
+function parsePalette(value: string): PaletteName {
+  const p = PALETTES.find((x) => x === value);
+  if (!p) throw new Error(`Colour setting "${value}" is not one of ${PALETTES.join(', ')}; the settings page and PALETTES disagree`);
+  return p;
 }
 
 function openSettings(): void {
@@ -231,7 +239,12 @@ function showJoin(): void {
   slot.id = 'coop-slot';
   for (let i = 1; i <= SAVE_SLOTS; i++) {
     const s = loadSave(i);
-    slot.append(new Option(s ? `Character from world ${i} (day ${Math.floor(s.time / 360) + 1})` : `New character (into empty world ${i})`, String(i)));
+    if (!s) {
+      slot.append(new Option(`New pilot (into empty world ${i})`, `${i}:-1`));
+      continue;
+    }
+    slot.append(new Option(`${s.pilot}, from world ${i}`, `${i}:-1`));
+    s.bench.forEach((b, k) => slot.append(new Option(`${b.name}, from world ${i}`, `${i}:${k}`)));
   }
   const status = Object.assign(document.createElement('p'), { className: 'tag', textContent: '1. Pick a name and a character, then make a join code and send it to the host.' });
   const area = document.createElement('div');
@@ -250,9 +263,12 @@ function showJoin(): void {
         void finish(reply.value)
           .then((link) => hello(link, who).then((w) => ({ link, w })))
           .then(({ link, w }) => {
-            const key = saveKey(Number(slot.value));
-            // An empty slot gets a fresh character (and world of its own) to go home to.
-            const own = loadSave(Number(slot.value)) ?? newSave(null);
+            const [n, pick] = slot.value.split(':').map(Number);
+            const key = saveKey(n);
+            // An empty slot gets a fresh pilot (and world of their own) to go home to; a benched pilot is
+            // brought forward in their world, so their character is the one that goes back there.
+            const saved = loadSave(n);
+            const own = saved ? (pick >= 0 ? switchPilot(saved, pick) : saved) : { ...newSave(null), pilot: who };
             localStorage.setItem(key, JSON.stringify(own));
             const g = begin(joinWorld(parseSave(w.world), own, w.at), key);
             g.coop = new GuestSession(g, link, w.id);
@@ -331,11 +347,11 @@ function showMainMenu(): void {
     row.className = 'slot-row';
     const info = document.createElement('span');
     info.innerHTML = save
-      ? `<b>World ${slot}</b> <small class="hint">day ${Math.floor(save.time / 360) + 1} · seed ${save.seed} · ${save.bossesDefeated.length}/5 Apex</small>`
+      ? `<b>World ${slot}</b> <small class="hint">${escapeHtml(save.pilot)} · day ${Math.floor(save.time / 360) + 1} · seed ${save.seed} · ${save.bossesDefeated.length}/5 Apex</small>`
       : `<b>World ${slot}</b> <small class="hint">empty</small>`;
     row.append(info);
-    if (save) row.append(button('CONTINUE', () => begin(save, saveKey(slot))));
-    else row.append(document.createElement('span'));
+    if (save) row.append(button('CONTINUE', () => begin(save, saveKey(slot))), button('PILOTS', () => showPilots(slot, save)));
+    else row.append(document.createElement('span'), document.createElement('span'));
     row.append(button('NEW', () => {
       if (save && !confirm(`Start a new world in slot ${slot}? World ${slot} will be overwritten.`)) return;
       begin(newSave(seedFrom(seed.value)), saveKey(slot));
@@ -343,6 +359,38 @@ function showMainMenu(): void {
     rows.push(row);
   }
   buttons.replaceChildren(...rows, seed, button('JOIN CO-OP', showJoin), button('SETTINGS', openSettings));
+  buttons.style.flexDirection = 'column';
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** A world's pilots: play as any of them, or add one (up to MAX_PILOTS). */
+function showPilots(slot: number, save: SaveData): void {
+  const key = saveKey(slot);
+  const start = (s: SaveData) => {
+    localStorage.setItem(key, JSON.stringify(s));
+    begin(s, key);
+  };
+  const rows: HTMLElement[] = [Object.assign(document.createElement('p'), { className: 'tag', textContent: `World ${slot} has ${save.bench.length + 1} of ${MAX_PILOTS} pilots. Pilots share the world; each has their own gear, skills and research.` })];
+  const row = (label: string, ...actions: HTMLElement[]) => {
+    const r = document.createElement('div');
+    r.className = 'slot-row';
+    r.append(Object.assign(document.createElement('span'), { textContent: label }), ...actions);
+    rows.push(r);
+  };
+  row(`${save.pilot} (last played)`, button('PLAY', () => begin(save, key)), document.createElement('span'));
+  save.bench.forEach((b, i) => row(b.name, button('PLAY', () => start(switchPilot(save, i))), document.createElement('span')));
+  if (save.bench.length < MAX_PILOTS - 1) {
+    const name = field('pilot-name', 'new pilot\'s name') as HTMLInputElement;
+    name.maxLength = 24;
+    rows.push(name, button('NEW PILOT', () => {
+      if (!name.value.trim()) return showError('Name the new pilot first.');
+      start(addPilot(save, name.value.trim(), newSave(save.seed)));
+    }));
+  }
+  buttons.replaceChildren(...rows, button('BACK', showMainMenu));
   buttons.style.flexDirection = 'column';
 }
 

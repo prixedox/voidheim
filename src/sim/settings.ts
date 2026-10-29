@@ -50,6 +50,9 @@ export function rebind(b: Bindings, action: Action, code: string): Bindings {
 }
 
 export type Quality = 'low' | 'medium' | 'high';
+/** Colours for the signals that matter: standard, or safe for red-green or blue-yellow colour blindness. */
+export type PaletteName = 'standard' | 'red_green' | 'blue_yellow';
+export const PALETTES: readonly PaletteName[] = ['standard', 'red_green', 'blue_yellow'];
 export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
 
 export interface Settings {
@@ -62,12 +65,13 @@ export interface Settings {
   quality: Quality;
   /** Frames per second in a corner, to check a preset holds its frame rate. */
   showFps: boolean;
+  palette: PaletteName;
   /** HUD and panel size. */
   uiScale: number;
   keys: Bindings;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, music: 0.5, fov: 65, quality: 'medium', showFps: false, uiScale: 1, keys: { ...DEFAULT_BINDINGS } };
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, invertY: false, volume: 0.7, music: 0.5, fov: 65, quality: 'medium', showFps: false, palette: 'standard', uiScale: 1, keys: { ...DEFAULT_BINDINGS } };
 
 const RANGES = { sensitivity: [0.2, 3], volume: [0, 1], music: [0, 1], fov: [50, 90], uiScale: [0.8, 1.5] } as const;
 
@@ -90,6 +94,7 @@ export function parseSettings(json: string | null): { settings: Settings; error:
   }
   if (typeof o.invertY === 'boolean') settings.invertY = o.invertY;
   if (typeof o.showFps === 'boolean') settings.showFps = o.showFps;
+  if (PALETTES.includes(o.palette as PaletteName)) settings.palette = o.palette as PaletteName;
   if (QUALITIES.includes(o.quality as Quality)) settings.quality = o.quality as Quality;
   // Before presets there was one switch for the post effects: off meant the weakest GPUs.
   else if (o.effects === false) settings.quality = 'low';

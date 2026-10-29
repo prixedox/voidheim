@@ -1,6 +1,6 @@
 // Low-poly mesh factories. Everything is built from primitives plus the shared surface textures.
 import * as THREE from 'three';
-import { P } from './palette';
+import { P, SIGNALS, signals } from './palette';
 import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type Material, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
@@ -513,6 +513,11 @@ function makeStructure(kind: PieceKind): THREE.Group {
   return g;
 }
 
+/** Where smoke leaves each fired station, in the piece's own space: chimney tops, or the stove's hotplate. */
+export const SMOKE_FROM: Partial<Record<PieceKind, [number, number, number]>> = {
+  smelter: [0.3, 2.75, 0], kiln: [0, 1.35, 0], blast_furnace: [0, 3.95, 0], stove: [0, 0.9, 0],
+};
+
 export function makePiece(kind: PieceKind): THREE.Group {
   if (shapeOf(kind) !== 'object') return makeStructure(kind);
   const g = new THREE.Group();
@@ -973,7 +978,39 @@ export function makeDrone(): THREE.Group {
   return g;
 }
 
+/**
+ * A telegraph: where an attack will land. Teeth point in from the rim, so it reads by shape as well as
+ * colour; a colour-blind palette draws every telegraph in its one danger colour.
+ */
 export function makeWarningRing(radius: number, color: number = P.alarm): THREE.Mesh {
+  const rim = new THREE.RingGeometry(Math.max(0.1, radius - 0.3), radius, 32);
+  const teeth: THREE.BufferGeometry[] = [];
+  const n = Math.max(6, Math.round(radius * 3));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const w = Math.min(0.35, (Math.PI * radius) / n * 0.5);
+    const t = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(Math.cos(a) * (radius - 0.3) - Math.sin(a) * w, Math.sin(a) * (radius - 0.3) + Math.cos(a) * w, 0),
+      new THREE.Vector3(Math.cos(a) * (radius - 0.3) + Math.sin(a) * w, Math.sin(a) * (radius - 0.3) - Math.cos(a) * w, 0),
+      new THREE.Vector3(Math.cos(a) * Math.max(0.05, radius - 0.95), Math.sin(a) * Math.max(0.05, radius - 0.95), 0),
+    ]);
+    teeth.push(t);
+  }
+  const geometry = mergeGeometries([rim.toNonIndexed(), ...teeth].map((g) => {
+    g.deleteAttribute('uv');
+    g.deleteAttribute('normal');
+    return g;
+  }));
+  const ring = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({ color: signals === SIGNALS.standard ? color : signals.danger, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  return ring;
+}
+
+/** A plain ring on the ground: where your own tool works, not a threat. */
+export function makeMarkerRing(radius: number, color: number): THREE.Mesh {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(Math.max(0.1, radius - 0.3), radius, 32),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),

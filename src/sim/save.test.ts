@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinWorld, keepCharacter, parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
+import { addPilot, joinWorld, keepCharacter, switchPilot, parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
 import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
@@ -187,5 +187,35 @@ describe('co-op characters', () => {
     expect(home.time).toBe(5);
     expect(home.pieces).toBe(mine.pieces);
     expect(parseSave(JSON.stringify(home))).toEqual(home);
+  });
+});
+
+describe('pilots', () => {
+  it('a world keeps up to three pilots and switches between them', () => {
+    const world = parseSave(JSON.stringify(good));
+    const fresh = { ...world, progress: { ...world.progress, inventory: {} }, stats: { deaths: 0, kills: 0, crafted: 0 }, player: { x: 0, y: null, z: 5 } };
+    const two = addPilot(world, 'Rho', fresh);
+    expect(two.pilot).toBe('Rho');
+    expect(two.stats.kills).toBe(0);
+    expect(two.bench.map((b) => b.name)).toEqual(['Vega']);
+    expect(two.bench[0].stats.kills).toBe(4);
+    expect(two.pieces).toBe(world.pieces);
+    const three = addPilot(two, 'Sol', fresh);
+    expect(() => addPilot(three, 'Too many', fresh)).toThrow(/already has 3 pilots/);
+    // Back to Vega: Sol goes on the bench, and Vega's character is as she left it.
+    const back = switchPilot(three, 0);
+    expect(back.pilot).toBe('Vega');
+    expect(back.stats.kills).toBe(4);
+    expect(back.bench.map((b) => b.name)).toEqual(['Sol', 'Rho']);
+    // The bench survives a save, checked like the rest of it.
+    expect(parseSave(JSON.stringify(back))).toEqual(back);
+    expect(() => parseSave(JSON.stringify({ ...back, bench: [{ ...back.bench[0], skills: 'lots' }] }))).toThrow(/bench\[0\]/);
+  });
+
+  it('reads saves from before pilots as one unnamed pilot', () => {
+    const { pilot: _p, bench: _b, ...old } = good;
+    const s = parseSave(JSON.stringify(old));
+    expect(s.pilot).toBe('Pilot');
+    expect(s.bench).toEqual([]);
   });
 });
