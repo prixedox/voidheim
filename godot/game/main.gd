@@ -41,7 +41,7 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -58,6 +58,7 @@ var _items_view := MultiMeshInstance3D.new()
 var planet := {}
 var water: MeshInstance3D
 var clouds := Clouds.new()
+var vegetation: Vegetation
 var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -89,6 +90,8 @@ func _ready() -> void:
 	water = _water_plane()
 	add_child(water)
 	add_child(clouds)
+	vegetation = Vegetation.new(terrain_gen)
+	add_child(vegetation)
 	add_child(rain)
 	for key: String in save.pieces:
 		var piece: Dictionary = save.pieces[key]
@@ -359,6 +362,47 @@ func _update_planet(delta: float) -> void:
 	rain.follow(player.camera.global_position, wet)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
+	_update_life()
+
+
+## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
+func life_sources() -> Array:
+	var out := []
+	for key: String in base.pieces:
+		var p: Dictionary = base.pieces[key]
+		if Flora.SOURCES.has(p.kind):
+			var c := Build.cell_centre(Build._cell_from(key))
+			out.append({"kind": p.kind, "x": c.x, "z": c.y, "age": sky.time - float(p.get("since", sky.time))})
+	return out
+
+
+var _life_timer := 0.0
+var _sources_cache: Array = []
+
+
+## Every second: tell the ground shader where life is, and let plants grow or wither around you.
+func _update_life() -> void:
+	# Plants get a couple of patches built every frame; where life is, is worked out once a second.
+	vegetation.update_focus(player.global_position, _sources_cache, planet)
+	_life_timer -= get_process_delta_time()
+	if _life_timer > 0.0:
+		return
+	_life_timer = 1.0
+	var sources := life_sources()
+	_sources_cache = sources
+	var packed: Array[Vector4] = []
+	for s: Dictionary in sources:
+		var r := Flora.reach(s.kind, float(s.age), planet)
+		if r > 0.0 and packed.size() < 32:
+			packed.append(Vector4(s.x, s.z, r, 0))
+	while packed.size() < 32:
+		packed.append(Vector4.ZERO)
+	var m := terrain.material
+	m.set_shader_parameter("life_sources", packed)
+	m.set_shader_parameter("life_count", sources.size())
+	m.set_shader_parameter("life_everywhere", Flora.everywhere(planet))
+	m.set_shader_parameter("moss_open", 1.0 if Flora.layer_open("moss", planet) else 0.0)
+	m.set_shader_parameter("grass_open", 1.0 if Flora.layer_open("grass", planet) else 0.0)
 
 
 ## A wide sheet of water that follows you at the planet's water level; below the lowest basins while the
@@ -452,6 +496,8 @@ func place_aimed() -> bool:
 		hud.message("Not enough for a %s." % Build.PIECES[_build_kind].name)
 		return false
 	var extra := {}
+	if Flora.SOURCES.has(_build_kind):
+		extra = {"since": sky.time}
 	if Build.PIECES[_build_kind].place == "factory":
 		extra = {"dir": _build_dir}
 		if _build_kind == "miner":
@@ -988,6 +1034,22 @@ func _pose_for_shot(shot: String) -> void:
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				player.view_yaw = PI + 0.25
 				player.view_pitch = -0.4
+		"life_moss", "life_grass", "life_trees":
+			var ti: float = {"life_moss": 120000.0, "life_grass": 300000.0, "life_trees": 800000.0}[shot]
+			planet = {"heat": ti * 0.35, "pressure": ti * 0.35, "oxygen": ti * 0.2, "biomass": ti * 0.1}
+			if life_sources().is_empty():
+				for spot: Vector2 in [Vector2(-20, 30), Vector2(10, 40), Vector2(-40, 10)]:
+					var k := "device:%d:%d" % [floori(spot.x / Build.CELL), floori(spot.y / Build.CELL)]
+					base.place(k, "vegetube", base.level_for(k, _cell_ground(k)), {"since": 0.0})
+				var tk := "device:%d:%d" % [floori(-10.0 / Build.CELL), floori(60.0 / Build.CELL)]
+				base.place(tk, "tree_spreader", base.level_for(tk, _cell_ground(tk)), {"since": 0.0})
+			sky.time = SkyCycle.DAY_SECONDS * 3.4
+			_life_timer = 0.0
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			player.global_position = Vector3(-8, terrain_gen.height(-8, 14) + 0.3, 14)
+			player.view_yaw = PI + 0.3
+			player.view_pitch = -0.2
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

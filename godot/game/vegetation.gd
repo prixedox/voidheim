@@ -1,0 +1,225 @@
+## Plants around you, where the ground is alive (see Flora): swaying grass and shrubs near, trees further.
+## Built per 24 m patch as multimeshes, and rebuilt when a patch's life changes enough to show.
+class_name Vegetation
+extends Node3D
+
+const PATCH := 24.0
+const GRASS_RADIUS := 70.0
+const TREE_RADIUS := 150.0
+## Candidate spots per patch side for grass, shrubs and trees.
+const GRASS_GRID := 22
+const SHRUB_GRID := 3
+const TREE_GRID := 3
+## Patches rebuilt per frame at most.
+const BUILDS_PER_FRAME := 2
+
+var gen: TerrainGen
+## {Vector2i: {node, sig}}
+var _patches := {}
+var _grass_mesh: Mesh
+var _shrub_mesh: Mesh
+var _tree_mesh: Mesh
+var _sources: Array = []
+var _values := {}
+
+
+func _init(terrain: TerrainGen) -> void:
+	gen = terrain
+	_grass_mesh = _blades()
+	_shrub_mesh = _shrub()
+	_tree_mesh = _tree()
+
+
+func update_focus(focus: Vector3, sources: Array, values: Dictionary) -> void:
+	_sources = sources
+	_values = values
+	var r := int(ceil(TREE_RADIUS / PATCH))
+	var fx := floori(focus.x / PATCH)
+	var fz := floori(focus.z / PATCH)
+	var wanted := {}
+	for px in range(fx - r, fx + r + 1):
+		for pz in range(fz - r, fz + r + 1):
+			var d := Vector2((px + 0.5) * PATCH - focus.x, (pz + 0.5) * PATCH - focus.z).length()
+			if d < TREE_RADIUS:
+				wanted[Vector2i(px, pz)] = d < GRASS_RADIUS
+	for p: Vector2i in _patches.keys():
+		if not wanted.has(p):
+			(_patches[p].node as Node).queue_free()
+			_patches.erase(p)
+	var built := 0
+	# Nearest patches first, so a change shows around you before the distance.
+	var order := wanted.keys()
+	var centre := Vector2(focus.x, focus.z) / PATCH
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (Vector2(a) - centre).length_squared() < (Vector2(b) - centre).length_squared())
+	for p: Vector2i in order:
+		var sig := _signature(p, wanted[p])
+		if _patches.has(p) and _patches[p].sig == sig:
+			continue
+		if _patches.has(p):
+			(_patches[p].node as Node).queue_free()
+		_patches[p] = {"node": _build(p, wanted[p]), "sig": sig}
+		built += 1
+		if built >= BUILDS_PER_FRAME:
+			return
+
+
+## What a patch would show, coarsely: rebuilt only when this changes.
+func _signature(p: Vector2i, near: bool) -> String:
+	var parts: PackedStringArray = [str(near)]
+	for layer: String in Flora.LAYERS:
+		parts.append("1" if Flora.layer_open(layer, _values) else "0")
+	for corner: Vector2 in [Vector2(0.2, 0.2), Vector2(0.8, 0.2), Vector2(0.2, 0.8), Vector2(0.8, 0.8), Vector2(0.5, 0.5)]:
+		parts.append(str(snappedf(Flora.life_at((p.x + corner.x) * PATCH, (p.y + corner.y) * PATCH, _sources, _values), 0.1)))
+	return ",".join(parts)
+
+
+func _build(p: Vector2i, near: bool) -> Node3D:
+	var holder := Node3D.new()
+	add_child(holder)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([gen.world_seed, p.x, p.y])
+	if near and Flora.layer_open("grass", _values):
+		holder.add_child(_scatter(p, GRASS_GRID, _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
+	if near and Flora.layer_open("shrubs", _values):
+		holder.add_child(_scatter(p, SHRUB_GRID, _shrub_mesh, rng, 1.05, Vector2(0.5, 1.1), 0.1))
+	if Flora.layer_open("trees", _values):
+		var trees := _scatter(p, TREE_GRID, _tree_mesh, rng, 0.9, Vector2(0.8, 1.5), 0.0)
+		trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		holder.add_child(trees)
+		# Trunks you can't walk through, and that the camera keeps in front of.
+		var body := StaticBody3D.new()
+		var mm := trees.multimesh
+		for k in mm.instance_count:
+			var t := mm.get_instance_transform(k)
+			var shape := CylinderShape3D.new()
+			shape.radius = 0.35 * t.basis.get_scale().x
+			shape.height = 6.0 * t.basis.get_scale().y
+			var col := CollisionShape3D.new()
+			col.shape = shape
+			col.position = t.origin + Vector3(0, shape.height / 2, 0)
+			body.add_child(col)
+		holder.add_child(body)
+	return holder
+
+
+## Plants on a jittered grid over the patch, kept where life (plus a little noise) clears `threshold`,
+## sunk `sink` metres into the ground, at random turns and sizes; never on steep slopes or under water.
+func _scatter(p: Vector2i, grid: int, mesh: Mesh, rng: RandomNumberGenerator, threshold: float, sizes: Vector2, sink: float) -> MultiMeshInstance3D:
+	var spots: Array[Transform3D] = []
+	var cell := PATCH / grid
+	for i in grid:
+		for j in grid:
+			var x := (p.x * PATCH) + (i + rng.randf()) * cell
+			var z := (p.y * PATCH) + (j + rng.randf()) * cell
+			var keep := rng.randf()
+			var life := Flora.life_at(x, z, _sources, _values)
+			if life + keep * 0.35 < threshold + 0.1:
+				continue
+			if gen.normal(x, z).y < 0.85:
+				continue
+			var y := gen.height(x, z)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(sizes.x, sizes.y) * (0.6 + 0.4 * life))
+			spots.append(Transform3D(b, Vector3(x, y - sink, z)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = spots.size()
+	for k in spots.size():
+		mm.set_instance_transform(k, spots[k])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+
+static var _sway: ShaderMaterial = null
+
+
+## One material for every plant: vertex colours, and a sway that grows toward the tips (by height).
+static func _material() -> ShaderMaterial:
+	if _sway == null:
+		_sway = ShaderMaterial.new()
+		_sway.shader = preload("res://game/plants.gdshader")
+	return _sway
+
+
+## A clump of seven bent blades, dark at the root and bright at the tip.
+static func _blades() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for b in 10:
+		var a := rng.randf() * TAU
+		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.1, 0.35)
+		var h := rng.randf_range(0.3, 0.7)
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.05
+		var base := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.3)
+		var root := Color(0.12, 0.22, 0.08)
+		var tip := Color(0.45, 0.7, 0.25)
+		for tri: Array in [[base - side, root], [base + side, root], [base + lean + Vector3(0, h, 0), tip]]:
+			st.set_color(tri[1])
+			st.add_vertex(tri[0])
+	st.generate_normals()
+	st.set_material(_material())
+	return st.commit()
+
+
+## A fan shrub: broad pointed leaves arching out of the ground, dark inside, pale at the tips.
+static func _shrub() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	for i in 9:
+		var a := TAU * i / 9.0 + rng.randf_range(-0.2, 0.2)
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.13
+		var len := rng.randf_range(0.7, 1.1)
+		var mid := out * len * 0.45 + Vector3(0, len * 0.75, 0)
+		var tip := out * len + Vector3(0, len * 0.55, 0)
+		var dark := Color(0.1, 0.22, 0.1)
+		var light := Color(0.35, 0.55, 0.22)
+		for tri: Array in [[Vector3.ZERO, dark], [mid - side, light.darkened(0.3)], [mid + side, light.darkened(0.3)], [mid - side, light.darkened(0.3)], [tip, light], [mid + side, light.darkened(0.3)]]:
+			st.set_color(tri[1])
+			st.add_vertex(tri[0])
+	st.generate_normals()
+	st.set_material(_material())
+	return st.commit()
+
+
+## An alien tree: a leaning, tapering trunk and a few stacked flattened canopies.
+static func _tree() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.18
+	trunk.bottom_radius = 0.38
+	trunk.height = 6.0
+	trunk.radial_segments = 7
+	trunk.rings = 3
+	_append(st, trunk, Transform3D(Basis(Vector3.FORWARD, 0.08), Vector3(0.15, 3.0, 0)), Color(0.3, 0.22, 0.18), Color(0.4, 0.3, 0.24))
+	for k in 3:
+		var cap := SphereMesh.new()
+		cap.radius = 2.4 - k * 0.6
+		cap.height = 1.4 - k * 0.25
+		cap.radial_segments = 9
+		cap.rings = 4
+		_append(st, cap, Transform3D(Basis(), Vector3(0.4 + k * 0.05, 5.6 + k * 1.1, 0)), Color(0.14, 0.3, 0.16), Color(0.3, 0.52, 0.22))
+	st.generate_normals()
+	st.set_material(_material())
+	return st.commit()
+
+
+static func _append(st: SurfaceTool, mesh: PrimitiveMesh, t: Transform3D, low: Color, high: Color) -> void:
+	var arrays := mesh.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var lo := INF
+	var hi := -INF
+	for v in verts:
+		lo = minf(lo, v.y)
+		hi = maxf(hi, v.y)
+	for idx: int in arrays[Mesh.ARRAY_INDEX]:
+		var v := verts[idx]
+		st.set_color(low.lerp(high, (v.y - lo) / maxf(0.001, hi - lo)))
+		st.add_vertex(t * v)

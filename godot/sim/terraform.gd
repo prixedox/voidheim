@@ -28,6 +28,8 @@ const MACHINES := {
 	"heater": {"heat": 0.6},
 	"vent": {"pressure": 0.9},
 	"algae_generator": {"oxygen": 0.8, "biomass": 0.2},
+	"vegetube": {"biomass": 1.5, "oxygen": 0.4},
+	"tree_spreader": {"biomass": 5.0, "oxygen": 3.0},
 }
 
 
