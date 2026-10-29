@@ -696,8 +696,22 @@ export class World {
    * 1 halves the terrain's texture reads for weak GPUs.
    */
   setTerrainTiles(tiles: 1 | 2): void {
+    this.terrainDefines.TERRAIN_ONE_TILE = tiles === 1;
+    this.applyTerrainDefines();
+  }
+
+  /** Terrain surface detail (a quality setting): without it, the ground's bumps aren't lit, only its slopes. */
+  setTerrainNormals(on: boolean): void {
+    this.terrainDefines.TERRAIN_FLAT = !on;
+    this.applyTerrainDefines();
+  }
+
+  private readonly terrainDefines = { TERRAIN_ONE_TILE: false, TERRAIN_FLAT: false };
+
+  private applyTerrainDefines(): void {
+    const defines = Object.fromEntries(Object.entries(this.terrainDefines).filter(([, on]) => on).map(([k]) => [k, '']));
     for (const m of [this.terrainMaterial, this.patchMaterial]) {
-      m.defines = tiles === 1 ? { TERRAIN_ONE_TILE: '' } : {};
+      m.defines = defines;
       m.needsUpdate = true;
     }
   }
@@ -1264,7 +1278,11 @@ vec4 tAlbedo = vec4( 0.0 ); vec3 tNormal = vec3( 0.0 ); vec3 tArm = vec3( 0.0 );
 for ( int i = 0; i < 7; i++ ) {
   if ( tW[i] < 0.002 ) continue;
   tAlbedo += tLayer( layerAlbedo, float( i ), tUv, tMix ) * tW[i];
-  tNormal += ( tLayer( layerNormal, float( i ), tUv, tMix ).xyz * 2.0 - 1.0 ) * tW[i];
+  #ifdef TERRAIN_FLAT
+    tNormal = vec3( 0.0, 0.0, 1.0 );
+  #else
+    tNormal += ( tLayer( layerNormal, float( i ), tUv, tMix ).xyz * 2.0 - 1.0 ) * tW[i];
+  #endif
   tArm += tLayer( layerArm, float( i ), tUv, tMix ).xyz * tW[i];
 }
 // Broad brightness variation, the way real ground is never one value.

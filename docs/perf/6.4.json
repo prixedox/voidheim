@@ -1,0 +1,122 @@
+[
+  {
+    "quality": "low",
+    "scene": "crash-site",
+    "fps": 72,
+    "scale": 0.82,
+    "workMs": 6.1,
+    "workP95": 14.8,
+    "calls": 217,
+    "triangles": 374524
+  },
+  {
+    "quality": "low",
+    "scene": "forest-edge",
+    "fps": 71,
+    "scale": 0.87,
+    "workMs": 5.4,
+    "workP95": 13.4,
+    "calls": 182,
+    "triangles": 356787
+  },
+  {
+    "quality": "low",
+    "scene": "town",
+    "fps": 49,
+    "scale": 0.5,
+    "workMs": 7.6,
+    "workP95": 45.5,
+    "calls": 190,
+    "triangles": 373248
+  },
+  {
+    "quality": "low",
+    "scene": "dungeon",
+    "fps": 107,
+    "scale": 1,
+    "workMs": 6.4,
+    "workP95": 11.2,
+    "calls": 100,
+    "triangles": 62100
+  },
+  {
+    "quality": "medium",
+    "scene": "crash-site",
+    "fps": 49,
+    "scale": 0.6,
+    "workMs": 10.2,
+    "workP95": 50.9,
+    "calls": 349,
+    "triangles": 563679
+  },
+  {
+    "quality": "medium",
+    "scene": "forest-edge",
+    "fps": 56,
+    "scale": 0.8,
+    "workMs": 8.4,
+    "workP95": 45.9,
+    "calls": 292,
+    "triangles": 580854
+  },
+  {
+    "quality": "medium",
+    "scene": "town",
+    "fps": 32,
+    "scale": 0.6,
+    "workMs": 13.1,
+    "workP95": 83.9,
+    "calls": 310,
+    "triangles": 565435
+  },
+  {
+    "quality": "medium",
+    "scene": "dungeon",
+    "fps": 73,
+    "scale": 1,
+    "workMs": 8.2,
+    "workP95": 18,
+    "calls": 103,
+    "triangles": 58505
+  },
+  {
+    "quality": "high",
+    "scene": "crash-site",
+    "fps": 24,
+    "scale": 1,
+    "workMs": 11.6,
+    "workP95": 258.8,
+    "calls": 387,
+    "triangles": 733093
+  },
+  {
+    "quality": "high",
+    "scene": "forest-edge",
+    "fps": 38,
+    "scale": 1,
+    "workMs": 9,
+    "workP95": 143.6,
+    "calls": 310,
+    "triangles": 705385
+  },
+  {
+    "quality": "high",
+    "scene": "town",
+    "fps": 24,
+    "scale": 1,
+    "workMs": 11.3,
+    "workP95": 277.7,
+    "calls": 359,
+    "triangles": 739277
+  },
+  {
+    "quality": "high",
+    "scene": "dungeon",
+    "fps": 54,
+    "scale": 1,
+    "workMs": 10.2,
+    "workP95": 67.7,
+    "calls": 109,
+    "triangles": 62362
+  }
+]

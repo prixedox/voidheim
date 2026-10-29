@@ -294,7 +294,9 @@ export class Game {
     private readonly onVictory: (stats: Stats, days: number, ending: Ending, logs: number) => void,
     private readonly onPause: () => void,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // No multisampled canvas: on an integrated GPU it cost about 40 % of Low's frame rate, and the post-processed
+    // presets draw a single full-screen quad to it, which gains nothing from it.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -498,6 +500,7 @@ export class Game {
     this.bloom.enabled = q.bloom;
     this.world.setShadowMap(q.shadowMap);
     this.world.setTerrainTiles(q.terrainTiles);
+    this.world.setTerrainNormals(q.terrainNormals);
     this.world.setViewDistance(q.viewDistance);
     this.grass.setDensity(q.grass);
     this.weather.setMoteShare(q.motes);
