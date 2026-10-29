@@ -153,6 +153,8 @@ export class World {
   private drawnNodes: ResourceNode[] = [];
   /** Where the drawn set was chosen; it is chosen again once the focus moves further than NODE_RECULL. */
   private readonly culledAt = new THREE.Vector2(Infinity, Infinity);
+  /** 0 out in the wild … 1 standing on held ground, eased: how much the air has cleared. */
+  private clearing = 0;
   /** Told of every node taken (co-op hosts pass it on to guests). */
   onDeplete: ((index: number, respawnAt: number) => void) | null = null;
   /** Nodes further than this from the focus aren't drawn (metres). */
@@ -348,10 +350,11 @@ export class World {
     a.sun.setRGB(1.6, 1.05 + 0.45 * sunlight, 0.55 + 0.65 * sunlight).multiplyScalar(0.4 + 0.6 * sunlight);
     a.sunDir.copy(this.sunDir);
     a.sunlight = sunlight;
-    const density = grade.density + 0.028 * this.fogDensity;
+    const fog = this.fogDensity * (1 - HELD_FOG_CUT * this.clearing);
+    const density = (grade.density + 0.028 * fog) * (1 - 0.45 * this.clearing);
     a.density += (density - a.density) * k;
     a.falloff = 0.035;
-    a.shafts += (grade.shafts * (1 - 0.6 * this.fogDensity) - a.shafts) * k;
+    a.shafts += (grade.shafts * (1 - 0.6 * fog) - a.shafts) * k;
     // Night pulls everything cool and a little flatter.
     const night = 1 - sunlight;
     const tint = new THREE.Color(grade.tint[0], grade.tint[1], grade.tint[2]).lerp(new THREE.Color(0.82, 0.9, 1.12), night * 0.7);
@@ -417,8 +420,11 @@ export class World {
     skySun.y -= this.heavens.eclipse * (this.sunDir.y + 0.3);
     // The sky gain dims the environment map too; ENV_BOOST gives the sky light back without the white sky.
     this.scene.environmentIntensity = inside ? 0.08 : (0.35 + 0.65 * daylight) * lit * ENV_BOOST;
-    this.fog.near = 90 - 70 * this.fogDensity;
-    this.fog.far = 480 - 400 * this.fogDensity;
+    // Held ground clears the air around you: weather fog thins, and so does the biome's haze.
+    this.clearing += ((this.isHeld(focus.x, focus.z) ? 1 : 0) - this.clearing) * Math.min(1, dt * 0.5);
+    const fog = this.fogDensity * (1 - HELD_FOG_CUT * this.clearing);
+    this.fog.near = 90 - 70 * fog;
+    this.fog.far = (480 - 400 * fog) * (1 + 0.5 * this.clearing);
     // Low sun reddens and dims the light. After sunset the same light turns into cool moonlight from the
     // other side of the sky, so nights are dark and blue but readable.
     const moon = 1 - THREE.MathUtils.smoothstep(daylight, 0, 0.25);
@@ -1112,6 +1118,8 @@ export class World {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** Share of weather fog that held ground clears away. */
+const HELD_FOG_CUT = 0.6;
 /** Nodes this close to the focus cast shadows; the sun's shadow map covers about ±45 m around it. */
 const NODE_SHADOW_REACH = 60;
 /** How far the focus moves before the drawn nodes are chosen again (metres). */

@@ -253,6 +253,7 @@ export class Game {
   lastHitBy = 'suffocation';
   private saveTimer = AUTOSAVE_SECONDS;
   private exploreTimer = 0;
+  private reclaimTimer = 0;
   private resonatorTimer = 0;
   private exhaustedMsgAt = -10;
   readonly pad = new Pad();
@@ -530,6 +531,12 @@ export class Game {
     // A guest's stations run on the host; their states arrive with its updates.
     if (this.coop?.role !== 'guest') this.base.step(dt, this.world.sunlight, this.director.ion);
     this.base.animate(this.time, dt, this.world.air.sunDir);
+    // A working Reclaimer nearby breathes in time with its vents (their swell, Base.animate).
+    this.reclaimTimer -= dt;
+    if (this.reclaimTimer <= 0) {
+      this.reclaimTimer = (Math.PI * 2) / 2.2;
+      if (this.base.nearest(this.pos.x, this.pos.z, 16, (p) => p.data.kind === 'reclaimer' && this.base.reclaiming(p))) this.play('reclaim');
+    }
     this.updateHeld();
     if (this.coop?.role === 'guest') {
       // The host runs creatures, events and Apexes; a guest shows them.
@@ -1472,6 +1479,9 @@ export class Game {
     this.world.setHeld(this.heldGround);
     const key = this.heldGround.map((a) => `${a.x},${a.z},${Math.floor(a.r / HELD_COVER_STEP)}`).join('|');
     if (key === this.heldKey) return;
+    // Held ground that grows within earshot sounds it (not on load, when it all appears at once).
+    const reach = (areas: HeldArea[]) => areas.reduce((n, a) => n + a.r, 0);
+    if (this.heldKey !== '' && reach(this.heldGround) > reach(before) && this.heldGround.some((a) => Math.hypot(a.x - this.pos.x, a.z - this.pos.z) < a.r + 30)) this.play('grow');
     this.heldKey = key;
     for (const a of [...before, ...this.heldGround]) this.grass.invalidate(a.x, a.z, a.r + HELD_COVER_STEP);
   }
@@ -1494,6 +1504,7 @@ export class Game {
   learn(next: Research): void {
     const before = this.progress.research;
     this.progress = { ...this.progress, research: next };
+    if (CREATURE_KINDS.some((k) => knowledgeOf(next, k) > knowledgeOf(before, k))) this.play('journal');
     for (const k of CREATURE_KINDS) {
       if (knowledgeOf(before, k) < 2 && knowledgeOf(next, k) === 2) {
         this.hud.message(`Observed: ${CREATURES[k].name}. Its weak point is open to you: hit its back, or hit it while it's staggered.`);
@@ -1503,7 +1514,7 @@ export class Game {
     for (const id of INSIGHT_IDS) {
       if (hasInsight(before, id) || !hasInsight(next, id)) continue;
       this.hud.message(`Insight: ${INSIGHTS[id].answer}`);
-      this.play('levelup');
+      this.play('insight');
     }
   }
 
@@ -1515,7 +1526,7 @@ export class Game {
     const log = holderLog(id);
     this.hud.showHint(`"${log.title}", ${log.by}. ${log.text}`, `D${this.day()} ${this.clock()}`);
     this.hud.message(`Holder log decoded: ${logs.length} of ${LOG_IDS.length}. Your journal (J) keeps it.`);
-    this.play('portal');
+    this.play('log');
     this.save();
     return true;
   }
