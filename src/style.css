@@ -241,7 +241,7 @@ b.burnt { color: var(--hp); }
 #hud, .panel, .overlay { zoom: var(--ui-scale, 1); }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
 .keys .item-row button { min-width: 110px; }
-.slot-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 6px 0; text-align: left; }
+.slot-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; margin: 6px 0; text-align: left; }
 .slot-row .hint { margin: 0; }
 #menu input.seed { font: inherit; background: rgba(0, 0, 0, 0.4); color: var(--fg); border: 1px solid var(--edge); padding: 6px 10px; width: 220px; }
 .overlay { overflow-y: auto; justify-content: safe center; }

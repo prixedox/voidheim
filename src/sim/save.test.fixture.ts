@@ -43,6 +43,8 @@ const good: SaveData = {
   statuses: { morale: 300 },
   spawn: { x: 4, z: 5 },
   terrain: { d: [1000, -20, 1001, 7], p: [1000] },
+  pilot: 'Vega',
+  bench: [],
 };
 
 export default good;

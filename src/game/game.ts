@@ -208,6 +208,9 @@ export class Game {
   pins: MapPin[];
   readonly hints: Set<string>;
   spawn: { x: number; z: number } | null;
+  /** Who is playing, and the world's other pilots (kept as loaded; the menu switches between them). */
+  private readonly pilot: string;
+  private readonly bench: SaveData['bench'];
 
   /** A co-op session this game hosts or joined; null when playing alone. */
   coop: CoopSession | null = null;
@@ -334,6 +337,8 @@ export class Game {
     this.pins = [...save.pins];
     this.hints = new Set(save.hints);
     this.spawn = save.spawn;
+    this.pilot = save.pilot;
+    this.bench = save.bench;
     this.caches = [];
     for (const c of save.caches) this.addCache(c);
     this.explored = decodeExplored(save.explored);
@@ -2299,6 +2304,8 @@ export class Game {
       statuses: this.timed,
       spawn: this.spawn,
       terrain: encodeEdits(this.world.edits),
+      pilot: this.pilot,
+      bench: this.bench,
     };
   }
 

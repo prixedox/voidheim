@@ -115,7 +115,16 @@ export interface SaveData {
   spawn: { x: number; z: number } | null;
   /** Dug, raised, levelled and paved ground (see terraform.ts). */
   terrain: SavedEdits;
+  /** The name of the pilot playing now. */
+  pilot: string;
+  /** The world's other pilots, waiting their turn (a world has up to MAX_PILOTS). */
+  bench: BenchedPilot[];
 }
+
+/** A pilot not in play: their character and where they stood. */
+export type BenchedPilot = Pick<SaveData, (typeof CHARACTER_FIELDS)[number] | 'player'> & { name: string };
+
+export const MAX_PILOTS = 3;
 
 function fail(path: string, expected: string): never {
   throw new Error(`Invalid save: ${path} should be ${expected}`);
@@ -517,8 +526,13 @@ function timedStatuses(v: unknown): Timed {
 const NEW_WORLD: WorldState = { revealed: [], looted: [], nests: [], vaults: [], depleted: [], dungeonChests: [], cleared: [], meteorites: [], shuttleRepaired: false };
 
 /** Fresh-world defaults for everything v4 tracks that older saves don't. */
-export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain'> {
-  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null, terrain: { d: [], p: [] } };
+export function emptyExtras(): Pick<SaveData, 'world' | 'tamed' | 'pins' | 'hints' | 'statuses' | 'spawn' | 'terrain' | 'pilot' | 'bench'> {
+  return { world: { ...NEW_WORLD }, tamed: [], pins: [], hints: [], statuses: {}, spawn: null, terrain: { d: [], p: [] }, pilot: 'Pilot', bench: [] };
+}
+
+function pilotName(v: unknown, path: string): string {
+  if (typeof v !== 'string' || v.trim().length === 0 || v.length > 24) fail(path, 'a name of 1..24 characters');
+  return v;
 }
 
 function terrainEdits(v: unknown): SavedEdits {
@@ -784,7 +798,48 @@ export function parseSave(json: string): SaveData {
     statuses: timedStatuses(root.statuses),
     spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
     terrain: terrainEdits(root.terrain),
+    // Saves from before pilots have one, unnamed.
+    pilot: root.pilot === undefined ? 'Pilot' : pilotName(root.pilot, 'pilot'),
+    bench: root.bench === undefined ? [] : benchList(root),
   };
+}
+
+/** Benched pilots, each checked like the playing one by reading the save as if they were playing. */
+function benchList(root: Record<string, unknown>): BenchedPilot[] {
+  const list = arr(root.bench, 'bench');
+  if (list.length > MAX_PILOTS - 1) fail('bench', `at most ${MAX_PILOTS - 1} pilots`);
+  return list.map((b, i) => {
+    const o = obj(b, `bench[${i}]`);
+    let asPlaying: SaveData;
+    try {
+      const fields = Object.fromEntries([...CHARACTER_FIELDS, 'player'].map((k) => [k, o[k]]));
+      asPlaying = parseSave(JSON.stringify({ ...root, ...fields, bench: [], pilot: undefined }));
+    } catch (err) {
+      throw new Error((err as Error).message.replace(/^Invalid save: /, `Invalid save: bench[${i}].`));
+    }
+    return { ...benched(asPlaying), name: pilotName(o.name, `bench[${i}].name`) };
+  });
+}
+
+function benched(save: SaveData): Omit<BenchedPilot, 'name'> {
+  const out = { player: save.player } as Omit<BenchedPilot, 'name'>;
+  for (const k of CHARACTER_FIELDS) (out as Record<string, unknown>)[k] = save[k];
+  return out;
+}
+
+/** Play as benched pilot `index`; whoever was playing takes their place on the bench. */
+export function switchPilot(save: SaveData, index: number): SaveData {
+  const next = save.bench[index];
+  if (!next) throw new Error(`No benched pilot ${index} in this world (${save.bench.length} benched)`);
+  const bench = save.bench.map((b, i) => (i === index ? { ...benched(save), name: save.pilot } : b));
+  const { name, ...character } = next;
+  return { ...save, ...character, pilot: name, bench };
+}
+
+/** A new pilot, `name`, with the character from `fresh` (a new save), at the pod; the one playing is benched. */
+export function addPilot(save: SaveData, name: string, fresh: SaveData): SaveData {
+  if (save.bench.length >= MAX_PILOTS - 1) throw new Error(`This world already has ${MAX_PILOTS} pilots`);
+  return { ...save, ...benched(fresh), pilot: pilotName(name, 'name'), spawn: null, bench: [...save.bench, { ...benched(save), name: save.pilot }] };
 }
 
 /** What a co-op guest brings into the host's world and takes home again; everything else is the world's. */
@@ -793,7 +848,7 @@ const CHARACTER_FIELDS = ['progress', 'skills', 'foods', 'statuses', 'stats', 'h
 /** The save a guest plays: the host's world, the guest's character, standing at `at`. */
 export function joinWorld(world: SaveData, character: SaveData, at: { x: number; y: number; z: number }): SaveData {
   // Tamed animals are the host's to run; the guest sees them like any other creature.
-  const joined: SaveData = { ...world, player: { ...at }, spawn: null, tamed: [] };
+  const joined: SaveData = { ...world, player: { ...at }, spawn: null, tamed: [], pilot: character.pilot, bench: [] };
   for (const k of CHARACTER_FIELDS) (joined as unknown as Record<string, unknown>)[k] = character[k];
   return joined;
 }
