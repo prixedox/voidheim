@@ -52,3 +52,5 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
 - **7.0.0-f.** Trees beyond 140 m are cards: a picture of each kind of tree baked once from its real parts,
   turned to face you and dimmed with the day. The wide forest went from Low 63 fps at 61 % scale to 79 at
   76 %, High from 29 to 39.
+- **7.0.0-g.** Far ground no longer shows its texture's grid: the terrain's mip bias grows from 30 m to 260 m,
+  so distant land keeps its colour and loses the repeating pattern (seen from a hilltop it read as a grid).
