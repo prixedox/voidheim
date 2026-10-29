@@ -1,0 +1,74 @@
+extends TestCase
+
+
+## A small lander: cockpit on a 3 × 3 armour deck, four downward ion thrusters, a gyro, a battery.
+func _lander() -> Ship:
+	var s := Ship.new()
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			s.add(Vector3i(x, 0, z), "armor")
+	s.add(Vector3i(0, 1, 0), "cockpit")
+	for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, -1), Vector3i(-1, -1, 1), Vector3i(1, -1, 1)]:
+		s.add(c, "ion_thruster", 3)
+	s.add(Vector3i(1, 1, 0), "gyro")
+	s.add(Vector3i(-1, 1, 0), "battery")
+	return s
+
+
+func test_mass_and_centre() -> void:
+	var s := _lander()
+	check_near(s.mass(), 9 * 600.0 + 1200.0 + 4 * 900.0 + 1000.0 + 800.0, 0.001, "mass")
+	var com := s.centre_of_mass()
+	check(absf(com.z) < 0.001 and absf(com.x) < 0.2, "centre of mass off-centre: %s" % com)
+
+
+func test_downward_nozzles_push_up() -> void:
+	var t := _lander().thrust(0.0)
+	check_near(t[2], 4 * 90000.0, 0.001, "upward thrust in vacuum")
+	check(t[3] == 0.0 and t[0] == 0.0, "thrust where no nozzle points: %s" % [t])
+
+
+func test_lift_depends_on_air_and_thruster_kind() -> void:
+	var s := _lander()
+	check(s.can_lift(Ship.MOON_GRAVITY, 0.0), "ion lander can't lift off a dead moon")
+	check(not s.can_lift(Ship.MOON_GRAVITY * 3.0, 1.0), "ion lander lifts in thick air under heavy gravity")
+	var a := Ship.new()
+	a.add(Vector3i.ZERO, "cockpit")
+	a.add(Vector3i(0, -1, 0), "atmo_thruster", 3)
+	check(not a.can_lift(Ship.MOON_GRAVITY, 0.0), "atmospheric thruster works in vacuum")
+	check(a.can_lift(Ship.MOON_GRAVITY, 1.0), "atmospheric thruster can't lift in air")
+
+
+func test_breaking_a_bridge_splits_the_ship() -> void:
+	var s := Ship.new()
+	for x in 5:
+		s.add(Vector3i(x, 0, 0), "armor")
+	check(s.pieces().size() == 1, "a line of blocks isn't one piece")
+	s.blocks.erase(Vector3i(2, 0, 0))
+	check(s.pieces().size() == 2, "breaking the middle didn't split it")
+
+
+func test_blocks_cost_known_items() -> void:
+	for kind: String in Ship.BLOCKS:
+		for item: String in Ship.BLOCKS[kind].cost:
+			check(Items.exists(item), "%s costs unknown %s" % [kind, item])
+	check(_lander().has_cockpit() and _lander().power_balance(false) < 0.0, "lander power at rest")
+
+
+func test_hydrogen_needs_fuel() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(0, -1, 0), "hydrogen_thruster", 3)
+	s.add(Vector3i(1, 0, 0), "hydrogen_tank")
+	check(s.thrust(0.0, true)[2] > 0.0 and s.thrust(0.0, false)[2] == 0.0, "hydrogen thrust ignores fuel")
+	check(s.h2_capacity() > 0.0 and s.h2_burn() > 0.0, "tank or burn missing")
+
+
+func test_destroying_the_bridge_leaves_two_wrecks() -> void:
+	var s := Ship.new()
+	s.add(Vector3i(0, 0, 0), "cockpit")
+	s.add(Vector3i(1, 0, 0), "armor")
+	s.add(Vector3i(2, 0, 0), "ion_thruster", 0)
+	s.blocks.erase(Vector3i(1, 0, 0))
+	var parts := s.pieces()
+	check(parts.size() == 2, "pieces after losing the bridge: %d" % parts.size())

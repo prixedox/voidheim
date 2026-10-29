@@ -23,6 +23,7 @@ const DEFS := {
 	"plate": ["Iron Plate", 1.0],
 	"wire": ["Copper Wire", 0.2],
 	"circuit": ["Circuit", 0.3],
+	"hydrogen_cell": ["Hydrogen Cell", 1.0],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],

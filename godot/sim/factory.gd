@@ -158,7 +158,7 @@ func _push_out(cell: Vector2i, m: Dictionary) -> void:
 			continue
 		_put_on(belts[front], m)
 		if m.kind == "splitter":
-			m.turn = (int(m.get("turn", 0)) + 1) % 3
+			m["turn"] = (int(m.get("turn", 0)) + 1) % 3
 		return
 
 

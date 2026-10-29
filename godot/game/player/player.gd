@@ -37,6 +37,10 @@ var _guard_up := -1.0
 var dead := false
 ## In build mode the mouse places pieces instead of swinging.
 var building := false
+## The ship you're flying, or null.
+var piloting: ShipBody = null
+## How far the camera sits behind a ship you fly (metres).
+const SHIP_CAMERA_DISTANCE := 16.0
 ## Seconds of a meal left: while fed, max health and stamina are higher and health creeps back.
 var fed := 0.0
 const FED_HEALTH := 40.0
@@ -90,6 +94,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_guard_up = -1.0
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and piloting != null:
+		# Flying, the mouse steers the ship: pitch and yaw rates, eased back to zero each frame.
+		var m := event as InputEventMouseMotion
+		piloting.turn_input = (piloting.turn_input + Vector2(-m.relative.y, -m.relative.x) * 0.02).limit_length(1.0)
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		view_yaw -= motion.relative.x * MOUSE_SENSITIVITY
@@ -97,6 +105,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if piloting != null:
+		_fly()
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
 	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
@@ -207,11 +218,50 @@ func _hand_drill() -> Node3D:
 	return drill
 
 
+## In the cockpit: keys ask the ship for thrust along its axes; you ride along, out of sight.
+func _fly() -> void:
+	var m := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var up := (1.0 if Input.is_action_pressed("jump") else 0.0) - (1.0 if Input.is_action_pressed("sprint") else 0.0)
+	piloting.move_input = Vector3(m.x, up, m.y)
+	piloting.turn_input *= 0.85
+	global_position = piloting.global_position
+	velocity = Vector3.ZERO
+
+
+## Take the controls of a ship, or let go of them.
+func board(ship: ShipBody) -> void:
+	piloting = ship
+	ship.piloted = true
+	rig.visible = false
+	(get_child(0) as CollisionShape3D).disabled = true
+	_arm.spring_length = SHIP_CAMERA_DISTANCE
+	_arm.add_excluded_object(ship.get_rid())
+
+
+func leave_ship() -> void:
+	var ship := piloting
+	ship.piloted = false
+	ship.move_input = Vector3.ZERO
+	ship.turn_input = Vector2.ZERO
+	piloting = null
+	rig.visible = true
+	(get_child(0) as CollisionShape3D).disabled = false
+	_arm.spring_length = CAMERA_DISTANCE
+	_arm.remove_excluded_object(ship.get_rid())
+	# Step out beside the ship.
+	global_position = ship.global_position + ship.global_basis.x * (Ship.BLOCK * 2.0) + Vector3(0, 1.0, 0)
+
+
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
-	_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
+	if piloting != null:
+		# Chase camera: behind and above the ship, turning with it.
+		_yaw_pivot.global_position = piloting.global_position + Vector3(0, Ship.BLOCK, 0)
+		view_yaw = lerp_angle(view_yaw, piloting.global_rotation.y, minf(1.0, delta * 4.0))
+	else:
+		_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch

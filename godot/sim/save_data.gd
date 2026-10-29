@@ -33,6 +33,8 @@ var planet := {}
 var factory_items := {}
 ## Energy in the batteries (kJ).
 var battery := 0.0
+## Ships: [{transform: Transform3D, blocks: [[x, y, z, kind, dir]]}]
+var ships: Array[Dictionary] = []
 
 
 func to_json() -> String:
@@ -53,6 +55,9 @@ func to_json() -> String:
 		"planet": planet,
 		"factory_items": factory_items,
 		"battery": battery,
+		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
+			var t: Transform3D = sh.transform
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0)}),
 	}, "\t")
 
 
@@ -153,20 +158,20 @@ static func parse(text: String) -> Dictionary:
 		if pd.has("since"):
 			if typeof(pd.since) != TYPE_FLOAT or not is_finite(float(pd.since)) or float(pd.since) < 0.0:
 				return {"data": null, "error": "save piece at %s has a bad planting time %s" % [key, pd.since]}
-			entry.since = float(pd.since)
+			entry["since"] = float(pd.since)
 		if str(key).begins_with("fac:"):
 			if typeof(pd.get("dir")) != TYPE_FLOAT or not [0.0, 1.0, 2.0, 3.0].has(pd.get("dir")):
 				return {"data": null, "error": "save factory piece at %s needs a dir 0–3, got %s" % [key, pd.get("dir")]}
-			entry.dir = int(pd.dir)
+			entry["dir"] = int(pd.dir)
 			var recipes: Array = Factory.MACHINES.get(entry.kind, {}).get("recipes", [])
 			if pd.has("recipe"):
 				if not recipes.has(pd.recipe):
 					return {"data": null, "error": "save %s at %s can't make %s" % [entry.kind, key, pd.recipe]}
-				entry.recipe = str(pd.recipe)
+				entry["recipe"] = str(pd.recipe)
 			if pd.has("ore"):
 				if not Factory.ORE_OF.values().has(pd.ore):
 					return {"data": null, "error": "save miner at %s digs unknown %s" % [key, pd.ore]}
-				entry.ore = str(pd.ore)
+				entry["ore"] = str(pd.ore)
 		s.pieces[str(key)] = entry
 	var pl: Variant = d.get("planet", {})
 	if typeof(pl) != TYPE_DICTIONARY:
@@ -191,6 +196,37 @@ static func parse(text: String) -> Dictionary:
 		if typeof(belt) != TYPE_ARRAY or (belt as Array).size() > 2 or (belt as Array).any(func(x: Variant) -> bool: return not Items.exists(str(x))):
 			return {"data": null, "error": "save belt at %s must hold up to 2 known items, got %s" % [key, belt]}
 		s.factory_items[str(key)] = {"input": hi.items, "output": ho.items, "belt": Array(belt as Array).map(func(x: Variant) -> String: return str(x))}
+	var bat: Variant = d.get("battery", 0.0)
+	if typeof(bat) != TYPE_FLOAT or not is_finite(float(bat)) or float(bat) < 0.0:
+		return {"data": null, "error": "save battery must be 0 or more, got %s" % [bat]}
+	s.battery = float(bat)
+	var shs: Variant = d.get("ships", [])
+	if typeof(shs) != TYPE_ARRAY:
+		return {"data": null, "error": "save ships must be a list, got %s" % [shs]}
+	for sh: Variant in (shs as Array):
+		if typeof(sh) != TYPE_DICTIONARY:
+			return {"data": null, "error": "save ship must be an object, got %s" % [sh]}
+		var tr: Variant = (sh as Dictionary).get("transform")
+		if typeof(tr) != TYPE_ARRAY or (tr as Array).size() != 12 or (tr as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_FLOAT or not is_finite(float(x))):
+			return {"data": null, "error": "save ship transform must be 12 finite numbers, got %s" % [tr]}
+		var ta := tr as Array
+		var t := Transform3D(Basis(Vector3(ta[0], ta[1], ta[2]), Vector3(ta[3], ta[4], ta[5]), Vector3(ta[6], ta[7], ta[8])), Vector3(ta[9], ta[10], ta[11]))
+		var bl: Variant = (sh as Dictionary).get("blocks")
+		if typeof(bl) != TYPE_ARRAY or (bl as Array).is_empty():
+			return {"data": null, "error": "save ship must have blocks, got %s" % [bl]}
+		var blocks := []
+		for b: Variant in (bl as Array):
+			var ok := typeof(b) == TYPE_ARRAY and (b as Array).size() == 5 and Ship.BLOCKS.has((b as Array)[3]) and typeof((b as Array)[4]) == TYPE_FLOAT and float((b as Array)[4]) >= 0.0 and float((b as Array)[4]) <= 5.0
+			if ok:
+				for i in 3:
+					ok = ok and typeof((b as Array)[i]) == TYPE_FLOAT and float((b as Array)[i]) == floorf(float((b as Array)[i])) and absf(float((b as Array)[i])) < 200.0
+			if not ok:
+				return {"data": null, "error": "save ship block must be [x, y, z, kind, dir 0–5], got %s" % [b]}
+			blocks.append([int(b[0]), int(b[1]), int(b[2]), str(b[3]), int(b[4])])
+		var h2: Variant = (sh as Dictionary).get("h2", 0.0)
+		if typeof(h2) != TYPE_FLOAT or not is_finite(float(h2)) or float(h2) < 0.0:
+			return {"data": null, "error": "save ship hydrogen must be 0 or more, got %s" % [h2]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2)})
 	return {"data": s, "error": ""}
 
 
