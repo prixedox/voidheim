@@ -55,7 +55,7 @@ func _ready() -> void:
 
 func _build(size: float) -> void:
 	var shell := StandardMaterial3D.new()
-	var tone: Color = {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2)}[kind]
+	var tone: Color = {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2)}[kind]
 	shell.albedo_color = tone
 	shell.roughness = 0.45
 	shell.metallic = 0.15

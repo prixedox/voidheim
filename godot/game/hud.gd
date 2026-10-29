@@ -6,6 +6,9 @@ const MESSAGE_SECONDS := 4.0
 
 var _bars := {}
 var _message := Label.new()
+var _boss_box := VBoxContainer.new()
+var _boss_name := Label.new()
+var _boss_bar := ProgressBar.new()
 var _message_left := 0.0
 
 
@@ -31,6 +34,24 @@ func _ready() -> void:
 		bar.add_theme_stylebox_override("background", back)
 		box.add_child(bar)
 		_bars[spec[0]] = bar
+	_boss_box.anchor_left = 0.5
+	_boss_box.anchor_right = 0.5
+	_boss_box.offset_left = -300
+	_boss_box.offset_right = 300
+	_boss_box.offset_top = 24
+	_boss_box.visible = false
+	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_name.add_theme_font_size_override("font_size", 24)
+	_boss_name.add_theme_color_override("font_outline_color", Color.BLACK)
+	_boss_name.add_theme_constant_override("outline_size", 6)
+	_boss_box.add_child(_boss_name)
+	_boss_bar.custom_minimum_size = Vector2(600, 14)
+	_boss_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.85, 0.2, 0.15)
+	_boss_bar.add_theme_stylebox_override("fill", fill)
+	_boss_box.add_child(_boss_bar)
+	add_child(_boss_box)
 	_message.anchor_left = 0.5
 	_message.anchor_right = 0.5
 	_message.anchor_top = 0.72
@@ -46,6 +67,14 @@ func show_vitals(v: Vitals) -> void:
 	_set_bar("health", v.health, v.max_health)
 	_set_bar("stamina", v.stamina, v.max_stamina)
 	_set_bar("oxygen", v.oxygen, v.max_oxygen)
+
+
+## A boss's name and health across the top, or nothing when no boss is up.
+func show_boss(boss_name: String, hp: float, max_hp: float) -> void:
+	_boss_box.visible = boss_name != ""
+	_boss_name.text = boss_name
+	_boss_bar.max_value = max_hp
+	_boss_bar.value = hp
 
 
 func message(text: String) -> void:

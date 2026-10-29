@@ -35,6 +35,12 @@ signal died
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
 var dead := false
+## Seconds of a meal left: while fed, max health and stamina are higher and health creeps back.
+var fed := 0.0
+const FED_HEALTH := 40.0
+const FED_STAMINA := 30.0
+const FED_REGEN := 1.0
+const MEAL_SECONDS := 600.0
 var camera := Camera3D.new()
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
@@ -92,7 +98,10 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
 	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
-	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT})
+	fed = maxf(0.0, fed - delta)
+	vitals.max_health = 100.0 + (FED_HEALTH if fed > 0.0 else 0.0)
+	vitals.max_stamina = 100.0 + (FED_STAMINA if fed > 0.0 else 0.0)
+	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": FED_REGEN if fed > 0.0 else 0.0})
 	var speed := SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() else 1.0)
 	if dead:
 		input = Vector2.ZERO
@@ -119,6 +128,16 @@ func _physics_process(delta: float) -> void:
 	rig.speed = Vector2(velocity.x, velocity.z).length() / (SPRINT_SPEED if sprinting else WALK_SPEED)
 	rig.airborne = not is_on_floor()
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
+
+
+## Eat a ration if you carry one: a fresh meal, whatever was left of the last.
+func eat() -> bool:
+	var paid: Variant = Inventory.pay(inventory, {"ration": 1})
+	if paid == null:
+		return false
+	inventory = paid
+	fed = MEAL_SECONDS
+	return true
 
 
 ## Whether the guard is up (held block).

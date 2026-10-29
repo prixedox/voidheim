@@ -10,7 +10,7 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	player.inventory = {"hand_drill": 1, "stone": 60, "iron_ore": 60, "copper_ore": 20, "silica": 10}
+	player.inventory = {"hand_drill": 1, "stone": 60, "iron_ore": 60, "copper_ore": 20, "silica": 10, "queen_gland": 1}
 	main.call("_on_craft", "fabricator_kit")
 	main.call("_on_place", "fabricator_kit")
 	main.call("_on_craft", "smelter_kit")

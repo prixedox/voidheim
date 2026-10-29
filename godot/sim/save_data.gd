@@ -21,6 +21,10 @@ var mined := PackedStringArray()
 var stations: Array[Dictionary] = []
 ## Packs left where you fell: [{x, z, items}]
 var caches: Array[Dictionary] = []
+## Boss ids beaten.
+var defeated := PackedStringArray()
+## Seconds of a meal left.
+var fed := 0.0
 
 
 func to_json() -> String:
@@ -35,6 +39,8 @@ func to_json() -> String:
 		"mined": mined,
 		"stations": stations,
 		"caches": caches,
+		"defeated": defeated,
+		"fed": fed,
 	}, "\t")
 
 
@@ -112,6 +118,14 @@ static func parse(text: String) -> Dictionary:
 		if held.error != "":
 			return {"data": null, "error": held.error}
 		s.caches.append({"x": float(c.x), "z": float(c.z), "items": held.items})
+	var df: Variant = d.get("defeated", [])
+	if typeof(df) != TYPE_ARRAY or (df as Array).any(func(x: Variant) -> bool: return not Bosses.DEFS.has(x)):
+		return {"data": null, "error": "save defeated must list known bosses, got %s" % [df]}
+	s.defeated = PackedStringArray(df as Array)
+	var fd: Variant = d.get("fed", 0.0)
+	if typeof(fd) != TYPE_FLOAT or float(fd) < 0.0 or float(fd) > 3600.0:
+		return {"data": null, "error": "save fed must be 0 to 3600 seconds, got %s" % [fd]}
+	s.fed = float(fd)
 	return {"data": s, "error": ""}
 
 

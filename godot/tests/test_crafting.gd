@@ -31,7 +31,7 @@ func test_best_gear_by_tier() -> void:
 
 ## The whole first tier can be reached from what the starting regions give.
 func test_tier_two_drill_is_reachable_from_raw_moon() -> void:
-	var inv := {"stone": 200, "iron_ore": 200, "copper_ore": 200, "silica": 200, "ice": 20}
+	var inv := {"stone": 200, "iron_ore": 200, "copper_ore": 200, "silica": 200, "ice": 20, "queen_gland": 1}
 	var steps := ["fabricator_kit", "smelter_kit"]
 	for i in 8:
 		steps.append("iron_ingot")

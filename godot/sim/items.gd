@@ -34,7 +34,7 @@ const DEFS := {
 	"copper_mace": ["Copper Mace", 3.0],
 	"cobalt_blade": ["Cobalt Blade", 2.0],
 	# Life.
-	"ration": ["Ration Pack", 0.3],
+	"ration": ["Crawler Ration", 0.3],
 	"oxygen_canister": ["Oxygen Canister", 1.0],
 	"hide": ["Crawler Hide", 1.0],
 	"chitin": ["Chitin", 0.5],

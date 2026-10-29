@@ -24,6 +24,12 @@ const DEFS := {
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.CANYONS, TerrainGen.Region.ICE],
 		"drops": {"chitin": [1, 3], "crawler_meat": [1, 2]},
 	},
+	"queen": {
+		"name": "Rift Queen", "hp": 900.0, "damage": 38.0, "speed": 3.8, "reach": 3.6, "windup": 1.0,
+		"cooldown": 2.2, "sight": 45.0, "stagger": 220.0, "size": 3.0, "night_only": false, "boss": true,
+		"regions": [],
+		"drops": {"queen_gland": [1, 1], "chitin": [6, 10]},
+	},
 }
 
 

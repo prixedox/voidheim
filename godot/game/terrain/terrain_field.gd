@@ -11,7 +11,7 @@ const LEAF_SIZE := 48.0
 const MAX_DEPTH := 7
 const ROOT_SIZE := LEAF_SIZE * 128.0
 ## A tile splits while the focus is within this many of its widths of its centre.
-const SPLIT := 1.25
+const SPLIT := 2.2
 ## Tiles being built at once.
 const IN_FLIGHT := 6
 ## Seconds a tile can go unseen before it's freed.
@@ -192,9 +192,9 @@ func _add_tile(key: Vector3i, data: Dictionary) -> void:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
-	# Only the ground near you casts shadows: the sun's shadow reaches a few hundred metres, and big far
-	# tiles drawn into every cascade cost more than the rest of the frame.
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x >= MAX_DEPTH - 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Only the finest ground casts shadows: coarser tiles cost more than the rest of the frame, and their
+	# skirts would throw long straight shadows across the fine ground at a low sun.
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x == MAX_DEPTH else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.visible = false
 	add_child(instance)
 	var tile := {"mesh": instance, "seen": _clock}

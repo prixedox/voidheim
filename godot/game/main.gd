@@ -36,6 +36,13 @@ var creatures: Array[Creature] = []
 var caches: Array[Cache] = []
 var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
+## Bosses beaten, by id.
+var defeated := {}
+var altars := {}
+var boss: Creature = null
+var _summon_timer := 0.0
+## The Queen calls crawlers to her side this often while she fights (seconds).
+const QUEEN_SUMMON_EVERY := 14.0
 
 
 func _ready() -> void:
@@ -61,6 +68,19 @@ func _ready() -> void:
 	nodes.broken.connect(_on_node_broken)
 	player.swung.connect(_on_swung)
 	player.died.connect(_on_player_died)
+	for id in save.defeated:
+		defeated[id] = true
+	for b: String in Bosses.DEFS:
+		var at: Variant = Bosses.lair(terrain_gen, b)
+		if at == null:
+			continue
+		var altar := Altar.new(b)
+		var p := at as Vector2
+		altar.position = Vector3(p.x, terrain_gen.height(p.x, p.y), p.y)
+		add_child(altar)
+		altars[b] = altar
+		if defeated.has(b):
+			altar.quiet()
 	for c: Dictionary in save.caches:
 		_add_cache(Vector3(c.x, 0, c.z), c.items)
 	add_child(pod)
@@ -75,6 +95,7 @@ func _ready() -> void:
 	player.vitals.stamina = save.stamina
 	player.vitals.oxygen = save.oxygen
 	player.inventory = save.inventory
+	player.fed = save.fed
 	Capture.shot_requested.connect(_pose_for_shot)
 
 
@@ -83,6 +104,7 @@ func _process(delta: float) -> void:
 	player.breathable = pod.breathable_at(player.global_position)
 	nodes.update_focus(player.global_position)
 	_update_creatures(delta)
+	_update_boss(delta)
 	_collect_caches()
 	hud.show_vitals(player.vitals)
 	if player.process_mode == Node.PROCESS_MODE_DISABLED and terrain.has_collision_at(player.global_position.x, player.global_position.z):
@@ -110,6 +132,8 @@ func write_save() -> void:
 	save.oxygen = player.vitals.oxygen
 	save.inventory = player.inventory
 	save.mined = PackedStringArray(nodes.mined.keys())
+	save.defeated = PackedStringArray(defeated.keys())
+	save.fed = player.fed
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
@@ -220,6 +244,59 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("inventory"):
 		craft.toggle()
 		_refresh_craft()
+	elif event.is_action_pressed("interact"):
+		interact()
+	elif event.is_action_pressed("eat"):
+		hud.message("You eat a ration. You feel strong." if player.eat() else "No rations. Cook crawler meat at a fabricator.")
+
+
+## E: whatever is within reach that can be used — for now, a boss altar.
+func interact() -> void:
+	for b: String in altars:
+		var altar: Altar = altars[b]
+		if altar.global_position.distance_to(player.global_position) > Altar.REACH + 1.0:
+			continue
+		var d: Dictionary = Bosses.DEFS[b]
+		if defeated.has(b):
+			hud.message("The %s is gone. The altar is cold." % d.name)
+		elif boss != null:
+			hud.message("Something already answers.")
+		else:
+			var paid: Variant = Inventory.pay(player.inventory, d.offering)
+			if paid == null:
+				var need: PackedStringArray = []
+				for item: String in d.offering:
+					need.append("%d %s" % [d.offering[item], Items.display_name(item)])
+				hud.message("The altar wants %s." % ", ".join(need))
+			else:
+				player.inventory = paid
+				summon(b)
+		return
+
+
+## The boss rises beside its altar.
+func summon(b: String) -> Creature:
+	var altar: Altar = altars[b]
+	boss = spawn_creature(b, altar.global_position + Vector3(8, 0, 0))
+	_summon_timer = QUEEN_SUMMON_EVERY
+	hud.message("The %s rises!" % Bosses.DEFS[b].name)
+	return boss
+
+
+func _update_boss(delta: float) -> void:
+	if boss == null:
+		hud.show_boss("", 0, 1)
+		return
+	if not is_instance_valid(boss) or boss.state == Creature.State.DEAD:
+		boss = null
+		return
+	hud.show_boss(boss.def.name, boss.hp, boss.def.hp)
+	if boss.state != Creature.State.WANDER:
+		_summon_timer -= delta
+		if _summon_timer <= 0.0:
+			_summon_timer = QUEEN_SUMMON_EVERY
+			for s: float in [-1.0, 1.0]:
+				spawn_creature("crawler", boss.global_position + boss.global_basis.x * s * 4.0)
 
 
 func stations_near(at: Vector3) -> Array:
@@ -274,7 +351,7 @@ func _update_creatures(delta: float) -> void:
 	for c: Creature in creatures.duplicate():
 		if not is_instance_valid(c):
 			creatures.erase(c)
-		elif c.global_position.distance_to(player.global_position) > DESPAWN:
+		elif c != boss and c.global_position.distance_to(player.global_position) > DESPAWN:
 			creatures.erase(c)
 			c.queue_free()
 	_spawn_timer -= delta
@@ -318,6 +395,9 @@ func _on_creature_struck(c: Creature, damage: float) -> void:
 
 
 func _on_creature_died(kind: String, at: Vector3) -> void:
+	if Bosses.DEFS.has(kind):
+		defeated[kind] = true
+		(altars[kind] as Altar).quiet()
 	var got := Creatures.roll_drops(kind, _rng)
 	var parts: PackedStringArray = ["%s slain" % Creatures.DEFS[kind].name]
 	for item: String in got:
@@ -404,6 +484,18 @@ func _pose_for_shot(shot: String) -> void:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"boss":
+			sky.time = SkyCycle.DAY_SECONDS * 0.62
+			if boss == null:
+				var altar: Altar = altars["queen"]
+				var at := altar.global_position + Vector3(-6, 0, 10)
+				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var q := summon("queen")
+				q.global_position = altar.global_position + Vector3(4, 0, 2)
+				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z)
+				q.process_mode = Node.PROCESS_MODE_DISABLED
+				player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
+				player.view_pitch = -0.15
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
