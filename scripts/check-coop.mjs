@@ -190,6 +190,16 @@ try {
   await wait(1000);
   const roverGap = await host.evaluate(() => window.game.base.rovers()[0].data.x) - await guest.evaluate(() => window.game.base.rovers()[0].data.x);
   check(Math.abs(roverGap) < 0.01, 'a rover the guest drives moves in the host\'s world');
+  // Keep the guest's rover talking for a moment, then the host tries to take it.
+  await guest.evaluate(() => window.game.coop.update(0.1));
+  const taken = await host.evaluate(() => {
+    const g = window.game;
+    g.mount(g.base.rovers()[0]);
+    const riding = g.riding !== null;
+    if (riding) g.dismount();
+    return riding;
+  });
+  check(!taken, 'the host can\'t take a rover the guest is driving');
   await guest.evaluate(() => window.game.dismount());
 
   // A creature by the guest: the guest sees it, kills it through the host, and gets the kill.
@@ -229,6 +239,16 @@ try {
     console.log('  host sees guest at:', await host.evaluate(() => window.game.coop.targets().map((t) => [t.pos.x.toFixed(1), t.pos.z.toFixed(1), t.alive])));
   }
   check(hurt, 'a creature hunts and hurts the guest');
+  // Clear the brute away and heal the guest, so the next steps don't start with a fight (or a respawn).
+  await host.evaluate(() => {
+    const g = window.game;
+    for (const e of g.enemies.list.filter((x) => x.kind === 'brute')) g.enemies.damage(e, { blunt: 1e4 }, e.obj.position, 0);
+  });
+  await guest.waitForFunction(() => window.game.deadFor === null, null, { timeout: 30000 });
+  await guest.evaluate(() => {
+    const g = window.game;
+    g.vitals = { ...g.vitals, health: g.vitals.maxHealth };
+  });
 
   // The guest goes into a site alone: the host brings out its guards, and the guest sees them.
   await guest.evaluate(() => {

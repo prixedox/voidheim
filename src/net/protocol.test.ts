@@ -63,7 +63,7 @@ describe('host messages', () => {
         creatures: [{ id: 9, kind: 'skitter', x: 5, y: 0, z: 5, rot: 1, hp: 10, maxHp: 20, moving: true }],
         died: [4],
         apexes: ['elder'],
-        rovers: [{ x: 3, z: 4, heading: 1 }],
+        rovers: [{ x: 3, z: 4, heading: 1, driver: -1 }, { x: 5, z: 4, heading: 0, driver: 2 }],
       },
       { t: 'door', piece: { kind: 'door', x: 2, z: 3, rot: 1 }, y: 0.15, open: false },
       { t: 'brush', mode: 'pave', x: 1, z: 2, target: 0, yours: true },

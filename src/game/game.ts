@@ -2048,6 +2048,9 @@ export class Game {
   }
 
   mount(sled: BuiltPiece): void {
+    const driver = this.coop?.driverOf(sled) ?? -1;
+    const me = this.coop?.role === 'guest' ? this.coop.id : 0;
+    if (driver !== -1 && driver !== me) return this.hud.message('Someone else is driving that Rover.');
     this.riding = sled;
     this.sledSpeed = 0;
     this.hud.message('Driving the Rover. W/S throttle, A/D steer, E to get out.');
