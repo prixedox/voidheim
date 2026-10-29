@@ -54,3 +54,6 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
   76 %, High from 29 to 39.
 - **7.0.0-g.** Far ground no longer shows its texture's grid: the terrain's mip bias grows from 30 m to 260 m,
   so distant land keeps its colour and loses the repeating pattern (seen from a hilltop it read as a grid).
+- **7.0.0-h.** Wide worlds build in about 3 s (from 5 to 6): sites keep their colliders and spots from the
+  start but build their looks the first time you come within view distance, and resource nodes find their
+  ground height (and rocks their tint) only once drawn or touched.
