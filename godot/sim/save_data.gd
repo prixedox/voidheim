@@ -25,6 +25,8 @@ var caches: Array[Dictionary] = []
 var defeated := PackedStringArray()
 ## Seconds of a meal left.
 var fed := 0.0
+## Built pieces: {key: {kind, y}}
+var pieces := {}
 
 
 func to_json() -> String:
@@ -41,6 +43,7 @@ func to_json() -> String:
 		"caches": caches,
 		"defeated": defeated,
 		"fed": fed,
+		"pieces": pieces,
 	}, "\t")
 
 
@@ -126,6 +129,17 @@ static func parse(text: String) -> Dictionary:
 	if typeof(fd) != TYPE_FLOAT or float(fd) < 0.0 or float(fd) > 3600.0:
 		return {"data": null, "error": "save fed must be 0 to 3600 seconds, got %s" % [fd]}
 	s.fed = float(fd)
+	var ps: Variant = d.get("pieces", {})
+	if typeof(ps) != TYPE_DICTIONARY:
+		return {"data": null, "error": "save pieces must be an object, got %s" % [ps]}
+	var key_shape := RegEx.create_from_string("^(cell|roof|device|h|v):-?\\d+:-?\\d+$")
+	for key: Variant in (ps as Dictionary):
+		var piece: Variant = (ps as Dictionary)[key]
+		if typeof(key) != TYPE_STRING or key_shape.search(str(key)) == null:
+			return {"data": null, "error": "save piece key %s is not a grid place" % [key]}
+		if typeof(piece) != TYPE_DICTIONARY or not Build.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
+			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
+		s.pieces[str(key)] = {"kind": str(piece.kind), "y": float(piece.y)}
 	return {"data": s, "error": ""}
 
 

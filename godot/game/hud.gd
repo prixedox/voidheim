@@ -6,6 +6,7 @@ const MESSAGE_SECONDS := 4.0
 
 var _bars := {}
 var _message := Label.new()
+var _hint := Label.new()
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -52,6 +53,19 @@ func _ready() -> void:
 	_boss_bar.add_theme_stylebox_override("fill", fill)
 	_boss_box.add_child(_boss_bar)
 	add_child(_boss_box)
+	_hint.anchor_left = 1.0
+	_hint.anchor_right = 1.0
+	_hint.anchor_top = 1.0
+	_hint.anchor_bottom = 1.0
+	_hint.offset_left = -520
+	_hint.offset_right = -24
+	_hint.offset_top = -120
+	_hint.offset_bottom = -24
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hint.add_theme_constant_override("outline_size", 5)
+	add_child(_hint)
 	_message.anchor_left = 0.5
 	_message.anchor_right = 0.5
 	_message.anchor_top = 0.72
@@ -75,6 +89,11 @@ func show_boss(boss_name: String, hp: float, max_hp: float) -> void:
 	_boss_name.text = boss_name
 	_boss_bar.max_value = max_hp
 	_boss_bar.value = hp
+
+
+## A standing hint in the corner (build mode's controls), or "" for none.
+func hint(text: String) -> void:
+	_hint.text = text
 
 
 func message(text: String) -> void:

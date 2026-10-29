@@ -35,6 +35,8 @@ signal died
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
 var dead := false
+## In build mode the mouse places pieces instead of swinging.
+var building := false
 ## Seconds of a meal left: while fed, max health and stamina are higher and health creeps back.
 var fed := 0.0
 const FED_HEALTH := 40.0
@@ -80,7 +82,7 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
 		_try_swing()
 	elif event.is_action_pressed("block"):
 		_guard_up = 0.0

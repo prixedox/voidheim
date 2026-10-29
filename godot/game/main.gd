@@ -38,6 +38,15 @@ var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 ## Bosses beaten, by id.
 var defeated := {}
+var base := Base.new()
+var build_mode := false
+## Pieces in the order keys 1… pick them.
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator"]
+## You place and remove pieces this far along your aim at most (metres).
+const BUILD_REACH := 10.0
+var _build_kind := "floor"
+var _ghost: Node3D = null
+var _ghost_key := ""
 var altars := {}
 var boss: Creature = null
 var _summon_timer := 0.0
@@ -56,6 +65,9 @@ func _ready() -> void:
 	add_child(player)
 	add_child(hud)
 	add_child(craft)
+	add_child(base)
+	for key: String in save.pieces:
+		base.place(key, save.pieces[key].kind, save.pieces[key].y)
 	craft.craft_requested.connect(_on_craft)
 	craft.place_requested.connect(_on_place)
 	for st: Dictionary in save.stations:
@@ -100,7 +112,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
-	player.breathable = pod.breathable_at(player.global_position)
+	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position)
+	_update_ghost()
 	nodes.update_focus(player.global_position)
 	_update_creatures(delta)
 	_update_boss(delta)
@@ -134,6 +147,7 @@ func write_save() -> void:
 	save.inventory = player.inventory
 	save.mined = PackedStringArray(nodes.mined.keys())
 	save.defeated = PackedStringArray(defeated.keys())
+	save.pieces = base.pieces.duplicate(true)
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -245,10 +259,116 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("inventory"):
 		craft.toggle()
 		_refresh_craft()
+	elif event.is_action_pressed("build"):
+		build_mode = not build_mode
+		player.building = build_mode
+		_show_build_hint()
+	elif build_mode and event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode >= KEY_1 and (event as InputEventKey).keycode < KEY_1 + BUILD_ORDER.size():
+		_build_kind = BUILD_ORDER[(event as InputEventKey).keycode - KEY_1]
+		_show_build_hint()
+	elif build_mode and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		place_aimed()
+	elif build_mode and event.is_action_pressed("remove"):
+		remove_aimed()
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("eat"):
 		hud.message("You eat a ration. You feel strong." if player.eat() else "No rations. Cook crawler meat at a fabricator.")
+
+
+func _show_build_hint() -> void:
+	if not build_mode:
+		hud.hint("")
+		return
+	var rows: PackedStringArray = []
+	for i in BUILD_ORDER.size():
+		var k := BUILD_ORDER[i]
+		var d: Dictionary = Build.PIECES[k]
+		var cost: PackedStringArray = []
+		for item: String in d.cost:
+			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
+		rows.append("%s%d  %s  (%s)" % ["> " if k == _build_kind else "", i + 1, d.name, ", ".join(cost)])
+	rows.append("Left click place · X remove · B leave build mode")
+	hud.hint("\n".join(rows))
+
+
+## Where the aim meets the world, within reach, or null.
+func _aim_point() -> Variant:
+	var from := player.camera.global_position
+	var dir := -player.camera.global_basis.z
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * (BUILD_REACH + Player.CAMERA_DISTANCE))
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or (hit.position as Vector3).distance_to(player.global_position) > BUILD_REACH:
+		return null
+	return hit
+
+
+func _aimed_key() -> String:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return ""
+	# Step a hair back along the aim so a hit on a wall's face picks the cell in front of it.
+	var p: Vector3 = (hit as Dictionary).position - (-player.camera.global_basis.z) * 0.05
+	return Build.key_at(_build_kind, p)
+
+
+func _update_ghost() -> void:
+	var key := _aimed_key() if build_mode else ""
+	if key == _ghost_key:
+		return
+	_ghost_key = key
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	if key == "" or base.pieces.has(key):
+		return
+	_ghost = base.make_piece(key, _build_kind, base.level_for(key, _cell_ground(key)), true)
+	add_child(_ghost)
+
+
+## Place the chosen piece where you aim: needs a fabricator near, the cost in hand, and the spot free.
+func place_aimed() -> bool:
+	var key := _aimed_key()
+	if key == "":
+		return false
+	if base.pieces.has(key):
+		hud.message("Something is already built there.")
+		return false
+	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+		return false
+	var paid: Variant = Inventory.pay(player.inventory, Build.PIECES[_build_kind].cost)
+	if paid == null:
+		hud.message("Not enough for a %s." % Build.PIECES[_build_kind].name)
+		return false
+	player.inventory = paid
+	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)))
+	_ghost_key = ""
+	return true
+
+
+## The highest ground under a piece's cell (its corners and centre).
+func _cell_ground(key: String) -> float:
+	var x := int(key.split(":")[1])
+	var z := int(key.split(":")[2])
+	var top := -INF
+	for p: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0.5, 0.5)]:
+		top = maxf(top, terrain_gen.height((x + p.x) * Build.CELL, (z + p.y) * Build.CELL))
+	return top
+
+
+## Take down the piece you aim at, and get its cost back.
+func remove_aimed() -> bool:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return false
+	var key := base.key_of((hit as Dictionary).collider)
+	if key == "":
+		return false
+	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
+	base.remove(key)
+	return true
 
 
 ## E: whatever is within reach that can be used — for now, a boss altar.
@@ -301,9 +421,13 @@ func _update_boss(delta: float) -> void:
 
 
 func stations_near(at: Vector3) -> Array:
+	return stations_within(at, Recipes.STATION_REACH)
+
+
+func stations_within(at: Vector3, reach: float) -> Array:
 	var kinds := []
 	for st in stations:
-		if st.global_position.distance_to(at) <= Recipes.STATION_REACH:
+		if st.global_position.distance_to(at) <= reach:
 			kinds.append(st.kind)
 	return kinds
 
@@ -497,6 +621,32 @@ func _pose_for_shot(shot: String) -> void:
 				q.process_mode = Node.PROCESS_MODE_DISABLED
 				player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
 				player.view_pitch = -0.15
+		"base":
+			sky.time = SkyCycle.DAY_SECONDS * 0.36
+			if base.pieces.is_empty():
+				var c := Build.cell_of(Vector3(-24, 0, 24))
+				var keys: Array[String] = []
+				var y := -INF
+				for dx in 3:
+					for dz in 2:
+						var k := "cell:%d:%d" % [c.x + dx, c.y + dz]
+						y = maxf(y, _cell_ground(k))
+				y = ceilf(y * 4.0) / 4.0 + 0.05
+				for dx in 3:
+					for dz in 2:
+						base.place("cell:%d:%d" % [c.x + dx, c.y + dz], "floor", y)
+						base.place("roof:%d:%d" % [c.x + dx, c.y + dz], "roof", y)
+					base.place("h:%d:%d" % [c.x + dx, c.y], "window" if dx == 1 else "wall", y)
+					base.place("h:%d:%d" % [c.x + dx, c.y + 2], "wall", y)
+				for dz in 2:
+					base.place("v:%d:%d" % [c.x, c.y + dz], "wall", y)
+					base.place("v:%d:%d" % [c.x + 3, c.y + dz], "airlock" if dz == 0 else "wall", y)
+				base.place("device:%d:%d" % [c.x + 1, c.y + 1], "o2_generator", y)
+				var at := Vector3(-24 + 4, 0, 24 - 7)
+				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var look := Vector3((c.x + 1.5) * Build.CELL, 0, (c.y + 1) * Build.CELL) - player.global_position
+				player.view_yaw = atan2(-look.x, -look.z) + 0.3
+				player.view_pitch = -0.3
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
