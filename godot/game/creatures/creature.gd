@@ -63,50 +63,107 @@ func _ready() -> void:
 
 
 func _build(size: float) -> void:
-	var shell := StandardMaterial3D.new()
-	var tone: Color = {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}[kind]
-	shell.albedo_color = tone
-	shell.roughness = 0.45
-	shell.metallic = 0.15
-	_flash = StandardMaterial3D.new()
-	_flash.albedo_color = tone.lightened(0.2)
+	var tone: Color = TONES[kind]
+	var shell := _shell(tone, 0.4)
+	var under := _shell(tone.darkened(0.45), 0.7)
+	_flash = _shell(tone.lightened(0.15), 0.4)
 	_flash.emission_enabled = true
 	_flash.emission = Color(1.0, 0.35, 0.15)
 	_flash.emission_energy_multiplier = 0.0
 	var eye := StandardMaterial3D.new()
-	eye.albedo_color = Color(1.0, 0.8, 0.2) if kind != "night_crawler" else Color(0.6, 0.3, 1.0)
+	eye.albedo_color = EYES.get(kind, Color(1.0, 0.8, 0.2))
 	eye.emission_enabled = true
 	eye.emission = eye.albedo_color
-	eye.emission_energy_multiplier = 2.0
-	var long := 1.6 if kind == "stalker" else 1.0
-	_part(_ellipsoid(0.45 * size, 0.28 * size, 0.6 * size * long), shell, Vector3(0, 0.55 * size, -0.15 * size))
-	_part(_ellipsoid(0.32 * size, 0.24 * size, 0.32 * size), _flash, Vector3(0, 0.6 * size, 0.45 * size * long))
-	for s: float in [-1.0, 1.0]:
-		_part(_ellipsoid(0.05 * size, 0.05 * size, 0.05 * size), eye, Vector3(s * 0.13 * size, 0.7 * size, 0.72 * size * long))
-		# Mandibles, or a stalker's scythes.
-		var m := CylinderMesh.new()
-		m.top_radius = 0.0
-		m.bottom_radius = 0.05 * size
-		m.height = (0.9 if kind == "stalker" else 0.35) * size
-		var mand := _part(m, shell, Vector3(s * 0.15 * size, 0.5 * size, 0.75 * size * long))
-		mand.rotation = Vector3(PI / 2 - 0.3, 0, s * 0.4)
-	var pairs := 2 if kind == "stalker" else 3
+	eye.emission_energy_multiplier = 2.5
+	if kind == "grazer":
+		_build_grazer(size, shell, under, eye)
+		return
+	var long := 1.5 if kind.ends_with("stalker") or def.get("boss", false) else 1.0
+	var y := 0.55 * size
+	# Thorax, a banded abdomen trailing behind, and the head in front.
+	_part(_ellipsoid(0.36 * size, 0.24 * size, 0.34 * size * long), shell, Vector3(0, y, 0.05 * size))
+	for b in 3:
+		var k := 1.0 - b * 0.18
+		_part(_ellipsoid(0.38 * size * k, 0.26 * size * k, 0.22 * size * long), shell if b % 2 == 0 else under, Vector3(0, y + 0.02 * size, (-0.3 - b * 0.28) * size * long))
+	_part(_ellipsoid(0.24 * size, 0.2 * size, 0.24 * size), _flash, Vector3(0, y + 0.06 * size, 0.42 * size * long))
+	for side: float in [-1.0, 1.0]:
+		_part(_ellipsoid(0.05 * size, 0.06 * size, 0.04 * size), eye, Vector3(side * 0.12 * size, y + 0.14 * size, 0.6 * size * long))
+		# Mandibles, or a stalker's scythe arms.
+		var reach := (0.8 if long > 1.0 else 0.3) * size
+		_segment(_body_pivot, Vector3(side * 0.12 * size, y - 0.02 * size, 0.55 * size * long), Vector3(side * 0.2 * size, y + (0.25 if long > 1.0 else -0.05) * size, (0.55 * long + 0.35) * size + reach * 0.4), 0.05 * size, under)
+	# Carapace ridges along the back, spikes on the big ones.
+	for r in 4:
+		var z := (0.2 - r * 0.3) * size * long
+		var spike := CylinderMesh.new()
+		spike.top_radius = 0.0
+		spike.bottom_radius = 0.06 * size
+		spike.height = (0.35 if size > 1.2 else 0.14) * size
+		_part(spike, under, Vector3(0, y + 0.24 * size + spike.height * 0.4, z))
+	# Legs: two segments each, up to a knee and down to a planted foot.
+	var pairs := 2 if long > 1.0 and not def.get("boss", false) else 3
 	for i in pairs:
-		for s: float in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			var hip := Node3D.new()
-			hip.position = Vector3(s * 0.35 * size, 0.55 * size, (0.3 - i * 0.35) * size * long)
+			hip.position = Vector3(side * 0.28 * size, y, (0.15 - i * 0.32) * size * long)
 			_body_pivot.add_child(hip)
-			var leg := CylinderMesh.new()
-			leg.top_radius = 0.05 * size
-			leg.bottom_radius = 0.02 * size
-			leg.height = 0.9 * size
-			var seg := MeshInstance3D.new()
-			seg.mesh = leg
-			seg.material_override = shell
-			seg.position = Vector3(s * 0.3 * size, -0.2 * size, 0)
-			seg.rotation.z = s * 1.0
-			hip.add_child(seg)
+			var knee := Vector3(side * 0.42 * size, 0.28 * size, 0.05 * size * (1 - i))
+			var foot := Vector3(side * 0.62 * size, -y, 0.12 * size * (1 - i))
+			_segment(hip, Vector3.ZERO, knee, 0.055 * size, shell)
+			_segment(hip, knee, foot, 0.04 * size, under)
 			_legs.append(hip)
+
+
+## A grazer: a deep rounded body, a long neck rising to a small head, four long legs.
+func _build_grazer(size: float, hide: Material, under: Material, eye: Material) -> void:
+	var y := 0.95 * size
+	_part(_ellipsoid(0.42 * size, 0.38 * size, 0.7 * size), hide, Vector3(0, y, 0))
+	_part(_ellipsoid(0.3 * size, 0.2 * size, 0.4 * size), under, Vector3(0, y - 0.2 * size, 0))
+	_segment(_body_pivot, Vector3(0, y + 0.15 * size, 0.5 * size), Vector3(0, y + 0.75 * size, 0.85 * size), 0.12 * size, hide)
+	_part(_ellipsoid(0.13 * size, 0.12 * size, 0.24 * size), _flash, Vector3(0, y + 0.8 * size, 0.98 * size))
+	for side: float in [-1.0, 1.0]:
+		_part(_ellipsoid(0.03 * size, 0.03 * size, 0.03 * size), eye, Vector3(side * 0.09 * size, y + 0.86 * size, 1.08 * size))
+		for z: float in [0.45, -0.45]:
+			var hip := Node3D.new()
+			hip.position = Vector3(side * 0.25 * size, y - 0.1 * size, z * size)
+			_body_pivot.add_child(hip)
+			var knee := Vector3(0, -0.45 * size, 0.06 * size)
+			var foot := Vector3(0, -(y - 0.1 * size), 0)
+			_segment(hip, Vector3.ZERO, knee, 0.07 * size, hide)
+			_segment(hip, knee, foot, 0.05 * size, under)
+			_legs.append(hip)
+
+
+## A tapered limb between two points.
+func _segment(parent: Node3D, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+	var dir := to - from
+	var m := CylinderMesh.new()
+	m.top_radius = radius * 0.7
+	m.bottom_radius = radius
+	m.height = dir.length()
+	m.radial_segments = 6
+	m.rings = 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = material
+	var up := dir.normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	mi.basis = Basis(side, up, side.cross(up))
+	mi.position = from + dir * 0.5
+	parent.add_child(mi)
+
+
+func _shell(color: Color, roughness: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	m.metallic = 0.1
+	m.rim_enabled = true
+	m.rim = 0.25
+	return m
+
+
+const TONES := {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}
+const EYES := {"night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "grazer": Color(0.1, 0.1, 0.1)}
 
 
 func _part(mesh: Mesh, material: Material, at: Vector3) -> MeshInstance3D:
@@ -209,9 +266,15 @@ func _face(dir: Vector3, rate: float) -> void:
 ## Legs step in alternating tripods; the body bobs, and rears up through a wind-up.
 func _animate(delta: float, speed: float) -> void:
 	_phase += delta * (2.0 + speed * 2.2)
+	var stride := minf(1.0, speed / 3.0)
 	for i in _legs.size():
-		var swing := sin(_phase * TAU * 0.5 + (PI if i % 2 == 0 else 0.0) + (i / 2) * 0.6)
-		_legs[i].rotation = Vector3(0, swing * 0.45 * minf(1.0, speed), maxf(0.0, swing) * 0.3 * minf(1.0, speed))
+		# Alternate tripods: legs 0, 3, 4 with each other, 1, 2, 5 the other half-step.
+		var group := 0.0 if (i % 2 == 0) == ((i / 2) % 2 == 0) else PI
+		var swing := sin(_phase * TAU * 0.5 + group)
+		var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
+		# Forward and back about the hip, and lifted (knee up) while swinging forward.
+		_legs[i].rotation = Vector3(-maxf(0.0, swing) * 0.35 * stride, swing * 0.4 * stride, side * maxf(0.0, swing) * 0.25 * stride)
+	_body_pivot.rotation.z = sin(_phase * TAU * 0.5) * 0.04 * stride
 	var rear := 0.0
 	if state == State.WINDUP:
 		rear = -0.5 * _state_time / float(def.windup)

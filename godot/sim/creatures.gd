@@ -8,13 +8,13 @@ extends RefCounted
 const DEFS := {
 	"crawler": {
 		"name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
-		"cooldown": 1.6, "sight": 16.0, "stagger": 20.0, "size": 0.8, "night_only": false,
+		"cooldown": 1.6, "sight": 16.0, "stagger": 20.0, "size": 1.0, "night_only": false,
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES],
 		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1], "trophy_crawler": [0, 1]},
 	},
 	"stalker": {
 		"name": "Rift Stalker", "hp": 130.0, "damage": 24.0, "speed": 5.5, "reach": 2.3, "windup": 0.7,
-		"cooldown": 2.0, "sight": 24.0, "stagger": 45.0, "size": 1.3, "night_only": false,
+		"cooldown": 2.0, "sight": 24.0, "stagger": 45.0, "size": 1.6, "night_only": false,
 		"regions": [TerrainGen.Region.CANYONS, TerrainGen.Region.ICE],
 		"drops": {"chitin": [2, 4], "hide": [1, 2]},
 	},

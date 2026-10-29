@@ -1778,7 +1778,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = 0.0
 			player.view_pitch = -0.2
 			if creatures.is_empty():
-				for spec: Array in [["crawler", Vector3(-2.5, 0, -5)], ["stalker", Vector3(2, 0, -7)], ["night_crawler", Vector3(0, 0, -9)]]:
+				for spec: Array in [["crawler", Vector3(-2.2, 0, -3.5)], ["stalker", Vector3(2.4, 0, -5)], ["night_crawler", Vector3(-0.5, 0, -7.5)], ["grazer", Vector3(5.5, 0, -9)]]:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
 					c.process_mode = Node.PROCESS_MODE_DISABLED
