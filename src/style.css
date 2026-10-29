@@ -178,7 +178,7 @@ b.burnt { color: var(--hp); }
 .panel label.check { grid-template-columns: auto 1fr; }
 
 .map-panel { width: auto; }
-#map-canvas { display: block; width: min(480px, 80vh, 86vw); height: min(480px, 80vh, 86vw); image-rendering: pixelated; }
+#map-canvas { display: block; margin: 0 auto; width: min(480px, 80vh, 86vw); height: min(480px, 80vh, 86vw); image-rendering: pixelated; }
 
 #victory-stats { display: grid; grid-template-columns: auto auto; gap: 4px 24px; margin: 16px 0; text-align: left; }
 .menu-row { display: flex; gap: 12px; }
