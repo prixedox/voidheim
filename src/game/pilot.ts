@@ -163,6 +163,8 @@ class PilotAnimator implements CreatureAnimator {
   private gait = 0;
   private phase = 0;
   private time = 0;
+  /** Turning rate, eased (radians per second). */
+  private turning = 0;
   private shot: { clip: MotionShot; t: number; seconds: number } | null = null;
   private deathT = 0;
 
@@ -170,6 +172,10 @@ class PilotAnimator implements CreatureAnimator {
 
   get clip(): MotionLoop {
     return this.loop;
+  }
+
+  turn(rate: number): void {
+    this.turning += (rate - this.turning) * 0.15;
   }
 
   setLoop(clip: MotionLoop, speed = 1): void {
@@ -229,8 +235,10 @@ class PilotAnimator implements CreatureAnimator {
     p.drop = 0.03 * g - Math.abs(Math.sin(c)) * 0.035 * g;
     p.rot.Torso = [0.06 * g + 0.15 * g * g + breath * 0.015 * (1 - g), Math.sin(c) * 0.12 * g, 0];
     p.rot.Abdomen = [0, -Math.sin(c) * 0.06 * g, 0];
-    // Standing: a slow weight shift.
-    p.roll = Math.sin(this.time * 0.6) * 0.015 * (1 - g);
+    // Standing: a slow weight shift, and the head looks about now and then; moving, you lean into turns.
+    p.roll = Math.sin(this.time * 0.6) * 0.015 * (1 - g) - Math.max(-0.22, Math.min(0.22, this.turning * 0.06)) * g;
+    const glance = (Math.sin(this.time * 0.23) + Math.sin(this.time * 0.37 + 1.3)) * 0.35;
+    p.rot.Head = [Math.sin(this.time * 0.31) * 0.05 * (1 - g), glance * (1 - g), 0];
     if (this.loop === 'idle_armed') {
       p.rot.ShoulderR = [-0.45, 0, -0.15];
       p.rot.ElbowR = [-0.9, 0, 0];
