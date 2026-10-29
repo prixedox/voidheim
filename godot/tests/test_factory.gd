@@ -1,0 +1,69 @@
+extends TestCase
+
+
+## miner → 3 belts → smelter → 2 belts → chest, all along +x.
+func _line() -> Factory:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "miner", 1, "", "iron_ore")
+	for x in range(1, 4):
+		f.add_belt(Vector2i(x, 0), 1)
+	f.add_machine(Vector2i(4, 0), "smelter_m", 1, "iron_ingot")
+	for x in range(5, 7):
+		f.add_belt(Vector2i(x, 0), 1)
+	f.add_machine(Vector2i(7, 0), "chest", 1)
+	return f
+
+
+func test_ore_becomes_ingots_in_the_chest() -> void:
+	var f := _line()
+	f.run(60.0)
+	var chest: Dictionary = f.machines[Vector2i(7, 0)].input
+	# A miner digs one ore per 2 s; two ore make an ingot: about 15 a minute, less the time to fill the line.
+	check(Inventory.count(chest, "iron_ingot") >= 10 and Inventory.count(chest, "iron_ingot") <= 15, "ingots after a minute: %s" % [chest])
+
+
+func test_belt_carries_about_one_item_a_second() -> void:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "chest", 1)
+	f.machines[Vector2i(0, 0)].output = {"stone": 100}
+	f.machines[Vector2i(0, 0)].kind = "chest"
+	for x in range(1, 6):
+		f.add_belt(Vector2i(x, 0), 1)
+	f.add_machine(Vector2i(6, 0), "chest", 1)
+	f.run(70.0)
+	var got := Inventory.count(f.machines[Vector2i(6, 0)].input, "stone")
+	check(got >= 55 and got <= 62, "belt moved %d stone in 70 s" % got)
+
+
+func test_a_blocked_line_stops_without_losing_anything() -> void:
+	var f := _line()
+	# Take the chest away: ingots back up on the belts and in the smelter.
+	f.machines.erase(Vector2i(7, 0))
+	f.run(200.0)
+	var all := f.census()
+	check(Inventory.count(all, "iron_ingot") > 0, "nothing made")
+	check(Inventory.count(f.machines[Vector2i(0, 0)].output, "iron_ore") == Factory.OUT_CAP, "miner did not stop at its cap")
+	var before := f.census()
+	f.run(30.0)
+	check(f.census() == before, "a stopped line changed: %s → %s" % [before, f.census()])
+
+
+func test_no_power_no_work() -> void:
+	var f := _line()
+	f.run(30.0, 0.0)
+	check(f.census().is_empty(), "made things without power: %s" % [f.census()])
+	check(f.demand() > 0.0, "machines draw no power")
+
+
+func test_removing_returns_contents() -> void:
+	var f := _line()
+	f.run(20.0)
+	var held := f.remove(Vector2i(4, 0))
+	check(not held.is_empty(), "smelter held nothing after 20 s")
+	check(not f.machines.has(Vector2i(4, 0)), "smelter still there")
+
+
+func test_machine_recipes_exist() -> void:
+	for kind: String in Factory.MACHINES:
+		for r: String in Factory.MACHINES[kind].recipes:
+			check(Recipes.DEFS.has(r), "%s runs unknown recipe %s" % [kind, r])
