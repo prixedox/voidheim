@@ -7,6 +7,8 @@ const AUTOSAVE_SECONDS := 60.0
 ## The save handed from one scene to the next across a trip (so travel works without a file, in checks).
 static var carried: SaveData = null
 var _travelling := false
+## Other players, drawn as pilots: peer id -> PilotRig.
+var _puppets := {}
 
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
@@ -38,6 +40,10 @@ const MELEE_ARC := 0.45
 ## Bare drills are poor weapons.
 const DRILL_AS_WEAPON := 0.5
 var creatures: Array[Creature] = []
+## A guest's copies of the host's creatures, by number.
+var remote_creatures := {}
+var _next_cid := 1
+var _target_timer := 0.0
 var caches: Array[Cache] = []
 var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -147,6 +153,9 @@ func _ready() -> void:
 			_factory_add(key, piece)
 	_restore_factory_contents(save.factory_items)
 	_catch_up()
+	# The host arrived somewhere new: the guests come along.
+	if Net.role == Net.Role.HOST and not multiplayer.get_peers().is_empty():
+		Net.send_world_to_all.call_deferred()
 	_items_view.multimesh = _item_multimesh()
 	_items_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_items_view)
@@ -192,6 +201,8 @@ func _ready() -> void:
 	player.inventory = save.inventory
 	player.fed = save.fed
 	Capture.shot_requested.connect(_pose_for_shot)
+	if not Net.world_received.is_connected(_on_world_received):
+		Net.world_received.connect(_on_world_received)
 
 
 func _process(delta: float) -> void:
@@ -200,6 +211,7 @@ func _process(delta: float) -> void:
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
+	_update_net(delta)
 	_update_power(delta)
 	_update_logistics(delta)
 	_update_ships()
@@ -226,8 +238,9 @@ func _exit_tree() -> void:
 func write_save() -> void:
 	_since_save = 0.0
 	# Screenshot runs pose the world; they never touch the player's save. Mid-trip, the save already
-	# holds the destination's world and must not be overwritten with this one's.
-	if Capture.active() or _travelling:
+	# holds the destination's world and must not be overwritten with this one's. A guest plays in the
+	# host's world, which isn't theirs to save.
+	if Capture.active() or _travelling or Net.is_guest():
 		return
 	_gather_save()
 	_write_file()
@@ -344,12 +357,21 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 				player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[kind].cost)
 				hud.message("Ground down the %s." % Ship.BLOCKS[kind].name)
 			return
+	for c: Creature in remote_creatures.values():
+		var to_c := c.global_position - player.global_position
+		to_c.y = 0.0
+		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
+			do_op({"op": "hit", "cid": c.cid, "damage": damage})
+			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			landed = true
 	for c in creatures:
 		if c.state == Creature.State.DEAD:
 			continue
 		var to := c.global_position - player.global_position
 		to.y = 0.0
 		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
+			if Net.role == Net.Role.HOST:
+				c.last_hit_by = multiplayer.get_unique_id()
 			c.take_hit(damage)
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			landed = true
@@ -377,6 +399,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 
 
 func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
+	do_op({"op": "mined", "id": id})
 	var got := Nodes.drops(kind, id)
 	var parts: PackedStringArray = []
 	for item: String in got:
@@ -444,7 +467,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
 	elif event.is_action_pressed("system_map"):
-		if system_map.visible:
+		if Net.is_guest():
+			hud.message("Only the host can take the group to another world.")
+		elif system_map.visible:
 			system_map.close()
 		elif player.piloting == null:
 			hud.message("You need a ship to travel.")
@@ -472,7 +497,8 @@ func _stage_name(id: String) -> String:
 func _update_planet(delta: float) -> void:
 	var before := Terraform.stage_index(planet)
 	var machines := base.count_of(Terraform.MACHINES)
-	planet = Terraform.step(planet, machines, delta, power_share)
+	if not Net.is_guest():
+		planet = Terraform.step(planet, machines, delta, power_share)
 	var after := Terraform.stage_index(planet)
 	if after > before:
 		var st: Array = Terraform.STAGES[after]
@@ -580,6 +606,235 @@ func _trade(after: Variant) -> void:
 		return
 	player.inventory = after
 	trade.refresh(player.inventory)
+
+
+## ---------- shared world changes ----------
+## Every change to the world goes through here. Offline it just happens; on the host it happens and goes
+## out to every guest; a guest asks the host, which checks it, makes it happen and sends it to everyone.
+
+
+func do_op(op: Dictionary) -> void:
+	match Net.role:
+		Net.Role.GUEST:
+			Net.request_op(op)
+		Net.Role.HOST:
+			host_op(op, multiplayer.get_unique_id())
+		_:
+			apply_op(prepare_op(op, 1))
+
+
+## Host: check a change asked for by `peer`, fill in what only the host knows, apply and share it.
+func host_op(op: Dictionary, peer: int) -> void:
+	var why := validate_op(op, peer)
+	if why != "":
+		push_warning("Refused a change from peer %d: %s (%s)" % [peer, why, op])
+		return
+	op = prepare_op(op, peer)
+	apply_op(op)
+	Net.broadcast_op(op)
+
+
+## Is this change one a player may make? "" if so, else why not. Guests' changes are untrusted input.
+func validate_op(op: Dictionary, peer: int) -> String:
+	var kind: String = str(op.get("op", ""))
+	var near: Vector3 = player.global_position if peer == multiplayer.get_unique_id() else (Net.others.get(peer, {}) as Dictionary).get("pos", Vector3(INF, 0, 0))
+	match kind:
+		"place":
+			if typeof(op.get("key")) != TYPE_STRING or not Build.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
+				return "malformed place"
+			if Build.key_at(op.kind, Vector3(Build.cell_centre(Build._cell_from(op.key)).x, 0, Build.cell_centre(Build._cell_from(op.key)).y)) == "" or base.pieces.has(op.key):
+				return "spot taken or not a grid place"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+		"remove", "take", "recipe", "dest":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key):
+				return "no such piece"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			if kind == "recipe" and not (Factory.MACHINES.get(base.pieces[op.key].kind, {}).get("recipes", []) as Array).has(op.get("recipe")):
+				return "machine can't make that"
+			if kind == "dest" and not (op.get("dest") == "" or SolarSystem.BODIES.has(op.get("dest"))):
+				return "unknown body"
+		"mined":
+			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
+				return "malformed mined"
+		"hit", "stun":
+			if typeof(op.get("cid")) != TYPE_INT and typeof(op.get("cid")) != TYPE_FLOAT:
+				return "malformed %s" % kind
+			var c := _creature(int(op.cid))
+			if c == null:
+				return "no such creature"
+			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
+				return "out of reach"
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
+				return "implausible damage"
+		"summon":
+			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != save.body or defeated.has(op.boss) or boss != null:
+				return "can't summon that now"
+			if (altars[op.boss] as Altar).global_position.distance_to(near) > Altar.REACH + 4.0:
+				return "not at the altar"
+		"station":
+			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
+				return "malformed station"
+			if Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > 12.0:
+				return "out of reach"
+		_:
+			return "unknown change %s" % kind
+	return ""
+
+
+func _key_distance(key: String, at: Vector3) -> float:
+	var c := Build.cell_centre(Build._cell_from(key))
+	return Vector2(c.x - at.x, c.y - at.z).length()
+
+
+## Fill in what only the world's authority knows: what a removed piece or emptied chest held, and who
+## gets it.
+func prepare_op(op: Dictionary, peer: int) -> Dictionary:
+	op = op.duplicate(true)
+	op["by"] = peer
+	if op.op == "remove" and str(op.key).begins_with("fac:"):
+		var cell := Build._cell_from(op.key)
+		var held := {}
+		if factory.machines.has(cell):
+			held = Inventory.merge(factory.machines[cell].input, factory.machines[cell].output)
+		elif factory.belts.has(cell):
+			for item: Dictionary in factory.belts[cell].items:
+				held = Inventory.add(held, item.id, 1)
+		op["items"] = held
+	elif op.op == "take":
+		var cell := Build._cell_from(op.key)
+		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+	return op
+
+
+## Make a change happen in this copy of the world (every player's copy gets the same ones).
+func apply_op(op: Dictionary) -> void:
+	var mine: bool = int(op.get("by", 0)) == multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE
+	match str(op.op):
+		"place":
+			if base.pieces.has(op.key):
+				return
+			base.place(op.key, op.kind, float(op.y), op.extra)
+			if str(op.key).begins_with("fac:"):
+				_factory_add(op.key, base.pieces[op.key])
+		"remove":
+			if not base.pieces.has(op.key):
+				return
+			if str(op.key).begins_with("fac:"):
+				factory.remove(Build._cell_from(op.key))
+			base.remove(op.key)
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.get("items", {}))
+		"mined":
+			nodes.remove_node(op.id)
+		"station":
+			_add_station(op.kind, Vector3(float(op.x), 0, float(op.z)), float(op.yaw))
+			if mine:
+				hud.message("Placed the %s" % op.kind)
+				_refresh_craft()
+		"take":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				factory.machines[cell].input = Inventory.pay(factory.machines[cell].input, op.items) if Inventory.can_afford(factory.machines[cell].input, op.items) else {}
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				hud.message("Took everything from the chest.")
+		"recipe":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				var m: Dictionary = factory.machines[cell]
+				if mine:
+					player.inventory = Inventory.merge(player.inventory, m.input)
+				m.input = {}
+				m.progress = 0.0
+				m.recipe = op.recipe
+			base.pieces[op.key]["recipe"] = op.recipe
+		"dest":
+			base.pieces[op.key]["dest"] = op.dest
+		"hit":
+			var c := _creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.last_hit_by = int(op.by)
+				c.take_hit(float(op.damage))
+		"stun":
+			var c := _creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.stun(Combat.PARRY_STUN)
+		"summon":
+			if not Net.is_guest():
+				summon(op.boss)
+		"loot":
+			if mine:
+				_loot(op.kind)
+		"defeated":
+			defeated[op.boss] = true
+			if altars.has(op.boss):
+				(altars[op.boss] as Altar).quiet()
+
+
+## Host, once a second: the planet, the batteries and what the factory holds, so guests see the same.
+func world_tick_state() -> Dictionary:
+	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time}
+
+
+## Guest: take the host's latest planet and factory state.
+func apply_world_tick(state: Dictionary) -> void:
+	planet = state.planet
+	battery_charge = state.battery
+	sky.time = state.time
+	for cell: Vector2i in factory.machines:
+		factory.machines[cell].input = {}
+		factory.machines[cell].output = {}
+	for cell: Vector2i in factory.belts:
+		factory.belts[cell].items = []
+	_restore_factory_contents(state.factory)
+
+
+## The world as it is now, as JSON, for a guest who has just joined (host only).
+func snapshot() -> String:
+	_gather_save()
+	return save.to_json()
+
+
+## A guest: the host's world arrived. Load it, keeping your own pack and health, standing near the host.
+func _on_world_received(world: SaveData) -> void:
+	world.inventory = player.inventory
+	world.health = player.vitals.health
+	world.stamina = player.vitals.stamina
+	world.oxygen = player.vitals.oxygen
+	world.player_position = world.player_position + Vector3(3, 0, 3)
+	world.aboard = -1
+	carried = world
+	_travelling = true
+	get_tree().reload_current_scene()
+
+
+## Send where we are; draw everyone else where they say they are (on this body only).
+func _update_net(delta: float) -> void:
+	if Net.role == Net.Role.HOST and not Net.others.is_empty():
+		Net.send_world_tick(delta, world_tick_state())
+	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body})
+	for id: int in _puppets.keys():
+		if not Net.others.has(id):
+			(_puppets[id] as Node).queue_free()
+			_puppets.erase(id)
+	for id: int in Net.others:
+		var st: Dictionary = Net.others[id]
+		if st.body != save.body:
+			if _puppets.has(id):
+				(_puppets[id] as Node3D).visible = false
+			continue
+		if not _puppets.has(id):
+			var rig := PilotRig.new()
+			add_child(rig)
+			_puppets[id] = rig
+		var r: PilotRig = _puppets[id]
+		r.visible = true
+		r.global_position = r.global_position.lerp(st.pos, minf(1.0, delta * 12.0)) if r.global_position.distance_to(st.pos) < 10.0 else st.pos
+		r.rotation.y = lerp_angle(r.rotation.y, st.yaw, minf(1.0, delta * 12.0))
+		r.loop = st.loop as PilotRig.Loop
+		r.airborne = st.air
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
@@ -919,9 +1174,7 @@ func place_aimed() -> bool:
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
 			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
-	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)), extra)
-	if key.begins_with("fac:"):
-		_factory_add(key, base.pieces[key])
+	do_op({"op": "place", "key": key, "kind": _build_kind, "y": base.level_for(key, _cell_ground(key)), "extra": extra})
 	_ghost_key = ""
 	return true
 
@@ -945,9 +1198,8 @@ func remove_aimed() -> bool:
 	if key == "":
 		return false
 	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
-	if key.begins_with("fac:"):
-		player.inventory = Inventory.merge(player.inventory, factory.remove(Build._cell_from(key)))
-	base.remove(key)
+	# What a factory piece held comes back to whoever took it down (filled in by the host).
+	do_op({"op": "remove", "key": key})
 	return true
 
 
@@ -995,6 +1247,9 @@ func _update_power(delta: float) -> void:
 	battery_charge = b.charge
 	power_share = b.share
 	_battery_capacity = capacity
+	# A guest's factory and planet are the host's, sent every second; only the host runs them.
+	if Net.is_guest():
+		return
 	factory.run(delta, power_share)
 	_count_production(delta)
 
@@ -1038,9 +1293,7 @@ func _use_factory(key: String) -> bool:
 		if (m.input as Dictionary).is_empty():
 			hud.message("The chest is empty.")
 		else:
-			player.inventory = Inventory.merge(player.inventory, m.input)
-			hud.message("Took everything from the chest.")
-			m.input = {}
+			do_op({"op": "take", "key": key})
 		return true
 	if m.kind == "landing_pad":
 		var choices: Array[String] = [""]
@@ -1049,7 +1302,7 @@ func _use_factory(key: String) -> bool:
 				choices.append(id)
 		var now: String = base.pieces[key].get("dest", "")
 		var next: String = choices[(choices.find(now) + 1) % choices.size()]
-		base.pieces[key]["dest"] = next
+		do_op({"op": "dest", "key": key, "dest": next})
 		if next == "":
 			hud.message("Landing pad: receiving only.")
 		else:
@@ -1060,12 +1313,7 @@ func _use_factory(key: String) -> bool:
 		hud.message("Miner digging %s." % Items.display_name(m.ore))
 		return true
 	var next: String = options[(options.find(m.recipe) + 1) % options.size()]
-	# What it held for the old recipe comes back to you.
-	player.inventory = Inventory.merge(player.inventory, m.input)
-	m.input = {}
-	m.progress = 0.0
-	m.recipe = next
-	base.pieces[key].recipe = next
+	do_op({"op": "recipe", "key": key, "recipe": next})
 	hud.message("%s now makes %s." % [Build.PIECES[m.kind].name, Items.display_name(Recipes.DEFS[next].out.keys()[0])])
 	return true
 
@@ -1173,7 +1421,7 @@ func interact() -> void:
 				hud.message("The altar wants %s." % ", ".join(need))
 			else:
 				player.inventory = paid
-				summon(b)
+				do_op({"op": "summon", "boss": b})
 		return
 
 
@@ -1236,7 +1484,8 @@ func _on_place(kit: String) -> void:
 		return
 	player.inventory = paid
 	var ahead := Vector3(-sin(player.view_yaw), 0, -cos(player.view_yaw))
-	_add_station(Station.KINDS[kit], player.global_position + ahead * PLACE_DISTANCE, player.view_yaw)
+	var at := player.global_position + ahead * PLACE_DISTANCE
+	do_op({"op": "station", "kind": Station.KINDS[kit], "x": at.x, "z": at.z, "yaw": player.view_yaw})
 	hud.message("Placed the %s" % Station.KINDS[kit])
 	_refresh_craft()
 
@@ -1255,12 +1504,22 @@ func _night() -> bool:
 
 
 func _update_creatures(delta: float) -> void:
+	# A guest's creatures are the host's.
+	if Net.is_guest():
+		return
+	_target_timer -= delta
+	var retarget := _target_timer <= 0.0
+	if retarget:
+		_target_timer = 0.5
 	for c: Creature in creatures.duplicate():
 		if not is_instance_valid(c):
 			creatures.erase(c)
-		elif c != boss and c.global_position.distance_to(player.global_position) > DESPAWN:
+		elif c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
 			creatures.erase(c)
 			c.queue_free()
+		elif retarget:
+			c.target = _nearest_player(c.global_position)
+	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
@@ -1281,33 +1540,111 @@ func _update_creatures(delta: float) -> void:
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:
 	var c := Creature.new(kind, terrain_gen, player)
+	c.cid = _next_cid
+	_next_cid += 1
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
-	c.died.connect(_on_creature_died)
+	c.died.connect(_on_creature_died.bind(c))
 	creatures.append(c)
 	return c
 
 
+## The player (you, or another's pilot on this body) nearest a point.
+func _nearest_player(at: Vector3) -> Node3D:
+	var best: Node3D = player
+	for id: int in _puppets:
+		var r: Node3D = _puppets[id]
+		if r.visible and r.global_position.distance_to(at) < best.global_position.distance_to(at):
+			best = r
+	return best
+
+
 func _on_creature_struck(c: Creature, damage: float) -> void:
+	if c.target != player:
+		# The blow is on another player: it's theirs to block or take.
+		for id: int in _puppets:
+			if _puppets[id] == c.target:
+				Net.send_struck(id, c.cid, damage)
+		return
 	if player.dead:
 		return
+	_take_blow(c.cid, damage)
+
+
+## A guest: a host creature's blow reached you.
+func on_struck(cid: int, damage: float) -> void:
+	if not player.dead:
+		_take_blow(cid, damage)
+
+
+func _take_blow(cid: int, damage: float) -> void:
+	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
-	match outcome:
-		Combat.Outcome.PARRIED:
-			c.stun(Combat.PARRY_STUN)
-			hud.message("Parried!")
+	if outcome == Combat.Outcome.PARRIED:
+		do_op({"op": "stun", "cid": cid})
+		hud.message("Parried!")
+		if c != null:
 			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
-		Combat.Outcome.BLOCKED:
-			Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
-		Combat.Outcome.GUARD_BREAK:
-			hud.message("Guard broken!")
+	elif outcome == Combat.Outcome.BLOCKED:
+		Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
+	elif outcome == Combat.Outcome.GUARD_BREAK:
+		hud.message("Guard broken!")
 
 
-func _on_creature_died(kind: String, at: Vector3) -> void:
+## A creature by number: the host's own, or a guest's copy.
+func _creature(cid: int) -> Creature:
+	for c in creatures:
+		if is_instance_valid(c) and c.cid == cid:
+			return c
+	return remote_creatures.get(cid)
+
+
+## A guest: the host's creatures, as they are now; copies come and go with them.
+func apply_creatures(list: Array) -> void:
+	var seen := {}
+	for row: Array in list:
+		var cid: int = row[0]
+		var kind: String = row[1]
+		if not Creatures.DEFS.has(kind):
+			continue
+		seen[cid] = true
+		var c: Creature = remote_creatures.get(cid)
+		if c == null:
+			c = Creature.new(kind, terrain_gen, player)
+			c.cid = cid
+			c.puppet = true
+			c.position = row[2]
+			add_child(c)
+			remote_creatures[cid] = c
+		c.follow_host(row[2], float(row[3]), int(row[4]), float(row[5]), get_process_delta_time())
+	for cid: int in remote_creatures.keys():
+		if not seen.has(cid):
+			(remote_creatures[cid] as Node).queue_free()
+			remote_creatures.erase(cid)
+	# A boss among them shows its bar here too.
+	var shown := false
+	for c: Creature in remote_creatures.values():
+		if c.def.get("boss", false) and c.state != Creature.State.DEAD:
+			hud.show_boss(c.def.name, c.hp, c.def.hp)
+			shown = true
+	if not shown:
+		hud.show_boss("", 0, 1)
+
+
+func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	if Bosses.DEFS.has(kind):
-		defeated[kind] = true
-		(altars[kind] as Altar).quiet()
+		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
+		apply_op(beaten)
+		Net.broadcast_op(beaten)
+	# The kill's loot goes to whoever struck last: here, or a guest.
+	if Net.role == Net.Role.HOST and c.last_hit_by != 0 and c.last_hit_by != multiplayer.get_unique_id():
+		Net.broadcast_op({"op": "loot", "kind": kind, "by": c.last_hit_by})
+		return
+	_loot(kind)
+
+
+func _loot(kind: String) -> void:
 	var got := Creatures.roll_drops(kind, _rng)
 	var parts: PackedStringArray = ["%s slain" % Creatures.DEFS[kind].name]
 	for item: String in got:

@@ -15,6 +15,13 @@ signal struck(creature: Creature, damage: float)
 
 var kind: String
 var def: Dictionary
+## Its number in this world, the same for every player (given by the host).
+var cid := 0
+## A guest's copy of the host's creature: no brain, it goes where the host says and only animates.
+var puppet := false
+## Who struck it last (peer id), so the kill's loot goes to them.
+var last_hit_by := 0
+var _puppet_speed := 0.0
 var gen: TerrainGen
 var target: Node3D
 var hp: float
@@ -121,6 +128,9 @@ func _ellipsoid(rx: float, ry: float, rz: float) -> Mesh:
 
 
 func _physics_process(delta: float) -> void:
+	if puppet:
+		_animate(delta, _puppet_speed)
+		return
 	_state_time += delta
 	_stagger = maxf(0.0, _stagger - delta * 8.0)
 	var to_target := target.global_position - global_position
@@ -208,6 +218,19 @@ func _animate(delta: float, speed: float) -> void:
 		rear = sin(_state_time * 20.0) * 0.15
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
 	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed)
+
+
+## A guest's copy follows what the host says this creature is doing.
+func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delta: float) -> void:
+	var moved := Vector2(pos.x - position.x, pos.z - position.z).length()
+	_puppet_speed = moved / maxf(delta, 0.001)
+	position = pos if moved > 8.0 else position.lerp(pos, minf(1.0, delta * 12.0))
+	rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 12.0))
+	if host_state != state:
+		_enter(host_state as State)
+		if state == State.DEAD:
+			collision_layer = 0
+	hp = host_hp
 
 
 ## A blow: damage, and stagger once enough has landed quickly.

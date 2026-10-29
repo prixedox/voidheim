@@ -79,6 +79,16 @@ func _spawn_cell(cell: Vector2i) -> Array[Node]:
 	return bodies
 
 
+## Someone else mined a node out: it's gone here too.
+func remove_node(id: String) -> void:
+	mined[id] = true
+	for cell: Vector2i in _cells:
+		for body: Node in (_cells[cell] as Array).duplicate():
+			if body.get_meta("node_id") == id:
+				(_cells[cell] as Array).erase(body)
+				body.queue_free()
+
+
 ## A tool blow on a node body: wears it down, shakes it, and breaks it at zero.
 func hit(body: StaticBody3D, damage: float) -> void:
 	var id: String = body.get_meta("node_id")
