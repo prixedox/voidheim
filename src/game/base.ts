@@ -493,6 +493,11 @@ export class Base {
       const reachable = levels.filter((l) => l > ground + 1 && l <= feetY + reach + FLOOR_THICKNESS);
       return reachable.length ? Math.max(...reachable) : ground;
     }
+    if (shape === 'gable') {
+      // Stands on the wall (or wall-high piece) along the same edge; on bare ground it's just a low panel.
+      const walls = this.pieces.filter((b) => onEdge(b.data.kind) && shapeOf(b.data.kind) !== 'gable' && b.data.x === p.x && b.data.z === p.z && b.data.rot % 2 === p.rot % 2);
+      if (walls.length) return Math.max(...walls.map((b) => b.obj.position.y + pieceHeight(b.data.kind)));
+    }
     if (onEdge(p.kind)) {
       const ends = p.rot % 2 === 0 ? [h(-half, 0), h(half, 0)] : [h(0, -half), h(0, half)];
       return Math.max(surface, Math.min(...ends));

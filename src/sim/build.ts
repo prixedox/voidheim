@@ -14,7 +14,7 @@ export type PieceCategory = 'composite' | 'timber' | 'ironite' | 'glass' | 'craf
 /** Structural material: how much support survives each step away from the ground. */
 export type Material = 'composite' | 'timber' | 'ironite' | 'glass' | 'device';
 /** Structural shapes share placement, footprint and support rules whatever they are made of. */
-export type Shape = 'floor' | 'wall' | 'half_wall' | 'window' | 'door' | 'ramp' | 'roof' | 'roof_steep' | 'beam' | 'pillar' | 'spikes' | 'object';
+export type Shape = 'floor' | 'wall' | 'half_wall' | 'window' | 'door' | 'ramp' | 'roof' | 'roof_steep' | 'gable' | 'beam' | 'pillar' | 'spikes' | 'object';
 export type Comfort = 'heat' | 'rest' | 'light' | 'table' | 'banner' | 'seat' | 'rug' | 'display';
 
 export interface PieceDef {
@@ -51,6 +51,7 @@ export const PIECES = {
   ramp: st('ramp', 'composite', 'Ramp', { regolith: 4 }, 120, 'Climbs one storey.'),
   roof: st('roof', 'composite', 'Roof Panel', { regolith: 2, biomass: 2 }, 100, 'Shallow sloped cover. Counts as shelter.'),
   roof_steep: st('roof_steep', 'composite', 'Steep Roof Panel', { regolith: 3, biomass: 2 }, 100, 'Steep cover: climbs a full metre more per cell.'),
+  gable: st('gable', 'composite', 'Gable Panel', { regolith: 1 }, 80, 'Closes a roof end: stands on a wall, rising the way it faces (R turns it).'),
   beam: st('beam', 'composite', 'Composite Beam', { regolith: 2 }, 100, 'Spans a cell edge at wall height; floors rest on it.'),
   // Timber: sporewood. Light, carries load far.
   pillar: st('pillar', 'timber', 'Sporewood Pole', { sporewood: 2 }, 150, 'Carries load much further than composite.'),
@@ -62,6 +63,7 @@ export const PIECES = {
   timber_stairs: st('ramp', 'timber', 'Sporewood Stairs', { sporewood: 4 }, 100, 'Climbs one storey.'),
   timber_roof: st('roof', 'timber', 'Shingle Roof', { sporewood: 2, resin: 1 }, 90, 'Shallow cover.'),
   timber_roof_steep: st('roof_steep', 'timber', 'Steep Shingle Roof', { sporewood: 3, resin: 1 }, 90, 'Steep cover.'),
+  timber_gable: st('gable', 'timber', 'Plank Gable', { sporewood: 1 }, 70, 'Closes a roof end above a wall.'),
   timber_beam: st('beam', 'timber', 'Sporewood Beam', { sporewood: 2 }, 120, 'Spans a cell edge at wall height; floors rest on it.'),
   // Ironite: reinforced. Strong and stiff; the material of keeps.
   ironite_floor: st('floor', 'ironite', 'Ironite Deck', { ironite: 1, regolith: 2 }, 300, 'Reinforced floor.'),
@@ -72,6 +74,7 @@ export const PIECES = {
   ironite_beam: st('beam', 'ironite', 'Ironite Girder', { ironite: 1 }, 300, 'Stiff span at wall height.'),
   ironite_pole: st('pillar', 'ironite', 'Ironite Column', { ironite: 2 }, 400, 'The strongest support.'),
   ironite_roof: st('roof', 'ironite', 'Ironite Roof', { ironite: 1, regolith: 2 }, 250, 'Reinforced cover.'),
+  ironite_gable: st('gable', 'ironite', 'Ironite Gable', { ironite: 1 }, 200, 'Closes a roof end above a wall.'),
   // Crystal glass: see-through, fragile, short spans.
   glass_wall: st('window', 'glass', 'Crystal Pane', { crystal: 2, argentite: 1 }, 100, 'A full wall of crystal glass.'),
   glass_roof: st('roof', 'glass', 'Crystal Skylight', { crystal: 2, argentite: 1 }, 80, 'Glass roof: shelter that lets the light in.'),
@@ -143,7 +146,7 @@ export const CRAFT_RADIUS = 6;
 export const EXTENSION_RADIUS = 6;
 
 export const shapeOf = (k: PieceKind): Shape => PIECE_DEFS[k].shape;
-const EDGE_SHAPES: Shape[] = ['wall', 'half_wall', 'window', 'door', 'spikes', 'beam'];
+const EDGE_SHAPES: Shape[] = ['wall', 'half_wall', 'window', 'door', 'spikes', 'beam', 'gable'];
 export const onEdge = (k: PieceKind) => EDGE_SHAPES.includes(shapeOf(k));
 const SURFACE_SHAPES: Shape[] = ['floor', 'ramp', 'roof', 'roof_steep'];
 /** Walkable surfaces: you stand on them rather than bump into them. */
@@ -186,7 +189,7 @@ export function pieceHeight(k: PieceKind): number {
     case 'floor': return 0.2;
     case 'half_wall': return 1.3;
     case 'ramp': return WALL_HEIGHT;
-    case 'roof': return ROOF_RISE;
+    case 'roof': case 'gable': return ROOF_RISE;
     case 'roof_steep': return ROOF_STEEP_RISE;
     case 'beam': return BEAM_THICKNESS;
     case 'pillar': case 'wall': case 'window': case 'door': case 'spikes': return WALL_HEIGHT;

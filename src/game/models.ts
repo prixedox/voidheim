@@ -1,7 +1,7 @@
 // Low-poly mesh factories. Everything is built from primitives plus the shared surface textures.
 import * as THREE from 'three';
 import { P, SIGNALS, signals } from './palette';
-import { BEAM_THICKNESS, GRID, PIECE_DEFS, shapeOf, slopeRise, WALL_HEIGHT, type Material, type PieceKind } from '../sim/build';
+import { BEAM_THICKNESS, GRID, PIECE_DEFS, pieceHeight, shapeOf, slopeRise, WALL_HEIGHT, type Material, type PieceKind } from '../sim/build';
 import type { GearId } from '../sim/gear';
 import type { NodeKind } from '../sim/nodes';
 import type { CreatureKind } from '../sim/creatures';
@@ -507,6 +507,19 @@ function makeStructure(kind: PieceKind): THREE.Group {
         const step = look.trim ?? look.frame;
         for (let i = 0; i < 5; i++) g.add(mesh(new THREE.BoxGeometry(GRID, 0.06, 0.08), step, 0, 0.2 + (i + 0.5) * (W / 5), -GRID / 2 + (i + 0.5) * (GRID / 5)));
       }
+      break;
+    }
+    case 'gable': {
+      // A right triangle filling a roof end over one cell: low at local -x, up to the roof's rise at +x.
+      const rise = pieceHeight(kind);
+      const tri = new THREE.Shape([new THREE.Vector2(-GRID / 2, 0), new THREE.Vector2(GRID / 2, 0), new THREE.Vector2(GRID / 2, rise)]);
+      const panel = new THREE.ExtrudeGeometry(tri, { depth: 0.2, bevelEnabled: false });
+      panel.translate(0, 0, -0.1);
+      g.add(mesh(panel, look.wall));
+      // A frame board along the slope, where the roof meets it.
+      const edge = mesh(new THREE.BoxGeometry(Math.hypot(GRID, rise), 0.08, 0.24), look.frame, 0, rise / 2, 0);
+      edge.rotation.z = Math.atan2(rise, GRID);
+      g.add(edge);
       break;
     }
     case 'beam':
