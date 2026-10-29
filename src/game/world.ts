@@ -42,6 +42,7 @@ export interface ResourceNode {
   def: NodeDef;
   x: number;
   z: number;
+  /** Ground height under it; NaN until it is first drawn or touched (see World.settle). */
   y: number;
   size: number;
   rot: number;
@@ -97,9 +98,16 @@ export interface DungeonSite {
 export interface PoiRuntime {
   poi: Poi;
   root: THREE.Group;
-  crate: THREE.Object3D | null;
-  door: THREE.Object3D | null;
+  /** Where its loot crate and vault door stand (world xz), if it has them. */
+  crate: { x: number; z: number } | null;
+  door: { x: number; z: number } | null;
   doorCollider: BoxCollider | null;
+  /** Its looks, built the first time you come within the view distance (null once built). */
+  furnish: (() => void) | null;
+  crateObj: THREE.Object3D | null;
+  doorObj: THREE.Object3D | null;
+  looted: boolean;
+  opened: boolean;
   /** Where you stand to go down into this POI's dungeon. */
   entrance: { x: number; z: number } | null;
   nestHp: number;
@@ -511,7 +519,7 @@ export class World {
     for (let cx = c0x; cx <= c1x; cx++) {
       for (let cz = c0z; cz <= c1z; cz++) {
         for (const n of this.grid.get(cx * 1000 + cz) ?? []) {
-          if (n.respawnAt === null && Math.hypot(n.x - x, n.z - z) <= r) out.push(n);
+          if (n.respawnAt === null && Math.hypot(n.x - x, n.z - z) <= r) out.push(this.settle(n));
         }
       }
     }
@@ -567,6 +575,7 @@ export class World {
    * colour for chips, and a disposer for the materials it cloned. Geometry stays shared with the instances.
    */
   nodeCopy(node: ResourceNode): { obj: THREE.Group; color: THREE.Color; height: number; dispose: () => void } {
+    this.settle(node);
     const obj = new THREE.Group();
     const tint = node.tint;
     const cloned: THREE.Material[] = [];
@@ -603,8 +612,15 @@ export class World {
     return c;
   }
 
+  /** Put a node on the ground the first time it matters. */
+  private settle(node: ResourceNode): ResourceNode {
+    if (Number.isNaN(node.y)) node.y = this.height(node.x, node.z);
+    return node;
+  }
+
   private writeNode(node: ResourceNode, wobble: number): void {
     if (node.index < 0) return;
+    this.settle(node);
     const gone = node.respawnAt !== null;
     const s = gone ? 0 : 0.7 + node.size * 0.6;
     const base = new THREE.Matrix4().compose(
@@ -671,10 +687,13 @@ export class World {
     }
     for (const sp of [...buckets.values()].flat()) {
       const def = NODE_DEFS[sp.kind];
+      const parts = (this.nodeLayers.get(sp.kind) as NodeLayers).parts;
+      // Height and tint wait until a node is drawn or touched: a wide world has a hundred thousand nodes, and
+      // only rocks take a biome tint.
       const node: ResourceNode = {
-        kind: sp.kind, def, x: sp.x, z: sp.z, y: this.height(sp.x, sp.z), size: sp.scale, rot: sp.rot, hp: def.hp,
-        respawnAt: null, meshes: [], index: -1, parts: (this.nodeLayers.get(sp.kind) as NodeLayers).parts,
-        tint: new THREE.Color(ROCK_TINT[this.biome(sp.x, sp.z)]),
+        kind: sp.kind, def, x: sp.x, z: sp.z, y: NaN, size: sp.scale, rot: sp.rot, hp: def.hp,
+        respawnAt: null, meshes: [], index: -1, parts,
+        tint: parts.some((p) => p.tinted) ? new THREE.Color(ROCK_TINT[this.biome(sp.x, sp.z)]) : WHITE,
       };
       this.nodes.push(node);
       const cell = Math.floor(sp.x / 16) * 1000 + Math.floor(sp.z / 16);
@@ -693,7 +712,9 @@ export class World {
     this.culledAt.set(focus.x, focus.z);
     // Set pieces past the view distance go too; a destroyed nest stays gone.
     for (const rt of this.pois) {
-      rt.root.visible = Math.hypot(rt.poi.x - focus.x, rt.poi.z - focus.z) < this.viewDistance && !(rt.poi.kind === 'nest' && rt.nestHp <= 0);
+      const near = Math.hypot(rt.poi.x - focus.x, rt.poi.z - focus.z) < this.viewDistance;
+      if (near && rt.furnish) rt.furnish();
+      rt.root.visible = near && !(rt.poi.kind === 'nest' && rt.nestHp <= 0);
     }
     for (const n of this.drawnNodes) {
       n.meshes = [];
@@ -854,28 +875,49 @@ export class World {
     return b;
   }
 
+  /**
+   * A site's colliders and spots now, its looks later: a wide world has hundreds of sites, and building every
+   * mesh at load cost seconds. `furnish` builds them when you first come near (see cullScenery).
+   */
   private buildPoi(poi: Poi): void {
     const root = new THREE.Group();
     const y = this.height(poi.x, poi.z);
     root.position.set(poi.x, y, poi.z);
     root.rotation.y = -poi.rot;
+    root.visible = false;
     this.scene.add(root);
     const c = Math.cos(poi.rot);
     const s = Math.sin(poi.rot);
     const world = (lx: number, lz: number) => ({ x: poi.x + lx * c - lz * s, z: poi.z + lx * s + lz * c });
-    const rt: PoiRuntime = { poi, root, crate: null, door: null, doorCollider: null, entrance: null, nestHp: 0 };
+    const rt: PoiRuntime = {
+      poi, root, crate: null, door: null, doorCollider: null, entrance: null, nestHp: 0,
+      furnish: null, crateObj: null, doorObj: null, looted: false, opened: false,
+    };
+    const looks: (() => void)[] = [];
     // Local +x maps to world (c, s): matches root.rotation.y = -rot.
     const wall = (lx: number, lz: number, length: number, height: number, alongX: boolean) => {
-      const m = makeRuinWall(length, height);
-      m.position.set(lx, 0, lz);
-      if (!alongX) m.rotation.y = Math.PI / 2;
-      root.add(m);
+      looks.push(() => {
+        const m = makeRuinWall(length, height);
+        m.position.set(lx, 0, lz);
+        if (!alongX) m.rotation.y = Math.PI / 2;
+        root.add(m);
+      });
       const w = world(lx, lz);
       this.addBox(w.x, w.z, alongX ? length / 2 : 0.25, alongX ? 0.25 : length / 2, poi.rot);
     };
+    const crate = (lx: number, lz: number) => {
+      rt.crate = world(lx, lz);
+      looks.push(() => {
+        const obj = makeCrate();
+        obj.position.set(lx, 0, lz);
+        obj.visible = !rt.looted;
+        root.add(obj);
+        rt.crateObj = obj;
+      });
+    };
     switch (poi.kind) {
       case 'spire':
-        root.add(makeSpire());
+        looks.push(() => root.add(makeSpire()));
         this.circles.push({ x: poi.x, z: poi.z, r: 0.9 });
         break;
       case 'ruin': {
@@ -883,13 +925,13 @@ export class World {
         wall(-3, 0, 4, 1.4, false);
         wall(2.5, 2, 3, 0.8, true);
         // A burst fuel tank from whatever crashed here before you.
-        const tank = sceneModel('fuel_tank', 3.2);
-        tank.position.set(-1.2, -0.3, 2.2);
-        tank.rotation.set(0.15, 0.8, 0.1);
-        root.add(tank);
-        rt.crate = makeCrate();
-        rt.crate.position.set(0.5, 0, -1.5);
-        root.add(rt.crate);
+        looks.push(() => {
+          const tank = sceneModel('fuel_tank', 3.2);
+          tank.position.set(-1.2, -0.3, 2.2);
+          tank.rotation.set(0.15, 0.8, 0.1);
+          root.add(tank);
+        });
+        crate(0.5, -1.5);
         break;
       }
       case 'vault': {
@@ -899,26 +941,30 @@ export class World {
         wall(H, 0, H * 2, 3.4, false);
         wall(-H / 2 - 0.65, H, H - 1.3, 3.4, true);
         wall(H / 2 + 0.65, H, H - 1.3, 3.4, true);
-        const roof = makeRuinSlab(H * 2 + 0.5, 0.4);
-        roof.position.set(0, 3.4, 0);
-        root.add(roof);
-        rt.door = makeVaultDoor();
-        rt.door.position.set(0, 0, H);
-        root.add(rt.door);
+        looks.push(() => {
+          const roof = makeRuinSlab(H * 2 + 0.5, 0.4);
+          roof.position.set(0, 3.4, 0);
+          root.add(roof);
+          const door = makeVaultDoor();
+          door.position.set(0, 0, H);
+          root.add(door);
+          rt.doorObj = door;
+          if (rt.opened) this.openDoorPanel(door);
+          // Behind the door, a hatch leads down into the Relay Vault.
+          root.add(makeHatch(P.acid));
+        });
         const w = world(0, H);
+        rt.door = w;
         rt.doorCollider = this.addBox(w.x, w.z, 1.3, 0.25, poi.rot);
-        // Behind the door, a hatch leads down into the Relay Vault.
-        root.add(makeHatch(P.acid));
         rt.entrance = { x: poi.x, z: poi.z };
         break;
       }
       case 'trader': {
         // The salvager's ship, set down on its landing struts; you trade at its nose.
-        const ship = sceneModel('trader_ship', 11);
-        root.add(ship);
-        const beacon = makeBeam(P.signal, 40);
-        beacon.position.set(0, 0, 0);
-        root.add(beacon);
+        looks.push(() => {
+          root.add(sceneModel('trader_ship', 11));
+          root.add(makeBeam(P.signal, 40));
+        });
         const hull = world(0, 0);
         this.circles.push({ x: hull.x, z: hull.z, r: 3.2 });
         rt.entrance = world(0, 5.5);
@@ -928,7 +974,7 @@ export class World {
       case 'icecave':
       case 'hive': {
         const ink = { crypt: P.magenta, icecave: P.ice, hive: P.crystal }[poi.kind];
-        root.add(makeEntrance(poi.kind, ink));
+        looks.push(() => root.add(makeEntrance(poi.kind as 'crypt' | 'icecave' | 'hive', ink)));
         // The structure is solid except for its open front, where you step in.
         const back = world(0, -1.2);
         this.addBox(back.x, back.z, 2.6, 2, poi.rot);
@@ -936,55 +982,64 @@ export class World {
         break;
       }
       case 'nest':
-        root.add(makeNest());
+        looks.push(() => root.add(makeNest()));
         rt.nestHp = 1;
         this.circles.push({ x: poi.x, z: poi.z, r: 1.4 });
         break;
       case 'camp': {
         for (let i = 0; i < 3; i++) {
           const a = (i / 3) * Math.PI * 2;
-          const t = makeTent();
-          t.position.set(Math.cos(a) * 5, 0, Math.sin(a) * 5);
-          root.add(t);
+          looks.push(() => {
+            const t = makeTent();
+            t.position.set(Math.cos(a) * 5, 0, Math.sin(a) * 5);
+            root.add(t);
+          });
           const w = world(Math.cos(a) * 5, Math.sin(a) * 5);
           this.circles.push({ x: w.x, z: w.z, r: 1.3 });
         }
-        const totem = makeTotem();
-        root.add(totem);
-        rt.crate = makeCrate();
-        rt.crate.position.set(1.5, 0, 1.5);
-        root.add(rt.crate);
+        looks.push(() => root.add(makeTotem()));
+        crate(1.5, 1.5);
         break;
       }
     }
-    mergeStatic(root, new Set([rt.crate, rt.door].filter((o): o is THREE.Object3D => o !== null)));
+    rt.furnish = () => {
+      for (const f of looks) f();
+      mergeStatic(root, new Set([rt.crateObj, rt.doorObj].filter((o): o is THREE.Object3D => o !== null)));
+      // Relay crystals turn once they exist.
+      root.traverse((o) => {
+        if (o.name === PIECE_PART.spin) this.spinners.push(o);
+      });
+      rt.furnish = null;
+    };
     this.pois.push(rt);
   }
 
-  /** Crate position in world space. */
+  /** Loot crate position in world space. */
   crateAt(rt: PoiRuntime): { x: number; z: number } | null {
-    if (!rt.crate) return null;
-    const v = rt.crate.getWorldPosition(new THREE.Vector3());
-    return { x: v.x, z: v.z };
+    return rt.crate;
   }
 
   /** Vault door position in world space. */
   doorAt(rt: PoiRuntime): { x: number; z: number } | null {
-    if (!rt.door) return null;
-    const v = rt.door.getWorldPosition(new THREE.Vector3());
-    return { x: v.x, z: v.z };
+    return rt.door;
   }
 
   setCrateLooted(rt: PoiRuntime): void {
-    if (rt.crate) rt.crate.visible = false;
+    rt.looted = true;
+    if (rt.crateObj) rt.crateObj.visible = false;
   }
 
   setVaultOpen(rt: PoiRuntime): void {
     if (!rt.door || !rt.doorCollider) throw new Error(`POI ${rt.poi.id} has no door`);
-    const panel = rt.door.getObjectByName(PIECE_PART.panel);
+    rt.opened = true;
+    if (rt.doorObj) this.openDoorPanel(rt.doorObj);
+    rt.doorCollider.enabled = false;
+  }
+
+  private openDoorPanel(door: THREE.Object3D): void {
+    const panel = door.getObjectByName(PIECE_PART.panel);
     if (!panel) throw new Error('vault door model has no panel');
     panel.position.y = 3.2;
-    rt.doorCollider.enabled = false;
   }
 
   setNestDestroyed(rt: PoiRuntime): void {
