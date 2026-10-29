@@ -11,9 +11,10 @@ var _wait := 180
 var _busy := false
 
 
-## Whether this run is a screenshot run.
+## Whether this run is a screenshot or play-check run, which must never touch the player's save.
+## Read from the command line itself: Main asks before this node is ready, and after the last shot.
 func active() -> bool:
-	return not _shots.is_empty() or _busy
+	return Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture=") or a.begins_with("--check="))
 
 
 func _ready() -> void:

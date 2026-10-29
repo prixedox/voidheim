@@ -1,0 +1,40 @@
+## Crafting: what each recipe takes and makes, and where it can be made. "suit" recipes need no station;
+## the others need you within reach of a placed station of that kind. Pure.
+class_name Recipes
+extends RefCounted
+
+## You must stand this close to a station to use it (metres).
+const STATION_REACH := 5.0
+
+## recipe id -> {station, in: {item: n}, out: {item: n}}
+const DEFS := {
+	"fabricator_kit": {"station": "suit", "in": {"stone": 8, "iron_ore": 3}, "out": {"fabricator_kit": 1}},
+	"oxygen_canister": {"station": "suit", "in": {"ice": 2}, "out": {"oxygen_canister": 1}},
+	"smelter_kit": {"station": "fabricator", "in": {"stone": 20, "iron_ore": 6}, "out": {"smelter_kit": 1}},
+	"iron_ingot": {"station": "smelter", "in": {"iron_ore": 2}, "out": {"iron_ingot": 1}},
+	"copper_ingot": {"station": "smelter", "in": {"copper_ore": 2}, "out": {"copper_ingot": 1}},
+	"glass": {"station": "smelter", "in": {"silica": 3}, "out": {"glass": 1}},
+	"steel": {"station": "smelter", "in": {"iron_ingot": 2, "meteor_iron": 1}, "out": {"steel": 1}},
+	"ration": {"station": "fabricator", "in": {"crawler_meat": 2, "ice": 1}, "out": {"ration": 1}},
+	"plate": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"plate": 2}},
+	"wire": {"station": "fabricator", "in": {"copper_ingot": 1}, "out": {"wire": 3}},
+	"circuit": {"station": "fabricator", "in": {"wire": 2, "glass": 1}, "out": {"circuit": 1}},
+	"iron_blade": {"station": "fabricator", "in": {"iron_ingot": 4, "stone": 2}, "out": {"iron_blade": 1}},
+	"plasma_drill": {"station": "fabricator", "in": {"iron_ingot": 6, "copper_ingot": 3, "circuit": 1, "queen_gland": 1}, "out": {"plasma_drill": 1}},
+	"copper_mace": {"station": "fabricator", "in": {"copper_ingot": 6, "iron_ingot": 2}, "out": {"copper_mace": 1}},
+	"cobalt_drill": {"station": "fabricator", "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2}, "out": {"cobalt_drill": 1}},
+	"cobalt_blade": {"station": "fabricator", "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
+}
+
+
+## Whether a recipe can be made right now: its station is in reach and its inputs are held.
+static func can_make(id: String, inv: Dictionary, stations_near: Array) -> bool:
+	var r: Dictionary = DEFS[id]
+	return (r.station == "suit" or stations_near.has(r.station)) and Inventory.can_afford(inv, r.in)
+
+
+## The inventory after making a recipe once, or null if it can't be made.
+static func make(id: String, inv: Dictionary, stations_near: Array) -> Variant:
+	if not can_make(id, inv, stations_near):
+		return null
+	return Inventory.merge(Inventory.pay(inv, DEFS[id].in), DEFS[id].out)

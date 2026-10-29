@@ -1,0 +1,56 @@
+## Every item: its name and carry weight. Inventories hold counts by item id. Pure.
+class_name Items
+extends RefCounted
+
+## id -> [display name, weight per unit]
+const DEFS := {
+	# Raw, from the starting moon.
+	"stone": ["Basalt Stone", 1.0],
+	"ice": ["Water Ice", 1.0],
+	"iron_ore": ["Iron Ore", 2.0],
+	"copper_ore": ["Copper Ore", 2.0],
+	"silica": ["Silica Sand", 1.0],
+	"sulphur": ["Sulphur", 1.0],
+	"meteor_iron": ["Meteoric Iron", 3.0],
+	"cobalt_ore": ["Cobalt Ore", 2.0],
+	"frost_crystal": ["Frost Crystal", 0.5],
+	# Refined.
+	"iron_ingot": ["Iron Ingot", 2.0],
+	"copper_ingot": ["Copper Ingot", 2.0],
+	"glass": ["Glass", 1.0],
+	"steel": ["Steel Bar", 2.0],
+	# Parts.
+	"plate": ["Iron Plate", 1.0],
+	"wire": ["Copper Wire", 0.2],
+	"circuit": ["Circuit", 0.3],
+	# Stations you place (carried as kits until placed).
+	"fabricator_kit": ["Fabricator Kit", 5.0],
+	"smelter_kit": ["Smelter Kit", 8.0],
+	# Gear.
+	"hand_drill": ["Hand Drill", 2.0],
+	"plasma_drill": ["Plasma Drill", 3.0],
+	"cobalt_drill": ["Cobalt Drill", 3.0],
+	"iron_blade": ["Iron Blade", 2.0],
+	"copper_mace": ["Copper Mace", 3.0],
+	"cobalt_blade": ["Cobalt Blade", 2.0],
+	# Life.
+	"ration": ["Crawler Ration", 0.3],
+	"oxygen_canister": ["Oxygen Canister", 1.0],
+	"hide": ["Crawler Hide", 1.0],
+	"chitin": ["Chitin", 0.5],
+	"crawler_meat": ["Crawler Meat", 0.5],
+	"trophy_crawler": ["Crawler Specimen", 1.0],
+	"queen_gland": ["Rift Queen Gland", 3.0],
+}
+
+
+static func exists(id: String) -> bool:
+	return DEFS.has(id)
+
+
+static func display_name(id: String) -> String:
+	return DEFS[id][0]
+
+
+static func weight(id: String) -> float:
+	return DEFS[id][1]

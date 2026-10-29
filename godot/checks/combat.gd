@@ -1,0 +1,52 @@
+## Combat in the real game: an iron blade kills a crawler in a few blows and its drops land in the pack;
+## a guard raised just in time parries a strike and stuns the attacker; dying leaves the pack in a cache
+## you can walk back to.
+extends RefCounted
+
+
+func run(main: Node) -> String:
+	var tree := main.get_tree()
+	var player: Player = main.get("player")
+	for i in 900:
+		await tree.process_frame
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
+	player.global_position = Vector3(60, main.get("terrain_gen").call("height", 60.0, 0.0) + 0.3, 0)
+	await tree.create_timer(0.5).timeout
+	player.inventory = {"hand_drill": 1, "iron_blade": 1, "stone": 7}
+	# A crawler right in front of you.
+	var crawler: Creature = main.call("spawn_creature", "crawler", player.global_position + Vector3(0, 0, -2.0))
+	player.view_yaw = 0.0
+	var blows := 0
+	while is_instance_valid(crawler) and crawler.state != Creature.State.DEAD and blows < 10:
+		player.vitals.stamina = 100.0
+		player.vitals.health = 100.0
+		player.call("_try_swing")
+		blows += 1
+		await tree.create_timer(0.8).timeout
+	if not is_instance_valid(crawler) or crawler.state != Creature.State.DEAD:
+		return "crawler still alive after %d blows" % blows
+	if Inventory.count(player.inventory, "hide") < 1:
+		return "killed the crawler but no hide: %s" % [player.inventory]
+	# Parry: guard up a moment before the strike lands.
+	var stalker: Creature = main.call("spawn_creature", "stalker", player.global_position + Vector3(3, 0, 0))
+	player.set("_guard_up", 0.1)
+	main.call("_on_creature_struck", stalker, 20.0)
+	if stalker.state != Creature.State.STAGGER:
+		return "parry did not stun the stalker (state %d)" % stalker.state
+	player.set("_guard_up", -1.0)
+	# Death and the cache.
+	var carried := Inventory.count(player.inventory, "stone")
+	player.vitals.health = 1.0
+	main.call("_on_creature_struck", stalker, 50.0)
+	if not player.dead:
+		return "a 50 damage strike at 1 health did not kill"
+	var fell_at := player.global_position
+	await tree.create_timer(3.0).timeout
+	if player.dead or Inventory.count(player.inventory, "stone") != 0 or Inventory.count(player.inventory, "iron_blade") != 1:
+		return "after respawn: dead=%s pack=%s" % [player.dead, player.inventory]
+	player.global_position = fell_at + Vector3(0, 0.3, 0)
+	await tree.create_timer(0.3).timeout
+	if Inventory.count(player.inventory, "stone") != carried:
+		return "cache not recovered: %s" % [player.inventory]
+	return ""

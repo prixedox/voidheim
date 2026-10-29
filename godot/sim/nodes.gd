@@ -1,0 +1,77 @@
+## Resource nodes: what each kind is, what it drops and which tool tier it needs, and where they lie.
+## Placement is deterministic from the seed on a grid of cells, so nothing but what was mined needs saving.
+## Pure.
+class_name Nodes
+extends RefCounted
+
+## Cells are this wide (metres); each holds a few nodes chosen by its region.
+const CELL := 24.0
+## Nodes per cell, at most.
+const PER_CELL := 4
+
+## kind -> {name, hp, tier (tool needed), drops {item: [min, max]}, size (metres)}
+const KINDS := {
+	"rock": {"name": "Basalt Boulder", "hp": 60.0, "tier": 1, "drops": {"stone": [3, 5]}, "size": 1.4},
+	"iron": {"name": "Iron Deposit", "hp": 120.0, "tier": 1, "drops": {"iron_ore": [2, 4], "stone": [1, 2]}, "size": 1.6},
+	"ice": {"name": "Ice Block", "hp": 40.0, "tier": 1, "drops": {"ice": [2, 4]}, "size": 1.3},
+	"copper": {"name": "Copper Seam", "hp": 140.0, "tier": 1, "drops": {"copper_ore": [2, 4], "stone": [1, 2]}, "size": 1.6},
+	"sulphur": {"name": "Sulphur Crust", "hp": 50.0, "tier": 1, "drops": {"sulphur": [2, 4]}, "size": 1.1},
+	"silica": {"name": "Silica Dune", "hp": 30.0, "tier": 1, "drops": {"silica": [3, 5]}, "size": 1.2},
+	"meteor": {"name": "Meteorite", "hp": 220.0, "tier": 2, "drops": {"meteor_iron": [2, 3], "iron_ore": [1, 2]}, "size": 1.8},
+	"cobalt": {"name": "Cobalt Vein", "hp": 260.0, "tier": 2, "drops": {"cobalt_ore": [2, 3]}, "size": 1.7},
+	"crystal": {"name": "Frost Crystal", "hp": 80.0, "tier": 2, "drops": {"frost_crystal": [1, 3]}, "size": 1.2},
+}
+
+## Region -> [[kind, weight], …]; the weights pick a kind for each slot, "" leaves it empty.
+const BY_REGION := {
+	TerrainGen.Region.BASALT: [["rock", 4], ["iron", 2], ["ice", 1], ["", 5]],
+	TerrainGen.Region.CRATERS: [["rock", 3], ["iron", 2], ["meteor", 1], ["", 5]],
+	TerrainGen.Region.ICE: [["ice", 5], ["crystal", 1], ["rock", 1], ["", 4]],
+	TerrainGen.Region.DUNES: [["silica", 4], ["sulphur", 3], ["", 5]],
+	TerrainGen.Region.CANYONS: [["copper", 3], ["rock", 2], ["cobalt", 1], ["", 5]],
+}
+
+
+## The nodes in one cell: [{id, kind, x, z, yaw}]. Ids are stable for a seed, so mined ones stay mined.
+static func in_cell(gen: TerrainGen, cx: int, cz: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([gen.world_seed, cx, cz])
+	for i in PER_CELL:
+		var x := (cx + rng.randf()) * CELL
+		var z := (cz + rng.randf()) * CELL
+		var yaw := rng.randf() * TAU
+		var roll := rng.randf()
+		if Vector2(x, z).length() > TerrainGen.RADIUS:
+			continue
+		# Keep the crash site's clearing open.
+		if Vector2(x, z).length() < 16.0:
+			continue
+		var kind := _pick(BY_REGION[gen.region(x, z)], roll)
+		if kind != "":
+			out.append({"id": "%d:%d:%d" % [cx, cz, i], "kind": kind, "x": x, "z": z, "yaw": yaw})
+	return out
+
+
+static func _pick(table: Array, roll: float) -> String:
+	var total := 0.0
+	for entry: Array in table:
+		total += float(entry[1])
+	var at := roll * total
+	for entry: Array in table:
+		at -= float(entry[1])
+		if at < 0.0:
+			return entry[0]
+	return ""
+
+
+## What a broken node gives, rolled from its id so the same node always gives the same.
+static func drops(kind: String, id: String) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	var out := {}
+	var table: Dictionary = KINDS[kind].drops
+	for item: String in table:
+		var span: Array = table[item]
+		out[item] = rng.randi_range(int(span[0]), int(span[1]))
+	return out

@@ -1,0 +1,112 @@
+## Base building on a 2 m grid: floors and roofs sit on cells, walls and airlocks on the edges between
+## cells, devices on a floor. A room is the floored, roofed cells joined across open edges; it is sealed
+## when every edge around it is a wall or an airlock, and it holds air when sealed with an oxygen
+## generator inside. Pure.
+class_name Build
+extends RefCounted
+
+const CELL := 2.0
+const WALL_HEIGHT := 2.6
+## You build only this close to a fabricator (metres).
+const FABRICATOR_RANGE := 25.0
+
+## kind -> {name, place: "cell" | "edge" | "roof" | "device", cost, closes (edges only)}
+const PIECES := {
+	"floor": {"name": "Floor", "place": "cell", "cost": {"stone": 4}},
+	"wall": {"name": "Wall", "place": "edge", "cost": {"stone": 4}, "closes": true},
+	"window": {"name": "Window", "place": "edge", "cost": {"stone": 2, "glass": 2}, "closes": true},
+	"airlock": {"name": "Airlock", "place": "edge", "cost": {"iron_ingot": 2, "stone": 2}, "closes": true},
+	"roof": {"name": "Roof", "place": "roof", "cost": {"stone": 3}},
+	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
+}
+
+## Pieces are keyed by where they sit: "cell:x:z", "roof:x:z", "device:x:z", "h:x:z" (the edge on the
+## -z side of cell x,z) and "v:x:z" (the edge on the -x side of cell x,z).
+
+
+static func cell_of(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+
+
+static func cell_centre(c: Vector2i) -> Vector2:
+	return Vector2((c.x + 0.5) * CELL, (c.y + 0.5) * CELL)
+
+
+## The key for a piece of `kind` aimed at world point p: cells by the cell under it, edges by the edge of
+## that cell nearest the point.
+static func key_at(kind: String, p: Vector3) -> String:
+	var c := cell_of(p)
+	match PIECES[kind].place:
+		"cell":
+			return "cell:%d:%d" % [c.x, c.y]
+		"roof":
+			return "roof:%d:%d" % [c.x, c.y]
+		"device":
+			return "device:%d:%d" % [c.x, c.y]
+	var lx := p.x / CELL - c.x
+	var lz := p.z / CELL - c.y
+	var near := minf(minf(lx, 1.0 - lx), minf(lz, 1.0 - lz))
+	if near == lz:
+		return "h:%d:%d" % [c.x, c.y]
+	if near == 1.0 - lz:
+		return "h:%d:%d" % [c.x, c.y + 1]
+	if near == lx:
+		return "v:%d:%d" % [c.x, c.y]
+	return "v:%d:%d" % [c.x + 1, c.y]
+
+
+## The four edge keys around a cell.
+static func edges_of(c: Vector2i) -> Array[String]:
+	return ["h:%d:%d" % [c.x, c.y], "h:%d:%d" % [c.x, c.y + 1], "v:%d:%d" % [c.x, c.y], "v:%d:%d" % [c.x + 1, c.y]]
+
+
+## Rooms over `pieces` ({key: kind}): [{cells: Array[Vector2i], sealed: bool, air: bool}].
+static func rooms(pieces: Dictionary) -> Array[Dictionary]:
+	var seen := {}
+	var out: Array[Dictionary] = []
+	for key: String in pieces:
+		if not key.begins_with("cell:"):
+			continue
+		var start := _cell_from(key)
+		if seen.has(start):
+			continue
+		var cells: Array[Vector2i] = []
+		var sealed := true
+		var air := false
+		var stack: Array[Vector2i] = [start]
+		seen[start] = true
+		while not stack.is_empty():
+			var c: Vector2i = stack.pop_back()
+			cells.append(c)
+			if not pieces.has("roof:%d:%d" % [c.x, c.y]):
+				sealed = false
+			if pieces.get("device:%d:%d" % [c.x, c.y], "") == "o2_generator":
+				air = true
+			var steps := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+			var edges := edges_of(c)
+			for i in 4:
+				if PIECES.get(pieces.get(edges[i], ""), {}).get("closes", false):
+					continue
+				var n: Vector2i = c + steps[i]
+				if not pieces.has("cell:%d:%d" % [n.x, n.y]):
+					# An open edge onto no floor: the room leaks.
+					sealed = false
+				elif not seen.has(n):
+					seen[n] = true
+					stack.append(n)
+		out.append({"cells": cells, "sealed": sealed, "air": sealed and air})
+	return out
+
+
+## Whether a point stands in a sealed room with air.
+static func breathable(pieces: Dictionary, room_list: Array[Dictionary], p: Vector3) -> bool:
+	var c := cell_of(p)
+	for room in room_list:
+		if room.air and (room.cells as Array).has(c):
+			return true
+	return false
+
+
+static func _cell_from(key: String) -> Vector2i:
+	var parts := key.split(":")
+	return Vector2i(int(parts[1]), int(parts[2]))

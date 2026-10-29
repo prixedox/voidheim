@@ -11,6 +11,47 @@ var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
 var player := Player.new()
+var pod := Pod.new()
+var hud := Hud.new()
+var nodes: NodeField
+var craft := CraftPanel.new()
+var stations: Array[Station] = []
+## How far a tool reaches from the body (metres).
+const REACH := 3.2
+## Kits are set down this far in front of you (metres).
+const PLACE_DISTANCE := 3.0
+## Creatures appear this far out (metres), and go when further than DESPAWN.
+const SPAWN_NEAR := 45.0
+const SPAWN_FAR := 75.0
+const DESPAWN := 120.0
+const SPAWN_EVERY := 3.0
+const MAX_CREATURES_DAY := 5
+const MAX_CREATURES_NIGHT := 9
+## A melee blow reaches this far and this wide (metres, cosine of the half-angle).
+const MELEE_RANGE := 2.7
+const MELEE_ARC := 0.45
+## Bare drills are poor weapons.
+const DRILL_AS_WEAPON := 0.5
+var creatures: Array[Creature] = []
+var caches: Array[Cache] = []
+var _spawn_timer := 0.0
+var _rng := RandomNumberGenerator.new()
+## Bosses beaten, by id.
+var defeated := {}
+var base := Base.new()
+var build_mode := false
+## Pieces in the order keys 1… pick them.
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator"]
+## You place and remove pieces this far along your aim at most (metres).
+const BUILD_REACH := 10.0
+var _build_kind := "floor"
+var _ghost: Node3D = null
+var _ghost_key := ""
+var altars := {}
+var boss: Creature = null
+var _summon_timer := 0.0
+## The Queen calls crawlers to her side this often while she fights (seconds).
+const QUEEN_SUMMON_EVERY := 14.0
 
 
 func _ready() -> void:
@@ -22,19 +63,66 @@ func _ready() -> void:
 	add_child(terrain)
 	add_child(sky)
 	add_child(player)
-	# The player waits, still, until the ground under the landing site has collision.
+	add_child(hud)
+	add_child(craft)
+	add_child(base)
+	for key: String in save.pieces:
+		base.place(key, save.pieces[key].kind, save.pieces[key].y)
+	craft.craft_requested.connect(_on_craft)
+	craft.place_requested.connect(_on_place)
+	for st: Dictionary in save.stations:
+		_add_station(st.kind, Vector3(st.x, 0, st.z), st.yaw)
+	var mined := {}
+	for id in save.mined:
+		mined[id] = true
+	nodes = NodeField.new(terrain_gen, mined)
+	add_child(nodes)
+	nodes.broken.connect(_on_node_broken)
+	player.swung.connect(_on_swung)
+	player.died.connect(_on_player_died)
+	for id in save.defeated:
+		defeated[id] = true
+	for b: String in Bosses.DEFS:
+		var at: Variant = Bosses.lair(terrain_gen, b)
+		if at == null:
+			continue
+		var altar := Altar.new(b)
+		var p := at as Vector2
+		altar.position = Vector3(p.x, terrain_gen.height(p.x, p.y), p.y)
+		add_child(altar)
+		altars[b] = altar
+		if defeated.has(b):
+			altar.quiet()
+	for c: Dictionary in save.caches:
+		_add_cache(Vector3(c.x, 0, c.z), c.items)
+	add_child(pod)
+	pod.position = Vector3(6, terrain_gen.height(6, -4), -4)
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	var at := save.player_position
 	player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.1, at.z)
 	player.view_yaw = save.view_yaw
 	sky.time = save.time
+	player.vitals.health = save.health
+	player.vitals.stamina = save.stamina
+	player.vitals.oxygen = save.oxygen
+	player.inventory = save.inventory
+	player.fed = save.fed
 	Capture.shot_requested.connect(_pose_for_shot)
 
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
-	if player.process_mode == Node.PROCESS_MODE_DISABLED and terrain.has_collision_at(player.global_position.x, player.global_position.z):
-		player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position)
+	_update_ghost()
+	nodes.update_focus(player.global_position)
+	_update_creatures(delta)
+	_update_boss(delta)
+	_collect_caches()
+	hud.show_vitals(player.vitals)
+	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
+	# teleports), rather than falling through it.
+	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
+	player.process_mode = Node.PROCESS_MODE_INHERIT if ground_ready else Node.PROCESS_MODE_DISABLED
 	_since_save += delta
 	if _since_save >= AUTOSAVE_SECONDS:
 		write_save()
@@ -53,6 +141,20 @@ func write_save() -> void:
 	save.player_position = player.position
 	save.view_yaw = player.view_yaw
 	save.time = sky.time
+	save.health = player.vitals.health
+	save.stamina = player.vitals.stamina
+	save.oxygen = player.vitals.oxygen
+	save.inventory = player.inventory
+	save.mined = PackedStringArray(nodes.mined.keys())
+	save.defeated = PackedStringArray(defeated.keys())
+	save.pieces = base.pieces.duplicate(true)
+	save.fed = player.fed
+	save.caches = []
+	for c in caches:
+		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
+	save.stations = []
+	for st in stations:
+		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
 	# Write beside the save and swap, so a crash mid-write never leaves half a file.
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -79,6 +181,7 @@ func _load_save() -> SaveData:
 	var fresh := SaveData.new()
 	fresh.world_seed = NEW_WORLD_SEED
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
+	fresh.inventory = {"hand_drill": 1}
 	return fresh
 
 
@@ -102,6 +205,370 @@ func _noise_texture(seed_offset: int, frequency: float, colored: bool) -> NoiseT
 	return tex
 
 
+## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
+## aim, within reach of the body.
+func _on_swung(from: Vector3, direction: Vector3) -> void:
+	var weapon := Gear.best(player.inventory, "weapon")
+	var drill_id := Gear.best(player.inventory, "drill")
+	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
+	var facing := Vector3(direction.x, 0, direction.z).normalized()
+	var landed := false
+	for c in creatures:
+		if c.state == Creature.State.DEAD:
+			continue
+		var to := c.global_position - player.global_position
+		to.y = 0.0
+		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
+			c.take_hit(damage)
+			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			landed = true
+	if landed:
+		return
+	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var at: Vector3 = hit.position
+	if at.distance_to(player.global_position + Vector3(0, 1.0, 0)) > REACH:
+		return
+	var body := hit.collider as StaticBody3D
+	var kind: String = body.get_meta("kind")
+	var drill := Gear.best(player.inventory, "drill")
+	if drill == "":
+		hud.message("You need a drill to mine.")
+		return
+	if int(Nodes.KINDS[kind].tier) > int(Gear.DEFS[drill].tier):
+		hud.message("%s is too hard for the %s." % [Nodes.KINDS[kind].name, Items.display_name(drill)])
+		Effects.burst(self, at, Color(0.6, 0.6, 0.6), 4)
+		return
+	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
+	nodes.hit(body, float(Gear.DEFS[drill].damage))
+
+
+func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
+	var got := Nodes.drops(kind, id)
+	var parts: PackedStringArray = []
+	for item: String in got:
+		player.inventory = Inventory.add(player.inventory, item, int(got[item]))
+		parts.append("+%d %s" % [got[item], Items.display_name(item)])
+	hud.message(", ".join(parts))
+	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("inventory"):
+		craft.toggle()
+		_refresh_craft()
+	elif event.is_action_pressed("build"):
+		build_mode = not build_mode
+		player.building = build_mode
+		_show_build_hint()
+	elif build_mode and event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode >= KEY_1 and (event as InputEventKey).keycode < KEY_1 + BUILD_ORDER.size():
+		_build_kind = BUILD_ORDER[(event as InputEventKey).keycode - KEY_1]
+		_show_build_hint()
+	elif build_mode and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		place_aimed()
+	elif build_mode and event.is_action_pressed("remove"):
+		remove_aimed()
+	elif event.is_action_pressed("interact"):
+		interact()
+	elif event.is_action_pressed("eat"):
+		hud.message("You eat a ration. You feel strong." if player.eat() else "No rations. Cook crawler meat at a fabricator.")
+
+
+func _show_build_hint() -> void:
+	if not build_mode:
+		hud.hint("")
+		return
+	var rows: PackedStringArray = []
+	for i in BUILD_ORDER.size():
+		var k := BUILD_ORDER[i]
+		var d: Dictionary = Build.PIECES[k]
+		var cost: PackedStringArray = []
+		for item: String in d.cost:
+			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
+		rows.append("%s%d  %s  (%s)" % ["> " if k == _build_kind else "", i + 1, d.name, ", ".join(cost)])
+	rows.append("Left click place · X remove · B leave build mode")
+	hud.hint("\n".join(rows))
+
+
+## Where the aim meets the world, within reach, or null.
+func _aim_point() -> Variant:
+	var from := player.camera.global_position
+	var dir := -player.camera.global_basis.z
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * (BUILD_REACH + Player.CAMERA_DISTANCE))
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or (hit.position as Vector3).distance_to(player.global_position) > BUILD_REACH:
+		return null
+	return hit
+
+
+func _aimed_key() -> String:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return ""
+	# Step a hair back along the aim so a hit on a wall's face picks the cell in front of it.
+	var p: Vector3 = (hit as Dictionary).position - (-player.camera.global_basis.z) * 0.05
+	return Build.key_at(_build_kind, p)
+
+
+func _update_ghost() -> void:
+	var key := _aimed_key() if build_mode else ""
+	if key == _ghost_key:
+		return
+	_ghost_key = key
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	if key == "" or base.pieces.has(key):
+		return
+	_ghost = base.make_piece(key, _build_kind, base.level_for(key, _cell_ground(key)), true)
+	add_child(_ghost)
+
+
+## Place the chosen piece where you aim: needs a fabricator near, the cost in hand, and the spot free.
+func place_aimed() -> bool:
+	var key := _aimed_key()
+	if key == "":
+		return false
+	if base.pieces.has(key):
+		hud.message("Something is already built there.")
+		return false
+	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+		return false
+	var paid: Variant = Inventory.pay(player.inventory, Build.PIECES[_build_kind].cost)
+	if paid == null:
+		hud.message("Not enough for a %s." % Build.PIECES[_build_kind].name)
+		return false
+	player.inventory = paid
+	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)))
+	_ghost_key = ""
+	return true
+
+
+## The highest ground under a piece's cell (its corners and centre).
+func _cell_ground(key: String) -> float:
+	var x := int(key.split(":")[1])
+	var z := int(key.split(":")[2])
+	var top := -INF
+	for p: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0.5, 0.5)]:
+		top = maxf(top, terrain_gen.height((x + p.x) * Build.CELL, (z + p.y) * Build.CELL))
+	return top
+
+
+## Take down the piece you aim at, and get its cost back.
+func remove_aimed() -> bool:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return false
+	var key := base.key_of((hit as Dictionary).collider)
+	if key == "":
+		return false
+	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
+	base.remove(key)
+	return true
+
+
+## E: whatever is within reach that can be used — for now, a boss altar.
+func interact() -> void:
+	for b: String in altars:
+		var altar: Altar = altars[b]
+		if altar.global_position.distance_to(player.global_position) > Altar.REACH + 1.0:
+			continue
+		var d: Dictionary = Bosses.DEFS[b]
+		if defeated.has(b):
+			hud.message("The %s is gone. The altar is cold." % d.name)
+		elif boss != null:
+			hud.message("Something already answers.")
+		else:
+			var paid: Variant = Inventory.pay(player.inventory, d.offering)
+			if paid == null:
+				var need: PackedStringArray = []
+				for item: String in d.offering:
+					need.append("%d %s" % [d.offering[item], Items.display_name(item)])
+				hud.message("The altar wants %s." % ", ".join(need))
+			else:
+				player.inventory = paid
+				summon(b)
+		return
+
+
+## The boss rises beside its altar.
+func summon(b: String) -> Creature:
+	var altar: Altar = altars[b]
+	boss = spawn_creature(b, altar.global_position + Vector3(8, 0, 0))
+	_summon_timer = QUEEN_SUMMON_EVERY
+	hud.message("The %s rises!" % Bosses.DEFS[b].name)
+	return boss
+
+
+func _update_boss(delta: float) -> void:
+	if boss == null:
+		hud.show_boss("", 0, 1)
+		return
+	if not is_instance_valid(boss) or boss.state == Creature.State.DEAD:
+		boss = null
+		return
+	hud.show_boss(boss.def.name, boss.hp, boss.def.hp)
+	if boss.state != Creature.State.WANDER:
+		_summon_timer -= delta
+		if _summon_timer <= 0.0:
+			_summon_timer = QUEEN_SUMMON_EVERY
+			for s: float in [-1.0, 1.0]:
+				spawn_creature("crawler", boss.global_position + boss.global_basis.x * s * 4.0)
+
+
+func stations_near(at: Vector3) -> Array:
+	return stations_within(at, Recipes.STATION_REACH)
+
+
+func stations_within(at: Vector3, reach: float) -> Array:
+	var kinds := []
+	for st in stations:
+		if st.global_position.distance_to(at) <= reach:
+			kinds.append(st.kind)
+	return kinds
+
+
+func _refresh_craft() -> void:
+	if craft.visible:
+		craft.refresh(player.inventory, stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon")])
+
+
+func _on_craft(recipe: String) -> void:
+	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position))
+	if after == null:
+		return
+	player.inventory = after
+	var out: Dictionary = Recipes.DEFS[recipe].out
+	hud.message("Made %s" % Items.display_name(out.keys()[0]))
+	_refresh_craft()
+
+
+## Set a station kit down in front of you, facing you.
+func _on_place(kit: String) -> void:
+	var paid: Variant = Inventory.pay(player.inventory, {kit: 1})
+	if paid == null:
+		return
+	player.inventory = paid
+	var ahead := Vector3(-sin(player.view_yaw), 0, -cos(player.view_yaw))
+	_add_station(Station.KINDS[kit], player.global_position + ahead * PLACE_DISTANCE, player.view_yaw)
+	hud.message("Placed the %s" % Station.KINDS[kit])
+	_refresh_craft()
+
+
+func _add_station(kind: String, at: Vector3, yaw: float) -> void:
+	var st := Station.new(kind)
+	st.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	st.rotation.y = yaw
+	add_child(st)
+	stations.append(st)
+
+
+func _night() -> bool:
+	var f := sky.day_fraction()
+	return f < 0.23 or f > 0.77
+
+
+func _update_creatures(delta: float) -> void:
+	for c: Creature in creatures.duplicate():
+		if not is_instance_valid(c):
+			creatures.erase(c)
+		elif c != boss and c.global_position.distance_to(player.global_position) > DESPAWN:
+			creatures.erase(c)
+			c.queue_free()
+	_spawn_timer -= delta
+	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
+		return
+	_spawn_timer = SPAWN_EVERY
+	if creatures.size() >= (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY):
+		return
+	var angle := _rng.randf() * TAU
+	var r := _rng.randf_range(SPAWN_NEAR, SPAWN_FAR)
+	var at := player.global_position + Vector3(cos(angle), 0, sin(angle)) * r
+	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS:
+		return
+	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night())
+	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
+
+
+func spawn_creature(kind: String, at: Vector3) -> Creature:
+	var c := Creature.new(kind, terrain_gen, player)
+	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	add_child(c)
+	c.struck.connect(_on_creature_struck)
+	c.died.connect(_on_creature_died)
+	creatures.append(c)
+	return c
+
+
+func _on_creature_struck(c: Creature, damage: float) -> void:
+	if player.dead:
+		return
+	var outcome := player.receive_hit(damage)
+	match outcome:
+		Combat.Outcome.PARRIED:
+			c.stun(Combat.PARRY_STUN)
+			hud.message("Parried!")
+			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
+		Combat.Outcome.BLOCKED:
+			Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
+		Combat.Outcome.GUARD_BREAK:
+			hud.message("Guard broken!")
+
+
+func _on_creature_died(kind: String, at: Vector3) -> void:
+	if Bosses.DEFS.has(kind):
+		defeated[kind] = true
+		(altars[kind] as Altar).quiet()
+	var got := Creatures.roll_drops(kind, _rng)
+	var parts: PackedStringArray = ["%s slain" % Creatures.DEFS[kind].name]
+	for item: String in got:
+		player.inventory = Inventory.add(player.inventory, item, int(got[item]))
+		parts.append("+%d %s" % [got[item], Items.display_name(item)])
+	hud.message(", ".join(parts))
+
+
+## You fell: everything but your gear stays where you dropped, in a cache with a beacon; you wake at the
+## pod with full health and air.
+func _on_player_died() -> void:
+	var dropped := {}
+	var kept := {}
+	for id: String in player.inventory:
+		if Gear.is_gear(id):
+			kept[id] = player.inventory[id]
+		else:
+			dropped[id] = player.inventory[id]
+	if not dropped.is_empty():
+		_add_cache(player.global_position, dropped)
+	player.inventory = kept
+	hud.message("You fell. Your pack waits where you dropped.")
+	await get_tree().create_timer(2.5).timeout
+	var home := pod.global_position + Vector3(4, 0, 4)
+	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
+	player.velocity = Vector3.ZERO
+	player.vitals = Vitals.new()
+	player.dead = false
+
+
+func _add_cache(at: Vector3, items: Dictionary) -> void:
+	var c := Cache.new(items)
+	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	add_child(c)
+	caches.append(c)
+
+
+func _collect_caches() -> void:
+	for c: Cache in caches.duplicate():
+		if not player.dead and c.global_position.distance_to(player.global_position) < Cache.PICKUP_RADIUS:
+			player.inventory = Inventory.merge(player.inventory, c.items)
+			caches.erase(c)
+			c.queue_free()
+			hud.message("Recovered your pack.")
+
+
 ## Poses for the capture tool's named shots.
 func _pose_for_shot(shot: String) -> void:
 	match shot:
@@ -113,6 +580,73 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.42
 			player.view_yaw = 2.4
 			player.view_pitch = -0.05
+		"nodes":
+			sky.time = SkyCycle.DAY_SECONDS * 0.38
+			player.view_yaw = -0.8
+			player.view_pitch = -0.45
+		"stations", "crafting":
+			if stations.is_empty():
+				player.inventory = {"hand_drill": 1, "stone": 40, "iron_ore": 30, "copper_ore": 8, "silica": 6, "ice": 4}
+				_on_craft("fabricator_kit")
+				_on_place("fabricator_kit")
+				_on_craft("smelter_kit")
+				player.view_yaw += 1.2
+				_on_place("smelter_kit")
+				player.view_yaw += 2.4
+				for i in 4:
+					_on_craft("iron_ingot")
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_pitch = -0.3
+			if shot == "crafting" and not craft.visible:
+				craft.toggle()
+				_refresh_craft()
+		"creatures":
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.0
+			player.view_pitch = -0.2
+			if creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-2.5, 0, -5)], ["stalker", Vector3(2, 0, -7)], ["night_crawler", Vector3(0, 0, -9)]]:
+					var c := spawn_creature(spec[0], player.global_position + spec[1])
+					c.rotation.y = PI
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"boss":
+			sky.time = SkyCycle.DAY_SECONDS * 0.62
+			if boss == null:
+				var altar: Altar = altars["queen"]
+				var at := altar.global_position + Vector3(-6, 0, 10)
+				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var q := summon("queen")
+				q.global_position = altar.global_position + Vector3(4, 0, 2)
+				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z)
+				q.process_mode = Node.PROCESS_MODE_DISABLED
+				player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
+				player.view_pitch = -0.15
+		"base":
+			sky.time = SkyCycle.DAY_SECONDS * 0.36
+			if base.pieces.is_empty():
+				var c := Build.cell_of(Vector3(-24, 0, 24))
+				var keys: Array[String] = []
+				var y := -INF
+				for dx in 3:
+					for dz in 2:
+						var k := "cell:%d:%d" % [c.x + dx, c.y + dz]
+						y = maxf(y, _cell_ground(k))
+				y = ceilf(y * 4.0) / 4.0 + 0.05
+				for dx in 3:
+					for dz in 2:
+						base.place("cell:%d:%d" % [c.x + dx, c.y + dz], "floor", y)
+						base.place("roof:%d:%d" % [c.x + dx, c.y + dz], "roof", y)
+					base.place("h:%d:%d" % [c.x + dx, c.y], "window" if dx == 1 else "wall", y)
+					base.place("h:%d:%d" % [c.x + dx, c.y + 2], "wall", y)
+				for dz in 2:
+					base.place("v:%d:%d" % [c.x, c.y + dz], "wall", y)
+					base.place("v:%d:%d" % [c.x + 3, c.y + dz], "airlock" if dz == 0 else "wall", y)
+				base.place("device:%d:%d" % [c.x + 1, c.y + 1], "o2_generator", y)
+				var at := Vector3(-24 + 4, 0, 24 - 7)
+				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var look := Vector3((c.x + 1.5) * Build.CELL, 0, (c.y + 1) * Build.CELL) - player.global_position
+				player.view_yaw = atan2(-look.x, -look.z) + 0.3
+				player.view_pitch = -0.3
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

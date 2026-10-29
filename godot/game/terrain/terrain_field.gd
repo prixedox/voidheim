@@ -11,7 +11,7 @@ const LEAF_SIZE := 48.0
 const MAX_DEPTH := 7
 const ROOT_SIZE := LEAF_SIZE * 128.0
 ## A tile splits while the focus is within this many of its widths of its centre.
-const SPLIT := 1.25
+const SPLIT := 2.2
 ## Tiles being built at once.
 const IN_FLIGHT := 6
 ## Seconds a tile can go unseen before it's freed.
@@ -28,6 +28,7 @@ var _busy := 0
 var _clock := 0.0
 var _done_mutex := Mutex.new()
 var _done: Array[Dictionary] = []
+var _task_ids: Array[int] = []
 
 
 func _init(terrain: TerrainGen, ground_material: Material) -> void:
@@ -45,6 +46,7 @@ func update_focus(delta: float, focus: Vector3) -> void:
 	var arrived := _done.duplicate()
 	_done.clear()
 	_done_mutex.unlock()
+	_task_ids = _task_ids.filter(func(id: int) -> bool: return not WorkerThreadPool.is_task_completed(id))
 	for job: Dictionary in arrived:
 		_busy -= 1
 		_pending.erase(job.key)
@@ -65,7 +67,14 @@ func update_focus(delta: float, focus: Vector3) -> void:
 	while _busy < IN_FLIGHT and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_front()
 		_busy += 1
-		WorkerThreadPool.add_task(_build_job.bind(key))
+		_task_ids.append(WorkerThreadPool.add_task(_build_job.bind(key)))
+
+
+## Jobs still running hold this field's generator; they finish before it goes.
+func _exit_tree() -> void:
+	for id in _task_ids:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_task_ids.clear()
 
 
 func _build_job(key: Vector3i) -> void:
@@ -183,9 +192,9 @@ func _add_tile(key: Vector3i, data: Dictionary) -> void:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
-	# Only the ground near you casts shadows: the sun's shadow reaches a few hundred metres, and big far
-	# tiles drawn into every cascade cost more than the rest of the frame.
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x >= MAX_DEPTH - 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Only the finest ground casts shadows: coarser tiles cost more than the rest of the frame, and their
+	# skirts would throw long straight shadows across the fine ground at a low sun.
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x == MAX_DEPTH else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.visible = false
 	add_child(instance)
 	var tile := {"mesh": instance, "seen": _clock}
