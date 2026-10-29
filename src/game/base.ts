@@ -70,6 +70,7 @@ export class Base {
   /** An ion storm is blacking out electronics. */
   ionStorm = false;
   private readonly batches: PieceBatches;
+  private readonly hostNetworks = new Map<BuiltPiece, NetworkSummary>();
   /** Told of every piece added or removed (co-op hosts pass it on to guests). */
   onChange: ((change: 'added' | 'removed' | 'door', p: BuiltPiece) => void) | null = null;
   /** Pieces waiting to join their batch, with seconds left. Rovers move, so they never join. */
@@ -394,10 +395,16 @@ export class Base {
     });
   }
 
-  /** The totals of the network a power piece belongs to (from the last tick), or null. */
+  /** The totals of the network a power piece belongs to (from the last tick, or the co-op host's), or null. */
   networkOf(p: BuiltPiece): NetworkSummary | null {
     const i = this.powerPieces.indexOf(p);
-    return i < 0 ? null : this.networks[this.networkIds[i]];
+    return i < 0 ? this.hostNetworks.get(p) ?? null : this.networks[this.networkIds[i]];
+  }
+
+  /** Co-op guests: a power piece's network totals as the host computed them. */
+  showNetwork(p: BuiltPiece, network: NetworkSummary | null): void {
+    if (network) this.hostNetworks.set(p, network);
+    else this.hostNetworks.delete(p);
   }
 
   /** Spend `amount` kJ from the batteries on a piece's network. False if they don't hold that much. */

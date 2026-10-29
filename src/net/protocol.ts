@@ -4,6 +4,7 @@
 import { DAMAGE_TYPES, type Damage } from '../sim/gear';
 import { pieceState, placed } from '../sim/save';
 import type { PieceState } from '../sim/stations';
+import type { NetworkSummary } from '../sim/power';
 import type { PlacedPiece } from '../sim/build';
 import { BOSS_IDS, type BossId } from '../sim/bosses';
 import { TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
@@ -42,8 +43,8 @@ export type GuestMessage =
   /** A guest changed a station's contents; `base` is stateHash of the state the change started from. */
   | { t: 'state'; piece: PlacedPiece; y: number; base: number; state: PieceState | null };
 
-/** A short fingerprint of a piece's state, so an edit can say which state it was made against. */
-export function stateHash(state: PieceState | undefined | null): number {
+/** A short fingerprint of a piece's state (or anything else), so an edit can say which state it was made against. */
+export function stateHash(state: unknown): number {
   const s = JSON.stringify(state ?? null);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -56,11 +57,18 @@ export interface RoverPose {
   heading: number;
 }
 
+/** In snapshots: who is driving it (a player id), or -1. */
+export interface RoverView extends RoverPose {
+  driver: number;
+}
+
 export interface PieceStatus {
   piece: PlacedPiece;
   y: number;
   state: PieceState | null;
   powered: boolean;
+  /** Power pieces: their network's totals, for the station panel. */
+  network: NetworkSummary | null;
 }
 
 /** One stroke of the terraformer; every player applies the same strokes in the host's order. */
@@ -92,7 +100,7 @@ export type HostMessage =
   /** `world` is the host's save as JSON, read with parseSave like any save. */
   | { t: 'welcome'; id: number; world: string; at: { x: number; y: number; z: number } }
   | { t: 'refuse'; reason: string }
-  | { t: 'snap'; time: number; weather: string; players: RemotePlayer[]; creatures: CreatureView[]; died: number[]; apexes: BossId[]; rovers: RoverPose[] }
+  | { t: 'snap'; time: number; weather: string; players: RemotePlayer[]; creatures: CreatureView[]; died: number[]; apexes: BossId[]; rovers: RoverView[] }
   | { t: 'door'; piece: PlacedPiece; y: number; open: boolean }
   | ({ t: 'brush'; yours: boolean } & Stroke)
   | { t: 'states'; pieces: PieceStatus[] }
@@ -138,6 +146,12 @@ function text(v: unknown, path: string, max: number): string {
   // eslint-disable-next-line no-control-regex
   if (typeof v !== 'string' || v.length === 0 || v.length > max || /[\u0000-\u001f]/.test(v)) bad(path, `1..${max} printable characters`);
   return v;
+}
+
+function network(v: unknown, path: string): NetworkSummary {
+  const o = record(v, path);
+  const n = (k: string) => num(o[k], `${path}.${k}`, 1e9);
+  return { supply: n('supply'), demand: n('demand'), served: n('served'), stored: n('stored'), capacity: n('capacity') };
 }
 
 /** A station state checked like a save's, for the piece kind it belongs to. */
@@ -275,7 +289,10 @@ export function parseHostMessage(raw: string): HostMessage {
         }),
         rovers: list(o.rovers, 'rovers').map((v, i) => {
           const r = record(v, `rovers[${i}]`);
-          return { x: num(r.x, `rovers[${i}].x`), z: num(r.z, `rovers[${i}].z`), heading: num(r.heading, `rovers[${i}].heading`, 1e4) };
+          return {
+            x: num(r.x, `rovers[${i}].x`), z: num(r.z, `rovers[${i}].z`), heading: num(r.heading, `rovers[${i}].heading`, 1e4),
+            driver: r.driver === -1 ? -1 : int(r.driver, `rovers[${i}].driver`, MAX_PLAYERS),
+          };
         }),
       };
     case 'door':
@@ -290,7 +307,10 @@ export function parseHostMessage(raw: string): HostMessage {
         pieces: list(o.pieces, 'pieces').map((v, i) => {
           const r = record(v, `pieces[${i}]`);
           const p = piece(r.piece, `pieces[${i}].piece`);
-          return { piece: p, y: num(r.y, `pieces[${i}].y`), state: state(r.state, `pieces[${i}].state`, p), powered: bool(r.powered, `pieces[${i}].powered`) };
+          return {
+            piece: p, y: num(r.y, `pieces[${i}].y`), state: state(r.state, `pieces[${i}].state`, p), powered: bool(r.powered, `pieces[${i}].powered`),
+            network: r.network === null ? null : network(r.network, `pieces[${i}].network`),
+          };
         }),
       };
     case 'built':

@@ -57,6 +57,8 @@ export class HostSession {
   /** What each piece's state and power looked like when last sent. */
   private sentStates = new Map<BuiltPiece, number>();
   private died: number[] = [];
+  /** Which guest last drove each rover, and when (ms). */
+  private readonly drivers = new Map<BuiltPiece, { guest: Guest; at: number }>();
   /** Set while handling a guest's request, so the change is reported to them as theirs. */
   private requester: Guest | null = null;
 
@@ -140,7 +142,7 @@ export class HostSession {
     };
     this.guests.set(id, guest);
     this.send(link, { t: 'welcome', id, world: JSON.stringify(g.saveData()), at: { x: at.x, y: at.y, z: at.z } });
-    this.send(link, { t: 'states', pieces: g.base.pieces.filter(hasStatus).map(statusOf) });
+    this.send(link, { t: 'states', pieces: g.base.pieces.filter(hasStatus).map((p) => statusOf(p, g)) });
     g.hud.message(`${msg.name} joined (${this.guests.size + 1} of ${MAX_PLAYERS}).`);
     return guest;
   }
@@ -218,7 +220,10 @@ export class HostSession {
         const p = g.base.rovers()[msg.rover];
         // Rovers move fast, so the reach is from where it was, not where the driver last said they stood.
         if (!p || p === g.riding || Math.hypot(msg.x - p.data.x, msg.z - p.data.z) > 8) return;
+        const driver = this.driverOf(p);
+        if (driver !== -1 && driver !== guest.id) return;
         g.base.moveRover(p, msg.x, msg.z, msg.heading);
+        this.drivers.set(p, { guest, at: performance.now() });
         return;
       }
       case 'state': {
@@ -265,13 +270,21 @@ export class HostSession {
     const next = new Map<BuiltPiece, number>();
     for (const p of this.g.base.pieces) {
       if (!hasStatus(p)) continue;
-      const s = statusOf(p);
-      const h = stateHash(s.state) ^ (s.powered ? 1 : 0);
+      const s = statusOf(p, this.g);
+      // Totals rounded, so a battery's charge creeping up doesn't resend the network every half second.
+      const h = stateHash({ state: s.state, powered: s.powered, network: s.network && Object.values(s.network).map(Math.round) });
       next.set(p, h);
       if (this.sentStates.get(p) !== h) changed.push(s);
     }
     this.sentStates = next;
     if (changed.length) this.broadcast({ t: 'states', pieces: changed });
+  }
+
+  /** Who is driving `p`: 0 for the host, a guest's id, or -1 (a guest counts for a second after their last word). */
+  driverOf(p: BuiltPiece): number {
+    if (this.g.riding === p) return 0;
+    const d = this.drivers.get(p);
+    return d && this.guests.get(d.guest.id) === d.guest && performance.now() - d.at < 1000 ? d.guest.id : -1;
   }
 
   /** The guests, for creatures to hunt. */
@@ -301,7 +314,7 @@ export class HostSession {
       this.send(guest.link, {
         t: 'snap', time: g.time, weather: g.weather.kind,
         players: everyone.filter((p) => p.id !== guest.id), creatures, died, apexes: g.bossesDefeated,
-        rovers: g.base.rovers().map((p) => ({ x: p.data.x, z: p.data.z, heading: p.obj.rotation.y })),
+        rovers: g.base.rovers().map((p) => ({ x: p.data.x, z: p.data.z, heading: p.obj.rotation.y, driver: this.driverOf(p) })),
       });
     }
   }
@@ -329,6 +342,8 @@ export class GuestSession {
   private poseTimer = 0;
   /** Each station's state as the host last told it, by fingerprint: a difference is this player's edit. */
   private readonly synced = new Map<BuiltPiece, number>();
+  /** Who drives each rover, as of the last snapshot. */
+  private readonly driverIds = new Map<BuiltPiece, number>();
   /** A refusal or lost connection, to show once the game notices. */
   ended: string | null = null;
 
@@ -364,7 +379,9 @@ export class GuestSession {
         g.enemies.mirror(msg.creatures, msg.died);
         g.base.rovers().forEach((p, i) => {
           const r = msg.rovers[i];
-          if (r && p !== g.riding) g.base.moveRover(p, r.x, r.z, r.heading);
+          if (!r) return;
+          this.driverIds.set(p, r.driver);
+          if (p !== g.riding) g.base.moveRover(p, r.x, r.z, r.heading);
         });
         if (msg.apexes.length !== g.bossesDefeated.length) {
           g.bossesDefeated = msg.apexes;
@@ -410,6 +427,7 @@ export class GuestSession {
           if (!p) continue;
           p.state = s.state ?? undefined;
           p.powered = s.powered;
+          g.base.showNetwork(p, s.network);
           this.synced.set(p, stateHash(p.state));
           g.base.refreshVisuals(p);
         }
@@ -449,6 +467,12 @@ export class GuestSession {
 
   chestOpened(site: number, room: number): void {
     this.send({ t: 'chest', site, room });
+  }
+
+  /** Who is driving `p` (a player id), or -1. */
+  driverOf(p: BuiltPiece): number {
+    if (this.g.riding === p) return this.id;
+    return this.driverIds.get(p) ?? -1;
   }
 
   requestDoor(p: BuiltPiece, open: boolean): void {
@@ -498,8 +522,8 @@ function hasStatus(p: BuiltPiece): boolean {
   return p.state !== undefined || PIECES[p.data.kind].power !== undefined;
 }
 
-function statusOf(p: BuiltPiece): PieceStatus {
-  return { piece: p.data, y: p.obj.position.y, state: p.state ?? null, powered: p.powered };
+function statusOf(p: BuiltPiece, g: Game): PieceStatus {
+  return { piece: p.data, y: p.obj.position.y, state: p.state ?? null, powered: p.powered, network: g.base.networkOf(p) };
 }
 
 /** Guest side, after the codes are traded: say hello and wait for the host's welcome (or refusal). */
