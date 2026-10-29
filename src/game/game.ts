@@ -229,6 +229,8 @@ export class Game {
   /** Camera starts behind the player, looking at the pod (camera behind on +z, clear of the hull). */
   camYaw = 0;
   camPitch = 0.35;
+  /** Share of the full camera distance free of terrain (0.2 … 1). */
+  private camReach = 1;
   readonly avatar: PilotParts;
   attackCd = 0;
   swing = 0;
@@ -992,11 +994,27 @@ export class Game {
       target.y + Math.sin(this.camPitch) * dist,
       target.z + Math.cos(this.camYaw) * cp * dist,
     );
+    // Low pitch rests the lens on the ground rather than pulling it in.
     cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
     // Underground, and on the station, the camera stays inside the rooms: pull it toward the player until it
     // clears walls and ceiling.
     const station = inStation(this.pos.x, this.pos.z);
-    if (this.world.siteAt(this.pos.x, this.pos.z) || station) {
+    const indoors = station || this.world.siteAt(this.pos.x, this.pos.z);
+    // A hill crest between you and the lens pulls the camera in front of it; it snaps in and eases back out.
+    let reach = 1;
+    for (let i = 1; i <= 16 && !indoors; i++) {
+      const t = i / 16;
+      const x = target.x + (cam.x - target.x) * t;
+      const z = target.z + (cam.z - target.z) * t;
+      if (target.y + (cam.y - target.y) * t < this.world.height(x, z) + 0.3) {
+        reach = Math.max(0.2, (i - 1) / 16);
+        break;
+      }
+    }
+    this.camReach = reach < this.camReach ? reach : this.camReach + (reach - this.camReach) * Math.min(1, this.frameDt * 3);
+    cam.sub(target).multiplyScalar(this.camReach).add(target);
+    cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 0.4);
+    if (indoors) {
       const free = (p: THREE.Vector3) => (station ? insideStation(p.x, p.z, 0.35) : !this.world.wallAt(p.x, p.z, 0.35));
       const step = new THREE.Vector3().subVectors(cam, target).divideScalar(20);
       const probe = target.clone();
