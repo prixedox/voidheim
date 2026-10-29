@@ -17,6 +17,8 @@ const SWING_COOLDOWN := 0.7
 const SWING_STAMINA := 6.0
 ## When in the swing the blow lands (seconds).
 const SWING_IMPACT := 0.3
+## How much a raised guard soaks per blow.
+const BLOCK_POWER := 12.0
 
 var rig := PilotRig.new()
 var vitals := Vitals.new()
@@ -28,6 +30,11 @@ var _swing_cooldown := 0.0
 
 ## A swing lands on something: the world decides what (set by Main).
 signal swung(from: Vector3, direction: Vector3)
+signal died
+
+## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
+var _guard_up := -1.0
+var dead := false
 var camera := Camera3D.new()
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
@@ -69,6 +76,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_try_swing()
+	elif event.is_action_pressed("block"):
+		_guard_up = 0.0
+	elif event.is_action_released("block"):
+		_guard_up = -1.0
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -82,7 +93,9 @@ func _physics_process(delta: float) -> void:
 	# Sprinting needs stamina; once spent, you walk until some comes back.
 	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
 	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT})
-	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
+	var speed := SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() else 1.0)
+	if dead:
+		input = Vector2.ZERO
 	# Movement is relative to where the camera looks.
 	var move := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw) * speed
 	velocity.x = move.x
@@ -108,8 +121,29 @@ func _physics_process(delta: float) -> void:
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
+## Whether the guard is up (held block).
+func blocking() -> bool:
+	return _guard_up >= 0.0 and not dead
+
+
+## A creature's strike reaches you: block, parry or take it. Returns the outcome.
+func receive_hit(raw: float) -> Combat.Outcome:
+	var result := Combat.incoming(raw, {
+		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW,
+		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": 0.0,
+	})
+	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
+	vitals.health = maxf(0.0, vitals.health - float(result.damage))
+	if float(result.damage) > 0.0:
+		rig.flinch()
+	if vitals.health <= 0.0 and not dead:
+		dead = true
+		died.emit()
+	return result.outcome
+
+
 func _try_swing() -> void:
-	if _swing_cooldown > 0.0:
+	if _swing_cooldown > 0.0 or blocking() or dead:
 		return
 	var spent := vitals.spend_stamina(SWING_STAMINA)
 	if spent == null:
@@ -154,6 +188,9 @@ func _hand_drill() -> Node3D:
 
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
+	if _guard_up >= 0.0:
+		_guard_up += delta
+	rig.blocking = blocking()
 	_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch

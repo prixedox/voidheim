@@ -20,6 +20,22 @@ var stations: Array[Station] = []
 const REACH := 3.2
 ## Kits are set down this far in front of you (metres).
 const PLACE_DISTANCE := 3.0
+## Creatures appear this far out (metres), and go when further than DESPAWN.
+const SPAWN_NEAR := 45.0
+const SPAWN_FAR := 75.0
+const DESPAWN := 120.0
+const SPAWN_EVERY := 3.0
+const MAX_CREATURES_DAY := 5
+const MAX_CREATURES_NIGHT := 9
+## A melee blow reaches this far and this wide (metres, cosine of the half-angle).
+const MELEE_RANGE := 2.7
+const MELEE_ARC := 0.45
+## Bare drills are poor weapons.
+const DRILL_AS_WEAPON := 0.5
+var creatures: Array[Creature] = []
+var caches: Array[Cache] = []
+var _spawn_timer := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -44,6 +60,9 @@ func _ready() -> void:
 	add_child(nodes)
 	nodes.broken.connect(_on_node_broken)
 	player.swung.connect(_on_swung)
+	player.died.connect(_on_player_died)
+	for c: Dictionary in save.caches:
+		_add_cache(Vector3(c.x, 0, c.z), c.items)
 	add_child(pod)
 	pod.position = Vector3(6, terrain_gen.height(6, -4), -4)
 	# The player waits, still, until the ground under the landing site has collision.
@@ -63,6 +82,8 @@ func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
 	player.breathable = pod.breathable_at(player.global_position)
 	nodes.update_focus(player.global_position)
+	_update_creatures(delta)
+	_collect_caches()
 	hud.show_vitals(player.vitals)
 	if player.process_mode == Node.PROCESS_MODE_DISABLED and terrain.has_collision_at(player.global_position.x, player.global_position.z):
 		player.process_mode = Node.PROCESS_MODE_INHERIT
@@ -89,6 +110,9 @@ func write_save() -> void:
 	save.oxygen = player.vitals.oxygen
 	save.inventory = player.inventory
 	save.mined = PackedStringArray(nodes.mined.keys())
+	save.caches = []
+	for c in caches:
+		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
 	save.stations = []
 	for st in stations:
 		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
@@ -142,8 +166,25 @@ func _noise_texture(seed_offset: int, frequency: float, colored: bool) -> NoiseT
 	return tex
 
 
-## A tool blow: whatever node lies along the aim, within reach of the body, takes it.
+## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
+## aim, within reach of the body.
 func _on_swung(from: Vector3, direction: Vector3) -> void:
+	var weapon := Gear.best(player.inventory, "weapon")
+	var drill_id := Gear.best(player.inventory, "drill")
+	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
+	var facing := Vector3(direction.x, 0, direction.z).normalized()
+	var landed := false
+	for c in creatures:
+		if c.state == Creature.State.DEAD:
+			continue
+		var to := c.global_position - player.global_position
+		to.y = 0.0
+		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
+			c.take_hit(damage)
+			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			landed = true
+	if landed:
+		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
@@ -224,6 +265,105 @@ func _add_station(kind: String, at: Vector3, yaw: float) -> void:
 	stations.append(st)
 
 
+func _night() -> bool:
+	var f := sky.day_fraction()
+	return f < 0.23 or f > 0.77
+
+
+func _update_creatures(delta: float) -> void:
+	for c: Creature in creatures.duplicate():
+		if not is_instance_valid(c):
+			creatures.erase(c)
+		elif c.global_position.distance_to(player.global_position) > DESPAWN:
+			creatures.erase(c)
+			c.queue_free()
+	_spawn_timer -= delta
+	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
+		return
+	_spawn_timer = SPAWN_EVERY
+	if creatures.size() >= (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY):
+		return
+	var angle := _rng.randf() * TAU
+	var r := _rng.randf_range(SPAWN_NEAR, SPAWN_FAR)
+	var at := player.global_position + Vector3(cos(angle), 0, sin(angle)) * r
+	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS:
+		return
+	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night())
+	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
+
+
+func spawn_creature(kind: String, at: Vector3) -> Creature:
+	var c := Creature.new(kind, terrain_gen, player)
+	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	add_child(c)
+	c.struck.connect(_on_creature_struck)
+	c.died.connect(_on_creature_died)
+	creatures.append(c)
+	return c
+
+
+func _on_creature_struck(c: Creature, damage: float) -> void:
+	if player.dead:
+		return
+	var outcome := player.receive_hit(damage)
+	match outcome:
+		Combat.Outcome.PARRIED:
+			c.stun(Combat.PARRY_STUN)
+			hud.message("Parried!")
+			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
+		Combat.Outcome.BLOCKED:
+			Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
+		Combat.Outcome.GUARD_BREAK:
+			hud.message("Guard broken!")
+
+
+func _on_creature_died(kind: String, at: Vector3) -> void:
+	var got := Creatures.roll_drops(kind, _rng)
+	var parts: PackedStringArray = ["%s slain" % Creatures.DEFS[kind].name]
+	for item: String in got:
+		player.inventory = Inventory.add(player.inventory, item, int(got[item]))
+		parts.append("+%d %s" % [got[item], Items.display_name(item)])
+	hud.message(", ".join(parts))
+
+
+## You fell: everything but your gear stays where you dropped, in a cache with a beacon; you wake at the
+## pod with full health and air.
+func _on_player_died() -> void:
+	var dropped := {}
+	var kept := {}
+	for id: String in player.inventory:
+		if Gear.is_gear(id):
+			kept[id] = player.inventory[id]
+		else:
+			dropped[id] = player.inventory[id]
+	if not dropped.is_empty():
+		_add_cache(player.global_position, dropped)
+	player.inventory = kept
+	hud.message("You fell. Your pack waits where you dropped.")
+	await get_tree().create_timer(2.5).timeout
+	var home := pod.global_position + Vector3(4, 0, 4)
+	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
+	player.velocity = Vector3.ZERO
+	player.vitals = Vitals.new()
+	player.dead = false
+
+
+func _add_cache(at: Vector3, items: Dictionary) -> void:
+	var c := Cache.new(items)
+	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	add_child(c)
+	caches.append(c)
+
+
+func _collect_caches() -> void:
+	for c: Cache in caches.duplicate():
+		if not player.dead and c.global_position.distance_to(player.global_position) < Cache.PICKUP_RADIUS:
+			player.inventory = Inventory.merge(player.inventory, c.items)
+			caches.erase(c)
+			c.queue_free()
+			hud.message("Recovered your pack.")
+
+
 ## Poses for the capture tool's named shots.
 func _pose_for_shot(shot: String) -> void:
 	match shot:
@@ -255,6 +395,15 @@ func _pose_for_shot(shot: String) -> void:
 			if shot == "crafting" and not craft.visible:
 				craft.toggle()
 				_refresh_craft()
+		"creatures":
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.0
+			player.view_pitch = -0.2
+			if creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-2.5, 0, -5)], ["stalker", Vector3(2, 0, -7)], ["night_crawler", Vector3(0, 0, -9)]]:
+					var c := spawn_creature(spec[0], player.global_position + spec[1])
+					c.rotation.y = PI
+					c.process_mode = Node.PROCESS_MODE_DISABLED
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

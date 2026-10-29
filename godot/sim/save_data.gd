@@ -19,6 +19,8 @@ var inventory := {}
 var mined := PackedStringArray()
 ## Placed stations: [{kind, x, z, yaw}]
 var stations: Array[Dictionary] = []
+## Packs left where you fell: [{x, z, items}]
+var caches: Array[Dictionary] = []
 
 
 func to_json() -> String:
@@ -32,6 +34,7 @@ func to_json() -> String:
 		"inventory": inventory,
 		"mined": mined,
 		"stations": stations,
+		"caches": caches,
 	}, "\t")
 
 
@@ -47,7 +50,7 @@ static func parse(text: String) -> Dictionary:
 	# Version 1 (8.0.0-a) had only the world, the player's place and the time: fill in a fresh start.
 	if d.get("version") == 1.0:
 		d = d.duplicate()
-		d.merge({"vitals": [100.0, 100.0, 100.0], "inventory": {"hand_drill": 1.0}, "mined": [], "stations": []})
+		d.merge({"vitals": [100.0, 100.0, 100.0], "inventory": {"hand_drill": 1.0}, "mined": [], "stations": [], "caches": []})
 		d.version = float(VERSION)
 	if d.get("version") != float(VERSION):
 		return {"data": null, "error": "save version %s is not %d" % [d.get("version"), VERSION]}
@@ -78,16 +81,10 @@ static func parse(text: String) -> Dictionary:
 	s.health = float(va[0])
 	s.stamina = float(va[1])
 	s.oxygen = float(va[2])
-	var inv: Variant = d.get("inventory")
-	if typeof(inv) != TYPE_DICTIONARY:
-		return {"data": null, "error": "save inventory must be an object, got %s" % [inv]}
-	for id: Variant in (inv as Dictionary):
-		var n: Variant = (inv as Dictionary)[id]
-		if typeof(id) != TYPE_STRING or not Items.exists(str(id)):
-			return {"data": null, "error": "save inventory holds an unknown item %s" % [id]}
-		if typeof(n) != TYPE_FLOAT or float(n) != floorf(float(n)) or float(n) < 1.0:
-			return {"data": null, "error": "save inventory count of %s must be a whole number above 0, got %s" % [id, n]}
-		s.inventory[str(id)] = int(n)
+	var inv_result := _items(d.get("inventory"), "inventory")
+	if inv_result.error != "":
+		return {"data": null, "error": inv_result.error}
+	s.inventory = inv_result.items
 	var m: Variant = d.get("mined")
 	if typeof(m) != TYPE_ARRAY or (m as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING):
 		return {"data": null, "error": "save mined must be a list of node ids, got %s" % [m]}
@@ -105,4 +102,29 @@ static func parse(text: String) -> Dictionary:
 			if typeof(sd.get(key)) != TYPE_FLOAT or not is_finite(float(sd.get(key))):
 				return {"data": null, "error": "save station %s must be a finite number, got %s" % [key, sd.get(key)]}
 		s.stations.append({"kind": str(sd.kind), "x": float(sd.x), "z": float(sd.z), "yaw": float(sd.yaw)})
+	var cs: Variant = d.get("caches", [])
+	if typeof(cs) != TYPE_ARRAY:
+		return {"data": null, "error": "save caches must be a list, got %s" % [cs]}
+	for c: Variant in (cs as Array):
+		if typeof(c) != TYPE_DICTIONARY or typeof((c as Dictionary).get("x")) != TYPE_FLOAT or typeof((c as Dictionary).get("z")) != TYPE_FLOAT:
+			return {"data": null, "error": "save cache must have numbers x and z, got %s" % [c]}
+		var held := _items((c as Dictionary).get("items"), "cache")
+		if held.error != "":
+			return {"data": null, "error": held.error}
+		s.caches.append({"x": float(c.x), "z": float(c.z), "items": held.items})
 	return {"data": s, "error": ""}
+
+
+## A {item id: count} object from a save, checked: known items, whole counts above zero.
+static func _items(raw: Variant, what: String) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {"items": {}, "error": "save %s must be an object, got %s" % [what, raw]}
+	var out := {}
+	for id: Variant in (raw as Dictionary):
+		var n: Variant = (raw as Dictionary)[id]
+		if typeof(id) != TYPE_STRING or not Items.exists(str(id)):
+			return {"items": {}, "error": "save %s holds an unknown item %s" % [what, id]}
+		if typeof(n) != TYPE_FLOAT or float(n) != floorf(float(n)) or float(n) < 1.0:
+			return {"items": {}, "error": "save %s count of %s must be a whole number above 0, got %s" % [what, id, n]}
+		out[str(id)] = int(n)
+	return {"items": out, "error": ""}

@@ -18,6 +18,9 @@ var speed := 1.0
 var airborne := false
 ## The rig's turning rate, eased (radians per second); the body leans into turns.
 var turning := 0.0
+## Guard raised: forearms up across the chest.
+var blocking := false
+var _guard := 0.0
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
 
@@ -29,6 +32,13 @@ var _air := 0.0
 ## The one-shot swing in progress: 0 … 1 through it, or -1 when none.
 var _swing := -1.0
 const SWING_SECONDS := 0.55
+
+
+## Knocked back by a blow: a quick flinch of the torso and head.
+func flinch() -> void:
+	var tween := create_tween()
+	tween.tween_property(_j["Torso"] as Node3D, "rotation:x", -0.35, 0.06)
+	tween.tween_property(_j["Torso"] as Node3D, "rotation:x", 0.0, 0.25)
 
 
 ## Swing the held tool: wind up over the shoulder, then cut down and across.
@@ -98,6 +108,13 @@ func _process(delta: float) -> void:
 	_air += ((1.0 if airborne else 0.0) - _air) * minf(1.0, delta * 10.0)
 	_phase = fmod(_phase + delta * (0.85 + 0.75 * _gait) * maxf(0.6, speed), 1.0)
 	_pose()
+	_guard += ((1.0 if blocking else 0.0) - _guard) * minf(1.0, delta * 14.0)
+	if _guard > 0.01:
+		_blend("ShoulderR", Vector3(-1.3, -0.5, -0.3), _guard)
+		_blend("ElbowR", Vector3(-1.4, 0, 0), _guard)
+		_blend("ShoulderL", Vector3(-1.2, 0.6, 0.3), _guard)
+		_blend("ElbowL", Vector3(-1.5, 0, 0), _guard)
+		_blend("Torso", Vector3(0.15, 0, 0), _guard)
 	if _swing >= 0.0:
 		_swing += delta / SWING_SECONDS
 		if _swing >= 1.0:
