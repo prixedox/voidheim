@@ -1,7 +1,7 @@
 {
   "name": "outhold",
   "private": true,
-  "version": "7.0.0-a",
+  "version": "7.0.0-b",
   "type": "module",
   "description": "Outhold — a survival game on an alien moon.",
   "scripts": {

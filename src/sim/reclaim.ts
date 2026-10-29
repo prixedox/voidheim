@@ -2,7 +2,6 @@
 // around it a little more each day, and loses it again without power. The crash pod always holds a patch.
 // Held ground has no wild spawns and thinner danger; how far you stand from it is the wildness that sets
 // how strong creatures are. Pure.
-import { WORLD_RADIUS } from './terrain';
 
 export interface ReclaimerState {
   kind: 'reclaimer';
@@ -48,13 +47,14 @@ export function wildness(areas: HeldArea[], x: number, z: number): number {
   return Math.min(1, Math.max(0, gap / WILD_DISTANCE));
 }
 
-/** Share of the moon (inside the void storm) that is held, sampled on a 10 m grid. */
-export function heldShare(areas: HeldArea[]): number {
+/** Share of the moon (inside the void storm, `radius` metres) that is held, sampled on a grid of about 84². */
+export function heldShare(areas: HeldArea[], radius: number): number {
   let total = 0;
   let held = 0;
-  for (let x = -WORLD_RADIUS; x <= WORLD_RADIUS; x += 10) {
-    for (let z = -WORLD_RADIUS; z <= WORLD_RADIUS; z += 10) {
-      if (Math.hypot(x, z) > WORLD_RADIUS) continue;
+  const step = radius / 42;
+  for (let x = -radius; x <= radius; x += step) {
+    for (let z = -radius; z <= radius; z += step) {
+      if (Math.hypot(x, z) > radius) continue;
       total++;
       if (isHeld(areas, x, z)) held++;
     }

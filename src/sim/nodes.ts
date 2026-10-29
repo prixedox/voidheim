@@ -1,6 +1,6 @@
 // Harvestable resource nodes and pickables: what they drop, what tool they need, where they grow. Pure.
 import type { Item } from './items';
-import { biomeAt, inAcid, terrainHeight, WORLD_RADIUS, type Biome } from './terrain';
+import { biomeAt, inAcid, terrainHeight, worldRadius, type Biome } from './terrain';
 import { mulberry32 } from './rng';
 
 export type NodeKind =
@@ -87,12 +87,13 @@ function pick(mix: [NodeKind, number][], roll: number): NodeKind {
 export function generateNodes(seed: number, blocked: (x: number, z: number) => boolean): NodeSpawn[] {
   const rand = mulberry32(seed * 7919 + 1);
   const maxDensity = Math.max(...Object.values(BIOME_NODES).map((b) => b.density));
-  const area = Math.PI * WORLD_RADIUS * WORLD_RADIUS;
+  const radius = worldRadius(seed);
+  const area = Math.PI * radius * radius;
   const candidates = Math.round(area * maxDensity);
   const out: NodeSpawn[] = [];
   for (let i = 0; i < candidates; i++) {
     const a = rand() * Math.PI * 2;
-    const r = Math.sqrt(rand()) * (WORLD_RADIUS - 4);
+    const r = Math.sqrt(rand()) * (radius - 4);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const keep = rand();

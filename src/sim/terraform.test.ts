@@ -3,7 +3,7 @@ import {
   applyBrush, blocksClimb, BRUSH_RADIUS, CHUNK_CELLS, CHUNKS, decodeEdits, deltaAt, EDIT_STEP, editedChunks, encodeEdits,
   isEdited, isPaved, MAX_DELTA, NO_EDITS, type BrushInput, type TerrainEdits,
 } from './terraform';
-import { WORLD_HALF } from './terrain';
+import { GRID_HALF } from './terrain';
 
 const flat = (mode: BrushInput['mode'], x = 10, z = 10, target = 0): BrushInput => ({ mode, x, z, target, base: () => 0, blocked: () => false });
 const repeat = (e: TerrainEdits, n: number, input: BrushInput) => {
@@ -52,7 +52,7 @@ describe('terraform', () => {
   });
 
   it('reports touched chunks, including the neighbour across a border', () => {
-    const borderX = -WORLD_HALF + CHUNK_CELLS * EDIT_STEP * 5;
+    const borderX = -GRID_HALF + CHUNK_CELLS * EDIT_STEP * 5;
     const r = applyBrush(NO_EDITS, flat('dig', borderX, 0));
     const cols = new Set(r.chunks.map((c) => c % CHUNKS));
     expect(cols).toEqual(new Set([4, 5]));

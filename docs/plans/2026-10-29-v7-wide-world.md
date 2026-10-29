@@ -11,13 +11,13 @@ loading.
 
 ## Steps
 
-1. **Streamed terrain** (done in 7.0.0-a).** Square tiles around you, built in a Web Worker from the pure terrain functions,
+1. **Streamed terrain** (done, 7.0.0-a). Square tiles around you, built in a Web Worker from the pure terrain functions,
    finer near you and coarser far away (four levels), with skirts to hide the seams between levels and
    normals from the height field so tiles meet without lighting seams. Terrain edits rebuild their tiles.
    Same world, same look; it's the foundation for the rest.
-2. **A world size per save.** Saves record their size; existing worlds keep theirs, so no save breaks.
+2. **A world size per save** (done, 7.0.0-b). Saves record their size; existing worlds keep theirs, so no save breaks.
    Generation (regions, resources, sites, exploration, edits, the map) reads the size of the world loaded.
-3. **New worlds at about 1.6 km radius** (14× the area): regions, resources and sites spread to fill it,
+3. **New worlds at about 1.6 km radius** (done, 7.0.0-b) (14× the area): regions, resources and sites spread to fill it,
    with farther, harder land toward the edge. The dungeon pockets (x ≥ 3000) and the station stay where
    they are.
 4. **A map that zooms and pans** for the larger world, and fast travel that stays earned (teleport pads).
@@ -28,3 +28,14 @@ loading.
 7. **Animation:** what playing it shows next.
 
 Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `scripts/perf.mjs`).
+
+## Notes
+
+- **7.0.0-b.** A world's size comes from its seed: seeds from 2 000 000 000 up are wide (1.6 km), every
+  older seed stays classic (420 m) with the same land as before. The edit, explore and tile grids now span
+  ±1.7 km; v9 saves' edits and explored map move onto them when loaded (save v10, explored packed eight
+  cells a byte). New worlds from the menu are wide, and the list says which kind each is. A wide world has
+  about 61 000 resource nodes and 314 sites (seven times a classic world's, three salvagers, relays still
+  two per Apex); lairs spread with the world. It loads in 6 to 9 s here, against about 5 s for a classic
+  one: every site is built at load, which is the next thing to make lazy. The map shows the whole wide
+  world, so explored ground is a speck on it until the map zooms (step 4).

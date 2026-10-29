@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from './merge';
 import {
-  biomeAt, inAcid, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome,
+  biomeAt, GRID_HALF, inAcid, terrainHeight, worldRadius, type Biome,
 } from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
@@ -107,6 +107,8 @@ const ROCK_TINT: Record<Biome, number> = {
 
 export class World {
   readonly scene = new THREE.Scene();
+  /** Where the void storm begins: 420 m for classic worlds, 1600 m for wide ones. */
+  readonly radius: number;
   readonly nodes: ResourceNode[] = [];
   readonly lairs: Record<BossId, { x: number; z: number }>;
   readonly pois: PoiRuntime[] = [];
@@ -170,6 +172,7 @@ export class World {
   private readonly terrain: TerrainField;
 
   constructor(readonly seed: number) {
+    this.radius = worldRadius(seed);
     this.lairs = Object.fromEntries(BOSS_IDS.map((b) => [b, lairPosition(seed, b)])) as Record<BossId, { x: number; z: number }>;
     this.fog = new THREE.Fog(0xb8c4d6, 60, 340);
     this.scene.fog = this.fog;
@@ -210,7 +213,7 @@ export class World {
     this.heavens = new Heavens(seed);
     this.scene.add(this.heavens.root);
     this.terrainMaterial = terrainMaterial();
-    this.terrain = new TerrainField(this.scene, seed, this.terrainMaterial, this.edits);
+    this.terrain = new TerrainField(this.scene, seed, this.terrainMaterial, this.edits, this.radius);
     this.scene.add(this.makeVoidWall());
     const pod = makeCrashPod();
     mergeStatic(pod);
@@ -606,10 +609,14 @@ export class World {
 
     const counts = new Map<NodeKind, number>();
     for (const sp of spawns) counts.set(sp.kind, (counts.get(sp.kind) ?? 0) + 1);
+    // Only what's within the view distance is ever drawn: room for that (three times the world's average
+    // share, as resources cluster), not for every node in a wide world.
+    const share = Math.min(1, ((MAX_VIEW_DISTANCE / this.radius) ** 2) * 3);
     for (const [kind, count] of counts) {
       const parts = nodeParts(kind);
+      const room = Math.min(count, Math.ceil(count * share) + 64);
       const layer = (near: boolean) => parts.map((pt) => {
-        const m = new THREE.InstancedMesh(near ? pt.geometry : pt.farGeometry ?? pt.geometry, pt.material, count);
+        const m = new THREE.InstancedMesh(near ? pt.geometry : pt.farGeometry ?? pt.geometry, pt.material, room);
         m.count = 0;
         m.castShadow = near;
         m.receiveShadow = true;
@@ -671,6 +678,11 @@ export class World {
           if (d > r) continue;
           const layers = this.nodeLayers.get(n.kind) as NodeLayers;
           n.meshes = d < NODE_SHADOW_REACH ? layers.near : layers.far;
+          // A cluster denser than the room allows: the furthest of it waits for the next cull.
+          if (n.meshes[0].count >= n.meshes[0].instanceMatrix.count) {
+            n.meshes = [];
+            continue;
+          }
           n.index = n.meshes[0].count;
           n.meshes.forEach((m, i) => {
             m.count++;
@@ -944,8 +956,8 @@ export class World {
     this.edits = edits;
     const span = CHUNK_CELLS * EDIT_STEP;
     for (const c of chunks) {
-      const x0 = -WORLD_HALF + (c % CHUNKS) * span;
-      const z0 = -WORLD_HALF + Math.floor(c / CHUNKS) * span;
+      const x0 = -GRID_HALF + (c % CHUNKS) * span;
+      const z0 = -GRID_HALF + Math.floor(c / CHUNKS) * span;
       this.terrain.setEdits(edits, { x0, z0, x1: x0 + span, z1: z0 + span });
       for (const node of this.nodesNear(x0 + span / 2, z0 + span / 2, span)) {
         node.y = this.height(node.x, node.z);
@@ -956,7 +968,7 @@ export class World {
 
   private makeVoidWall(): THREE.Mesh {
     const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(WORLD_RADIUS + 6, WORLD_RADIUS + 6, 260, 96, 1, true),
+      new THREE.CylinderGeometry(this.radius + 6, this.radius + 6, 260, Math.round(96 * (this.radius / 420)), 1, true),
       // Fades out upward so the storm wall never draws a hard line across the sky.
       new THREE.MeshBasicMaterial({ color: P.magenta, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false, alphaMap: fadeUp() }),
     );
@@ -968,6 +980,8 @@ export class World {
 const WHITE = new THREE.Color(1, 1, 1);
 /** Share of weather fog that held ground clears away. */
 const HELD_FOG_CUT = 0.6;
+/** The longest view distance any preset uses (see quality.ts). */
+const MAX_VIEW_DISTANCE = 320;
 /** Nodes this close to the focus cast shadows; the sun's shadow map covers about ±45 m around it. */
 const NODE_SHADOW_REACH = 60;
 /** How far the focus moves before the drawn nodes are chosen again (metres). */

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { biomeAt, terrainHeight, WORLD_HALF } from './terrain';
+import { biomeAt, terrainHeight } from './terrain';
+
+/** Seed 42 is a classic world: 420 m out, its old grid 460 m. */
+const WORLD_HALF = 460;
 import { lairPosition } from './bosses';
 import { add, canAfford, inventoryWeight, pay, refund } from './items';
 import { calmInput, newVitals, spendStamina, stepVitals } from './vitals';

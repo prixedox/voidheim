@@ -1,11 +1,12 @@
 // Terrain modification: dig, raise, level and pave on a grid three times finer than the terrain mesh. Pure.
-import { TERRAIN_SEGMENTS, WORLD_HALF } from './terrain';
+import { GRID_HALF } from './terrain';
 
 /** Edit cells per terrain mesh quad, per side. */
 export const EDIT_SUB = 3;
-/** Edit cells per side of the world. */
-export const EDIT_CELLS = TERRAIN_SEGMENTS * EDIT_SUB;
-export const EDIT_STEP = (WORLD_HALF * 2) / EDIT_CELLS;
+/** Edit grid spacing: a third of the first terrain mesh's 920/288 m quads, kept so saved edits still fit. */
+export const EDIT_STEP = 920 / 864;
+/** Edit cells per side of the grid. */
+export const EDIT_CELLS = Math.round((GRID_HALF * 2) / EDIT_STEP);
 /** Edit cells per side of a render chunk: 8 mesh quads, so chunk borders lie on mesh grid lines. */
 export const CHUNK_CELLS = 8 * EDIT_SUB;
 export const CHUNKS = EDIT_CELLS / CHUNK_CELLS;
@@ -32,7 +33,7 @@ export const NO_EDITS: TerrainEdits = { delta: new Map(), paved: new Set() };
 
 const ROW = EDIT_CELLS + 1;
 export const vertexKey = (ix: number, iz: number) => iz * ROW + ix;
-const gridCoord = (ix: number) => -WORLD_HALF + ix * EDIT_STEP;
+const gridCoord = (ix: number) => -GRID_HALF + ix * EDIT_STEP;
 
 function vertexDelta(e: TerrainEdits, ix: number, iz: number): number {
   return e.delta.get(vertexKey(ix, iz)) ?? 0;
@@ -41,8 +42,8 @@ function vertexDelta(e: TerrainEdits, ix: number, iz: number): number {
 /** Bilinear delta at a world point; zero off the grid. */
 export function deltaAt(e: TerrainEdits, x: number, z: number): number {
   if (e.delta.size === 0) return 0;
-  const gx = (x + WORLD_HALF) / EDIT_STEP;
-  const gz = (z + WORLD_HALF) / EDIT_STEP;
+  const gx = (x + GRID_HALF) / EDIT_STEP;
+  const gz = (z + GRID_HALF) / EDIT_STEP;
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
   if (ix < 0 || iz < 0 || ix >= EDIT_CELLS || iz >= EDIT_CELLS) return 0;
@@ -56,14 +57,14 @@ export function deltaAt(e: TerrainEdits, x: number, z: number): number {
 /** True if any of the four grid vertices around the point carries an edit. */
 export function isEdited(e: TerrainEdits, x: number, z: number): boolean {
   if (e.delta.size === 0) return false;
-  const ix = Math.floor((x + WORLD_HALF) / EDIT_STEP);
-  const iz = Math.floor((z + WORLD_HALF) / EDIT_STEP);
+  const ix = Math.floor((x + GRID_HALF) / EDIT_STEP);
+  const iz = Math.floor((z + GRID_HALF) / EDIT_STEP);
   if (ix < 0 || iz < 0 || ix >= EDIT_CELLS || iz >= EDIT_CELLS) return false;
   return [0, 1].some((dx) => [0, 1].some((dz) => e.delta.has(vertexKey(ix + dx, iz + dz))));
 }
 
 export function isPaved(e: TerrainEdits, x: number, z: number): boolean {
-  return e.paved.has(vertexKey(Math.round((x + WORLD_HALF) / EDIT_STEP), Math.round((z + WORLD_HALF) / EDIT_STEP)));
+  return e.paved.has(vertexKey(Math.round((x + GRID_HALF) / EDIT_STEP), Math.round((z + GRID_HALF) / EDIT_STEP)));
 }
 
 export interface BrushInput {
@@ -106,8 +107,8 @@ export function applyBrush(e: TerrainEdits, input: BrushInput): BrushResult {
   const chunks = new Set<number>();
   let changed = 0;
   const r = Math.ceil(BRUSH_RADIUS / EDIT_STEP);
-  const cx = Math.round((input.x + WORLD_HALF) / EDIT_STEP);
-  const cz = Math.round((input.z + WORLD_HALF) / EDIT_STEP);
+  const cx = Math.round((input.x + GRID_HALF) / EDIT_STEP);
+  const cz = Math.round((input.z + GRID_HALF) / EDIT_STEP);
   for (let iz = cz - r; iz <= cz + r; iz++) {
     for (let ix = cx - r; ix <= cx + r; ix++) {
       if (ix < 0 || iz < 0 || ix > EDIT_CELLS || iz > EDIT_CELLS) continue;
@@ -172,4 +173,21 @@ export function decodeEdits(s: SavedEdits): TerrainEdits {
   }
   for (const k of s.p) if (!valid(k)) throw new Error(`Terrain edits: bad paved key ${k}`);
   return { delta, paved: new Set(s.p) };
+}
+
+/** Edit cells per side of the grid classic saves (v9 and before) were keyed on, from 460 m out. */
+const CLASSIC_CELLS = 864;
+/** How many cells further out the grid now starts. */
+const CLASSIC_SHIFT = (EDIT_CELLS - CLASSIC_CELLS) / 2;
+
+/** A v9 save's edits, keyed on the classic grid, moved onto today's grid (same ground, new keys). */
+export function shiftClassicEdits(s: SavedEdits): SavedEdits {
+  const move = (k: number) => {
+    const ix = k % (CLASSIC_CELLS + 1);
+    const iz = Math.floor(k / (CLASSIC_CELLS + 1));
+    return vertexKey(ix + CLASSIC_SHIFT, iz + CLASSIC_SHIFT);
+  };
+  const d: number[] = [];
+  for (let i = 0; i < s.d.length; i += 2) d.push(move(s.d[i]), s.d[i + 1]);
+  return { d, p: s.p.map(move) };
 }

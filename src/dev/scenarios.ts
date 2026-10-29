@@ -4,6 +4,7 @@
 import { newSave } from '../game/game';
 import { JUMP_DRIVE_REPAIR } from '../game/orbit';
 import { DAY_LENGTH } from '../game/world';
+import { wideSeed } from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { eventFor } from '../sim/events';
 import { newGear } from '../sim/gear';
@@ -110,6 +111,8 @@ export const SCENARIOS = {
     }
     return { ...s, time: DAY_LENGTH * 1.5, player: { x: 10, y: null, z: -3 }, pieces };
   },
+  /** A fresh wide world (v7) on the scenario seed. */
+  wide: (): SaveData => newSave(wideSeed(SEED)),
   /** Every Holder log found, the jump drive researched and its parts carried. */
   ending: (): SaveData => {
     const s = base(merge(JUMP_DRIVE_REPAIR, { fuel_cell: 5 }));

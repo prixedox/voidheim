@@ -6,12 +6,28 @@
 // any mountain above FROST_LINE outside the plains.
 import { mulberry32 } from './rng';
 
-/** Half the side of the square the terrain mesh and map cover. */
-export const WORLD_HALF = 460;
-/** Quads per side of the base terrain mesh; terrain edits align to this grid. */
-export const TERRAIN_SEGMENTS = 288;
-/** Beyond this radius the void storm tears at you and pushes you back. */
-export const WORLD_RADIUS = 420;
+/** Beyond a world's radius the void storm tears at you and pushes you back. Classic worlds are 420 m. */
+export const CLASSIC_RADIUS = 420;
+/** Wide worlds (v7 on): 14 times the area. */
+export const WIDE_RADIUS = 1600;
+/** Seeds from here up make wide worlds; every seed below is a classic world, exactly as it always was. */
+export const WIDE_SEEDS = 2_000_000_000;
+
+export function worldRadius(seed: number): number {
+  return seed >= WIDE_SEEDS ? WIDE_RADIUS : CLASSIC_RADIUS;
+}
+
+/** The wide world for a seed number (any whole number). */
+export function wideSeed(n: number): number {
+  return WIDE_SEEDS + (Math.abs(Math.floor(n)) % 1_000_000_007);
+}
+
+/**
+ * Half the side of the square every grid covers (terrain edits, the map's fog, terrain tiles): wide enough for
+ * wide worlds. Classic worlds' grids began 460 m out; this one begins a whole number of edit cells further
+ * (1164 of 920/864 m), so old edits move onto it exactly.
+ */
+export const GRID_HALF = 460 + 1164 * (920 / 864);
 export const FROST_LINE = 24;
 /** Surface of the marsh's acid pools. */
 export const ACID_LEVEL = -1.2;
@@ -81,9 +97,14 @@ export const REGION_CELL = 105;
 export const START_PLAINS = 125;
 /** Width of the blend between two regions, in metres past the border. */
 const REGION_BLEND = 18;
-const GRID = Math.ceil(WORLD_HALF / REGION_CELL) + 1;
+
 
 export interface RegionSite { x: number; z: number; biome: RegionBiome }
+
+/** Region sites per side out from the centre, to a little past the world's edge (classic worlds: 460 m). */
+function regionGrid(seed: number): number {
+  return Math.ceil((worldRadius(seed) + 40) / REGION_CELL) + 1;
+}
 
 const siteCache = new Map<number, RegionSite[][]>();
 
@@ -96,6 +117,8 @@ export function regionSites(seed: number): RegionSite[][] {
   const cached = siteCache.get(seed);
   if (cached) return cached;
   const rand = mulberry32(seed * 2654435761 + 17);
+  const radius = worldRadius(seed);
+  const GRID = regionGrid(seed);
   const grid: RegionSite[][] = [];
   const scored: { site: RegionSite; score: number }[] = [];
   for (let i = -GRID; i <= GRID; i++) {
@@ -104,11 +127,11 @@ export function regionSites(seed: number): RegionSite[][] {
       const x = (i + (rand() - 0.5) * 0.8) * REGION_CELL;
       const z = (j + (rand() - 0.5) * 0.8) * REGION_CELL;
       const d = Math.hypot(x, z);
-      const score = (d / WORLD_RADIUS) * 3.4 + (rand() - 0.5) * 1.8;
+      const score = (d / radius) * 3.4 + (rand() - 0.5) * 1.8;
       const biome: RegionBiome = d < START_PLAINS ? 'plains' : score < 1.3 ? 'plains' : score < 2.1 ? 'forest' : score < 2.8 ? 'marsh' : 'wastes';
       const site = { x, z, biome };
       col.push(site);
-      if (d >= START_PLAINS && d < WORLD_RADIUS) scored.push({ site, score });
+      if (d >= START_PLAINS && d < radius) scored.push({ site, score });
     }
     grid.push(col);
   }
@@ -136,8 +159,9 @@ function regionDistances(seed: number, x: number, z: number): Record<RegionBiome
   const wx = x + fbm(x / 90, z / 90, seed + 601, 2) * 26;
   const wz = z + fbm(x / 90, z / 90, seed + 602, 2) * 26;
   const grid = regionSites(seed);
-  const ci = Math.round(wx / REGION_CELL) + GRID;
-  const cj = Math.round(wz / REGION_CELL) + GRID;
+  const half = (grid.length - 1) / 2;
+  const ci = Math.round(wx / REGION_CELL) + half;
+  const cj = Math.round(wz / REGION_CELL) + half;
   const out: Record<RegionBiome, number> = { plains: Infinity, forest: Infinity, marsh: Infinity, wastes: Infinity };
   // Jitter keeps every site within 0.4 cells of its grid point, so the 3×3 cells around a spot hold its nearest sites.
   for (let i = Math.max(0, ci - 1); i <= Math.min(grid.length - 1, ci + 1); i++) {
@@ -194,7 +218,7 @@ export function terrainHeight(seed: number, x: number, z: number): number {
 
 export function biomeAt(seed: number, x: number, z: number, height = terrainHeight(seed, x, z)): Biome {
   const r = Math.hypot(x, z);
-  if (r > WORLD_RADIUS) return 'edge';
+  if (r > worldRadius(seed)) return 'edge';
   const region = regionAt(seed, x, z);
   if (region === 'plains') return 'plains';
   if (height > FROST_LINE) return 'frost';

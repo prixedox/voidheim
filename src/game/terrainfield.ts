@@ -4,7 +4,7 @@
 // so the ground never has holes. Skirts hang from every tile's rim to hide the steps between levels.
 import * as THREE from 'three';
 import { deltaAt, EDIT_STEP, vertexKey, type TerrainEdits } from '../sim/terraform';
-import { WORLD_HALF } from '../sim/terrain';
+import { GRID_HALF } from '../sim/terrain';
 import { sampleTile, type TileSample } from './terrainsample';
 
 /** Cells per tile side. */
@@ -13,12 +13,14 @@ const N = CELLS + 1;
 /** The finest tiles put a vertex on every edit-grid point. */
 const LEAF_SIZE = CELLS * EDIT_STEP;
 /** Depth of the finest tiles below the root, the smallest whole tree that spans the world. */
-const MAX_DEPTH = Math.ceil(Math.log2((WORLD_HALF * 2) / LEAF_SIZE));
+const MAX_DEPTH = Math.ceil(Math.log2((GRID_HALF * 2) / LEAF_SIZE));
 const ROOT_SIZE = LEAF_SIZE * 2 ** MAX_DEPTH;
 /** A tile splits while you're within this many of its widths of its centre. */
 const SPLIT = 1.25;
 /** Tiles at once in the workers. */
 const IN_FLIGHT = 4;
+/** Ground drawn past the world's edge, under the void wall (metres). */
+const EDGE_MARGIN = 80;
 /** Seconds a tile can go unseen before it's freed. */
 const KEEP = 30;
 
@@ -71,6 +73,8 @@ export class TerrainField {
     private readonly seed: number,
     private readonly material: THREE.Material,
     edits: TerrainEdits,
+    /** The world's radius: ground further out than this (and a margin) isn't drawn. */
+    private readonly radius: number,
   ) {
     this.edits = edits;
     for (let i = 0; i < 2; i++) {
@@ -86,10 +90,10 @@ export class TerrainField {
     this.build(root, sampleTile({ seed, ...this.place(root) }));
   }
 
-  /** Corner and spacing of a tile; the root's corner is the world's (-WORLD_HALF, -WORLD_HALF). */
+  /** Corner and spacing of a tile; the root's corner is the grid's (-GRID_HALF, -GRID_HALF). */
   private place(t: { depth: number; ix: number; iz: number }): { x0: number; z0: number; step: number; n: number } {
     const size = ROOT_SIZE / 2 ** t.depth;
-    return { x0: -WORLD_HALF + t.ix * size, z0: -WORLD_HALF + t.iz * size, step: size / CELLS, n: N };
+    return { x0: -GRID_HALF + t.ix * size, z0: -GRID_HALF + t.iz * size, step: size / CELLS, n: N };
   }
 
   /** Show the tiles that cover the world as seen from `focus`, and ask for the ones it needs next. */
@@ -117,8 +121,10 @@ export class TerrainField {
   private cover(depth: number, ix: number, iz: number, focus: THREE.Vector3, shown: Set<Tile>): boolean {
     const p = this.place({ depth, ix, iz });
     const size = p.step * CELLS;
-    // Wholly outside the world square: nothing to draw.
-    if (p.x0 >= WORLD_HALF || p.z0 >= WORLD_HALF) return true;
+    // Wholly beyond the world's edge (and the void wall just past it): nothing to draw.
+    const nx = Math.max(p.x0, Math.min(0, p.x0 + size));
+    const nz = Math.max(p.z0, Math.min(0, p.z0 + size));
+    if (p.x0 >= GRID_HALF || p.z0 >= GRID_HALF || Math.hypot(nx, nz) > this.radius + EDGE_MARGIN) return true;
     const self = this.tiles.get(keyOf(depth, ix, iz));
     const near = Math.hypot(p.x0 + size / 2 - focus.x, p.z0 + size / 2 - focus.z) < size * SPLIT;
     if (near && depth < MAX_DEPTH) {
@@ -185,8 +191,8 @@ export class TerrainField {
     const uv = new Float32Array(total * 2);
     let edited = false;
     const stride = Math.round(step / EDIT_STEP);
-    const gx0 = Math.round((x0 + WORLD_HALF) / EDIT_STEP);
-    const gz0 = Math.round((z0 + WORLD_HALF) / EDIT_STEP);
+    const gx0 = Math.round((x0 + GRID_HALF) / EDIT_STEP);
+    const gz0 = Math.round((z0 + GRID_HALF) / EDIT_STEP);
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const v = j * N + i;
@@ -219,7 +225,7 @@ export class TerrainField {
       acid[v] = acid[src];
       paved[v] = paved[src];
     });
-    for (let v = 0; v < total; v++) uv.set([(position[v * 3] + WORLD_HALF) / (WORLD_HALF * 2), 1 - (position[v * 3 + 2] + WORLD_HALF) / (WORLD_HALF * 2)], v * 2);
+    for (let v = 0; v < total; v++) uv.set([(position[v * 3] + GRID_HALF) / (GRID_HALF * 2), 1 - (position[v * 3 + 2] + GRID_HALF) / (GRID_HALF * 2)], v * 2);
     const index = [...GRID_INDEX];
     // Skirt quads: each rim edge down to its dropped copy, both windings so it shows from either side.
     for (let k = 0; k < rim; k++) {
