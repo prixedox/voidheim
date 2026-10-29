@@ -42,6 +42,8 @@ export interface CreatureAnimator {
   play(clip: MotionShot, speed?: number): void;
   update(dt: number): void;
   revive(): void;
+  /** Turn the head toward something `yaw` radians off the body's heading, or let it glance about (null). */
+  look?(yaw: number | null): void;
 }
 
 // ---------- parts ----------
@@ -424,6 +426,9 @@ const SHOT_SECONDS: Record<MotionShot, number> = {
   attack: 0.55, hit: 0.3, death: 1.4, roll: 0.5, hit_2: 0.3, interact: 0.5, shoot: 0.4, punch_left: 0.4, punch_right: 0.4, kick: 0.5,
 };
 
+/** How far a head turns to follow something (radians either way). */
+const MAX_LOOK = 0.9;
+
 class ProceduralAnimator implements CreatureAnimator {
   dead = false;
   private loop: MotionLoop = 'idle';
@@ -434,6 +439,10 @@ class ProceduralAnimator implements CreatureAnimator {
   private time = Math.random() * 10;
   private shot: { clip: MotionShot; t: number; seconds: number } | null = null;
   private deathT = 0;
+  private lookAt: number | null = null;
+  /** 0 glancing about … 1 fixed on what it's looking at, eased. */
+  private attention = 0;
+  private lookYaw = 0;
 
   constructor(private readonly plan: BodyPlan, private readonly b: Body) {}
 
@@ -444,6 +453,10 @@ class ProceduralAnimator implements CreatureAnimator {
   setLoop(clip: MotionLoop, speed = 1): void {
     this.loop = clip;
     this.loopSpeed = speed;
+  }
+
+  look(yaw: number | null): void {
+    this.lookAt = yaw === null ? null : Math.max(-MAX_LOOK, Math.min(MAX_LOOK, yaw));
   }
 
   play(clip: MotionShot, speed = 1): void {
@@ -460,6 +473,8 @@ class ProceduralAnimator implements CreatureAnimator {
 
   update(dt: number): void {
     this.time += dt;
+    this.attention += ((this.lookAt === null ? 0 : 1) - this.attention) * Math.min(1, dt * 4);
+    if (this.lookAt !== null) this.lookYaw += (this.lookAt - this.lookYaw) * Math.min(1, dt * 6);
     const target = this.loop === 'run' ? 1 : this.loop === 'idle' || this.loop === 'idle_armed' || this.loop === 'idle_gun' ? 0 : 0.55;
     this.gait += (target - this.gait) * Math.min(1, dt * 6);
     // Steps per second rise with pace; a running creature also takes longer strides (larger swing below).
@@ -501,7 +516,8 @@ class ProceduralAnimator implements CreatureAnimator {
 
     // Head: an idle glance around, down into a bite; the jaw opens on the bite and gasps on a hit.
     if (b.head) {
-      b.head.rotation.y = Math.sin(t * 0.45) * 0.35 * (1 - g) * (1 - death);
+      const glance = Math.sin(t * 0.45) * 0.35 * (1 - g);
+      b.head.rotation.y = (glance * (1 - this.attention) + this.lookYaw * this.attention) * (1 - death);
       b.head.userData.baseX ??= b.head.rotation.x;
       b.head.rotation.x = (b.head.userData.baseX as number) + attack * 0.35 + Math.sin(t * 0.7) * 0.05;
     }

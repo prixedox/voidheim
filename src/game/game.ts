@@ -327,6 +327,12 @@ export class Game {
     this.brushRing.renderOrder = 2;
     this.world.scene.add(this.brushRing);
     this.enemies = new Enemies(this.world);
+    this.enemies.onFootfall = (x, z, size) => {
+      const d = Math.hypot(x - this.pos.x, z - this.pos.z);
+      if (d > 60) return;
+      this.fx.puff(new THREE.Vector3(x, this.world.height(x, z) + 0.1, z), FOOT_DUST[this.world.biome(x, z)], 2, size * 0.35);
+      if (d < size * 6) this.kick(0.015 * size * (1 - d / (size * 6)));
+    };
     this.fx = new Fx(this.world.scene, (x, z, y) => this.base.groundHeight(x, z, y));
     this.base = new Base(this.world, (obj) => this.fx.collapse(obj, surfaceColor(obj), () => disposeGeometry(obj)));
     this.weather = new Weather(this.world.scene);
@@ -409,7 +415,12 @@ export class Game {
     let fpsSince = performance.now();
     let lastFrame = performance.now();
     const frame = () => {
-      const dt = Math.min(clock.getDelta(), 0.05);
+      let dt = Math.min(clock.getDelta(), 0.05);
+      // Hit-stop: a landed blow holds the world for a few frames, so it feels like it connected.
+      if (this.hitStop > 0) {
+        this.hitStop -= dt;
+        dt *= 0.08;
+      }
       this.renderer.info.reset();
       const now = performance.now();
       const real = (now - lastFrame) / 1000;
@@ -579,6 +590,7 @@ export class Game {
     this.visor.update(dt, this.weather.wetting && !sheltered ? 1 : 0);
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
+    this.grass.setPushers(this.pushers());
     this.fx.update(dt);
     this.drones.update(dt, this.time);
     this.haulers.update(dt, this.time);
@@ -973,8 +985,20 @@ export class Game {
       cam.copy(probe);
       cam.y = Math.min(cam.y, (station ? STATION_CEILING : WALL_HEIGHT_DUNGEON) - 0.4);
     }
+    // Shake: the camera jolts with blows, both ways, and settles fast.
+    if (this.shake > 0.002) {
+      const j = () => (Math.random() - 0.5) * 2 * this.shake;
+      cam.add(new THREE.Vector3(j(), j(), j()));
+      target.add(new THREE.Vector3(j(), j(), j()).multiplyScalar(0.5));
+    }
+    this.shake *= Math.exp(-this.frameDt * 12);
     this.camera.position.copy(cam);
     this.camera.lookAt(target);
+  }
+
+  /** Jolt the camera by `amount` metres (it takes the larger of this and what's still shaking). */
+  kick(amount: number): void {
+    this.shake = Math.max(this.shake, amount);
   }
 
   private updateNight(): void {
@@ -1140,7 +1164,10 @@ export class Game {
       const boss = this.enemies.boss();
       if (boss) this.hud.showBanner(boss.def.name.toUpperCase());
     }
-    if (e === 'slam') this.hint('slam', 'Red rings mark where a blow will land. Dodge [F] out before they fill.');
+    if (e === 'slam') {
+      this.kick(0.25);
+      this.hint('slam', 'Toothed rings mark where a blow will land. Dodge [F] out before they fill.');
+    }
     if (e === 'tamed') this.hud.message('The drifter is tame. Keep pairs fed and they will breed.');
     if (e === 'born') this.hud.message('A drifter calf was born at your base.');
   }
@@ -1290,7 +1317,13 @@ export class Game {
     }
     const r = this.hitCreature(e, dmg, this.pos, stagger);
     this.play(r.dealt <= 0 ? 'block' : 'hit');
-    if (r.dealt > 0) this.bleed(e, backstab ? 12 : 5);
+    if (r.dealt > 0) {
+      this.bleed(e, backstab ? 12 : 5);
+      // Heavier blows (and finishing ones) hold longer and jolt harder.
+      const heavy = stagger > 1 || backstab || r.drops !== null;
+      this.hitStop = heavy ? 0.09 : 0.05;
+      this.kick(heavy ? 0.12 : 0.05);
+    }
     if (r.dealt <= 0 && e.flying) this.hud.message('Out of reach — shoot it with bolts!');
     if (!wasStaggered && e.staggered > 0) this.play('stagger');
     if (g) this.wearGear(g.uid, 1);
@@ -1679,6 +1712,7 @@ export class Game {
     if (r.outcome === 'guard_break') this.hud.message('Guard broken — out of stamina!');
     this.play('hurt');
     this.hud.hurtFlash();
+    this.kick(Math.min(0.3, 0.06 + r.damage * 0.006));
   }
 
   /** Turrets swivel to the nearest hostile in range and loose a bolt every TURRET_INTERVAL seconds. */
@@ -2292,7 +2326,20 @@ export class Game {
 
   // ---------- persistence ----------
 
+  /** Who the ground cover bends away from: you, then the creatures nearest you. */
+  private pushers(): { x: number; z: number; r: number }[] {
+    const near = this.enemies.list
+      .map((e) => ({ x: e.x, z: e.z, r: 0.6 + e.def.radius * 1.4, d: Math.hypot(e.x - this.pos.x, e.z - this.pos.z) }))
+      .filter((e) => e.d < 40)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 7);
+    return [{ x: this.pos.x, z: this.pos.z, r: 1.4 }, ...near];
+  }
+
   private smokeTimer = 0;
+  /** Camera shake left, in metres; and seconds of hit-stop left. */
+  private shake = 0;
+  private hitStop = 0;
   private readonly visor = new VisorRain(el('hud'));
 
   /** Smelters, kilns, furnaces and stoves at work smoke from the top, if you're near enough to see it. */
