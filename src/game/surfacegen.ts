@@ -347,14 +347,15 @@ function leather(): Recipe {
 function planks(): Recipe {
   const grain = fbm(871, 4, 4);
   const tone = noise(8, 872);
-  const wood: Rgb = rgb(0x9a7452);
+  const wood: Rgb = rgb(0x7a5e44);
   return (u, v) => {
     const board = Math.floor(v * 6);
     const gap = smooth(0.04, 0.0, Math.min((v * 6) % 1, 1 - ((v * 6) % 1)));
-    const joint = smooth(0.01, 0.0, Math.abs((((u + board * 0.37) % 1) + 1) % 1 - 0.5) - 0.49) ;
-    const g = 0.5 + 0.5 * Math.sin((u * 3 + grain(u * 0.3, v) * 6 + board) * Math.PI * 2);
+    const joint = smooth(-0.012, 0.0, Math.abs((((u + board * 0.37) % 1) + 1) % 1 - 0.5) - 0.5);
+    // Grain runs along the board: a few wavy streaks across each one's width.
+    const g = 0.5 + 0.5 * Math.sin((v * 24 + grain(u * 0.3, v) * 2.5 + board * 0.4) * Math.PI * 2);
     const c = shade(wood, (0.65 + 0.3 * g + 0.2 * tone(0.1 * board, 0.3)) * (1 - 0.7 * Math.max(gap, joint)));
-    return texel(c, 0.6 + 0.2 * g - 0.6 * Math.max(gap, joint), 0.8, 1 - 0.6 * gap);
+    return texel(c, 0.6 + 0.2 * g - 0.6 * Math.max(gap, joint), 0.8, 1 - 0.6 * Math.max(gap, joint));
   };
 }
 
