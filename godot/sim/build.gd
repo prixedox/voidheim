@@ -29,6 +29,9 @@ const PIECES := {
 	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
 	"assembler": {"name": "Assembler", "place": "factory", "cost": {"plate": 8, "circuit": 4, "wire": 8}},
 	"chest": {"name": "Storage Chest", "place": "factory", "cost": {"plate": 4, "stone": 4}},
+	"splitter": {"name": "Splitter", "place": "factory", "cost": {"plate": 3, "wire": 2}},
+	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
+	"battery": {"name": "Battery", "place": "factory", "cost": {"plate": 4, "wire": 8, "copper_ingot": 4, "sulphur": 6}},
 	"solar_panel": {"name": "Solar Panel", "place": "factory", "cost": {"glass": 4, "wire": 4, "plate": 2}},
 	"wind_turbine": {"name": "Wind Turbine", "place": "factory", "cost": {"plate": 6, "wire": 6, "iron_ingot": 4}, "stage": "haze"},
 }

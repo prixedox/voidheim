@@ -31,6 +31,8 @@ var pieces := {}
 var planet := {}
 ## What factory pieces hold: {key: {input, output, belt: [ids]}}
 var factory_items := {}
+## Energy in the batteries (kJ).
+var battery := 0.0
 
 
 func to_json() -> String:
@@ -50,6 +52,7 @@ func to_json() -> String:
 		"pieces": pieces,
 		"planet": planet,
 		"factory_items": factory_items,
+		"battery": battery,
 	}, "\t")
 
 

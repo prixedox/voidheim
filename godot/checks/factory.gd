@@ -52,4 +52,17 @@ func run(main: Node) -> String:
 	main.call("_use_factory", "fac:%d:%d" % [c.x + 5, c.y])
 	if Inventory.count(player.inventory, "iron_ingot") <= before or not (chest.input as Dictionary).is_empty():
 		return "using the chest did not hand over its ingots: pack %s, chest %s" % [player.inventory, chest.input]
+	var rates: Dictionary = main.call("per_minute")
+	if float(rates.get("iron_ingot", 0.0)) <= 0.0:
+		return "production panel shows no ingots per minute: %s" % [rates]
+	# A battery charged by day keeps the line running at night.
+	var bk := "fac:%d:%d" % [c.x, c.y + 4]
+	base.place(bk, "battery", base.level_for(bk, main.call("_cell_ground", bk)), {"dir": 0})
+	await tree.create_timer(6.0).timeout
+	if float(main.get("battery_charge")) <= 0.0:
+		return "battery did not charge at noon"
+	sky.time = SkyCycle.DAY_SECONDS * 0.05
+	await tree.create_timer(1.0).timeout
+	if float(main.get("power_share")) < 1.0:
+		return "at night with a charged battery the share is %s" % main.get("power_share")
 	return ""

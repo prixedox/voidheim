@@ -82,3 +82,55 @@ func test_factory_pieces_can_be_built() -> void:
 	for kind: String in Factory.SOURCES:
 		check(Build.PIECES.has(kind), "source %s has no build piece" % kind)
 	check(Build.key_at("belt", Vector3(3, 0, -1)) == "fac:1:-1", "factory key")
+
+
+func test_splitter_shares_between_its_ways() -> void:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "chest", 1)
+	f.machines[Vector2i(0, 0)].output = {"stone": 30}
+	f.add_belt(Vector2i(1, 0), 1)
+	f.add_machine(Vector2i(2, 0), "splitter", 1)
+	# Front (+x), left (north, -z) and right (south, +z), each into a chest.
+	f.add_belt(Vector2i(3, 0), 1)
+	f.add_machine(Vector2i(4, 0), "chest", 1)
+	f.add_belt(Vector2i(2, -1), 0)
+	f.add_machine(Vector2i(2, -2), "chest", 0)
+	f.add_belt(Vector2i(2, 1), 2)
+	f.add_machine(Vector2i(2, 2), "chest", 2)
+	f.run(60.0)
+	var counts: Array[int] = []
+	for c: Vector2i in [Vector2i(4, 0), Vector2i(2, -2), Vector2i(2, 2)]:
+		counts.append(Inventory.count(f.machines[c].input, "stone"))
+	check(counts.min() >= 8 and counts.reduce(func(a: int, b: int) -> int: return a + b) == 30, "split %s" % [counts])
+
+
+func test_merger_joins_two_lines() -> void:
+	var f := Factory.new()
+	for z: int in [-1, 1]:
+		f.add_machine(Vector2i(0, z * 2), "chest", 1)
+		f.machines[Vector2i(0, z * 2)].output = {"ice": 5}
+	f.machines[Vector2i(0, -2)].dir = 2
+	f.machines[Vector2i(0, 2)].dir = 0
+	f.add_belt(Vector2i(0, -1), 2)
+	f.add_belt(Vector2i(0, 1), 0)
+	f.add_machine(Vector2i(0, 0), "merger", 1)
+	f.add_belt(Vector2i(1, 0), 1)
+	f.add_machine(Vector2i(2, 0), "chest", 1)
+	f.run(40.0)
+	check(Inventory.count(f.machines[Vector2i(2, 0)].input, "ice") == 10, "merged %s" % [f.machines[Vector2i(2, 0)].input])
+
+
+func test_batteries_carry_the_night() -> void:
+	var day := Factory.batteries(0.0, 3000.0, 30.0, 10.0, 100.0)
+	check_near(float(day.charge), 2000.0, 0.001, "charged by the surplus")
+	var night := Factory.batteries(2000.0, 3000.0, 0.0, 10.0, 100.0)
+	check_near(float(night.charge), 1000.0, 0.001, "drained by demand")
+	check_near(float(night.share), 1.0, 0.001, "night demand met from the battery")
+	var flat := Factory.batteries(50.0, 3000.0, 0.0, 10.0, 10.0)
+	check(float(flat.charge) == 0.0 and float(flat.share) < 1.0, "a flat battery still met demand: %s" % [flat])
+
+
+func test_production_is_counted() -> void:
+	var f := _line()
+	f.run(30.0)
+	check(Inventory.count(f.produced, "iron_ore") >= 14 and Inventory.count(f.produced, "iron_ingot") >= 5, "produced %s" % [f.produced])

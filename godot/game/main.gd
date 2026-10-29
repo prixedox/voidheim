@@ -41,7 +41,14 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "solar_panel", "wind_turbine"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery"]
+## Energy stored in batteries (kJ).
+var battery_charge := 0.0
+## Items made per minute, counted over the last minute in slices.
+var _rate_slices: Array[Dictionary] = []
+var _rate_clock := 0.0
+const RATE_SLICE := 10.0
+var production := ProductionPanel.new()
 var factory := Factory.new()
 ## The share of power demand met this frame (0 … 1).
 var power_share := 1.0
@@ -75,6 +82,8 @@ func _ready() -> void:
 	add_child(player)
 	add_child(hud)
 	add_child(craft)
+	add_child(production)
+	battery_charge = save.battery
 	add_child(base)
 	planet = save.planet.duplicate()
 	water = _water_plane()
@@ -175,6 +184,7 @@ func write_save() -> void:
 	save.pieces = base.pieces.duplicate(true)
 	save.planet = planet.duplicate()
 	save.factory_items = _factory_contents()
+	save.battery = battery_charge
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -309,6 +319,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_build_dir = (_build_dir + 1) % 4
 		_ghost_key = ""
 		_show_build_hint()
+	elif event.is_action_pressed("production"):
+		production.visible = not production.visible
+		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("eat"):
@@ -333,7 +346,7 @@ func _update_planet(delta: float) -> void:
 		hud.message("%s — %s" % [st[1], st[3]])
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
-	hud.show_planet(planet, rates, _supplied, _demanded)
+	hud.show_planet(planet, rates, _supplied, _demanded, battery_charge, _battery_capacity)
 	var air := Terraform.atmosphere(planet)
 	# Rain darkens the sky, thickens the haze and fills in the clouds.
 	var wet := Weather.rain(save.world_seed, sky.time, planet)
@@ -521,8 +534,42 @@ func _update_power(delta: float) -> void:
 	var tf := base.count_of(Terraform.MACHINES)
 	for kind: String in tf:
 		_demanded += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
-	power_share = Factory.power_share(_supplied, _demanded)
+	var capacity := Factory.BATTERY_KJ * int(base.count_of({"battery": 0}).get("battery", 0))
+	var b := Factory.batteries(minf(battery_charge, capacity), capacity, _supplied, _demanded, delta)
+	battery_charge = b.charge
+	power_share = b.share
+	_battery_capacity = capacity
 	factory.run(delta, power_share)
+	_count_production(delta)
+
+
+var _battery_capacity := 0.0
+
+
+## Slices of ten seconds' output; the last six make the per-minute rates the production panel shows.
+func _count_production(delta: float) -> void:
+	_rate_clock += delta
+	if _rate_clock < RATE_SLICE:
+		return
+	_rate_clock = 0.0
+	_rate_slices.append(factory.produced)
+	factory.produced = {}
+	if _rate_slices.size() > 6:
+		_rate_slices.pop_front()
+	if production.visible:
+		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
+
+
+## {item: per minute} over the counted slices.
+func per_minute() -> Dictionary:
+	var total := {}
+	for slice in _rate_slices:
+		total = Inventory.merge(total, slice)
+	var minutes := maxf(1.0, _rate_slices.size()) * RATE_SLICE / 60.0
+	var out := {}
+	for id: String in total:
+		out[id] = float(total[id]) / minutes
+	return out
 
 
 ## E on a factory machine: a crafter switches to its next recipe; a chest hands you what it holds.

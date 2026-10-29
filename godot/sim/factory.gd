@@ -21,7 +21,14 @@ const MACHINES := {
 	"constructor": {"recipes": ["plate", "wire"], "seconds": 2.0, "power": 6.0},
 	"assembler": {"recipes": ["circuit", "ration"], "seconds": 4.0, "power": 12.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
+	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
 }
+## Routers hold this many items in passing.
+const ROUTER_CAP := 2
+## One battery stores this much energy (kJ, i.e. kW·s): a small base through a night.
+const BATTERY_KJ := 3000.0
 
 ## Power sources: kind -> kW at full output (solar by daylight, wind by the air's pressure).
 const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
@@ -48,6 +55,8 @@ var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
 var machines := {}
 var _carry := 0.0
+## Items made or dug since the counter was last read: {id: n}.
+var produced := {}
 
 
 func add_belt(cell: Vector2i, dir: int) -> void:
@@ -104,6 +113,11 @@ func _work(m: Dictionary, dt: float) -> void:
 	var def: Dictionary = MACHINES[m.kind]
 	if m.kind == "chest":
 		return
+	if m.kind in ["splitter", "merger"]:
+		# Routers pass what they took straight to their way out.
+		m.output = Inventory.merge(m.output, m.input)
+		m.input = {}
+		return
 	if m.kind == "miner":
 		if m.ore == "" or Inventory.count(m.output, m.ore) >= OUT_CAP:
 			return
@@ -111,6 +125,7 @@ func _work(m: Dictionary, dt: float) -> void:
 		if m.progress >= 1.0:
 			m.progress -= 1.0
 			m.output = Inventory.add(m.output, m.ore, 1)
+			produced[m.ore] = int(produced.get(m.ore, 0)) + 1
 		return
 	if m.recipe == "":
 		return
@@ -123,18 +138,31 @@ func _work(m: Dictionary, dt: float) -> void:
 		m.progress = 0.0
 		m.input = Inventory.pay(m.input, r.in)
 		m.output = Inventory.merge(m.output, r.out)
+		produced = Inventory.merge(produced, r.out)
 
 
-## One finished item at a time onto the belt in front, if there's room at its start.
+## One finished item at a time onto the belt in front (a splitter tries front, left, right in turn), if
+## there's room at its start.
 func _push_out(cell: Vector2i, m: Dictionary) -> void:
 	if m.output.is_empty():
 		return
-	var front: Vector2i = cell + DIRS[m.dir]
-	if not belts.has(front):
+	var ways: Array[int] = [int(m.dir)]
+	if m.kind == "splitter":
+		var turn := int(m.get("turn", 0))
+		ways = []
+		for i in 3:
+			ways.append((int(m.dir) + [0, 3, 1][(turn + i) % 3]) % 4)
+	for way in ways:
+		var front: Vector2i = cell + DIRS[way]
+		if not belts.has(front) or not _room_at_start(belts[front]) or (int(belts[front].dir) + 2) % 4 == way:
+			continue
+		_put_on(belts[front], m)
+		if m.kind == "splitter":
+			m.turn = (int(m.get("turn", 0)) + 1) % 3
 		return
-	var belt: Dictionary = belts[front]
-	if not _room_at_start(belt):
-		return
+
+
+func _put_on(belt: Dictionary, m: Dictionary) -> void:
 	var id: String = m.output.keys()[0]
 	m.output = Inventory.pay(m.output, {id: 1})
 	(belt.items as Array).push_back({"id": id, "pos": 0.0})
@@ -184,10 +212,31 @@ func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
 func _accepts(m: Dictionary, id: String) -> bool:
 	if m.kind == "chest":
 		return true
+	if m.kind in ["splitter", "merger"]:
+		return _held(m.input) + _held(m.output) < ROUTER_CAP
 	if m.recipe == "":
 		return false
 	var need: Dictionary = Recipes.DEFS[m.recipe].in
 	return need.has(id) and Inventory.count(m.input, id) < int(need[id]) * 2 + 2
+
+
+static func _held(inv: Dictionary) -> int:
+	var n := 0
+	for id: String in inv:
+		n += int(inv[id])
+	return n
+
+
+## Battery charge after `dt` seconds: surplus (kW) charges, a deficit drains; returns
+## {charge, share} where share is the part of demand met after the batteries helped.
+static func batteries(charge: float, capacity: float, supplied: float, demanded: float, dt: float) -> Dictionary:
+	var surplus := supplied - demanded
+	if surplus >= 0.0:
+		return {"charge": minf(capacity, charge + surplus * dt), "share": 1.0}
+	var need := -surplus * dt
+	var drawn := minf(charge, need)
+	var met := supplied + drawn / dt if dt > 0.0 else supplied
+	return {"charge": charge - drawn, "share": power_share(met, demanded)}
 
 
 ## Every item anywhere in the factory (for tests: nothing appears or vanishes).

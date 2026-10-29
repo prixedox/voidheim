@@ -189,6 +189,22 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool) -> void:
 			var m := ShaderMaterial.new()
 			m.shader = preload("res://game/belt.gdshader")
 			_mesh(body, top, Vector3(0, 0.26, 0), m, ghost)
+		"splitter", "merger":
+			_box(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), _mats.dark, ghost, true)
+			var arrow := _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
+			for i in (3 if kind == "splitter" else 1):
+				var a := BoxMesh.new()
+				a.size = Vector3(0.12, 0.05, 0.6)
+				var am := MeshInstance3D.new()
+				am.mesh = a
+				am.material_override = GHOST if ghost else arrow
+				am.position = Vector3(0, 0.93, 0.25).rotated(Vector3.UP, [0.0, PI / 2, -PI / 2][i])
+				am.rotation.y = [0.0, PI / 2, -PI / 2][i]
+				body.add_child(am)
+		"battery":
+			_box(body, Vector3(c * 0.7, 1.4, c * 0.5), Vector3(0, 0.7, 0), _mats.dark, ghost, true)
+			for i in 4:
+				_box(body, Vector3(c * 0.5, 0.1, 0.04), Vector3(0, 0.3 + i * 0.28, c * 0.26), _mats.glow, ghost, false)
 		"solar_panel":
 			_box(body, Vector3(0.2, 1.2, 0.2), Vector3(0, 0.6, 0), _mats.dark, ghost, true)
 			var panel := _mat(Color(0.1, 0.14, 0.3), 0.15, 0.6)
