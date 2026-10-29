@@ -288,7 +288,7 @@ function skills(v: unknown): Skills {
   return out;
 }
 
-function placed(v: unknown, path: string): PlacedPiece {
+export function placed(v: unknown, path: string): PlacedPiece {
   const o = obj(v, path);
   if (typeof o.kind !== 'string' || !(o.kind in PIECES)) fail(`${path}.kind`, 'a known piece');
   const rot = num(o.rot, `${path}.rot`);
@@ -785,4 +785,22 @@ export function parseSave(json: string): SaveData {
     spawn: root.spawn === null ? null : point(root.spawn, 'spawn'),
     terrain: terrainEdits(root.terrain),
   };
+}
+
+/** What a co-op guest brings into the host's world and takes home again; everything else is the world's. */
+const CHARACTER_FIELDS = ['progress', 'skills', 'foods', 'statuses', 'stats', 'hints'] as const;
+
+/** The save a guest plays: the host's world, the guest's character, standing at `at`. */
+export function joinWorld(world: SaveData, character: SaveData, at: { x: number; y: number; z: number }): SaveData {
+  // Tamed animals are the host's to run; the guest sees them like any other creature.
+  const joined: SaveData = { ...world, player: { ...at }, spawn: null, tamed: [] };
+  for (const k of CHARACTER_FIELDS) (joined as unknown as Record<string, unknown>)[k] = character[k];
+  return joined;
+}
+
+/** The guest's own slot with the character as it is now, after playing in someone else's world. */
+export function keepCharacter(slot: SaveData, played: SaveData): SaveData {
+  const kept: SaveData = { ...slot };
+  for (const k of CHARACTER_FIELDS) (kept as unknown as Record<string, unknown>)[k] = played[k];
+  return kept;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
+import { joinWorld, keepCharacter, parseSave, renameKeys, SALVAGE_SPOT, SAVE_VERSION } from './save';
 import good from './save.test.fixture';
 
 const bad = (patch: object) => JSON.stringify({ ...good, ...patch });
@@ -168,3 +168,24 @@ describe('save v9', () => {
   });
 });
 
+
+describe('co-op characters', () => {
+  it('a guest brings their character into the host world and takes only it home', () => {
+    const host = parseSave(JSON.stringify(good));
+    const mine = { ...parseSave(JSON.stringify(good)), seed: 777, time: 5, stats: { ...host.stats, kills: 3 } };
+    const joined = joinWorld(host, mine, { x: 4, y: 1, z: -2 });
+    expect(joined.seed).toBe(host.seed);
+    expect(joined.pieces).toBe(host.pieces);
+    expect(joined.stats.kills).toBe(3);
+    expect(joined.player).toEqual({ x: 4, y: 1, z: -2 });
+    expect(joined.spawn).toBeNull();
+    // Played a while: the character changed; the guest's own world must not.
+    const played = { ...joined, stats: { ...joined.stats, kills: 10 }, pieces: [], time: 9999 };
+    const home = keepCharacter(mine, played);
+    expect(home.stats.kills).toBe(10);
+    expect(home.seed).toBe(777);
+    expect(home.time).toBe(5);
+    expect(home.pieces).toBe(mine.pieces);
+    expect(parseSave(JSON.stringify(home))).toEqual(home);
+  });
+});
