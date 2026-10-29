@@ -86,6 +86,53 @@ func _receive_world(json: String) -> void:
 	world_received.emit(r.data)
 
 
+## Guest: ask the host to make a change to the world.
+func request_op(op: Dictionary) -> void:
+	_request_op.rpc_id(1, op)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_op(op: Dictionary) -> void:
+	if role != Role.HOST:
+		return
+	var main := get_tree().current_scene
+	if main != null and main.has_method("host_op"):
+		main.call("host_op", op, multiplayer.get_remote_sender_id())
+
+
+## Host: a change was made; every guest makes it too.
+func broadcast_op(op: Dictionary) -> void:
+	_apply_op.rpc(op)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _apply_op(op: Dictionary) -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("apply_op"):
+		main.call("apply_op", op)
+
+
+var _tick_timer := 0.0
+
+
+## Host, every second: the planet and factory state to every guest.
+func send_world_tick(delta: float, state: Dictionary) -> void:
+	if role != Role.HOST or others.is_empty():
+		return
+	_tick_timer -= delta
+	if _tick_timer > 0.0:
+		return
+	_tick_timer = 1.0
+	_world_tick.rpc(state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _world_tick(state: Dictionary) -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("apply_world_tick") and joined:
+		main.call("apply_world_tick", state)
+
+
 ## Every frame: send our state now and then.
 func send_state(delta: float, state: Dictionary) -> void:
 	if role == Role.OFFLINE or (role == Role.GUEST and not joined):

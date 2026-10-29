@@ -383,6 +383,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 
 
 func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
+	do_op({"op": "mined", "id": id})
 	var got := Nodes.drops(kind, id)
 	var parts: PackedStringArray = []
 	for item: String in got:
@@ -478,7 +479,8 @@ func _stage_name(id: String) -> String:
 func _update_planet(delta: float) -> void:
 	var before := Terraform.stage_index(planet)
 	var machines := base.count_of(Terraform.MACHINES)
-	planet = Terraform.step(planet, machines, delta, power_share)
+	if not Net.is_guest():
+		planet = Terraform.step(planet, machines, delta, power_share)
 	var after := Terraform.stage_index(planet)
 	if after > before:
 		var st: Array = Terraform.STAGES[after]
@@ -588,6 +590,155 @@ func _trade(after: Variant) -> void:
 	trade.refresh(player.inventory)
 
 
+## ---------- shared world changes ----------
+## Every change to the world goes through here. Offline it just happens; on the host it happens and goes
+## out to every guest; a guest asks the host, which checks it, makes it happen and sends it to everyone.
+
+
+func do_op(op: Dictionary) -> void:
+	match Net.role:
+		Net.Role.GUEST:
+			Net.request_op(op)
+		Net.Role.HOST:
+			host_op(op, multiplayer.get_unique_id())
+		_:
+			apply_op(prepare_op(op, 1))
+
+
+## Host: check a change asked for by `peer`, fill in what only the host knows, apply and share it.
+func host_op(op: Dictionary, peer: int) -> void:
+	var why := validate_op(op, peer)
+	if why != "":
+		push_warning("Refused a change from peer %d: %s (%s)" % [peer, why, op])
+		return
+	op = prepare_op(op, peer)
+	apply_op(op)
+	Net.broadcast_op(op)
+
+
+## Is this change one a player may make? "" if so, else why not. Guests' changes are untrusted input.
+func validate_op(op: Dictionary, peer: int) -> String:
+	var kind: String = str(op.get("op", ""))
+	var near: Vector3 = player.global_position if peer == multiplayer.get_unique_id() else (Net.others.get(peer, {}) as Dictionary).get("pos", Vector3(INF, 0, 0))
+	match kind:
+		"place":
+			if typeof(op.get("key")) != TYPE_STRING or not Build.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
+				return "malformed place"
+			if Build.key_at(op.kind, Vector3(Build.cell_centre(Build._cell_from(op.key)).x, 0, Build.cell_centre(Build._cell_from(op.key)).y)) == "" or base.pieces.has(op.key):
+				return "spot taken or not a grid place"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+		"remove", "take", "recipe", "dest":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key):
+				return "no such piece"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			if kind == "recipe" and not (Factory.MACHINES.get(base.pieces[op.key].kind, {}).get("recipes", []) as Array).has(op.get("recipe")):
+				return "machine can't make that"
+			if kind == "dest" and not (op.get("dest") == "" or SolarSystem.BODIES.has(op.get("dest"))):
+				return "unknown body"
+		"mined":
+			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
+				return "malformed mined"
+		"station":
+			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
+				return "malformed station"
+			if Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > 12.0:
+				return "out of reach"
+		_:
+			return "unknown change %s" % kind
+	return ""
+
+
+func _key_distance(key: String, at: Vector3) -> float:
+	var c := Build.cell_centre(Build._cell_from(key))
+	return Vector2(c.x - at.x, c.y - at.z).length()
+
+
+## Fill in what only the world's authority knows: what a removed piece or emptied chest held, and who
+## gets it.
+func prepare_op(op: Dictionary, peer: int) -> Dictionary:
+	op = op.duplicate(true)
+	op["by"] = peer
+	if op.op == "remove" and str(op.key).begins_with("fac:"):
+		var cell := Build._cell_from(op.key)
+		var held := {}
+		if factory.machines.has(cell):
+			held = Inventory.merge(factory.machines[cell].input, factory.machines[cell].output)
+		elif factory.belts.has(cell):
+			for item: Dictionary in factory.belts[cell].items:
+				held = Inventory.add(held, item.id, 1)
+		op["items"] = held
+	elif op.op == "take":
+		var cell := Build._cell_from(op.key)
+		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+	return op
+
+
+## Make a change happen in this copy of the world (every player's copy gets the same ones).
+func apply_op(op: Dictionary) -> void:
+	var mine: bool = int(op.get("by", 0)) == multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE
+	match str(op.op):
+		"place":
+			if base.pieces.has(op.key):
+				return
+			base.place(op.key, op.kind, float(op.y), op.extra)
+			if str(op.key).begins_with("fac:"):
+				_factory_add(op.key, base.pieces[op.key])
+		"remove":
+			if not base.pieces.has(op.key):
+				return
+			if str(op.key).begins_with("fac:"):
+				factory.remove(Build._cell_from(op.key))
+			base.remove(op.key)
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.get("items", {}))
+		"mined":
+			nodes.remove_node(op.id)
+		"station":
+			_add_station(op.kind, Vector3(float(op.x), 0, float(op.z)), float(op.yaw))
+			if mine:
+				hud.message("Placed the %s" % op.kind)
+				_refresh_craft()
+		"take":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				factory.machines[cell].input = Inventory.pay(factory.machines[cell].input, op.items) if Inventory.can_afford(factory.machines[cell].input, op.items) else {}
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				hud.message("Took everything from the chest.")
+		"recipe":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				var m: Dictionary = factory.machines[cell]
+				if mine:
+					player.inventory = Inventory.merge(player.inventory, m.input)
+				m.input = {}
+				m.progress = 0.0
+				m.recipe = op.recipe
+			base.pieces[op.key]["recipe"] = op.recipe
+		"dest":
+			base.pieces[op.key]["dest"] = op.dest
+
+
+## Host, once a second: the planet, the batteries and what the factory holds, so guests see the same.
+func world_tick_state() -> Dictionary:
+	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time}
+
+
+## Guest: take the host's latest planet and factory state.
+func apply_world_tick(state: Dictionary) -> void:
+	planet = state.planet
+	battery_charge = state.battery
+	sky.time = state.time
+	for cell: Vector2i in factory.machines:
+		factory.machines[cell].input = {}
+		factory.machines[cell].output = {}
+	for cell: Vector2i in factory.belts:
+		factory.belts[cell].items = []
+	_restore_factory_contents(state.factory)
+
+
 ## The world as it is now, as JSON, for a guest who has just joined (host only).
 func snapshot() -> String:
 	_gather_save()
@@ -609,6 +760,8 @@ func _on_world_received(world: SaveData) -> void:
 
 ## Send where we are; draw everyone else where they say they are (on this body only).
 func _update_net(delta: float) -> void:
+	if Net.role == Net.Role.HOST and not Net.others.is_empty():
+		Net.send_world_tick(delta, world_tick_state())
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body})
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
@@ -969,9 +1122,7 @@ func place_aimed() -> bool:
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
 			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
-	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)), extra)
-	if key.begins_with("fac:"):
-		_factory_add(key, base.pieces[key])
+	do_op({"op": "place", "key": key, "kind": _build_kind, "y": base.level_for(key, _cell_ground(key)), "extra": extra})
 	_ghost_key = ""
 	return true
 
@@ -995,9 +1146,8 @@ func remove_aimed() -> bool:
 	if key == "":
 		return false
 	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
-	if key.begins_with("fac:"):
-		player.inventory = Inventory.merge(player.inventory, factory.remove(Build._cell_from(key)))
-	base.remove(key)
+	# What a factory piece held comes back to whoever took it down (filled in by the host).
+	do_op({"op": "remove", "key": key})
 	return true
 
 
@@ -1045,6 +1195,9 @@ func _update_power(delta: float) -> void:
 	battery_charge = b.charge
 	power_share = b.share
 	_battery_capacity = capacity
+	# A guest's factory and planet are the host's, sent every second; only the host runs them.
+	if Net.is_guest():
+		return
 	factory.run(delta, power_share)
 	_count_production(delta)
 
@@ -1088,9 +1241,7 @@ func _use_factory(key: String) -> bool:
 		if (m.input as Dictionary).is_empty():
 			hud.message("The chest is empty.")
 		else:
-			player.inventory = Inventory.merge(player.inventory, m.input)
-			hud.message("Took everything from the chest.")
-			m.input = {}
+			do_op({"op": "take", "key": key})
 		return true
 	if m.kind == "landing_pad":
 		var choices: Array[String] = [""]
@@ -1099,7 +1250,7 @@ func _use_factory(key: String) -> bool:
 				choices.append(id)
 		var now: String = base.pieces[key].get("dest", "")
 		var next: String = choices[(choices.find(now) + 1) % choices.size()]
-		base.pieces[key]["dest"] = next
+		do_op({"op": "dest", "key": key, "dest": next})
 		if next == "":
 			hud.message("Landing pad: receiving only.")
 		else:
@@ -1110,12 +1261,7 @@ func _use_factory(key: String) -> bool:
 		hud.message("Miner digging %s." % Items.display_name(m.ore))
 		return true
 	var next: String = options[(options.find(m.recipe) + 1) % options.size()]
-	# What it held for the old recipe comes back to you.
-	player.inventory = Inventory.merge(player.inventory, m.input)
-	m.input = {}
-	m.progress = 0.0
-	m.recipe = next
-	base.pieces[key].recipe = next
+	do_op({"op": "recipe", "key": key, "recipe": next})
 	hud.message("%s now makes %s." % [Build.PIECES[m.kind].name, Items.display_name(Recipes.DEFS[next].out.keys()[0])])
 	return true
 
@@ -1286,7 +1432,8 @@ func _on_place(kit: String) -> void:
 		return
 	player.inventory = paid
 	var ahead := Vector3(-sin(player.view_yaw), 0, -cos(player.view_yaw))
-	_add_station(Station.KINDS[kit], player.global_position + ahead * PLACE_DISTANCE, player.view_yaw)
+	var at := player.global_position + ahead * PLACE_DISTANCE
+	do_op({"op": "station", "kind": Station.KINDS[kit], "x": at.x, "z": at.z, "yaw": player.view_yaw})
 	hud.message("Placed the %s" % Station.KINDS[kit])
 	_refresh_craft()
 
