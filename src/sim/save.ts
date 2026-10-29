@@ -301,7 +301,7 @@ const STATE_KIND: Partial<Record<PieceKind, PieceState['kind']>> = {
   stove: 'stove', chest: 'chest', landing_beacon: 'beacon', drill: 'drill', fabricator: 'fabqueue', reclaimer: 'reclaimer', biomass_burner: 'burner', battery: 'battery', grow_plot: 'plot', portal: 'portal', sled: 'sled', turret: 'turret',
 };
 
-function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
+export function pieceState(v: unknown, path: string, kind: PieceKind): PieceState | undefined {
   const expected = STATE_KIND[kind] ?? null;
   if (v === undefined) {
     // Fabricators had no state before production queues.

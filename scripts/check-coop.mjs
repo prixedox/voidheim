@@ -32,7 +32,16 @@ async function open(path, name) {
 /** Host side: open Host co-op from the pause menu and turn `join` into a reply code. */
 async function hostReply(host, join) {
   if (!(await host.isVisible('#coop-join'))) {
-    await host.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')));
+    // The pause menu opens when pointer lock is lost; keep nudging until it shows.
+    await host.waitForFunction(() => {
+      // Like pressing Esc: give up pointer lock if the canvas has it, else report it lost.
+      if (document.pointerLockElement) document.exitPointerLock();
+      else document.dispatchEvent(new Event('pointerlockchange'));
+      return [...document.querySelectorAll('button')].some((b) => b.textContent === 'HOST CO-OP' && b.offsetParent !== null);
+    }, null, { timeout: 30000, polling: 500 }).catch(async (err) => {
+      const state = await host.evaluate(() => ({ paused: window.game?.paused, menu: !document.getElementById('menu').hidden, buttons: [...document.querySelectorAll('#menu-buttons button')].map((b) => b.textContent) }));
+      throw new Error(`the pause menu never offered HOST CO-OP: ${JSON.stringify(state)} (${err.message})`);
+    });
     await host.getByRole('button', { name: 'HOST CO-OP' }).click();
   }
   await host.fill('#coop-join', join);
@@ -134,9 +143,61 @@ try {
   await wait(800);
   check(await guest.evaluate((i) => window.game.world.nodes[i].respawnAt !== null, hostNode), 'a node the host harvests is gone for the guest');
 
-  // A creature by the guest: the guest sees it, kills it through the host, and gets the kill.
   const gpos = await guest.evaluate(() => ({ x: window.game.pos.x, z: window.game.pos.z }));
-  const id = await host.evaluate(({ x, z }) => window.game.enemies.spawnGuard('skitter', x + 6, z, 0, 'coop-check').id, gpos);
+  // A door, a chest and a rover the host builds by the guest, and a terraformer stroke from the guest.
+  const near = await host.evaluate(({ x, z }) => {
+    const g = window.game;
+    const at = (dx, dz) => ({ x: Math.round((x + dx) / 2) * 2, z: Math.round((z + dz) / 2) * 2 + 1 });
+    const d = at(-2, 6);
+    const door = g.base.add({ kind: 'door', x: d.x, z: d.z, rot: 0 }, 150, g.world.height(d.x, d.z) + 0.15);
+    const c = at(2, 6);
+    const chest = g.base.add({ kind: 'chest', x: c.x, z: c.z - 1, rot: 0 }, 100, g.world.height(c.x, c.z - 1));
+    chest.state = { kind: 'chest', inventory: { regolith: 5 } };
+    const r = at(0, -6);
+    g.base.add({ kind: 'sled', x: r.x, z: r.z - 1, rot: 0 }, 300, g.world.height(r.x, r.z - 1));
+    return { door: door.data, chest: chest.data };
+  }, gpos);
+  await wait(1500);
+  const find = (data) => `window.game.base.pieces.find((p) => p.data.kind === '${data.kind}' && p.data.x === ${data.x} && p.data.z === ${data.z})`;
+  check(await guest.evaluate(`${find(near.chest)}?.state?.inventory?.regolith`) === 5, 'the guest sees what is in the host\'s chest');
+  await guest.evaluate(`window.game.coop.requestDoor(${find(near.door)}, true)`);
+  await wait(800);
+  check(await host.evaluate(`${find(near.door)}.open`) === true && await guest.evaluate(`${find(near.door)}.open`) === true, 'a door the guest opens is open for both');
+  // The guest takes two from the chest, as its panel would: the host's chest has three left.
+  await guest.evaluate(`(() => { const p = ${find(near.chest)}; window.game.openStation = p; p.state = { kind: 'chest', inventory: { regolith: 3 } }; })()`);
+  await wait(1200);
+  await guest.evaluate('window.game.openStation = null');
+  check(await host.evaluate(`${find(near.chest)}.state.inventory.regolith`) === 3, 'a guest\'s change to a chest reaches the host');
+  const edits = () => `window.game.world.edits.delta.size`;
+  const editsBefore = await host.evaluate(edits());
+  await guest.evaluate(() => {
+    const g = window.game;
+    g.coop.requestStroke({ mode: 'dig', x: g.pos.x + 3, z: g.pos.z + 3, target: g.world.height(g.pos.x, g.pos.z) });
+  });
+  await wait(1000);
+  const hostEdits = await host.evaluate(edits());
+  check(hostEdits > editsBefore && hostEdits === await guest.evaluate(edits()), 'a guest\'s terraformer stroke shapes the same ground for both');
+  await guest.evaluate(() => {
+    const g = window.game;
+    const rover = g.base.rovers()[0];
+    g.mount(rover);
+  });
+  await guest.evaluate(() => {
+    const g = window.game;
+    const rover = g.base.rovers()[0];
+    g.base.moveRover(rover, rover.data.x + 3, rover.data.z, 0.5);
+  });
+  await wait(1000);
+  const roverGap = await host.evaluate(() => window.game.base.rovers()[0].data.x) - await guest.evaluate(() => window.game.base.rovers()[0].data.x);
+  check(Math.abs(roverGap) < 0.01, 'a rover the guest drives moves in the host\'s world');
+  await guest.evaluate(() => window.game.dismount());
+
+  // A creature by the guest: the guest sees it, kills it through the host, and gets the kill.
+  const id = await host.evaluate(({ x, z }) => {
+    const e = window.game.enemies;
+    e.spawnRaid({ x, z }, 1, ['skitter'], 8);
+    return e.list[e.list.length - 1].id;
+  }, gpos);
   await guest.waitForFunction((id) => window.game.enemies.byId(id) !== undefined, id, { timeout: 5000 });
   check(true, 'the guest sees the host\'s creature');
   const kills = await guest.evaluate(() => window.game.stats.kills);
@@ -152,12 +213,23 @@ try {
     g.vitals = { ...g.vitals, health: g.vitals.maxHealth };
   });
   const before = await guest.evaluate(() => window.game.vitals.health);
-  await host.evaluate(({ x, z }) => {
-    const e = window.game.enemies.spawnGuard('brute', x + 1.5, z, 0, 'coop-check-2');
-    e.alert = true;
-  }, gpos);
+  await host.evaluate(({ x, z }) => window.game.enemies.spawnRaid({ x, z }, 1, ['brute'], 2), gpos);
   await guest.waitForFunction((h) => window.game.vitals.health < h, before, { timeout: 20000 }).catch(() => undefined);
   check(await guest.evaluate(() => window.game.vitals.health) < before, 'a creature hunts and hurts the guest');
+
+  // The guest goes into a site alone: the host brings out its guards, and the guest sees them.
+  await guest.evaluate(() => {
+    const g = window.game;
+    const rt = g.world.pois.find((r) => r.entrance && g.world.dungeons.some((d) => d.poi.id === r.poi.id));
+    g.dungeons.enter(rt);
+  });
+  await wait(2500);
+  const guards = await host.evaluate(() => window.game.enemies.list.filter((e) => e.dungeonGuard !== null).length);
+  check(guards > 0, `the host keeps guards in the site the guest is in (${guards})`);
+  check(await guest.evaluate(() => window.game.enemies.list.length) > 0, 'the guest sees them');
+  await guest.evaluate(() => window.game.dungeons.leave());
+  await wait(1500);
+  check(await host.evaluate(() => window.game.enemies.list.filter((e) => e.dungeonGuard !== null).length) === 0, 'they go once nobody is down there');
 
   // Fill the world: three more guests make five players; one more is refused.
   const extra = [];

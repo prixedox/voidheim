@@ -2,8 +2,11 @@
 // message travels as JSON over a WebRTC data channel and is checked on arrival: a guest is a trust boundary,
 // so the host rejects anything malformed, out of range or too large, with the reason, before it acts on it.
 import { DAMAGE_TYPES, type Damage } from '../sim/gear';
-import { placed } from '../sim/save';
+import { pieceState, placed } from '../sim/save';
+import type { PieceState } from '../sim/stations';
 import type { PlacedPiece } from '../sim/build';
+import { BOSS_IDS, type BossId } from '../sim/bosses';
+import { TERRAFORM_MODES, type TerraformMode } from '../sim/terraform';
 
 export const PROTOCOL_VERSION = 1;
 /** The host and four guests. */
@@ -30,7 +33,43 @@ export type GuestMessage =
   | { t: 'place'; piece: PlacedPiece; y: number }
   | { t: 'dismantle'; piece: PlacedPiece; y: number }
   | { t: 'deplete'; node: number }
-  | { t: 'hit'; enemy: number; damage: Damage; stagger: number };
+  | { t: 'hit'; enemy: number; damage: Damage; stagger: number }
+  | { t: 'door'; piece: PlacedPiece; y: number; open: boolean }
+  | ({ t: 'brush' } & Stroke)
+  /** A guest driving rover number `rover` (in base order) has it here. */
+  | ({ t: 'drive'; rover: number } & RoverPose)
+  | { t: 'chest'; site: number; room: number }
+  /** A guest changed a station's contents; `base` is stateHash of the state the change started from. */
+  | { t: 'state'; piece: PlacedPiece; y: number; base: number; state: PieceState | null };
+
+/** A short fingerprint of a piece's state, so an edit can say which state it was made against. */
+export function stateHash(state: PieceState | undefined | null): number {
+  const s = JSON.stringify(state ?? null);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+export interface RoverPose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+export interface PieceStatus {
+  piece: PlacedPiece;
+  y: number;
+  state: PieceState | null;
+  powered: boolean;
+}
+
+/** One stroke of the terraformer; every player applies the same strokes in the host's order. */
+export interface Stroke {
+  mode: TerraformMode;
+  x: number;
+  z: number;
+  target: number;
+}
 
 export interface RemotePlayer extends PlayerPose {
   id: number;
@@ -53,7 +92,11 @@ export type HostMessage =
   /** `world` is the host's save as JSON, read with parseSave like any save. */
   | { t: 'welcome'; id: number; world: string; at: { x: number; y: number; z: number } }
   | { t: 'refuse'; reason: string }
-  | { t: 'snap'; time: number; weather: string; players: RemotePlayer[]; creatures: CreatureView[]; died: number[] }
+  | { t: 'snap'; time: number; weather: string; players: RemotePlayer[]; creatures: CreatureView[]; died: number[]; apexes: BossId[]; rovers: RoverPose[] }
+  | { t: 'door'; piece: PlacedPiece; y: number; open: boolean }
+  | ({ t: 'brush'; yours: boolean } & Stroke)
+  | { t: 'states'; pieces: PieceStatus[] }
+  | { t: 'chest'; site: number; room: number }
   /** `yours`: this player asked for it, so they pay (or get the refund). */
   | { t: 'built'; piece: PlacedPiece; y: number; hp: number; yours: boolean }
   | { t: 'removed'; piece: PlacedPiece; y: number; yours: boolean }
@@ -97,6 +140,16 @@ function text(v: unknown, path: string, max: number): string {
   return v;
 }
 
+/** A station state checked like a save's, for the piece kind it belongs to. */
+function state(v: unknown, path: string, p: PlacedPiece): PieceState | null {
+  if (v === null) return null;
+  try {
+    return pieceState(v, path, p.kind) ?? null;
+  } catch (err) {
+    throw new BadMessage((err as Error).message.replace(/^Invalid save: /, ''));
+  }
+}
+
 /** A save-style piece placement, with its errors reported as message errors. */
 function piece(v: unknown, path: string): PlacedPiece {
   let p: PlacedPiece;
@@ -120,6 +173,11 @@ function damage(v: unknown, path: string): Damage {
     out[k as keyof Damage] = d;
   }
   return out;
+}
+
+function stroke(o: Record<string, unknown>): Stroke {
+  if (!(TERRAFORM_MODES as unknown[]).includes(o.mode)) bad('mode', `one of ${TERRAFORM_MODES.join(', ')}`);
+  return { mode: o.mode as TerraformMode, x: num(o.x, 'x'), z: num(o.z, 'z'), target: num(o.target, 'target', 10000) };
 }
 
 function pose(o: Record<string, unknown>, path = ''): PlayerPose {
@@ -163,8 +221,20 @@ export function parseGuestMessage(raw: string): GuestMessage {
       return { t: 'deplete', node: int(o.node, 'node', 1e6) };
     case 'hit':
       return { t: 'hit', enemy: int(o.enemy, 'enemy', 1e9), damage: damage(o.damage, 'damage'), stagger: num(o.stagger, 'stagger', 10) };
+    case 'door':
+      return { t: 'door', piece: piece(o.piece, 'piece'), y: num(o.y, 'y'), open: bool(o.open, 'open') };
+    case 'brush':
+      return { t: 'brush', ...stroke(o) };
+    case 'chest':
+      return { t: 'chest', site: int(o.site, 'site', 1e6), room: int(o.room, 'room', 1000) };
+    case 'drive':
+      return { t: 'drive', rover: int(o.rover, 'rover', 1000), x: num(o.x, 'x'), z: num(o.z, 'z'), heading: num(o.heading, 'heading', 1e4) };
+    case 'state': {
+      const p = piece(o.piece, 'piece');
+      return { t: 'state', piece: p, y: num(o.y, 'y'), base: int(o.base, 'base', 0xffffffff), state: state(o.state, 'state', p) };
+    }
     default:
-      return bad('t', 'hello, pose, place, dismantle, deplete or hit');
+      return bad('t', 'hello, pose, place, dismantle, deplete, hit, door or brush');
   }
 }
 
@@ -199,6 +269,29 @@ export function parseHostMessage(raw: string): HostMessage {
           };
         }),
         died: list(o.died, 'died').map((d, i) => int(d, `died[${i}]`, 1e9)),
+        apexes: list(o.apexes, 'apexes').map((b, i) => {
+          if (!(BOSS_IDS as readonly unknown[]).includes(b)) bad(`apexes[${i}]`, `one of ${BOSS_IDS.join(', ')}`);
+          return b as BossId;
+        }),
+        rovers: list(o.rovers, 'rovers').map((v, i) => {
+          const r = record(v, `rovers[${i}]`);
+          return { x: num(r.x, `rovers[${i}].x`), z: num(r.z, `rovers[${i}].z`), heading: num(r.heading, `rovers[${i}].heading`, 1e4) };
+        }),
+      };
+    case 'door':
+      return { t: 'door', piece: piece(o.piece, 'piece'), y: num(o.y, 'y'), open: bool(o.open, 'open') };
+    case 'brush':
+      return { t: 'brush', yours: bool(o.yours, 'yours'), ...stroke(o) };
+    case 'chest':
+      return { t: 'chest', site: int(o.site, 'site', 1e6), room: int(o.room, 'room', 1000) };
+    case 'states':
+      return {
+        t: 'states',
+        pieces: list(o.pieces, 'pieces').map((v, i) => {
+          const r = record(v, `pieces[${i}]`);
+          const p = piece(r.piece, `pieces[${i}].piece`);
+          return { piece: p, y: num(r.y, `pieces[${i}].y`), state: state(r.state, `pieces[${i}].state`, p), powered: bool(r.powered, `pieces[${i}].powered`) };
+        }),
       };
     case 'built':
       return { t: 'built', piece: piece(o.piece, 'piece'), y: num(o.y, 'y'), hp: num(o.hp, 'hp'), yours: bool(o.yours, 'yours') };

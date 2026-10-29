@@ -141,8 +141,7 @@ export class Interactions {
         g.pickUp();
         return this.loot(t.rt);
       case 'vault': return this.openVault(t.rt);
-      // shortcut: dungeon guards run on the host only when the host goes in; guests wait until they're shared.
-      case 'enter': return g.coop?.role === 'guest' ? g.hud.message('In co-op, only the host can enter sites for now.') : g.dungeons.enter(t.rt);
+      case 'enter': return g.dungeons.enter(t.rt);
       case 'exit': return g.dungeons.leave();
       case 'chest':
         g.gesture();
@@ -239,13 +238,12 @@ export class Interactions {
     const g = this.g;
     const k = p.data.kind;
     if (shapeOf(k) === 'door') {
-      g.base.toggleDoor(p);
+      // A guest's door opens when the host agrees, a moment later, so everyone's doors agree.
+      if (g.coop?.role === 'guest') g.coop.requestDoor(p, !p.open);
+      else g.base.toggleDoor(p);
       return g.play('door');
     }
     if (k === 'bed') return this.sleep(p);
-    // shortcut: guests can't drive rovers or open stations and containers yet; their state lives on the host.
-    const guest = g.coop?.role === 'guest';
-    if (guest && (k === 'sled' || STATE_PIECES.includes(k))) return g.hud.message('In co-op, only the host can use rovers, stations and containers for now.');
     if (k === 'sled' && !g.held('alt')) return g.mount(p);
     if (k === 'landing_beacon' && p.state?.kind === 'beacon' && p.state.tag && !g.held('alt')) return g.flight.callHome();
     if (k === 'portal' && p.state?.kind === 'portal' && p.state.tag && !g.held('alt')) return this.teleport(p);

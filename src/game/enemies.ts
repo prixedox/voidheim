@@ -226,8 +226,9 @@ export class Enemies {
   }
 
   /** Remove every dungeon guard (you left, died, or the dungeon is being rebuilt). */
-  clearGuards(): void {
-    for (const e of this.list.filter((x) => x.dungeonGuard !== null)) this.remove(e);
+  /** Remove the guards of dungeon `site` (its entrance's POI id): nobody is down there any more. */
+  clearGuards(site: number): void {
+    for (const e of this.list.filter((x) => x.dungeonGuard?.startsWith(`${site}:`))) this.remove(e);
   }
 
   tamed(): Enemy[] {

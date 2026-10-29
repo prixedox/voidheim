@@ -46,6 +46,8 @@ export class Dungeons {
   /** Guards killed this session, per entrance, so leaving and coming back doesn't refill a dungeon. */
   private readonly killed = new Map<number, Set<string>>();
   private trapTimer = 0;
+  /** Sites whose guards are out (by entrance POI id): wherever a player is underground. Not on guests. */
+  private readonly guarded = new Set<number>();
   private spike: Spike | null = null;
 
   constructor(private readonly g: Game) {}
@@ -96,6 +98,8 @@ export class Dungeons {
 
   /** Called each frame. Tears the interior down if the player left it some other way (death, respawn). */
   update(dt: number): void {
+    // The host (or a solo player) keeps guards in every site someone is in; a guest sees the host's.
+    if (this.g.coop?.role !== 'guest') this.stepGuards();
     const site = this.current;
     if (!site) return;
     if (this.g.world.siteAt(this.g.pos.x, this.g.pos.z) !== site) {
@@ -126,17 +130,28 @@ export class Dungeons {
     const loot = chestLoot(site.kind, site.seed, room, room === site.layout.reward);
     for (const [item, qty] of Object.entries(loot) as [Item, number][]) this.g.gain(item, qty);
     if (room === site.layout.reward) this.g.findLog(`site:${site.kind}`);
-    this.g.worldState = { ...this.g.worldState, dungeonChests: [...this.g.worldState.dungeonChests, `${site.poi.id}:${room}`] };
-    this.g.world.scene.remove(mesh);
-    disposeAll(mesh);
-    this.chests.delete(room);
+    this.chestOpened(site.poi.id, room);
+    this.g.coop?.chestOpened(site.poi.id, room);
     this.g.play('pickup');
     this.g.save();
   }
 
+  /** A chest in site `id` was opened, here or by another player: it's empty for everyone from now on. */
+  chestOpened(id: number, room: number): void {
+    const key = `${id}:${room}`;
+    if (!this.g.worldState.dungeonChests.includes(key)) this.g.worldState = { ...this.g.worldState, dungeonChests: [...this.g.worldState.dungeonChests, key] };
+    const mesh = this.current?.poi.id === id ? this.chests.get(room) : undefined;
+    if (!mesh) return;
+    this.g.world.scene.remove(mesh);
+    disposeAll(mesh);
+    this.chests.delete(room);
+  }
+
   onKill(e: Enemy): void {
-    const site = this.current;
-    if (!site || e.dungeonGuard === null) return;
+    if (e.dungeonGuard === null) return;
+    // The guard's key starts with its site's entrance id; the killer may be anyone, anywhere.
+    const site = this.g.world.dungeons.find((d) => d.poi.id === Number((e.dungeonGuard as string).split(':')[0]));
+    if (!site) throw new Error(`Guard ${e.dungeonGuard} belongs to no dungeon`);
     let set = this.killed.get(site.poi.id);
     if (!set) this.killed.set(site.poi.id, (set = new Set()));
     set.add(e.dungeonGuard);
@@ -170,7 +185,11 @@ export class Dungeons {
       }
     }
     this.g.world.scene.add(this.interior);
+    this.placeChests(site);
+  }
 
+  /** Crates in the rooms whose chest nobody has opened. */
+  private placeChests(site: DungeonSite): void {
     const opened = new Set(this.g.worldState.dungeonChests);
     site.layout.rooms.forEach((r, i) => {
       if (!r.chest || opened.has(`${site.poi.id}:${i}`)) return;
@@ -180,7 +199,28 @@ export class Dungeons {
       this.g.world.scene.add(crate);
       this.chests.set(i, crate);
     });
+  }
 
+  /** Bring out the guards of every site a player is in; send home those of sites now empty. */
+  private stepGuards(): void {
+    const occupied = new Set<DungeonSite>();
+    for (const p of this.g.playerSpots()) {
+      const s = this.g.world.siteAt(p.x, p.z);
+      if (s) occupied.add(s);
+    }
+    for (const s of occupied) {
+      if (this.guarded.has(s.poi.id)) continue;
+      this.guarded.add(s.poi.id);
+      this.spawnGuards(s);
+    }
+    for (const id of [...this.guarded]) {
+      if ([...occupied].some((s) => s.poi.id === id)) continue;
+      this.guarded.delete(id);
+      this.g.enemies.clearGuards(id);
+    }
+  }
+
+  private spawnGuards(site: DungeonSite): void {
     const dead = this.killed.get(site.poi.id) ?? new Set<string>();
     const cleared = this.g.worldState.cleared.includes(site.poi.id);
     site.layout.rooms.forEach((r, i) => {
@@ -196,7 +236,6 @@ export class Dungeons {
   }
 
   private teardown(): void {
-    this.g.enemies.clearGuards();
     for (const c of this.chests.values()) {
       this.g.world.scene.remove(c);
       disposeAll(c);

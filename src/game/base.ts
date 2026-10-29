@@ -71,7 +71,7 @@ export class Base {
   ionStorm = false;
   private readonly batches: PieceBatches;
   /** Told of every piece added or removed (co-op hosts pass it on to guests). */
-  onChange: ((change: 'added' | 'removed', p: BuiltPiece) => void) | null = null;
+  onChange: ((change: 'added' | 'removed' | 'door', p: BuiltPiece) => void) | null = null;
   /** Pieces waiting to join their batch, with seconds left. Rovers move, so they never join. */
   private readonly unbatched = new Map<BuiltPiece, number>();
 
@@ -138,10 +138,25 @@ export class Base {
     return true;
   }
 
+  /** Put a rover at (x, z), facing `heading`, riding over the ground (or the acid). */
+  moveRover(p: BuiltPiece, x: number, z: number, heading: number): void {
+    if (p.state?.kind !== 'sled') throw new Error(`moveRover on a ${p.data.kind}`);
+    p.data = { ...p.data, x, z };
+    p.state = { ...p.state, heading };
+    p.obj.position.set(x, Math.max(this.world.height(x, z), -1.2) + 0.35, z);
+    p.obj.rotation.y = heading;
+  }
+
+  /** The rovers, in the order every co-op player has them. */
+  rovers(): BuiltPiece[] {
+    return this.pieces.filter((p) => p.data.kind === 'sled');
+  }
+
   toggleDoor(p: BuiltPiece): void {
     p.open = !p.open;
     this.roomCache = null;
     if (!p.obj.getObjectByName(PIECE_PART.panel)) throw new Error('door model has no "panel" child');
+    this.onChange?.('door', p);
   }
 
   /**
