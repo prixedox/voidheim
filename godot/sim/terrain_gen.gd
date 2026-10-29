@@ -18,13 +18,14 @@ const REGION_SIZE := 320.0
 ## The landing site's plains reach this far from the centre (metres), whatever the regions around do.
 const HOME_PLAINS := REGION_SIZE * 0.45
 ## How far into a region (in the border noise's units) its relief takes to rise to full.
-const BORDER_BLEND := 0.5
+const BORDER_BLEND := 0.35
 ## Crater cells are about this wide (metres); not every cell holds a crater.
 const CRATER_CELL := 140.0
 
 var world_seed: int
 var _base := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
+var _hills := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
 var _warp := FastNoiseLite.new()
 var _region_cells := FastNoiseLite.new()
@@ -40,6 +41,10 @@ func _init(for_seed: int) -> void:
 	_base.seed = for_seed
 	_base.frequency = 1.0 / 900.0
 	_base.fractal_octaves = 3
+	_hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_hills.seed = for_seed + 6
+	_hills.frequency = 1.0 / 220.0
+	_hills.fractal_octaves = 3
 	_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_detail.seed = for_seed + 1
 	_detail.frequency = 1.0 / 60.0
@@ -83,32 +88,33 @@ func region(x: float, z: float) -> Region:
 
 ## 0 on a border between regions … 1 well inside one: each region's relief fades out toward its edges, so
 ## neighbouring regions meet on common ground instead of at a cliff.
-func region_inside(x: float, z: float) -> float:
+func region_inside(x: float, z: float, blend: float = BORDER_BLEND) -> float:
 	var w := _warp.get_noise_2d(x, z) * 60.0
 	var gap := (_region_border.get_noise_2d(x + w, z - w) + 1.0) * 0.5
 	# The home plains' round edge is a border too.
 	var home := smoothstep(HOME_PLAINS, HOME_PLAINS + 70.0, Vector2(x, z).length())
-	return smoothstep(0.0, BORDER_BLEND, gap) * home
+	return smoothstep(0.0, blend, gap) * home
 
 
 ## Ground height in metres at a point.
 func height(x: float, z: float) -> float:
 	var r := region(x, z)
-	var h := _base.get_noise_2d(x, z) * 28.0 + _detail.get_noise_2d(x, z) * 1.6
+	var h := _ground(x, z) + _detail.get_noise_2d(x, z) * 1.6
 	var relief := 0.0
 	match r:
 		Region.ICE:
-			relief = 18.0 + absf(_ridge.get_noise_2d(x, z)) * 26.0
+			relief = 20.0 + absf(_ridge.get_noise_2d(x, z)) * 45.0
 		Region.CANYONS:
 			# Ridged noise inverted: winding cuts between high mesas.
-			relief = 10.0 - pow(1.0 - absf(_ridge.get_noise_2d(x, z)), 3.0) * 30.0
+			relief = 8.0 - pow(1.0 - absf(_ridge.get_noise_2d(x, z)), 3.0) * 21.0
 		Region.DUNES:
 			relief = sin((x + _warp.get_noise_2d(z, x) * 80.0) / 11.0) * 1.4
 		Region.CRATERS:
 			relief = _crater(x, z, 1.0)
 		_:
 			relief = _crater(x, z, 0.35)
-	h += relief * region_inside(x, z)
+	# The highlands climb from further in, so their slopes stay walkable.
+	h += relief * region_inside(x, z, BORDER_BLEND * 2.0 if r == Region.ICE else BORDER_BLEND)
 	return lerpf(h, _landing_height(), _landing_weight(x, z))
 
 
@@ -128,8 +134,13 @@ func _crater(x: float, z: float, chance: float) -> float:
 	return shape * smoothstep(0.0, 0.15, gap)
 
 
+## Rolling land under every region: broad rises and basins, and hills on them.
+func _ground(x: float, z: float) -> float:
+	return _base.get_noise_2d(x, z) * 42.0 + _hills.get_noise_2d(x, z) * 8.0
+
+
 func _landing_height() -> float:
-	return _base.get_noise_2d(0.0, 0.0) * 28.0
+	return _ground(0.0, 0.0)
 
 
 func _landing_weight(x: float, z: float) -> float:

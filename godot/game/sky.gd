@@ -14,8 +14,11 @@ var _sky_material := ProceduralSkyMaterial.new()
 
 func _ready() -> void:
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
-	sun.light_angular_distance = 0.6
+	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Low sun on 1.5 m ground cells: enough bias that the ground does not shadow itself in a grid.
+	sun.shadow_bias = 0.2
+	sun.shadow_normal_bias = 5.0
 	add_child(sun)
 	_sky_material.sky_top_color = Color(0.10, 0.11, 0.16)
 	_sky_material.sky_horizon_color = Color(0.74, 0.62, 0.52)
@@ -24,6 +27,9 @@ func _ready() -> void:
 	_sky_material.sun_angle_max = 8.0
 	var godot_sky := Sky.new()
 	godot_sky.sky_material = _sky_material
+	# The sky changes every frame with the sun; a small real-time radiance map keeps that cheap.
+	godot_sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	godot_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = godot_sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -32,7 +38,7 @@ func _ready() -> void:
 	environment.fog_light_color = Color(0.72, 0.6, 0.5)
 	environment.fog_density = 0.0016
 	environment.fog_sky_affect = 0.4
-	environment.ssao_enabled = true
+	environment.ssao_enabled = false
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)

@@ -33,7 +33,7 @@ func _process(_delta: float) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures"))
 	var image := get_viewport().get_texture().get_image()
 	image.save_png("res://captures/%s.png" % shot)
-	print("captured ", shot)
+	print("captured %s at %d fps" % [shot, Engine.get_frames_per_second()])
 	if _shots.is_empty():
 		set_process(false)
 		get_tree().quit()

@@ -183,6 +183,9 @@ func _add_tile(key: Vector3i, data: Dictionary) -> void:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
+	# Only the ground near you casts shadows: the sun's shadow reaches a few hundred metres, and big far
+	# tiles drawn into every cascade cost more than the rest of the frame.
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.x >= MAX_DEPTH - 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.visible = false
 	add_child(instance)
 	var tile := {"mesh": instance, "seen": _clock}
