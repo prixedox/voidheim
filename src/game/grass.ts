@@ -147,6 +147,10 @@ for ( int i = 0; i < ${MAX_PUSH}; i++ ) {
 }`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float grassGlow;\nvarying float vGrassT;')
+        // Blades right in front of the lens dither away, so tall reeds never wall off the view of you.
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+float gNear = smoothstep( 1.0, 3.0, length( vViewPosition ) );
+if ( gNear < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;`)
         // Dark at the root (ambient occlusion in the clump), lighter toward the tip.
         .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 gTint = diffuseColor.rgb;\ndiffuseColor.rgb *= mix( 0.35, 1.15, vGrassT );')
         // Bioluminescent tips: the blade's own hue, brightened, glowing after dark.
