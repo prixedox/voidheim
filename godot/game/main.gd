@@ -85,7 +85,6 @@ func _ready() -> void:
 		_add_cache(Vector3(c.x, 0, c.z), c.items)
 	add_child(pod)
 	pod.position = Vector3(6, terrain_gen.height(6, -4), -4)
-	# The player waits, still, until the ground under the landing site has collision.
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	var at := save.player_position
 	player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.1, at.z)
@@ -107,8 +106,10 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	hud.show_vitals(player.vitals)
-	if player.process_mode == Node.PROCESS_MODE_DISABLED and terrain.has_collision_at(player.global_position.x, player.global_position.z):
-		player.process_mode = Node.PROCESS_MODE_INHERIT
+	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
+	# teleports), rather than falling through it.
+	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
+	player.process_mode = Node.PROCESS_MODE_INHERIT if ground_ready else Node.PROCESS_MODE_DISABLED
 	_since_save += delta
 	if _since_save >= AUTOSAVE_SECONDS:
 		write_save()
