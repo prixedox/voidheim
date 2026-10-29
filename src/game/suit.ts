@@ -88,6 +88,13 @@ export class Suit {
     if (!hasModule(g.progress, 'jetpack') || g.grounded || !g.held('jump') || g.velY > JET_MAX_RISE || g.director.ion) return;
     if (!this.spend(JET_DRAIN * dt)) return;
     g.velY += JET_THRUST * dt;
+    // Fire from under the pack's two tanks (on the Torso joint), down and a little back.
+    const torso = g.avatar.root.getObjectByName('Torso');
+    if (!torso) throw new Error('The pilot model has no Torso joint for the jetpack');
+    const tail = torso.localToWorld(new THREE.Vector3(0, -0.02, -0.3));
+    const back = tail.clone().sub(torso.localToWorld(new THREE.Vector3(0, -0.02, 0))).setY(0).normalize();
+    const down = new THREE.Vector3(0, -1, 0).addScaledVector(back, 0.25).normalize();
+    for (const x of [-0.09, 0.09]) g.fx.flame(torso.localToWorld(new THREE.Vector3(x, -0.02, -0.3)), down);
     if (Math.random() < dt * 30) g.fx.puff(g.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Color(0.9, 0.7, 0.5), 1, 0.5);
     g.hint('jetpack', 'Jetpack: hold Space in the air; F in the air dashes. Both drain the suit cell (cyan bar), which refills when you stop.');
   }

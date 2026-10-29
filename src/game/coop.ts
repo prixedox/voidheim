@@ -493,7 +493,7 @@ export class GuestSession {
 
   update(dt: number): void {
     this.remotes.update(dt);
-    this.g.enemies.stepMirrors(dt, this.g.time);
+    this.g.enemies.stepMirrors(dt, this.g.time, this.g.pos);
     // A station open here whose state no longer matches the host's was just changed by this player.
     const p = this.g.openStation;
     const base = p ? this.synced.get(p) : undefined;

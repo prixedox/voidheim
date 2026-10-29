@@ -15,6 +15,8 @@ const RADIUS = CELL * (RING + 0.5);
 const CLUMPS_PER_M2 = 1.1;
 const BLADES = 12;
 const SHARD_CLUSTERS_PER_M2 = 0.05;
+/** Bodies the cover bends away from at once: you, other players and the nearest creatures. */
+const MAX_PUSH = 8;
 
 /**
  * Blade density, colour (linear) and height per biome, and how many crystal clusters grow there (a share of
@@ -108,7 +110,11 @@ export class Grass {
   private readonly stale = new Set<string>();
   /** Share of the full clump count (a quality setting). */
   private density = 1;
-  private readonly uniforms = { time: { value: 0 }, focus: { value: new THREE.Vector3() }, radius: { value: RADIUS - 6 }, glow: { value: 0 } };
+  private readonly uniforms = {
+    time: { value: 0 }, focus: { value: new THREE.Vector3() }, radius: { value: RADIUS - 6 }, glow: { value: 0 },
+    /** Bodies pushing through the cover: xz position, push radius, unused. */
+    push: { value: Array.from({ length: MAX_PUSH }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  };
 
   constructor(
     private readonly world: World,
@@ -118,9 +124,9 @@ export class Grass {
     // Matte: blades scatter light, they don't mirror the sky.
     this.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.35 });
     this.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { grassTime: this.uniforms.time, grassFocus: this.uniforms.focus, grassRadius: this.uniforms.radius, grassGlow: this.uniforms.glow });
+      Object.assign(shader.uniforms, { grassTime: this.uniforms.time, grassFocus: this.uniforms.focus, grassRadius: this.uniforms.radius, grassGlow: this.uniforms.glow, grassPush: this.uniforms.push });
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float grassTime;\nuniform vec3 grassFocus;\nuniform float grassRadius;\nvarying float vGrassT;')
+        .replace('#include <common>', `#include <common>\nuniform float grassTime;\nuniform vec3 grassFocus;\nuniform float grassRadius;\nuniform vec4 grassPush[ ${MAX_PUSH} ];\nvarying float vGrassT;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGrassT = uv.y;
 vec4 gWorld = instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
@@ -128,7 +134,17 @@ vec4 gWorld = instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
 float gFade = 1.0 - smoothstep( grassRadius - 14.0, grassRadius, distance( gWorld.xz, grassFocus.xz ) );
 transformed *= gFade;
 float gWind = sin( grassTime * 1.7 + gWorld.x * 0.21 + gWorld.z * 0.17 ) + 0.4 * sin( grassTime * 3.1 + gWorld.x * 0.7 );
-transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
+transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;
+// Blades lean away from whoever walks through them, tips most.
+for ( int i = 0; i < ${MAX_PUSH}; i++ ) {
+  vec4 p = grassPush[i];
+  if ( p.z <= 0.0 ) continue;
+  vec2 away = gWorld.xz - p.xy;
+  float d = length( away );
+  float k = 1.0 - smoothstep( p.z * 0.4, p.z, d );
+  transformed.xz += normalize( away + 1e-4 ) * k * 0.55 * uv.y * uv.y;
+  transformed.y -= k * 0.25 * uv.y;
+}`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float grassGlow;\nvarying float vGrassT;')
         // Dark at the root (ambient occlusion in the clump), lighter toward the tip.
@@ -144,6 +160,14 @@ transformed.xz += vec2( 0.8, 0.5 ) * gWind * 0.12 * uv.y * uv.y;`);
         .replace('#include <common>', '#include <common>\nuniform float shardGlow;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = diffuseColor.rgb * ( 0.08 + 0.9 * shardGlow );');
     };
+  }
+
+  /** Bodies moving through the cover this frame (up to MAX_PUSH): where they are and how wide they push. */
+  setPushers(bodies: { x: number; z: number; r: number }[]): void {
+    this.uniforms.push.value.forEach((v, i) => {
+      const b = bodies[i];
+      v.set(b?.x ?? 0, b?.z ?? 0, b?.r ?? 0, 0);
+    });
   }
 
   /** Call every frame with the player's position; `daylight` is 0 (night) … 1 (day). */

@@ -59,9 +59,19 @@ type Special =
   | { kind: 'charge'; t: number; dirX: number; dirZ: number; hit: boolean }
   | { kind: 'cloud'; t: number; ring: THREE.Mesh };
 
+/** Creatures that have noticed a player turn their head to them within this range (metres). */
+const LOOK_RANGE = 25;
+/** Creatures at least this tall (metres) shake the ground as they walk. */
+const HEAVY_TREAD = 2.2;
+const FLASH = new THREE.Color(1, 0.95, 0.9);
+
 export interface Enemy {
   /** Unique within a session; in co-op, the host's id, so every player names a creature the same way. */
   id: number;
+  /** Metres walked since its last heavy footfall (big creatures only). */
+  stride: number;
+  /** Its materials and their own colours, to flash pale when hit. */
+  tints: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[];
   kind: CreatureKind;
   def: CreatureDef;
   boss: BossId | null;
@@ -204,6 +214,8 @@ export class Enemies {
   private readonly guardTimes = new Map<number, number>();
   private readonly nestTimers = new Map<number, number>();
   private nextId = 1;
+  /** A big creature's foot came down at (x, z); `size` is its height. */
+  onFootfall: ((x: number, z: number, size: number) => void) | null = null;
   /** Told of every creature that dies (co-op hosts pass it on to guests). */
   onDied: ((e: Enemy) => void) | null = null;
   /** Guests: the host's creatures shown here, by id, moving toward where the host last put them. */
@@ -252,6 +264,10 @@ export class Enemies {
     }
     // A ridden mount goes where the rider steers it (Game.updateMount), not where it would wander.
     for (const e of [...this.list]) if (!e.ridden) this.step(e, nearest(e.x, e.z));
+    for (const e of this.list) {
+      const p = nearest(e.x, e.z).player;
+      this.follow(e, e.alert && !e.tamed ? p : null);
+    }
     for (const e of [...this.list]) {
       if (e.tamed) continue;
       const far = views.every((v) => {
@@ -295,8 +311,16 @@ export class Enemies {
     }
   }
 
-  /** Guests: ease mirrored creatures toward the host's positions and animate them. */
-  stepMirrors(dt: number, time: number): void {
+  /** Turn `e`'s head toward `at` while it's close, else let it glance about. */
+  private follow(e: Enemy, at: { x: number; z: number } | null): void {
+    if (!e.animator?.look) return;
+    if (!at || Math.hypot(at.x - e.x, at.z - e.z) > LOOK_RANGE) return e.animator.look(null);
+    const yaw = Math.atan2(at.x - e.x, at.z - e.z) - e.obj.rotation.y;
+    e.animator.look(Math.atan2(Math.sin(yaw), Math.cos(yaw)));
+  }
+
+  /** Guests: ease mirrored creatures toward the host's positions and animate them; heads follow `you`. */
+  stepMirrors(dt: number, time: number, you?: { x: number; z: number }): void {
     const k = Math.min(1, dt * 10);
     for (const { e, x, z, rot, moving } of this.mirrored.values()) {
       const moved = Math.hypot(x - e.x, z - e.z);
@@ -305,6 +329,7 @@ export class Enemies {
       e.obj.rotation.y += Math.atan2(Math.sin(rot - e.obj.rotation.y), Math.cos(rot - e.obj.rotation.y)) * k;
       e.moved = moving ? Math.max(moved / Math.max(dt, 1e-3), 1) : 0;
       e.hitPulse = Math.max(0, e.hitPulse - dt);
+      this.follow(e, moving && you ? you : null);
       this.place(e, time);
     }
     this.stepCorpses(dt);
@@ -482,8 +507,13 @@ export class Enemies {
     if (stars > 0) obj.add(makeStars(stars, def.height));
     this.world.scene.add(obj);
     const maxHp = starHp(def, stars);
+    const tints: Enemy['tints'] = [];
+    obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+      if (!tints.some((t) => t.mat === o.material)) tints.push({ mat: o.material, base: o.material.color.clone() });
+    });
     const e: Enemy = {
-      id: this.nextId++, kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
+      id: this.nextId++, tints, stride: 0, kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
       stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, guarding: null, guardCd: 0, forageCd: FORAGE_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
@@ -1017,6 +1047,9 @@ export class Enemies {
   }
 
   private place(e: Enemy, time: number): void {
+    // A blow flashes it pale for an instant.
+    const flash = Math.min(1, e.hitPulse * 5);
+    for (const t of e.tints) t.mat.color.copy(t.base).lerp(FLASH, flash * 0.7);
     const charging = e.special?.kind === 'charge' && e.special.t < 0;
     const ground = e.def.aquatic !== undefined ? ACID_LEVEL - 0.2 : this.world.height(e.x, e.z);
     const wobble = e.staggered > 0 ? Math.sin(time * 25) * 0.15 : 0;
@@ -1025,8 +1058,17 @@ export class Enemies {
       // Speed picks the loop; clips play a touch faster for fast movers so feet don't skate.
       const speed = e.moved;
       e.animator.setLoop(e.flying ? 'move' : speed > e.def.speed * 0.7 ? 'run' : speed > 0.3 ? 'move' : 'idle', speed > 0.3 ? Math.min(1.6, 0.6 + speed / Math.max(1, e.def.speed)) : 1);
-      e.animator.update(time - (e.lastTime ?? time));
+      const dt = time - (e.lastTime ?? time);
+      e.animator.update(dt);
       e.lastTime = time;
+      // Big creatures land each step heavily: dust, and a tremor if you're close.
+      if (e.def.height >= HEAVY_TREAD && !e.flying && speed > 0.3 && !e.animator.dead) {
+        e.stride += speed * dt;
+        if (e.stride > e.def.height * 0.7) {
+          e.stride = 0;
+          this.onFootfall?.(e.x, e.z, e.def.height);
+        }
+      }
       e.obj.position.set(e.x, ground + e.lift, e.z);
       e.obj.scale.setScalar(1 + e.hitPulse * 0.3 + (charging ? 0.05 : 0));
       return;

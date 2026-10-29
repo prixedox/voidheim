@@ -17,6 +17,14 @@ interface Chip {
 
 const SMOKE = new THREE.Color(0.5, 0.48, 0.47);
 
+interface Flame {
+  sprite: THREE.Sprite;
+  vel: THREE.Vector3;
+  life: number;
+}
+const FLAME_LIFE = 0.16;
+const MAX_FLAMES = 40;
+
 interface Dust {
   sprite: THREE.Sprite;
   vel: THREE.Vector3;
@@ -59,6 +67,9 @@ export class Fx {
   private readonly live: Chip[] = [];
   private readonly chipColors: THREE.Color[] = [];
   private readonly dust: Dust[] = [];
+  private readonly flames: Flame[] = [];
+  /** Additive, so overlapping tongues build a bright core. */
+  private readonly flameMat = new THREE.SpriteMaterial({ map: dustTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   private readonly dustMap = dustTexture();
   private readonly motions: Motion[] = [];
   private readonly beamGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true);
@@ -256,7 +267,37 @@ export class Fx {
     });
   }
 
+  /** A jet of flame from a nozzle at `at`, blowing along `dir` (a unit vector): one short-lived glowing tongue. */
+  flame(at: THREE.Vector3, dir: THREE.Vector3): void {
+    if (this.flames.length >= MAX_FLAMES) this.retireFlame(this.flames[0]);
+    const sprite = new THREE.Sprite(this.flameMat.clone());
+    sprite.position.copy(at);
+    sprite.scale.setScalar(0.32);
+    this.scene.add(sprite);
+    const vel = dir.clone().multiplyScalar(6 + Math.random() * 3).add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8));
+    this.flames.push({ sprite, vel, life: FLAME_LIFE });
+  }
+
+  private retireFlame(f: Flame): void {
+    this.flames.splice(this.flames.indexOf(f), 1);
+    this.scene.remove(f.sprite);
+    f.sprite.material.dispose();
+  }
+
   update(dt: number): void {
+    for (const f of [...this.flames]) {
+      f.life -= dt;
+      if (f.life <= 0) {
+        this.retireFlame(f);
+        continue;
+      }
+      const k = f.life / FLAME_LIFE;
+      f.sprite.position.addScaledVector(f.vel, dt);
+      // Hot white-blue at the nozzle, cooling to orange, shrinking as it burns out.
+      f.sprite.material.color.setRGB(1, 0.55 + 0.45 * k, 0.25 + 0.75 * k * k);
+      f.sprite.material.opacity = k;
+      f.sprite.scale.setScalar(0.12 + 0.28 * k);
+    }
     let n = 0;
     for (let i = this.live.length - 1; i >= 0; i--) {
       const c = this.live[i];
