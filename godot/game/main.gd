@@ -60,6 +60,13 @@ var water: MeshInstance3D
 var clouds := Clouds.new()
 var vegetation: Vegetation
 var quality := "medium"
+var ships: Array[ShipBody] = []
+var ship_build := false
+const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear"]
+var _ship_kind := "armor"
+var _ship_dir := 3
+## Ships far from you hold still, since the ground there has no collision (metres).
+const SHIP_FREEZE_DISTANCE := 90.0
 const SETTINGS_PATH := "user://settings.cfg"
 var _fps_label := Label.new()
 var rain := Rain.new()
@@ -96,6 +103,12 @@ func _ready() -> void:
 	vegetation = Vegetation.new(terrain_gen)
 	add_child(vegetation)
 	_load_quality()
+	for sd: Dictionary in save.ships:
+		var sb := ShipBody.new()
+		sb.transform = sd.transform
+		for b: Array in sd.blocks:
+			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+		_add_ship(sb)
 	_fps_label.position = Vector2(24, 24)
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
@@ -158,6 +171,7 @@ func _process(delta: float) -> void:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_power(delta)
+	_update_ships()
 	_update_planet(delta)
 	_draw_items()
 	nodes.update_focus(player.global_position)
@@ -197,6 +211,12 @@ func write_save() -> void:
 	save.planet = planet.duplicate()
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
+	save.ships = []
+	for sb in ships:
+		var blocks := []
+		for c: Vector3i in sb.ship.blocks:
+			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
+		save.ships.append({"transform": sb.transform, "blocks": blocks})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -331,6 +351,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		_build_dir = (_build_dir + 1) % 4
 		_ghost_key = ""
 		_show_build_hint()
+	elif event.is_action_pressed("ship_build"):
+		ship_build = not ship_build
+		build_mode = false
+		player.building = ship_build
+		_show_ship_hint()
+	elif ship_build and event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode >= KEY_0 and (event as InputEventKey).keycode <= KEY_9:
+		var key := (event as InputEventKey).keycode
+		var page := SHIP_ORDER.find(_ship_kind) / 9
+		if key == KEY_0:
+			page = (page + 1) % ceili(SHIP_ORDER.size() / 9.0)
+			_ship_kind = SHIP_ORDER[page * 9]
+		elif page * 9 + key - KEY_1 < SHIP_ORDER.size():
+			_ship_kind = SHIP_ORDER[page * 9 + key - KEY_1]
+		_show_ship_hint()
+	elif ship_build and event.is_action_pressed("rotate"):
+		_ship_dir = (_ship_dir + 1) % 6
+		_show_ship_hint()
+	elif ship_build and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		place_ship_block()
+	elif ship_build and event.is_action_pressed("remove"):
+		remove_ship_block()
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F2:
 		quality = Quality.next(quality)
 		_apply_quality()
@@ -408,6 +449,88 @@ func _apply_quality() -> void:
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
+
+
+func _show_ship_hint() -> void:
+	if not ship_build:
+		hud.hint("")
+		return
+	var rows: PackedStringArray = []
+	var page := SHIP_ORDER.find(_ship_kind) / 9
+	for i in range(page * 9, mini(page * 9 + 9, SHIP_ORDER.size())):
+		var k := SHIP_ORDER[i]
+		var d: Dictionary = Ship.BLOCKS[k]
+		var cost: PackedStringArray = []
+		for item: String in d.cost:
+			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
+		rows.append("%s%d  %s  (%s)" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost)])
+	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · 0 next page · G leave" % ["+x", "-x", "up", "down", "+z", "-z"][_ship_dir])
+	hud.hint("\n".join(rows))
+
+
+## Place the chosen block: onto the face of a ship you aim at, or on the ground to start a new ship.
+func place_ship_block() -> bool:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return false
+	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build ships within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+		return false
+	var paid: Variant = Inventory.pay(player.inventory, Ship.BLOCKS[_ship_kind].cost)
+	if paid == null:
+		hud.message("Not enough for a %s." % Ship.BLOCKS[_ship_kind].name)
+		return false
+	var h := hit as Dictionary
+	var target: ShipBody = h.collider as ShipBody if h.collider is ShipBody else null
+	if target != null:
+		var cell := target.cell_at(h.position, h.normal, -Ship.BLOCK * 0.5)
+		if target.ship.blocks.has(cell):
+			return false
+		player.inventory = paid
+		target.add_block(cell, _ship_kind, _ship_dir)
+	else:
+		player.inventory = paid
+		var sb := ShipBody.new()
+		sb.position = (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
+		sb.rotation.y = player.view_yaw
+		sb.ship.add(Vector3i.ZERO, _ship_kind, _ship_dir)
+		_add_ship(sb)
+	return true
+
+
+## Take the block you aim at off its ship and get its cost back; an emptied ship is gone.
+func remove_ship_block() -> bool:
+	var hit: Variant = _aim_point()
+	if hit == null or not ((hit as Dictionary).collider is ShipBody):
+		return false
+	var h := hit as Dictionary
+	var sb := h.collider as ShipBody
+	var cell := sb.cell_at(h.position, h.normal, Ship.BLOCK * 0.5)
+	if not sb.ship.blocks.has(cell):
+		return false
+	player.inventory = Inventory.merge(player.inventory, sb.remove_block(cell))
+	if sb.ship.blocks.is_empty():
+		ships.erase(sb)
+		sb.queue_free()
+	return true
+
+
+func _add_ship(sb: ShipBody) -> void:
+	add_child(sb)
+	ships.append(sb)
+
+
+## Ships hold still where the ground has no collision; the air they fly in follows the planet.
+func _update_ships() -> void:
+	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
+	for sb in ships:
+		sb.air = air
+		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
+		var no_ground := not terrain.has_collision_at(sb.global_position.x, sb.global_position.z)
+		# Only on a change: setting it again every frame resets the body and it never moves.
+		var hold := not sb.piloted and (far or no_ground)
+		if sb.freeze != hold:
+			sb.freeze = hold
 
 
 ## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
@@ -551,9 +674,9 @@ func place_aimed() -> bool:
 			if ore == "":
 				hud.message("A miner must stand within %d m of a deposit." % int(Factory.MINER_REACH))
 				return false
-			extra.ore = ore
+			extra["ore"] = ore
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
-			extra.recipe = Factory.MACHINES[_build_kind].recipes[0]
+			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
 	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)), extra)
 	if key.begins_with("fac:"):
@@ -759,9 +882,21 @@ func _restore_factory_contents(held: Dictionary) -> void:
 				(factory.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
 
 
-## E: whatever is within reach that can be used — a factory machine you aim at, or a boss altar.
+## E: leave the ship you fly; or whatever is within reach that can be used — a ship's cockpit, a factory
+## machine you aim at, a boss altar.
 func interact() -> void:
+	if player.piloting != null:
+		player.leave_ship()
+		return
 	var hit: Variant = _aim_point()
+	if hit != null and (hit as Dictionary).collider is ShipBody:
+		var sb := (hit as Dictionary).collider as ShipBody
+		if sb.ship.has_cockpit():
+			player.board(sb)
+			hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
+		else:
+			hud.message("This ship has no cockpit.")
+		return
 	if hit != null:
 		var key := base.key_of((hit as Dictionary).collider)
 		if key.begins_with("fac:") and _use_factory(key):
@@ -1071,7 +1206,7 @@ func _pose_for_shot(shot: String) -> void:
 				for i in line.size():
 					var key := "fac:%d:%d" % [c.x + i, c.y]
 					var extra: Dictionary = line[i][1].duplicate()
-					extra.dir = 1
+					extra["dir"] = 1
 					base.place(key, line[i][0], base.level_for(key, _cell_ground(key)), extra)
 					_factory_add(key, base.pieces[key])
 				for i in 5:
@@ -1099,6 +1234,27 @@ func _pose_for_shot(shot: String) -> void:
 			player.global_position = Vector3(-8, terrain_gen.height(-8, 14) + 0.3, 14)
 			player.view_yaw = PI + 0.3
 			player.view_pitch = -0.2
+		"ship", "ship_later":
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			if ships.is_empty():
+				var at := player.global_position + Vector3(0, 0, -14)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 6.0, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), "armor")
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 0, -2), "armor")
+				for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, -1), Vector3i(-1, -1, 1), Vector3i(1, -1, 1)]:
+					sb.ship.add(c, "ion_thruster", 3)
+				sb.ship.add(Vector3i(1, 1, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 1, 0), "battery")
+				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				for c: Vector3i in [Vector3i(2, 0, 1), Vector3i(-2, 0, 1)]:
+					sb.ship.add(c, "landing_gear")
+				_add_ship(sb)
+				player.board(sb)
+				player.view_pitch = -0.25
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

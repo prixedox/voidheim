@@ -43,3 +43,53 @@ func test_version_one_saves_migrate() -> void:
 	var s := r.data as SaveData
 	check(s.world_seed == 9 and s.player_position == Vector3(4, 0, 5), "v1 world or place lost")
 	check(s.inventory == {"hand_drill": 1} and s.stations.is_empty() and s.health == 100.0, "v1 save not given a fresh start")
+
+
+func test_ships_round_trip_and_reject_bad_blocks() -> void:
+	var s := SaveData.new()
+	s.world_seed = 1
+	var t := Transform3D(Basis(Vector3.UP, 0.5), Vector3(10, 4, -3))
+	s.ships = [{"transform": t, "blocks": [[0, 0, 0, "cockpit", 0], [0, -1, 0, "ion_thruster", 3]]}]
+	var r: Dictionary = SaveData.parse(s.to_json())
+	check(r.error == "", "ship save rejected: %s" % r.error)
+	var back := (r.data as SaveData).ships
+	check(back.size() == 1 and (back[0].transform as Transform3D).is_equal_approx(t) and back[0].blocks == s.ships[0].blocks, "ship changed: %s" % [back])
+	var bad := s.to_json().replace('"ion_thruster"', '"warp_drive"')
+	check(SaveData.parse(bad).data == null, "accepted an unknown ship block")
+
+
+func test_battery_charge_survives_a_save() -> void:
+	var s := SaveData.new()
+	s.battery = 1234.5
+	check((SaveData.parse(s.to_json()).data as SaveData).battery == 1234.5, "battery charge lost in a save")
+
+
+## Every field set away from its default comes back unchanged: catches a field written but never read.
+func test_every_field_round_trips() -> void:
+	var s := SaveData.new()
+	s.world_seed = 77
+	s.player_position = Vector3(1, 2, 3)
+	s.view_yaw = 0.25
+	s.time = 900.0
+	s.health = 50.0
+	s.stamina = 60.0
+	s.oxygen = 70.0
+	s.inventory = {"stone": 3}
+	s.mined = PackedStringArray(["1:2:0"])
+	s.stations = [{"kind": "smelter", "x": 1.0, "z": 2.0, "yaw": 0.5}]
+	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}}]
+	s.defeated = PackedStringArray(["queen"])
+	s.fed = 120.0
+	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}}
+	s.planet = {"heat": 10.0, "pressure": 20.0}
+	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
+	s.battery = 99.0
+	s.ships = [{"transform": Transform3D(Basis(), Vector3(9, 9, 9)), "blocks": [[0, 0, 0, "cockpit", 0]]}]
+	var r: Dictionary = SaveData.parse(s.to_json())
+	check(r.error == "", "full save rejected: %s" % r.error)
+	if r.data == null:
+		return
+	var b := r.data as SaveData
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "fed", "pieces", "planet", "factory_items", "battery"]:
+		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
+	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks, "ships changed")

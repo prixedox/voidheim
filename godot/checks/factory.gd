@@ -29,7 +29,7 @@ func run(main: Node) -> String:
 	for i in line.size():
 		var key := "fac:%d:%d" % [c.x + i, c.y]
 		var extra: Dictionary = line[i][1].duplicate()
-		extra.dir = 1
+		extra["dir"] = 1
 		base.place(key, line[i][0], base.level_for(key, main.call("_cell_ground", key)), extra)
 		main.call("_factory_add", key, base.pieces[key])
 	var factory: Factory = main.get("factory")
