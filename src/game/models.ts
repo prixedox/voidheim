@@ -513,6 +513,11 @@ function makeStructure(kind: PieceKind): THREE.Group {
   return g;
 }
 
+/** Where smoke leaves each fired station, in the piece's own space: chimney tops, or the stove's hotplate. */
+export const SMOKE_FROM: Partial<Record<PieceKind, [number, number, number]>> = {
+  smelter: [0.3, 2.75, 0], kiln: [0, 1.35, 0], blast_furnace: [0, 3.95, 0], stove: [0, 0.9, 0],
+};
+
 export function makePiece(kind: PieceKind): THREE.Group {
   if (shapeOf(kind) !== 'object') return makeStructure(kind);
   const g = new THREE.Group();

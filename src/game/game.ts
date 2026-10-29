@@ -11,7 +11,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BOSS_INK, css, P, setSignals, signals } from './palette';
 import { setHeldColours, World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeMarkerRing, PIECE_PART } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeMarkerRing, PIECE_PART, SMOKE_FROM } from './models';
 import { makePilot, type PilotParts } from './pilot';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
@@ -63,7 +63,9 @@ import { insideStation, inStation, Spaceflight, STATION_CEILING, type Ending } f
 import { PilotPose } from './pose';
 import type { MotionLoop as LoopClip } from './creaturekit';
 import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics';
-import { CHEST_MAX_KINDS, fireTurret, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
+import { CHEST_MAX_KINDS, fireTurret, isProcessor, processorBusy, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
+import { windUniforms } from './wind';
+import { VisorRain } from './visor';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 import { HELD_O2_DRAIN, isHeld, podArea, wildness, type HeldArea } from '../sim/reclaim';
@@ -102,6 +104,8 @@ const FOOT_DUST: Record<Biome, THREE.Color> = {
 };
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
+/** Chimney smoke shows within this distance (metres). */
+const SMOKE_RANGE = 70;
 const HEAVY_COOLDOWN = 1.0;
 const BACKSTAB_MULT = 3;
 const CAPE_TINT: Partial<Record<string, number>> = { hide_cape: 0xa07a58, spore_cape: 0x8a4f88, pelt_cape: 0xe8eef6, shard_cape: 0x9a62c8, thermal_cloak: P.ice };
@@ -545,6 +549,7 @@ export class Game {
     // A guest's stations run on the host; their states arrive with its updates.
     if (this.coop?.role !== 'guest') this.base.step(dt, this.world.sunlight, this.director.ion);
     this.base.animate(this.time, dt, this.world.air.sunDir);
+    this.emitSmoke(dt);
     // A working Reclaimer nearby breathes in time with its vents (their swell, Base.animate).
     this.reclaimTimer -= dt;
     if (this.reclaimTimer <= 0) {
@@ -566,6 +571,9 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
+    // Rain reaches the visor outdoors, not under a roof or underground.
+    const sheltered = inPocket(this.pos.x) || this.base.roomAt(this.pos.x, this.pos.y, this.pos.z) !== null;
+    this.visor.update(dt, this.weather.wetting && !sheltered ? 1 : 0);
     this.world.update(this.time, this.pos, dt);
     this.grass.update(this.pos, this.time, this.world.daylight);
     this.fx.update(dt);
@@ -2276,6 +2284,23 @@ export class Game {
   }
 
   // ---------- persistence ----------
+
+  private smokeTimer = 0;
+  private readonly visor = new VisorRain(el('hud'));
+
+  /** Smelters, kilns, furnaces and stoves at work smoke from the top, if you're near enough to see it. */
+  private emitSmoke(dt: number): void {
+    this.smokeTimer -= dt;
+    if (this.smokeTimer > 0) return;
+    this.smokeTimer = 0.22;
+    for (const p of this.base.pieces) {
+      const s = p.state;
+      const working = (s && isProcessor(s) && processorBusy(s)) || (s?.kind === 'stove' && s.slots.length > 0);
+      const from = SMOKE_FROM[p.data.kind];
+      if (!working || !from || Math.hypot(p.data.x - this.pos.x, p.data.z - this.pos.z) > SMOKE_RANGE) continue;
+      this.fx.smoke(p.obj.localToWorld(new THREE.Vector3(...from)), windUniforms.windStrength.value);
+    }
+  }
 
   /** Where every player in this world stands: you, and co-op guests if you host. */
   playerSpots(): { x: number; z: number }[] {

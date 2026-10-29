@@ -249,3 +249,4 @@ b.burnt { color: var(--hp); }
 #menu .code, #menu select { font: 12px ui-monospace, monospace; background: rgba(0, 0, 0, 0.4); color: var(--fg); border: 1px solid var(--edge); padding: 6px 10px; width: min(520px, 90vw); resize: vertical; }
 #menu .code-row { display: flex; gap: 8px; align-items: stretch; width: min(620px, 92vw); }
 #menu .code-row .code { flex: 1; }
+#visor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -213,9 +213,22 @@ try {
     g.vitals = { ...g.vitals, health: g.vitals.maxHealth };
   });
   const before = await guest.evaluate(() => window.game.vitals.health);
-  await host.evaluate(({ x, z }) => window.game.enemies.spawnRaid({ x, z }, 1, ['brute'], 2), gpos);
+  // Away from the pieces built above, so the brute has nothing to go for but the guest.
+  const clear = await guest.evaluate(() => {
+    const g = window.game;
+    g.teleport(g.pos.x - 40, g.pos.z + 30, 0);
+    return { x: g.pos.x, z: g.pos.z };
+  });
+  await wait(800);
+  await host.evaluate(({ x, z }) => window.game.enemies.spawnRaid({ x, z }, 1, ['brute'], 2), clear);
   await guest.waitForFunction((h) => window.game.vitals.health < h, before, { timeout: 20000 }).catch(() => undefined);
-  check(await guest.evaluate(() => window.game.vitals.health) < before, 'a creature hunts and hurts the guest');
+  const hurt = await guest.evaluate(() => window.game.vitals.health) < before;
+  if (!hurt) {
+    console.log('  brute:', await host.evaluate(() => window.game.enemies.list.filter((e) => e.kind === 'brute').map((e) => ({ x: e.x.toFixed(1), z: e.z.toFixed(1), hp: e.hp, raid: e.raidTarget, windup: e.windup, alert: e.alert, cd: e.attackCd }))));
+    console.log('  guest at:', await guest.evaluate(() => [window.game.pos.x.toFixed(1), window.game.pos.y.toFixed(1), window.game.pos.z.toFixed(1), window.game.deadFor, window.game.riding !== null]));
+    console.log('  host sees guest at:', await host.evaluate(() => window.game.coop.targets().map((t) => [t.pos.x.toFixed(1), t.pos.z.toFixed(1), t.alive])));
+  }
+  check(hurt, 'a creature hunts and hurts the guest');
 
   // The guest goes into a site alone: the host brings out its guards, and the guest sees them.
   await guest.evaluate(() => {
