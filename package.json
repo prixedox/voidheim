@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:scenarios": "node scripts/check-scenarios.mjs"
+    "check:scenarios": "node scripts/check-scenarios.mjs",
+    "check:coop": "node scripts/check-coop.mjs"
   },
   "dependencies": {
     "three": "^0.169.0"

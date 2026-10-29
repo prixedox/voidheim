@@ -60,6 +60,8 @@ type Special =
   | { kind: 'cloud'; t: number; ring: THREE.Mesh };
 
 export interface Enemy {
+  /** Unique within a session; in co-op, the host's id, so every player names a creature the same way. */
+  id: number;
   kind: CreatureKind;
   def: CreatureDef;
   boss: BossId | null;
@@ -128,6 +130,16 @@ const CORPSE_SECONDS = 3;
 
 export type EnemyEvent = 'bite' | 'slam' | 'charge' | 'boss_spawn' | 'shoot' | 'burst' | 'roar' | 'tamed' | 'born';
 
+/** A player creatures can hunt, hit and poison. */
+export interface PlayerTarget {
+  pos: THREE.Vector3;
+  alive: boolean;
+  calm: boolean;
+  stealth: number;
+  hit: (damage: Damage, by: string, attacker: Enemy | null) => void;
+  poison: (seconds: number) => void;
+}
+
 export interface EnemyContext {
   dt: number;
   time: number;
@@ -135,6 +147,8 @@ export interface EnemyContext {
   playerAlive: boolean;
   /** Player is sneaking/still; taming only progresses when calm. */
   playerCalm: boolean;
+  /** Co-op guests, also hunted: each creature goes for the nearest player. */
+  others: PlayerTarget[];
   /** Multiplies the distance creatures notice the player from: 1 normally, much less crouched. */
   stealth: number;
   isBreathable: (x: number, z: number) => boolean;
@@ -189,6 +203,11 @@ export class Enemies {
   private readonly bossHp = new Map<BossId, number>();
   private readonly guardTimes = new Map<number, number>();
   private readonly nestTimers = new Map<number, number>();
+  private nextId = 1;
+  /** Told of every creature that dies (co-op hosts pass it on to guests). */
+  onDied: ((e: Enemy) => void) | null = null;
+  /** Guests: the host's creatures shown here, by id, moving toward where the host last put them. */
+  private readonly mirrored = new Map<number, { e: Enemy; x: number; z: number; rot: number; moving: boolean }>();
 
   constructor(private readonly world: World) {}
 
@@ -216,19 +235,78 @@ export class Enemies {
   }
 
   update(ctx: EnemyContext, pois: { poi: Poi; alive: boolean }[]): void {
-    this.spawn(ctx);
-    this.spawnAtPois(ctx, pois);
-    // A ridden mount goes where the rider steers it (Game.updateMount), not where it would wander.
-    for (const e of [...this.list]) if (!e.ridden) this.step(e, ctx);
-    const underground = inPocket(ctx.player.x);
-    for (const e of [...this.list]) {
-      if (e.tamed || (e.dungeonGuard !== null && underground)) continue;
-      const d = Math.hypot(e.x - ctx.player.x, e.z - ctx.player.z);
-      if (d > (e.boss ? BOSS_LEASH_RANGE : DESPAWN_RANGE)) this.remove(e);
+    // One context per player, each with that player as "the player"; the first is the host's own.
+    const views = [ctx, ...ctx.others.map((t): EnemyContext => ({
+      ...ctx, player: t.pos, playerAlive: t.alive, playerCalm: t.calm, stealth: t.stealth, hitPlayer: t.hit, poisonPlayer: t.poison,
+    }))];
+    const nearest = (x: number, z: number) => {
+      let best = views[0];
+      for (const v of views) if (v.playerAlive && Math.hypot(v.player.x - x, v.player.z - z) < Math.hypot(best.player.x - x, best.player.z - z)) best = v;
+      return best;
+    };
+    // Spawning runs around every player, so more players nearby bring more creatures.
+    for (const v of views) {
+      this.spawn(v);
+      this.spawnAtPois(v, pois);
     }
-    this.stepProjectiles(ctx);
-    this.stepClouds(ctx);
+    // A ridden mount goes where the rider steers it (Game.updateMount), not where it would wander.
+    for (const e of [...this.list]) if (!e.ridden) this.step(e, nearest(e.x, e.z));
+    for (const e of [...this.list]) {
+      if (e.tamed) continue;
+      const far = views.every((v) => {
+        if (e.dungeonGuard !== null && inPocket(v.player.x)) return false;
+        return Math.hypot(e.x - v.player.x, e.z - v.player.z) > (e.boss ? BOSS_LEASH_RANGE : DESPAWN_RANGE);
+      });
+      if (far) this.remove(e);
+    }
+    this.stepProjectiles(ctx, nearest);
+    for (const v of views) this.stepClouds(v);
+    this.removeExpiredClouds(ctx.dt);
     this.stepCorpses(ctx.dt);
+  }
+
+  /**
+   * Guests: show the host's creatures as the latest snapshot has them. New ones appear, ones that `died`
+   * fall, and ones simply gone (out of the host's range) vanish.
+   */
+  mirror(views: { id: number; kind: string; x: number; y: number; z: number; rot: number; hp: number; maxHp: number; moving: boolean }[], died: number[]): void {
+    const seen = new Set<number>();
+    for (const v of views) {
+      if (!(v.kind in CREATURES)) throw new Error(`The host sent an unknown creature "${v.kind}"; host and guest run different versions`);
+      seen.add(v.id);
+      let m = this.mirrored.get(v.id);
+      if (!m) {
+        const e = this.add(v.kind as CreatureKind, v.x, v.z, null, 0);
+        e.id = v.id;
+        m = { e, x: v.x, z: v.z, rot: v.rot, moving: v.moving };
+        this.mirrored.set(v.id, m);
+      }
+      Object.assign(m, { x: v.x, z: v.z, rot: v.rot, moving: v.moving });
+      m.e.hp = v.hp;
+      m.e.maxHp = v.maxHp;
+      m.e.lift = Math.max(0, v.y - this.world.height(v.x, v.z));
+    }
+    for (const [id, m] of this.mirrored) {
+      if (seen.has(id)) continue;
+      this.mirrored.delete(id);
+      if (died.includes(id)) this.die(m.e);
+      else this.remove(m.e);
+    }
+  }
+
+  /** Guests: ease mirrored creatures toward the host's positions and animate them. */
+  stepMirrors(dt: number, time: number): void {
+    const k = Math.min(1, dt * 10);
+    for (const { e, x, z, rot, moving } of this.mirrored.values()) {
+      const moved = Math.hypot(x - e.x, z - e.z);
+      e.x += (x - e.x) * k;
+      e.z += (z - e.z) * k;
+      e.obj.rotation.y += Math.atan2(Math.sin(rot - e.obj.rotation.y), Math.cos(rot - e.obj.rotation.y)) * k;
+      e.moved = moving ? Math.max(moved / Math.max(dt, 1e-3), 1) : 0;
+      e.hitPulse = Math.max(0, e.hitPulse - dt);
+      this.place(e, time);
+    }
+    this.stepCorpses(dt);
   }
 
   /** An Apex appears in its territory, somewhere near its lair. */
@@ -339,10 +417,15 @@ export class Enemies {
   // ---------- spawning ----------
 
   /** Killed: the body leaves the fight at once but plays its death and lingers a moment before vanishing. */
+  byId(id: number): Enemy | undefined {
+    return this.list.find((e) => e.id === id);
+  }
+
   private die(e: Enemy): void {
     const i = this.list.indexOf(e);
     if (i < 0) return;
     this.list.splice(i, 1);
+    this.onDied?.(e);
     if (e.boss) this.bossHp.delete(e.boss);
     this.clearSpecial(e);
     if (!e.animator) {
@@ -399,7 +482,7 @@ export class Enemies {
     this.world.scene.add(obj);
     const maxHp = starHp(def, stars);
     const e: Enemy = {
-      kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
+      id: this.nextId++, kind, def, boss, stars, obj, hp: (boss && this.bossHp.get(boss)) || maxHp, maxHp, x, z, lift: 0,
       attackCd: ATTACK_COOLDOWN, rangedCd: 1 + Math.random() * 2, windup: null, windupTarget: null, hitPulse: 0,
       wander: Math.random() * Math.PI * 2, blockedFor: 0, raidTarget: null, special: null, specialCd: 6, summonCd: 10,
       stagger: 0, staggered: 0, fleeing: 0, phase: 20, flying: false, tamed: false, tameness: 0, fed: 0, breedCd: BREED_EVERY, guarding: null, guardCd: 0, forageCd: FORAGE_EVERY, nestId: null, dungeonGuard: null, animator, moved: 0,
@@ -700,8 +783,10 @@ export class Enemies {
     this.dropMesh(p.mesh);
   }
 
-  private stepProjectiles(ctx: EnemyContext): void {
+  private stepProjectiles(all: EnemyContext, nearest: (x: number, z: number) => EnemyContext): void {
     for (const p of [...this.projectiles]) {
+      // A creature's shot homes on, and hurts, whoever it is nearest.
+      const ctx = p.fromPlayer ? all : nearest(p.pos.x, p.pos.z);
       p.life -= ctx.dt;
       if (p.homing && !p.fromPlayer) {
         const want = new THREE.Vector3(ctx.player.x, ctx.player.y + 1, ctx.player.z).sub(p.pos).normalize().multiplyScalar(p.vel.length());
@@ -742,10 +827,14 @@ export class Enemies {
     this.clouds.push({ x, z, r, t: seconds, mesh });
   }
 
+  /** Poison `ctx`'s player if they stand in a cloud. */
   private stepClouds(ctx: EnemyContext): void {
+    for (const c of this.clouds) if (ctx.playerAlive && Math.hypot(ctx.player.x - c.x, ctx.player.z - c.z) < c.r) ctx.poisonPlayer(3);
+  }
+
+  private removeExpiredClouds(dt: number): void {
     for (const c of [...this.clouds]) {
-      c.t -= ctx.dt;
-      if (ctx.playerAlive && Math.hypot(ctx.player.x - c.x, ctx.player.z - c.z) < c.r) ctx.poisonPlayer(3);
+      c.t -= dt;
       if (c.t > 0) continue;
       this.clouds.splice(this.clouds.indexOf(c), 1);
       this.dropMesh(c.mesh);

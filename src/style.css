@@ -245,3 +245,7 @@ b.burnt { color: var(--hp); }
 .slot-row .hint { margin: 0; }
 #menu input.seed { font: inherit; background: rgba(0, 0, 0, 0.4); color: var(--fg); border: 1px solid var(--edge); padding: 6px 10px; width: 220px; }
 .overlay { overflow-y: auto; justify-content: safe center; }
+#menu .coop { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#menu .code, #menu select { font: 12px ui-monospace, monospace; background: rgba(0, 0, 0, 0.4); color: var(--fg); border: 1px solid var(--edge); padding: 6px 10px; width: min(520px, 90vw); resize: vertical; }
+#menu .code-row { display: flex; gap: 8px; align-items: stretch; width: min(620px, 92vw); }
+#menu .code-row .code { flex: 1; }

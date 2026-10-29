@@ -2,7 +2,9 @@ import './style.css';
 import { Game, SAVE_SLOTS, el, newSave, saveKey } from './game/game';
 import type { Ending } from './game/orbit';
 import { Sfx } from './game/audio';
-import { parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
+import { joinWorld, parseSave, renameKeys, type SaveData, type Stats } from './sim/save';
+import { GuestSession, hello, HostSession } from './game/coop';
+import { startJoin } from './net/link';
 import { ACTION_IDS, ACTIONS, bindable, DEFAULT_BINDINGS, parseSettings, QUALITIES, rebind, type Action, type Quality, type Settings } from './sim/settings';
 import { loadAssets } from './game/assets';
 import { LOG_IDS } from './sim/signal';
@@ -178,7 +180,7 @@ function showVictory(stats: Stats, days: number, ending: Ending, logs: number): 
 }
 
 /** Start a world that saves to the localStorage key `key`. */
-function begin(save: SaveData, key: string): void {
+function begin(save: SaveData, key: string): Game {
   sfx.unlock();
   menu.hidden = true;
   menuError.hidden = true;
@@ -187,6 +189,125 @@ function begin(save: SaveData, key: string): void {
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
   game.start();
   game.lockPointer();
+  return game;
+}
+
+const NAME_KEY = 'outhold.coop.name';
+
+function field(id: string, placeholder: string, rows = 0): HTMLInputElement | HTMLTextAreaElement {
+  const f = rows ? document.createElement('textarea') : document.createElement('input');
+  f.id = id;
+  f.className = 'code';
+  f.placeholder = placeholder;
+  if (f instanceof HTMLTextAreaElement) f.rows = rows;
+  f.spellcheck = false;
+  return f;
+}
+
+/** A read-only code with a copy button. */
+function codeBox(id: string, code: string): HTMLElement {
+  const box = field(id, '', 3) as HTMLTextAreaElement;
+  box.readOnly = true;
+  box.value = code;
+  const copy = button('COPY', () => {
+    box.select();
+    void navigator.clipboard?.writeText(code);
+  });
+  const row = document.createElement('div');
+  row.className = 'code-row';
+  row.append(box, copy);
+  return row;
+}
+
+/**
+ * Join someone's world with the character from one of your slots: make a join code for the host, paste
+ * their reply, and play. Your character goes back into that slot as you play; their world stays theirs.
+ */
+function showJoin(): void {
+  const name = field('coop-name', 'your name in their world') as HTMLInputElement;
+  name.maxLength = 24;
+  name.value = localStorage.getItem(NAME_KEY) ?? '';
+  const slot = document.createElement('select');
+  slot.id = 'coop-slot';
+  for (let i = 1; i <= SAVE_SLOTS; i++) {
+    const s = loadSave(i);
+    slot.append(new Option(s ? `Character from world ${i} (day ${Math.floor(s.time / 360) + 1})` : `New character (into empty world ${i})`, String(i)));
+  }
+  const status = Object.assign(document.createElement('p'), { className: 'tag', textContent: '1. Pick a name and a character, then make a join code and send it to the host.' });
+  const area = document.createElement('div');
+  area.className = 'coop';
+  const make = button('MAKE JOIN CODE', () => {
+    const who = name.value.trim();
+    if (!who) return showError('Pick a name first.');
+    localStorage.setItem(NAME_KEY, who);
+    make.disabled = true;
+    void startJoin().then(({ code, finish }) => {
+      status.textContent = '2. Send this join code to the host, then paste the reply code they send back.';
+      const reply = field('coop-reply', 'reply code from the host', 3);
+      const connect = button('CONNECT', () => {
+        connect.disabled = true;
+        status.textContent = 'Connecting…';
+        void finish(reply.value)
+          .then((link) => hello(link, who).then((w) => ({ link, w })))
+          .then(({ link, w }) => {
+            const key = saveKey(Number(slot.value));
+            // An empty slot gets a fresh character (and world of its own) to go home to.
+            const own = loadSave(Number(slot.value)) ?? newSave(null);
+            localStorage.setItem(key, JSON.stringify(own));
+            const g = begin(joinWorld(parseSave(w.world), own, w.at), key);
+            g.coop = new GuestSession(g, link, w.id);
+          })
+          .catch((err: Error) => {
+            connect.disabled = false;
+            status.textContent = 'Could not join.';
+            showError(err.message);
+          });
+      });
+      area.replaceChildren(codeBox('coop-join-code', code), reply, connect);
+    }, (err: Error) => {
+      make.disabled = false;
+      showError(`Could not make a join code: ${err.message}`);
+    });
+  });
+  area.append(make);
+  buttons.replaceChildren(status, name, slot, area, button('BACK', showMainMenu));
+  buttons.style.flexDirection = 'column';
+}
+
+/** In your own world: let a friend in by turning their join code into a reply code. */
+function showHost(): void {
+  if (!game) return;
+  const g = game;
+  if (g.coop?.role === 'guest') return;
+  const session = g.coop?.role === 'host' ? g.coop : (g.coop = new HostSession(g));
+  const players = Object.assign(document.createElement('p'), { className: 'tag' });
+  const list = () => {
+    const names = session.players();
+    players.textContent = names.length ? `Here now: you, ${names.join(', ')}.` : 'Nobody has joined yet. Up to four friends can.';
+  };
+  list();
+  const join = field('coop-join', "paste a friend's join code", 3);
+  const area = document.createElement('div');
+  area.className = 'coop';
+  const make = button('MAKE REPLY CODE', () => {
+    make.disabled = true;
+    void session.accept(join.value).then((code) => {
+      area.replaceChildren(Object.assign(document.createElement('p'), { className: 'tag', textContent: 'Send this reply code back; they are in once they paste it.' }), codeBox('coop-reply-code', code));
+      join.value = '';
+      make.disabled = false;
+      area.prepend(make);
+    }, (err: Error) => {
+      make.disabled = false;
+      showError(err.message);
+    });
+  });
+  area.append(make);
+  const refresh = setInterval(list, 1000);
+  buttons.replaceChildren(players, join, area, button('BACK', () => {
+    clearInterval(refresh);
+    requestPause(true);
+  }));
+  buttons.style.flexDirection = 'column';
 }
 
 /** The seed typed in the menu, or null for a random world. Any text works: it's hashed to a number. */
@@ -221,12 +342,12 @@ function showMainMenu(): void {
     }));
     rows.push(row);
   }
-  buttons.replaceChildren(...rows, seed, button('SETTINGS', openSettings));
+  buttons.replaceChildren(...rows, seed, button('JOIN CO-OP', showJoin), button('SETTINGS', openSettings));
   buttons.style.flexDirection = 'column';
 }
 
-function requestPause(): void {
-  if (!game || game.paused || !victory.hidden) return;
+function requestPause(again = false): void {
+  if (!game || (game.paused && !again) || !victory.hidden) return;
   game.pause();
   if (document.pointerLockElement === canvas) {
     game.intentionalUnlock = true;
@@ -240,6 +361,7 @@ function requestPause(): void {
       menu.hidden = true;
       game.resume();
     }),
+    ...(game.coop?.role === 'guest' ? [] : [button('HOST CO-OP', showHost)]),
     button('SETTINGS', openSettings),
     button('SAVE & QUIT', () => {
       game?.save();

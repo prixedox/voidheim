@@ -36,6 +36,8 @@ export type MotionLoop = 'idle' | 'move' | 'run' | 'idle_armed' | 'idle_gun' | '
 export type MotionShot = 'attack' | 'hit' | 'death' | 'roll' | 'hit_2' | 'interact' | 'shoot' | 'punch_left' | 'punch_right' | 'kick';
 export interface CreatureAnimator {
   dead: boolean;
+  /** The loop playing now. */
+  readonly clip: MotionLoop;
   setLoop(clip: MotionLoop, speed?: number): void;
   play(clip: MotionShot, speed?: number): void;
   update(dt: number): void;
@@ -434,6 +436,10 @@ class ProceduralAnimator implements CreatureAnimator {
   private deathT = 0;
 
   constructor(private readonly plan: BodyPlan, private readonly b: Body) {}
+
+  get clip(): MotionLoop {
+    return this.loop;
+  }
 
   setLoop(clip: MotionLoop, speed = 1): void {
     this.loop = clip;
