@@ -41,7 +41,8 @@ const ROOF_Y = WALL_Y + WALL_HEIGHT;
 function hut(): SavedPiece[] {
   const at = (kind: SavedPiece['kind'], x: number, z: number, rot: number, y: number) => piece(kind, x, z, rot, undefined, y);
   return [
-    at('floor', 7, -7, 0, FLOOR_Y), at('floor', 7, -5, 0, FLOOR_Y), at('roof', 7, -7, 0, ROOF_Y), at('roof', 7, -5, 0, ROOF_Y),
+    at('floor', 7, -7, 0, FLOOR_Y), at('floor', 7, -5, 0, FLOOR_Y), // Two panels rising to meet at a ridge over the middle.
+    at('roof', 7, -7, 0, ROOF_Y), at('roof', 7, -5, 2, ROOF_Y),
     at('wall', 7, -8, 0, WALL_Y), at('wall', 7, -4, 0, WALL_Y), at('wall', 6, -7, 1, WALL_Y), at('wall', 6, -5, 1, WALL_Y), at('wall', 8, -7, 1, WALL_Y),
     at('airlock', 8, -5, 1, WALL_Y),
     at('generator', 7, -7, 0, WALL_Y),
@@ -106,7 +107,7 @@ export const SCENARIOS = {
       pieces.push(
         piece('floor', x, z), piece('floor', x, z + 2),
         piece('wall', x, z - 1), piece('wall', x, z + 3), piece('wall', x - 1, z, 1), piece('wall', x - 1, z + 2, 1), piece('wall', x + 1, z, 1),
-        piece('airlock', x + 1, z + 2, 1), piece('roof', x, z), piece('roof', x, z + 2),
+        piece('airlock', x + 1, z + 2, 1), piece('roof', x, z), piece('roof', x, z + 2, 2),
       );
     }
     return { ...s, time: DAY_LENGTH * 1.5, player: { x: 10, y: null, z: -3 }, pieces };
