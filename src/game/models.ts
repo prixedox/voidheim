@@ -411,8 +411,8 @@ const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material;
   composite: { wall: pieceMats.wall, floor: pieceMats.floor, roof: pieceMats.wall, frame: pieceMats.dark, trim: pieceMats.stripe },
   timber: {
     // Warm honey boards between dark posts, so a timber hall reads as wood from across a clearing.
-    wall: std(0xffe2bc, { ...PLANKS }), floor: std(0xf0d2ac, { ...PLANKS }), roof: std(0xd8bca4, { ...SHINGLES }),
-    frame: std(0x8a6a58, { ...PLANKS }), trim: null,
+    wall: std(0xe0c4a4, { ...PLANKS }), floor: std(0xd4b898, { ...PLANKS }), roof: std(0xd8bca4, { ...SHINGLES }),
+    frame: std(0x6a5244, { ...PLANKS }), trim: null,
   },
   ironite: {
     wall: std(0x9aa2ae, { ...STEEL }), floor: std(0x8a929e, { ...STEEL }), roof: std(0x8a929e, { ...STEEL }),
