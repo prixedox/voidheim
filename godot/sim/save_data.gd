@@ -3,7 +3,7 @@
 class_name SaveData
 extends RefCounted
 
-const VERSION := 1
+const VERSION := 2
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -17,6 +17,8 @@ var oxygen := 100.0
 var inventory := {}
 ## Ids of resource nodes mined out.
 var mined := PackedStringArray()
+## Placed stations: [{kind, x, z, yaw}]
+var stations: Array[Dictionary] = []
 
 
 func to_json() -> String:
@@ -29,6 +31,7 @@ func to_json() -> String:
 		"vitals": [health, stamina, oxygen],
 		"inventory": inventory,
 		"mined": mined,
+		"stations": stations,
 	}, "\t")
 
 
@@ -41,6 +44,11 @@ static func parse(text: String) -> Dictionary:
 	if typeof(root) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save is not a JSON object"}
 	var d := root as Dictionary
+	# Version 1 (8.0.0-a) had only the world, the player's place and the time: fill in a fresh start.
+	if d.get("version") == 1.0:
+		d = d.duplicate()
+		d.merge({"vitals": [100.0, 100.0, 100.0], "inventory": {"hand_drill": 1.0}, "mined": [], "stations": []})
+		d.version = float(VERSION)
 	if d.get("version") != float(VERSION):
 		return {"data": null, "error": "save version %s is not %d" % [d.get("version"), VERSION]}
 	var s := SaveData.new()
@@ -84,4 +92,17 @@ static func parse(text: String) -> Dictionary:
 	if typeof(m) != TYPE_ARRAY or (m as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING):
 		return {"data": null, "error": "save mined must be a list of node ids, got %s" % [m]}
 	s.mined = PackedStringArray(m as Array)
+	var sts: Variant = d.get("stations")
+	if typeof(sts) != TYPE_ARRAY:
+		return {"data": null, "error": "save stations must be a list, got %s" % [sts]}
+	for st: Variant in (sts as Array):
+		if typeof(st) != TYPE_DICTIONARY:
+			return {"data": null, "error": "save station must be an object, got %s" % [st]}
+		var sd := st as Dictionary
+		if not Station.KINDS.values().has(sd.get("kind")):
+			return {"data": null, "error": "save station of unknown kind %s" % [sd.get("kind")]}
+		for key: String in ["x", "z", "yaw"]:
+			if typeof(sd.get(key)) != TYPE_FLOAT or not is_finite(float(sd.get(key))):
+				return {"data": null, "error": "save station %s must be a finite number, got %s" % [key, sd.get(key)]}
+		s.stations.append({"kind": str(sd.kind), "x": float(sd.x), "z": float(sd.z), "yaw": float(sd.yaw)})
 	return {"data": s, "error": ""}

@@ -1,0 +1,98 @@
+## The inventory and crafting panel (Tab): what you carry on the left, recipes on the right. A recipe
+## shows what it takes and where; its button works only when it can be made here and now.
+class_name CraftPanel
+extends CanvasLayer
+
+signal craft_requested(recipe: String)
+signal place_requested(kit: String)
+
+var _inventory_list := VBoxContainer.new()
+var _recipe_list := VBoxContainer.new()
+var _root := PanelContainer.new()
+
+
+func _ready() -> void:
+	visible = false
+	_root.anchor_left = 0.5
+	_root.anchor_right = 0.5
+	_root.anchor_top = 0.5
+	_root.anchor_bottom = 0.5
+	_root.offset_left = -460
+	_root.offset_right = 460
+	_root.offset_top = -280
+	_root.offset_bottom = 280
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.07, 0.09, 0.92)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(16)
+	_root.add_theme_stylebox_override("panel", style)
+	add_child(_root)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	_root.add_child(columns)
+	columns.add_child(_column("Carrying", _inventory_list, 300))
+	columns.add_child(_column("Make", _recipe_list, 560))
+
+
+func toggle() -> void:
+	visible = not visible
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
+
+
+func refresh(inv: Dictionary, stations_near: Array, equipped: Array) -> void:
+	for c in _inventory_list.get_children():
+		c.queue_free()
+	for c in _recipe_list.get_children():
+		c.queue_free()
+	var ids := inv.keys()
+	ids.sort()
+	if ids.is_empty():
+		_inventory_list.add_child(_label("Nothing yet. Mine boulders and deposits (left mouse).", Color(0.7, 0.7, 0.7)))
+	for id: String in ids:
+		var row := HBoxContainer.new()
+		var tag := " (in use)" if equipped.has(id) else ""
+		row.add_child(_label("%d × %s%s" % [inv[id], Items.display_name(id), tag], Color.WHITE))
+		if Station.KINDS.has(id):
+			var place := Button.new()
+			place.text = "Place"
+			place.pressed.connect(func() -> void: place_requested.emit(id))
+			row.add_child(place)
+		_inventory_list.add_child(row)
+	for id: String in Recipes.DEFS:
+		var r: Dictionary = Recipes.DEFS[id]
+		var row := HBoxContainer.new()
+		var button := Button.new()
+		button.text = Items.display_name(r.out.keys()[0]) + ("" if int(r.out.values()[0]) == 1 else " ×%d" % r.out.values()[0])
+		button.custom_minimum_size.x = 170
+		button.disabled = not Recipes.can_make(id, inv, stations_near)
+		button.pressed.connect(func() -> void: craft_requested.emit(id))
+		row.add_child(button)
+		var needs: PackedStringArray = []
+		for item: String in r.in:
+			needs.append("%d %s" % [r.in[item], Items.display_name(item)])
+		var where := "" if r.station == "suit" else "  @ %s" % r.station
+		var have: bool = r.station == "suit" or stations_near.has(r.station)
+		row.add_child(_label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45)))
+		_recipe_list.add_child(row)
+
+
+func _column(title: String, list: VBoxContainer, width: float) -> Control:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = width
+	var head := _label(title, Color(0.95, 0.75, 0.35))
+	head.add_theme_font_size_override("font_size", 20)
+	box.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 480
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	box.add_child(scroll)
+	return box
+
+
+func _label(text: String, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+	return l

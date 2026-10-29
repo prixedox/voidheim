@@ -28,6 +28,7 @@ var _busy := 0
 var _clock := 0.0
 var _done_mutex := Mutex.new()
 var _done: Array[Dictionary] = []
+var _task_ids: Array[int] = []
 
 
 func _init(terrain: TerrainGen, ground_material: Material) -> void:
@@ -45,6 +46,7 @@ func update_focus(delta: float, focus: Vector3) -> void:
 	var arrived := _done.duplicate()
 	_done.clear()
 	_done_mutex.unlock()
+	_task_ids = _task_ids.filter(func(id: int) -> bool: return not WorkerThreadPool.is_task_completed(id))
 	for job: Dictionary in arrived:
 		_busy -= 1
 		_pending.erase(job.key)
@@ -65,7 +67,14 @@ func update_focus(delta: float, focus: Vector3) -> void:
 	while _busy < IN_FLIGHT and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_front()
 		_busy += 1
-		WorkerThreadPool.add_task(_build_job.bind(key))
+		_task_ids.append(WorkerThreadPool.add_task(_build_job.bind(key)))
+
+
+## Jobs still running hold this field's generator; they finish before it goes.
+func _exit_tree() -> void:
+	for id in _task_ids:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_task_ids.clear()
 
 
 func _build_job(key: Vector3i) -> void:

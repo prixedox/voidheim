@@ -23,6 +23,16 @@ const DEFS := {
 	"plate": ["Iron Plate", 1.0],
 	"wire": ["Copper Wire", 0.2],
 	"circuit": ["Circuit", 0.3],
+	# Stations you place (carried as kits until placed).
+	"fabricator_kit": ["Fabricator Kit", 5.0],
+	"smelter_kit": ["Smelter Kit", 8.0],
+	# Gear.
+	"hand_drill": ["Hand Drill", 2.0],
+	"plasma_drill": ["Plasma Drill", 3.0],
+	"cobalt_drill": ["Cobalt Drill", 3.0],
+	"iron_blade": ["Iron Blade", 2.0],
+	"copper_mace": ["Copper Mace", 3.0],
+	"cobalt_blade": ["Cobalt Blade", 2.0],
 	# Life.
 	"ration": ["Ration Pack", 0.3],
 	"oxygen_canister": ["Oxygen Canister", 1.0],

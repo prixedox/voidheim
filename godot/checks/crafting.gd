@@ -1,0 +1,32 @@
+## The first tier, in the real game: make and place a fabricator and a smelter, smelt ore, make parts and
+## a plasma drill, and the drill becomes the one in use.
+extends RefCounted
+
+
+func run(main: Node) -> String:
+	var tree := main.get_tree()
+	var player: Player = main.get("player")
+	for i in 900:
+		await tree.process_frame
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
+	player.inventory = {"hand_drill": 1, "stone": 60, "iron_ore": 60, "copper_ore": 20, "silica": 10}
+	main.call("_on_craft", "fabricator_kit")
+	main.call("_on_place", "fabricator_kit")
+	main.call("_on_craft", "smelter_kit")
+	if Inventory.count(player.inventory, "smelter_kit") != 1:
+		return "no smelter kit after placing the fabricator: %s, stations near %s" % [player.inventory, main.call("stations_near", player.global_position)]
+	# Turn, so the smelter lands beside the fabricator, not on it.
+	player.view_yaw += PI / 2
+	main.call("_on_place", "smelter_kit")
+	var near: Array = main.call("stations_near", player.global_position)
+	if not (near.has("fabricator") and near.has("smelter")):
+		return "stations near after placing both: %s" % [near]
+	for step: String in ["iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "copper_ingot", "copper_ingot", "copper_ingot", "copper_ingot", "glass", "wire", "circuit", "plasma_drill"]:
+		var before := player.inventory.duplicate()
+		main.call("_on_craft", step)
+		if player.inventory == before:
+			return "could not make %s with %s" % [step, before]
+	if Gear.best(player.inventory, "drill") != "plasma_drill":
+		return "plasma drill not in use: %s" % [player.inventory]
+	return ""
