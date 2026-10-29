@@ -25,6 +25,7 @@ const SCENES = [
   { name: 'forest-edge', scenario: 'reclaimer', x: -7, z: 90, time: DAY * 1.5, yaw: -Math.PI / 2 },
   { name: 'town', scenario: 'town', x: 8, z: -3, time: DAY * 1.5, yaw: -Math.PI / 2 },
   { name: 'dungeon', scenario: 'dungeon', underground: true },
+  { name: 'wide-forest', scenario: 'wide', x: 900, z: -600, time: DAY * 1.5, yaw: 1 },
 ];
 const SECONDS = 6;
 

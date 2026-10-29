@@ -1,6 +1,6 @@
 // Harvestable resource nodes and pickables: what they drop, what tool they need, where they grow. Pure.
 import type { Item } from './items';
-import { biomeAt, inAcid, terrainHeight, worldRadius, type Biome } from './terrain';
+import { biomeAt, CLASSIC_RADIUS, inAcid, regionAt, terrainHeight, worldRadius, type Biome } from './terrain';
 import { mulberry32 } from './rng';
 
 export type NodeKind =
@@ -109,8 +109,30 @@ export function generateNodes(seed: number, blocked: (x: number, z: number) => b
     if (inAcid(seed, x, z, h) && kind !== 'moss' && kind !== 'tuber') continue;
     out.push({ kind, x, z, scale, rot: scale * Math.PI * 2 });
   }
+  // Wide worlds' forests are woods: more spore trees and mushrooms, from their own dice and appended after
+  // everything else, so the nodes before them (and saved references to them) never move.
+  if (radius !== CLASSIC_RADIUS) {
+    const more = mulberry32(seed * 7919 + 77);
+    const extra = Math.round(area * WOODS_DENSITY);
+    for (let i = 0; i < extra; i++) {
+      const a = more() * Math.PI * 2;
+      const r = Math.sqrt(more()) * (radius - 4);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const roll = more();
+      const scale = more();
+      // The region is cheap to ask; height only for spots that are forest region at all.
+      if (r < 10 || regionAt(seed, x, z) !== 'forest' || blocked(x, z)) continue;
+      const h = terrainHeight(seed, x, z);
+      if (biomeAt(seed, x, z, h) !== 'forest' || inAcid(seed, x, z, h)) continue;
+      out.push({ kind: roll < 0.75 ? 'sporetree' : 'shroom', x, z, scale, rot: scale * Math.PI * 2 });
+    }
+  }
   return out;
 }
+
+/** Extra trees per square metre of a wide world, kept where it's forest (about one tree to 40 m² there). */
+const WOODS_DENSITY = 1 / 40;
 
 export function rollDrops(def: NodeDef, rand: () => number): [Item, number][] {
   return def.drops.filter((d) => d.chance === undefined || rand() < d.chance).map((d) => [d.item, d.qty]);

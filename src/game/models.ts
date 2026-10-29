@@ -196,25 +196,31 @@ function prop(name: PropName, size: number, tinted = false): NodePart {
 
 /** A giant fungus: a gently flared stalk, a domed cap with a lip, and dark gills underneath. */
 function mushroom(height: number, radius: number, capRadius: number, capHeight: number, stalkMat: THREE.Material, capMaterial: THREE.Material): NodePart[] {
-  const stalk = new THREE.LatheGeometry(
-    [0, 0.15, 0.4, 0.7, 1].map((t) => new THREE.Vector2(radius * (1.6 - 0.75 * t + 0.25 * Math.sin(t * Math.PI)), height * t)),
-    10,
-  );
-  const cap = new THREE.LatheGeometry(
-    Array.from({ length: 6 }, (_, i) => {
-      const a = (i / 5) * (Math.PI / 2);
-      // Rim curls slightly down before the dome rises.
-      return new THREE.Vector2(capRadius * Math.cos(a), capHeight * Math.sin(a) - (i === 0 ? capHeight * 0.18 : 0));
-    }),
-    16,
-  );
-  cap.translate(0, height - capHeight * 0.15, 0);
-  const gills = new THREE.LatheGeometry([new THREE.Vector2(radius * 0.9, 0), new THREE.Vector2(capRadius * 0.98, -capHeight * 0.16)], 16);
-  gills.translate(0, height - capHeight * 0.15, 0);
+  // Far away the same shapes with a third of the segments: forests are hundreds of these.
+  const shapes = (around: number, capAround: number) => {
+    const stalk = new THREE.LatheGeometry(
+      [0, 0.15, 0.4, 0.7, 1].map((t) => new THREE.Vector2(radius * (1.6 - 0.75 * t + 0.25 * Math.sin(t * Math.PI)), height * t)),
+      around,
+    );
+    const cap = new THREE.LatheGeometry(
+      Array.from({ length: 6 }, (_, i) => {
+        const a = (i / 5) * (Math.PI / 2);
+        // Rim curls slightly down before the dome rises.
+        return new THREE.Vector2(capRadius * Math.cos(a), capHeight * Math.sin(a) - (i === 0 ? capHeight * 0.18 : 0));
+      }),
+      capAround,
+    );
+    cap.translate(0, height - capHeight * 0.15, 0);
+    const gills = new THREE.LatheGeometry([new THREE.Vector2(radius * 0.9, 0), new THREE.Vector2(capRadius * 0.98, -capHeight * 0.16)], capAround);
+    gills.translate(0, height - capHeight * 0.15, 0);
+    return [stalk, cap, gills];
+  };
+  const [stalk, cap, gills] = shapes(10, 16);
+  const [farStalk, farCap, farGills] = shapes(5, 7);
   return [
-    { geometry: stalk, material: stalkMat, matrix: new THREE.Matrix4() },
-    { geometry: cap, material: capMaterial, matrix: new THREE.Matrix4() },
-    { geometry: gills, material: nodeMats.gills, matrix: new THREE.Matrix4() },
+    { geometry: stalk, material: stalkMat, matrix: new THREE.Matrix4(), farGeometry: farStalk },
+    { geometry: cap, material: capMaterial, matrix: new THREE.Matrix4(), farGeometry: farCap },
+    { geometry: gills, material: nodeMats.gills, matrix: new THREE.Matrix4(), farGeometry: farGills },
   ];
 }
 
