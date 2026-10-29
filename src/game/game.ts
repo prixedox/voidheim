@@ -19,7 +19,7 @@ import { Weather, WEATHER_NAMES } from './weather';
 import { Hud } from '../ui/hud';
 import { Panels, type CraftTab, type PanelActions } from '../ui/panels';
 import { MapView, type Marker } from '../ui/map';
-import { BIOME_NAMES, type Biome } from '../sim/terrain';
+import { ACID_LEVEL, BIOME_NAMES, type Biome } from '../sim/terrain';
 import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import type { CoopSession } from './coop';
 import type { Stroke } from '../net/protocol';
@@ -106,6 +106,8 @@ const FOOT_DUST: Record<Biome, THREE.Color> = {
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
 const ACID_SPLASH = new THREE.Color(P.acid).multiplyScalar(0.55);
+/** How deep you stand in an acid pool at most (metres): chest-deep, head well clear. */
+const WADE_DEPTH = 1.1;
 /** Chimney smoke shows within this distance (metres). */
 const SMOKE_RANGE = 70;
 const HEAVY_COOLDOWN = 1.0;
@@ -720,11 +722,12 @@ export class Game {
     this.suit.thrust(dt);
     this.velY -= GRAVITY * this.world.gravityAt(this.pos.x, this.pos.z) * dt;
     this.pos.y += this.velY * dt;
-    const ground = this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y);
-    const wasAirborne = !this.grounded;
-    this.grounded = this.pos.y <= ground;
     const outdoors = !inPocket(this.pos.x);
     const inAcid = outdoors && this.world.inAcid(this.pos.x, this.pos.z);
+    // Deep pools are waded chest-deep, never walked along the bottom out of sight.
+    const ground = Math.max(this.base.groundHeight(this.pos.x, this.pos.z, this.pos.y), inAcid ? ACID_LEVEL - WADE_DEPTH : -Infinity);
+    const wasAirborne = !this.grounded;
+    this.grounded = this.pos.y <= ground;
     if (this.grounded && wasAirborne && this.velY < -5) {
       this.pose.land();
       if (inAcid) this.fx.splash(this.pos.clone(), ACID_SPLASH, 1.2);
