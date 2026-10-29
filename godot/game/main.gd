@@ -89,6 +89,8 @@ const FACTORY_CATCH_UP := 600.0
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
 var pause := PauseMenu.new()
+var world_map := WorldMap.new()
+var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
 var rain := Rain.new()
@@ -138,6 +140,9 @@ func _ready() -> void:
 	add_child(vegetation)
 	_load_quality()
 	add_child(pause)
+	add_child(world_map)
+	explored = Explore.decode(save.explored)
+	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	add_child(audio)
 	pause.resume.connect(pause.toggle)
 	pause.to_title.connect(func() -> void:
@@ -233,6 +238,7 @@ func _process(delta: float) -> void:
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
+	Explore.reveal(explored, player.global_position.x, player.global_position.z, Explore.SIGHT)
 	_update_power(delta)
 	_update_logistics(delta)
 	_update_ships()
@@ -281,6 +287,7 @@ func _gather_save() -> void:
 	save.defeated = PackedStringArray(defeated.keys())
 	save.pieces = base.pieces.duplicate(true)
 	save.planet = planet.duplicate()
+	save.explored = Explore.encode(explored)
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
 	save.ships = []
@@ -492,6 +499,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("Graphics: %s" % quality.capitalize())
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
+	elif event.is_action_pressed("system_map") and world_map.visible:
+		world_map.close()
+	elif event.is_action_pressed("system_map") and (player.piloting == null or _altitude(player.piloting) < SolarSystem.ESCAPE_ALTITUDE) and not system_map.visible:
+		world_map.open(explored, _map_markers())
 	elif event.is_action_pressed("system_map"):
 		if Net.is_guest():
 			hud.message("Only the host can take the group to another world.")
@@ -820,6 +831,33 @@ func apply_world_tick(state: Dictionary) -> void:
 	for cell: Vector2i in factory.belts:
 		factory.belts[cell].items = []
 	_restore_factory_contents(state.factory)
+
+
+## What the world map marks: you, other players here, the pod, bases, stations, pads, caches, and the
+## altars you've found.
+func _map_markers() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var flat := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
+	out.append({"at": flat.call(pod.global_position), "color": Color(0.3, 1.0, 0.8), "label": "Pod"})
+	for st in stations:
+		out.append({"at": flat.call(st.global_position), "color": Color(0.95, 0.75, 0.35), "label": st.kind.capitalize(), "size": 4.0})
+	for key: String in base.pieces:
+		var kind: String = base.pieces[key].kind
+		if kind == "landing_pad":
+			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.9, 0.9, 0.95), "label": "Pad"})
+		elif kind == "o2_generator":
+			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.5, 0.8, 1.0), "label": "Base"})
+	for c in caches:
+		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
+	for b: String in altars:
+		var a: Altar = altars[b]
+		if Explore.seen(explored, a.global_position.x, a.global_position.z):
+			out.append({"at": flat.call(a.global_position), "color": Color(0.9, 0.3, 0.2), "label": Bosses.DEFS[b].name + (" (beaten)" if defeated.has(b) else "")})
+	for id: int in _puppets:
+		if (_puppets[id] as Node3D).visible:
+			out.append({"at": flat.call((_puppets[id] as Node3D).global_position), "color": Color(0.6, 0.9, 1.0), "label": "Player %d" % id})
+	out.append({"at": flat.call(player.global_position), "color": Color(1, 1, 1), "label": "You", "size": 6.0})
+	return out
 
 
 ## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
@@ -1927,6 +1965,15 @@ func _pose_for_shot(shot: String) -> void:
 		"paused":
 			if not pause.visible:
 				pause.toggle()
+		"map":
+			# A walk out to the canyons and back, as if explored.
+			for i in 60:
+				var t := i / 60.0
+				Explore.reveal(explored, lerpf(0.0, 520.0, t), lerpf(0.0, 380.0, t) + sin(t * 9.0) * 60.0, Explore.SIGHT)
+			for b: String in altars:
+				var a: Altar = altars[b]
+				Explore.reveal(explored, a.global_position.x, a.global_position.z, 150.0)
+			world_map.open(explored, _map_markers())
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

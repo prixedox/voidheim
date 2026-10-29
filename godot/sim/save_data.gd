@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at", "explored"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -40,6 +40,8 @@ var ships: Array[Dictionary] = []
 ## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
 var body := "outhold"
 var worlds := {}
+## What of this world you've seen, packed (see Explore).
+var explored := Explore.encode(Explore.blank())
 ## Cargo in flight between worlds: [{from, to, items, arrive_at}]. Yours, not a world's.
 var shipments: Array[Dictionary] = []
 ## Which of the ships you're aboard (index), or -1.
@@ -63,6 +65,7 @@ func to_dict() -> Dictionary:
 		"left_at": left_at,
 		"aboard": aboard,
 		"shipments": shipments,
+		"explored": explored,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -298,6 +301,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ab) != TYPE_FLOAT or float(ab) != floorf(float(ab)) or float(ab) < -1.0 or float(ab) >= float(s.ships.size()):
 		return {"data": null, "error": "save aboard must be -1 or a ship's index, got %s" % [ab]}
 	s.aboard = int(ab)
+	var ex: Variant = d.get("explored", s.explored)
+	if typeof(ex) != TYPE_STRING or Explore.decode(ex) == null:
+		return {"data": null, "error": "save explored map is damaged"}
+	s.explored = str(ex)
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}
