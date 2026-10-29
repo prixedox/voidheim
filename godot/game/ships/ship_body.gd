@@ -18,6 +18,15 @@ var ship := Ship.new()
 var move_input := Vector3.ZERO
 var turn_input := Vector2.ZERO
 var piloted := false
+## Hydrogen aboard.
+var h2 := 0.0
+## Damage taken per block (cells missing here are whole).
+var wear := {}
+## Impacts harder than this (change in speed, m/s) break blocks where they hit.
+const CRASH_SPEED := 9.0
+
+## A block broke off; the world splits the ship if it no longer holds together.
+signal block_destroyed(ship_body: ShipBody, cell: Vector3i)
 ## Air density 0 … 1 where it flies (set by the world).
 var air := 0.0
 var _parts: Array[Node] = []
@@ -28,6 +37,8 @@ func _ready() -> void:
 	gravity_scale = Ship.MOON_GRAVITY / float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	can_sleep = true
+	contact_monitor = true
+	max_contacts_reported = 8
 	linear_damp = 0.0
 	angular_damp = 0.4
 	_rebuild()
@@ -50,6 +61,39 @@ func remove_block(cell: Vector3i) -> Dictionary:
 func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 	var local := to_local(point - normal * inward)
 	return Vector3i((local / Ship.BLOCK).round())
+
+
+## Wear a block down; at zero it's gone. Returns true if it broke.
+func damage(cell: Vector3i, amount: float) -> bool:
+	if not ship.blocks.has(cell):
+		return false
+	var left := Ship.block_hp(ship.blocks[cell].kind) - float(wear.get(cell, 0.0)) - amount
+	if left > 0.0:
+		wear[cell] = float(wear.get(cell, 0.0)) + amount
+		return false
+	wear.erase(cell)
+	ship.blocks.erase(cell)
+	_rebuild()
+	block_destroyed.emit(self, cell)
+	return true
+
+
+## Hard contacts break the block nearest where they hit, more the harder the hit.
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	for i in state.get_contact_count():
+		var dv := state.get_contact_impulse(i).length() / maxf(mass, 1.0)
+		if dv < CRASH_SPEED:
+			continue
+		# Despite its name, this is the contact point in world space.
+		var at := to_local(state.get_contact_local_position(i))
+		var nearest := Vector3i.ZERO
+		var best := INF
+		for c: Vector3i in ship.blocks:
+			var d := (Vector3(c) * Ship.BLOCK).distance_to(at)
+			if d < best:
+				best = d
+				nearest = c
+		damage.call_deferred(nearest, (dv - CRASH_SPEED) * 40.0)
 
 
 func _rebuild() -> void:
@@ -87,7 +131,8 @@ func _physics_process(delta: float) -> void:
 	var basis_now := global_basis.orthonormalized()
 	var v_local := basis_now.inverse() * linear_velocity
 	var g_local := basis_now.inverse() * g
-	var thrust := ship.thrust(air)
+	var fuelled := h2 > 0.0
+	var thrust := ship.thrust(air, fuelled)
 	var want := Vector3.ZERO
 	var fired := [false, false, false, false, false, false]
 	for axis in 3:
@@ -108,6 +153,14 @@ func _physics_process(delta: float) -> void:
 		elif force < -1.0:
 			fired[axis * 2 + 1] = true
 	apply_central_force(basis_now * want)
+	# Hydrogen burns in proportion to how hard the hydrogen thrusters push.
+	if fuelled and ship.h2_burn() > 0.0:
+		var share := 0.0
+		for axis in 3:
+			var cap: float = thrust[axis * 2] if want[axis] > 0.0 else thrust[axis * 2 + 1]
+			if cap > 0.0:
+				share = maxf(share, absf(want[axis]) / cap)
+		h2 = maxf(0.0, h2 - ship.h2_burn() * share * delta)
 	# Turning: the mouse sets pitch and yaw rates; with the mouse still, pitch and roll level the ship to
 	# the horizon, so a lander hovers flat and lifts straight.
 	var w_local := basis_now.inverse() * angular_velocity

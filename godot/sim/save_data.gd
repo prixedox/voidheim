@@ -57,7 +57,7 @@ func to_json() -> String:
 		"battery": battery,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0)}),
 	}, "\t")
 
 
@@ -223,7 +223,10 @@ static func parse(text: String) -> Dictionary:
 			if not ok:
 				return {"data": null, "error": "save ship block must be [x, y, z, kind, dir 0–5], got %s" % [b]}
 			blocks.append([int(b[0]), int(b[1]), int(b[2]), str(b[3]), int(b[4])])
-		s.ships.append({"transform": t, "blocks": blocks})
+		var h2: Variant = (sh as Dictionary).get("h2", 0.0)
+		if typeof(h2) != TYPE_FLOAT or not is_finite(float(h2)) or float(h2) < 0.0:
+			return {"data": null, "error": "save ship hydrogen must be 0 or more, got %s" % [h2]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2)})
 	return {"data": s, "error": ""}
 
 

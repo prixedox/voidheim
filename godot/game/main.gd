@@ -67,6 +67,8 @@ var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
+## Hydrogen in one cell.
+const HYDROGEN_PER_CELL := 500.0
 const SETTINGS_PATH := "user://settings.cfg"
 var _fps_label := Label.new()
 var rain := Rain.new()
@@ -108,6 +110,7 @@ func _ready() -> void:
 		sb.transform = sd.transform
 		for b: Array in sd.blocks:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+		sb.h2 = sd.h2
 		_add_ship(sb)
 	_fps_label.position = Vector2(24, 24)
 	_fps_label.visible = false
@@ -216,7 +219,7 @@ func write_save() -> void:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
 			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
-		save.ships.append({"transform": sb.transform, "blocks": blocks})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -282,6 +285,20 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
 	var facing := Vector3(direction.x, 0, direction.z).normalized()
 	var landed := false
+	# A drill on a ship grinds the block it hits back into what it was made of.
+	var ray := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0)
+	ray.exclude = [player.get_rid()]
+	var on := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not on.is_empty() and on.collider is ShipBody and (on.position as Vector3).distance_to(player.global_position + Vector3(0, 1.0, 0)) < REACH + 1.0:
+		var sb := on.collider as ShipBody
+		var cell := sb.cell_at(on.position, on.normal, Ship.BLOCK * 0.5)
+		if sb.ship.blocks.has(cell):
+			var kind: String = sb.ship.blocks[cell].kind
+			Effects.burst(self, on.position, Color(1.0, 0.75, 0.3), 10)
+			if sb.damage(cell, 40.0):
+				player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[kind].cost)
+				hud.message("Ground down the %s." % Ship.BLOCKS[kind].name)
+			return
 	for c in creatures:
 		if c.state == Creature.State.DEAD:
 			continue
@@ -365,6 +382,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif page * 9 + key - KEY_1 < SHIP_ORDER.size():
 			_ship_kind = SHIP_ORDER[page * 9 + key - KEY_1]
 		_show_ship_hint()
+	elif player.piloting != null and event.is_action_pressed("rotate"):
+		_refuel(player.piloting)
 	elif ship_build and event.is_action_pressed("rotate"):
 		_ship_dir = (_ship_dir + 1) % 6
 		_show_ship_hint()
@@ -451,6 +470,20 @@ func _apply_quality() -> void:
 	vegetation.tree_radius = q.tree_radius
 
 
+## Load hydrogen cells from your pack into the ship's tanks, as many as fit.
+func _refuel(sb: ShipBody) -> void:
+	var room := sb.ship.h2_capacity() - sb.h2
+	var cells := mini(Inventory.count(player.inventory, "hydrogen_cell"), floori(room / HYDROGEN_PER_CELL))
+	if sb.ship.h2_capacity() <= 0.0:
+		hud.message("This ship has no hydrogen tank.")
+	elif cells <= 0:
+		hud.message("Tanks full, or no hydrogen cells (make them from ice at a fabricator).")
+	else:
+		player.inventory = Inventory.pay(player.inventory, {"hydrogen_cell": cells})
+		sb.h2 += cells * HYDROGEN_PER_CELL
+		hud.message("Loaded %d hydrogen cells." % cells)
+
+
 func _show_ship_hint() -> void:
 	if not ship_build:
 		hud.hint("")
@@ -518,6 +551,39 @@ func remove_ship_block() -> bool:
 func _add_ship(sb: ShipBody) -> void:
 	add_child(sb)
 	ships.append(sb)
+	sb.block_destroyed.connect(_on_block_destroyed)
+
+
+## A block broke: whatever no longer joins the rest flies off as a wreck of its own (the part with the
+## cockpit, or else the biggest, stays this ship).
+func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
+	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
+	if sb.ship.blocks.is_empty():
+		if player.piloting == sb:
+			player.leave_ship()
+		ships.erase(sb)
+		sb.queue_free()
+		return
+	var parts := sb.ship.pieces()
+	if parts.size() < 2:
+		return
+	var keep := 0
+	for i in parts.size():
+		var has_cockpit := (parts[i] as Dictionary).values().any(func(b: Dictionary) -> bool: return b.kind == "cockpit")
+		if has_cockpit or parts[i].size() > parts[keep].size() and not (parts[keep] as Dictionary).values().any(func(b: Dictionary) -> bool: return b.kind == "cockpit"):
+			keep = i
+	for i in parts.size():
+		if i == keep:
+			continue
+		var wreck := ShipBody.new()
+		wreck.transform = sb.transform
+		for c: Vector3i in parts[i]:
+			wreck.ship.add(c, parts[i][c].kind, parts[i][c].dir)
+			sb.ship.blocks.erase(c)
+		_add_ship(wreck)
+		wreck.linear_velocity = sb.linear_velocity
+		wreck.angular_velocity = sb.angular_velocity
+	sb.call("_rebuild")
 
 
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.

@@ -64,13 +64,35 @@ static func efficiency(kind: String, air: float) -> float:
 	return 1.0
 
 
-## Force available pushing the ship along each of its six axes (N), indexed like AXES, in air of `air`.
-func thrust(air: float) -> Array[float]:
+## Hit points of a block (armour is tougher).
+static func block_hp(kind: String) -> float:
+	return 300.0 if kind == "armor" else 150.0
+
+
+## Hydrogen the tanks hold at most.
+func h2_capacity() -> float:
+	var c := 0.0
+	for cell: Vector3i in blocks:
+		c += float(BLOCKS[blocks[cell].kind].get("store_h2", 0.0))
+	return c
+
+
+## Hydrogen burned per second with every hydrogen thruster at full thrust.
+func h2_burn() -> float:
+	var b := 0.0
+	for cell: Vector3i in blocks:
+		b += float(BLOCKS[blocks[cell].kind].get("fuel", 0.0))
+	return b
+
+
+## Force available pushing the ship along each of its six axes (N), indexed like AXES, in air of `air`;
+## hydrogen thrusters count only with fuel aboard.
+func thrust(air: float, fuelled: bool = true) -> Array[float]:
 	var out: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	for c: Vector3i in blocks:
 		var b: Dictionary = blocks[c]
 		var def: Dictionary = BLOCKS[b.kind]
-		if def.has("thrust"):
+		if def.has("thrust") and (fuelled or not def.has("fuel")):
 			# A nozzle pointing -y pushes the ship +y.
 			var push := AXES.find(-AXES[int(b.dir)])
 			out[push] += float(def.thrust) * efficiency(b.kind, air)

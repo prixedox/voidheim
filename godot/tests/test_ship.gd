@@ -53,3 +53,22 @@ func test_blocks_cost_known_items() -> void:
 		for item: String in Ship.BLOCKS[kind].cost:
 			check(Items.exists(item), "%s costs unknown %s" % [kind, item])
 	check(_lander().has_cockpit() and _lander().power_balance(false) < 0.0, "lander power at rest")
+
+
+func test_hydrogen_needs_fuel() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(0, -1, 0), "hydrogen_thruster", 3)
+	s.add(Vector3i(1, 0, 0), "hydrogen_tank")
+	check(s.thrust(0.0, true)[2] > 0.0 and s.thrust(0.0, false)[2] == 0.0, "hydrogen thrust ignores fuel")
+	check(s.h2_capacity() > 0.0 and s.h2_burn() > 0.0, "tank or burn missing")
+
+
+func test_destroying_the_bridge_leaves_two_wrecks() -> void:
+	var s := Ship.new()
+	s.add(Vector3i(0, 0, 0), "cockpit")
+	s.add(Vector3i(1, 0, 0), "armor")
+	s.add(Vector3i(2, 0, 0), "ion_thruster", 0)
+	s.blocks.erase(Vector3i(1, 0, 0))
+	var parts := s.pieces()
+	check(parts.size() == 2, "pieces after losing the bridge: %d" % parts.size())

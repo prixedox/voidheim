@@ -16,6 +16,7 @@ const DEFS := {
 	"glass": {"station": "smelter", "in": {"silica": 3}, "out": {"glass": 1}},
 	"steel": {"station": "smelter", "in": {"iron_ingot": 2, "meteor_iron": 1}, "out": {"steel": 1}},
 	"ration": {"station": "fabricator", "in": {"crawler_meat": 2, "ice": 1}, "out": {"ration": 1}},
+	"hydrogen_cell": {"station": "fabricator", "in": {"ice": 4, "wire": 1}, "out": {"hydrogen_cell": 1}},
 	"plate": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"plate": 2}},
 	"wire": {"station": "fabricator", "in": {"copper_ingot": 1}, "out": {"wire": 3}},
 	"circuit": {"station": "fabricator", "in": {"wire": 2, "glass": 1}, "out": {"circuit": 1}},
