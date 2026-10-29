@@ -1,0 +1,55 @@
+## The factory in the real game: a miner beside an iron deposit, a belt into a smelter, a belt into a
+## chest, powered by solar panels at noon: iron ingots arrive in the chest and using it hands them over.
+## Without power, nothing moves.
+extends RefCounted
+
+
+func run(main: Node) -> String:
+	var tree := main.get_tree()
+	var player: Player = main.get("player")
+	var gen: TerrainGen = main.get("terrain_gen")
+	var base: Base = main.get("base")
+	for i in 900:
+		await tree.process_frame
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
+	# Find an iron deposit near the landing site.
+	var deposit := Vector2.ZERO
+	for cx in range(-4, 4):
+		for cz in range(-4, 4):
+			for n: Dictionary in Nodes.in_cell(gen, cx, cz):
+				if n.kind == "iron" and deposit == Vector2.ZERO:
+					deposit = Vector2(n.x, n.z)
+	if deposit == Vector2.ZERO:
+		return "no iron deposit near the landing site"
+	var c := Build.cell_of(Vector3(deposit.x + 3.0, 0, deposit.y))
+	if main.call("_ore_near", Build.cell_centre(c)) != "iron_ore":
+		return "no iron within miner reach of %s" % c
+	var line: Array = [["miner", {"ore": "iron_ore"}], ["belt", {}], ["belt", {}], ["smelter_m", {"recipe": "iron_ingot"}], ["belt", {}], ["chest", {}]]
+	for i in line.size():
+		var key := "fac:%d:%d" % [c.x + i, c.y]
+		var extra: Dictionary = line[i][1].duplicate()
+		extra.dir = 1
+		base.place(key, line[i][0], base.level_for(key, main.call("_cell_ground", key)), extra)
+		main.call("_factory_add", key, base.pieces[key])
+	var factory: Factory = main.get("factory")
+	var sky: SkyCycle = main.get("sky")
+	sky.time = SkyCycle.DAY_SECONDS * 0.1
+	for f in 120:
+		await tree.process_frame
+	if not factory.census().is_empty():
+		return "the line ran at night with no power: %s" % [factory.census()]
+	for i in 4:
+		var pk := "fac:%d:%d" % [c.x + i, c.y + 2]
+		base.place(pk, "solar_panel", base.level_for(pk, main.call("_cell_ground", pk)), {"dir": 0})
+	sky.time = SkyCycle.DAY_SECONDS * 0.5
+	await tree.create_timer(25.0).timeout
+	var chest: Dictionary = factory.machines[Vector2i(c.x + 5, c.y)]
+	if Inventory.count(chest.input, "iron_ingot") < 2:
+		return "after 25 s at noon the chest holds %s; factory %s; power %s" % [chest.input, factory.census(), main.get("power_share")]
+	# E on the chest hands over what it holds (aiming is covered by the building check).
+	var before := Inventory.count(player.inventory, "iron_ingot")
+	main.call("_use_factory", "fac:%d:%d" % [c.x + 5, c.y])
+	if Inventory.count(player.inventory, "iron_ingot") <= before or not (chest.input as Dictionary).is_empty():
+		return "using the chest did not hand over its ingots: pack %s, chest %s" % [player.inventory, chest.input]
+	return ""

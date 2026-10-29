@@ -67,3 +67,18 @@ func test_machine_recipes_exist() -> void:
 	for kind: String in Factory.MACHINES:
 		for r: String in Factory.MACHINES[kind].recipes:
 			check(Recipes.DEFS.has(r), "%s runs unknown recipe %s" % [kind, r])
+
+
+func test_power_supply_and_share() -> void:
+	check_near(Factory.supply({"solar_panel": 2}, 0.5, 0.0), 8.0, 0.001, "two panels at half daylight")
+	check_near(Factory.supply({"solar_panel": 2}, 0.0, 0.0), 0.0, 0.001, "panels at night")
+	check_near(Factory.power_share(10.0, 20.0), 0.5, 0.001, "half the demand met")
+	check_near(Factory.power_share(0.0, 0.0), 1.0, 0.001, "no demand, full share")
+
+
+func test_factory_pieces_can_be_built() -> void:
+	for kind: String in Factory.MACHINES:
+		check(Build.PIECES.has(kind), "machine %s has no build piece" % kind)
+	for kind: String in Factory.SOURCES:
+		check(Build.PIECES.has(kind), "source %s has no build piece" % kind)
+	check(Build.key_at("belt", Vector3(3, 0, -1)) == "fac:1:-1", "factory key")

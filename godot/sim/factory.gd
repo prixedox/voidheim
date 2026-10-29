@@ -23,6 +23,26 @@ const MACHINES := {
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 }
 
+## Power sources: kind -> kW at full output (solar by daylight, wind by the air's pressure).
+const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
+## Terraforming machines draw power too (kW), and work at the share that's met.
+const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0}
+## Which ore a miner digs beside each kind of deposit.
+const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica"}
+## A miner must stand this close to a deposit (metres).
+const MINER_REACH := 6.0
+
+
+## kW from the sources built ({kind: count}), at a daylight (0 … 1) and pressure share (0 … 1).
+static func supply(sources: Dictionary, daylight: float, wind: float) -> float:
+	return float(sources.get("solar_panel", 0)) * SOURCES.solar_panel * daylight \
+		+ float(sources.get("wind_turbine", 0)) * SOURCES.wind_turbine * (0.25 + 0.75 * wind)
+
+
+## The share of demand met: 1 with enough power (or none needed), less when short.
+static func power_share(supplied: float, demanded: float) -> float:
+	return 1.0 if demanded <= 0.0 else clampf(supplied / demanded, 0.0, 1.0)
+
 ## Cell -> {dir, items: [{id, pos}]}
 var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}

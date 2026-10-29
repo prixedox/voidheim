@@ -1,4 +1,5 @@
-## Screenshot capture for checks: run `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>]`.
+## Screenshot capture for checks: run
+## `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>] [--capture-gap=<frames>]`.
 ## Waits for the world to settle, saves captures/<name>.png per requested shot and quits. Does nothing
 ## unless asked, so it's safe as an autoload.
 extends Node
@@ -8,6 +9,8 @@ signal shot_requested(name: String)
 
 var _shots: PackedStringArray = []
 var _wait := 180
+## Frames between shots.
+var _gap := 30
 var _busy := false
 
 
@@ -23,6 +26,8 @@ func _ready() -> void:
 			_shots = arg.trim_prefix("--capture=").split(",")
 		elif arg.begins_with("--capture-wait="):
 			_wait = int(arg.trim_prefix("--capture-wait="))
+		elif arg.begins_with("--capture-gap="):
+			_gap = int(arg.trim_prefix("--capture-gap="))
 	set_process(not _shots.is_empty())
 
 
@@ -44,5 +49,5 @@ func _process(_delta: float) -> void:
 		set_process(false)
 		get_tree().quit()
 	else:
-		_wait = 30
+		_wait = _gap
 	_busy = false

@@ -29,6 +29,8 @@ var fed := 0.0
 var pieces := {}
 ## Terraforming values: {heat, pressure, oxygen, biomass}
 var planet := {}
+## What factory pieces hold: {key: {input, output, belt: [ids]}}
+var factory_items := {}
 
 
 func to_json() -> String:
@@ -47,6 +49,7 @@ func to_json() -> String:
 		"fed": fed,
 		"pieces": pieces,
 		"planet": planet,
+		"factory_items": factory_items,
 	}, "\t")
 
 
@@ -135,14 +138,29 @@ static func parse(text: String) -> Dictionary:
 	var ps: Variant = d.get("pieces", {})
 	if typeof(ps) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save pieces must be an object, got %s" % [ps]}
-	var key_shape := RegEx.create_from_string("^(cell|roof|device|h|v):-?\\d+:-?\\d+$")
+	var key_shape := RegEx.create_from_string("^(cell|roof|device|fac|h|v):-?\\d+:-?\\d+$")
 	for key: Variant in (ps as Dictionary):
 		var piece: Variant = (ps as Dictionary)[key]
 		if typeof(key) != TYPE_STRING or key_shape.search(str(key)) == null:
 			return {"data": null, "error": "save piece key %s is not a grid place" % [key]}
 		if typeof(piece) != TYPE_DICTIONARY or not Build.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
 			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
-		s.pieces[str(key)] = {"kind": str(piece.kind), "y": float(piece.y)}
+		var entry := {"kind": str(piece.kind), "y": float(piece.y)}
+		var pd := piece as Dictionary
+		if str(key).begins_with("fac:"):
+			if typeof(pd.get("dir")) != TYPE_FLOAT or not [0.0, 1.0, 2.0, 3.0].has(pd.get("dir")):
+				return {"data": null, "error": "save factory piece at %s needs a dir 0–3, got %s" % [key, pd.get("dir")]}
+			entry.dir = int(pd.dir)
+			var recipes: Array = Factory.MACHINES.get(entry.kind, {}).get("recipes", [])
+			if pd.has("recipe"):
+				if not recipes.has(pd.recipe):
+					return {"data": null, "error": "save %s at %s can't make %s" % [entry.kind, key, pd.recipe]}
+				entry.recipe = str(pd.recipe)
+			if pd.has("ore"):
+				if not Factory.ORE_OF.values().has(pd.ore):
+					return {"data": null, "error": "save miner at %s digs unknown %s" % [key, pd.ore]}
+				entry.ore = str(pd.ore)
+		s.pieces[str(key)] = entry
 	var pl: Variant = d.get("planet", {})
 	if typeof(pl) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save planet must be an object, got %s" % [pl]}
@@ -151,6 +169,21 @@ static func parse(text: String) -> Dictionary:
 		if not Terraform.WEIGHTS.has(k) or typeof(amount) != TYPE_FLOAT or not is_finite(float(amount)) or float(amount) < 0.0:
 			return {"data": null, "error": "save planet %s must be a known value, 0 or more, got %s" % [k, amount]}
 		s.planet[str(k)] = float(amount)
+	var fi: Variant = d.get("factory_items", {})
+	if typeof(fi) != TYPE_DICTIONARY:
+		return {"data": null, "error": "save factory_items must be an object, got %s" % [fi]}
+	for key: Variant in (fi as Dictionary):
+		var held: Variant = (fi as Dictionary)[key]
+		if not s.pieces.has(key) or typeof(held) != TYPE_DICTIONARY:
+			return {"data": null, "error": "save factory_items at %s has no piece or is not an object" % [key]}
+		var hi := _items((held as Dictionary).get("input", {}), "factory input")
+		var ho := _items((held as Dictionary).get("output", {}), "factory output")
+		var belt: Variant = (held as Dictionary).get("belt", [])
+		if hi.error != "" or ho.error != "":
+			return {"data": null, "error": hi.error if hi.error != "" else ho.error}
+		if typeof(belt) != TYPE_ARRAY or (belt as Array).size() > 2 or (belt as Array).any(func(x: Variant) -> bool: return not Items.exists(str(x))):
+			return {"data": null, "error": "save belt at %s must hold up to 2 known items, got %s" % [key, belt]}
+		s.factory_items[str(key)] = {"input": hi.items, "output": ho.items, "belt": Array(belt as Array).map(func(x: Variant) -> String: return str(x))}
 	return {"data": s, "error": ""}
 
 

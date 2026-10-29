@@ -29,6 +29,19 @@ func run(main: Node) -> String:
 	var y := 0.0
 	for i in 4:
 		base.place("device:%d:%d" % [20 + i * 2, 20], "heater", y)
+	# Unpowered, the heaters do nothing.
+	for f in 5:
+		await tree.process_frame
+	if float(main.get("power_share")) > 0.0:
+		return "heaters had power with no source"
+	var sky: SkyCycle = main.get("sky")
+	sky.time = SkyCycle.DAY_SECONDS * 0.5
+	for i in 6:
+		base.place("fac:%d:22" % (20 + i), "solar_panel", y, {"dir": 0})
+	for f in 5:
+		await tree.process_frame
+	if float(main.get("power_share")) < 1.0:
+		return "six panels at noon don't power four heaters: share %s" % main.get("power_share")
 	var water_before: float = (main.get("water") as Node3D).position.y
 	# Four heaters for 2.4 hours of game time, in big steps.
 	for i in 24:

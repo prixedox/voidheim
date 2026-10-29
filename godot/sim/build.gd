@@ -22,6 +22,15 @@ const PIECES := {
 	"heater": {"name": "Heater", "place": "device", "cost": {"iron_ingot": 4, "copper_ingot": 2, "stone": 6}},
 	"vent": {"name": "Pressure Vent", "place": "device", "cost": {"iron_ingot": 5, "plate": 2, "sulphur": 4}, "stage": "haze"},
 	"algae_generator": {"name": "Algae Generator", "place": "device", "cost": {"glass": 4, "plate": 2, "ice": 6, "circuit": 1}, "stage": "blue_sky"},
+	# Factory: placed on a cell, facing a direction (R turns it).
+	"belt": {"name": "Conveyor Belt", "place": "factory", "cost": {"plate": 1, "iron_ingot": 1}},
+	"miner": {"name": "Miner", "place": "factory", "cost": {"iron_ingot": 6, "plate": 4, "circuit": 1}},
+	"smelter_m": {"name": "Smelter", "place": "factory", "cost": {"stone": 10, "iron_ingot": 4, "wire": 4}},
+	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
+	"assembler": {"name": "Assembler", "place": "factory", "cost": {"plate": 8, "circuit": 4, "wire": 8}},
+	"chest": {"name": "Storage Chest", "place": "factory", "cost": {"plate": 4, "stone": 4}},
+	"solar_panel": {"name": "Solar Panel", "place": "factory", "cost": {"glass": 4, "wire": 4, "plate": 2}},
+	"wind_turbine": {"name": "Wind Turbine", "place": "factory", "cost": {"plate": 6, "wire": 6, "iron_ingot": 4}, "stage": "haze"},
 }
 
 ## Pieces are keyed by where they sit: "cell:x:z", "roof:x:z", "device:x:z", "h:x:z" (the edge on the
@@ -47,6 +56,8 @@ static func key_at(kind: String, p: Vector3) -> String:
 			return "roof:%d:%d" % [c.x, c.y]
 		"device":
 			return "device:%d:%d" % [c.x, c.y]
+		"factory":
+			return "fac:%d:%d" % [c.x, c.y]
 	var lx := p.x / CELL - c.x
 	var lz := p.z / CELL - c.y
 	var near := minf(minf(lx, 1.0 - lx), minf(lz, 1.0 - lz))

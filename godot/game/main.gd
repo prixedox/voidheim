@@ -41,7 +41,12 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "solar_panel", "wind_turbine"]
+var factory := Factory.new()
+## The share of power demand met this frame (0 … 1).
+var power_share := 1.0
+var _build_dir := 0
+var _items_view := MultiMeshInstance3D.new()
 ## The planet's terraforming values.
 var planet := {}
 var water: MeshInstance3D
@@ -77,7 +82,14 @@ func _ready() -> void:
 	add_child(clouds)
 	add_child(rain)
 	for key: String in save.pieces:
-		base.place(key, save.pieces[key].kind, save.pieces[key].y)
+		var piece: Dictionary = save.pieces[key]
+		base.place(key, piece.kind, piece.y, piece)
+		if key.begins_with("fac:"):
+			_factory_add(key, piece)
+	_restore_factory_contents(save.factory_items)
+	_items_view.multimesh = _item_multimesh()
+	_items_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_items_view)
 	craft.craft_requested.connect(_on_craft)
 	craft.place_requested.connect(_on_place)
 	for st: Dictionary in save.stations:
@@ -124,7 +136,9 @@ func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
 	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position)
 	_update_ghost()
+	_update_power(delta)
 	_update_planet(delta)
+	_draw_items()
 	nodes.update_focus(player.global_position)
 	_update_creatures(delta)
 	_update_boss(delta)
@@ -160,6 +174,7 @@ func write_save() -> void:
 	save.defeated = PackedStringArray(defeated.keys())
 	save.pieces = base.pieces.duplicate(true)
 	save.planet = planet.duplicate()
+	save.factory_items = _factory_contents()
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -275,13 +290,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		build_mode = not build_mode
 		player.building = build_mode
 		_show_build_hint()
-	elif build_mode and event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode >= KEY_1 and (event as InputEventKey).keycode < KEY_1 + BUILD_ORDER.size():
-		_build_kind = BUILD_ORDER[(event as InputEventKey).keycode - KEY_1]
+	elif build_mode and event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode >= KEY_0 and (event as InputEventKey).keycode <= KEY_9:
+		# Digits pick within a page of nine; 0 turns the page (building, terraforming, factory, power).
+		var key := (event as InputEventKey).keycode
+		var page := BUILD_ORDER.find(_build_kind) / 9
+		if key == KEY_0:
+			page = (page + 1) % ceili(BUILD_ORDER.size() / 9.0)
+			_build_kind = BUILD_ORDER[page * 9]
+		elif page * 9 + key - KEY_1 < BUILD_ORDER.size():
+			_build_kind = BUILD_ORDER[page * 9 + key - KEY_1]
+		_ghost_key = ""
 		_show_build_hint()
 	elif build_mode and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		place_aimed()
 	elif build_mode and event.is_action_pressed("remove"):
 		remove_aimed()
+	elif build_mode and event.is_action_pressed("rotate"):
+		_build_dir = (_build_dir + 1) % 4
+		_ghost_key = ""
+		_show_build_hint()
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("eat"):
@@ -298,15 +325,15 @@ func _stage_name(id: String) -> String:
 ## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.
 func _update_planet(delta: float) -> void:
 	var before := Terraform.stage_index(planet)
-	var machines := base.machines()
-	planet = Terraform.step(planet, machines, delta)
+	var machines := base.count_of(Terraform.MACHINES)
+	planet = Terraform.step(planet, machines, delta, power_share)
 	var after := Terraform.stage_index(planet)
 	if after > before:
 		var st: Array = Terraform.STAGES[after]
 		hud.message("%s — %s" % [st[1], st[3]])
 		_show_build_hint()
-	var rates := Terraform.step({}, machines, 1.0)
-	hud.show_planet(planet, rates)
+	var rates := Terraform.step({}, machines, 1.0, power_share)
+	hud.show_planet(planet, rates, _supplied, _demanded)
 	var air := Terraform.atmosphere(planet)
 	# Rain darkens the sky, thickens the haze and fills in the clouds.
 	var wet := Weather.rain(save.world_seed, sky.time, planet)
@@ -343,7 +370,8 @@ func _show_build_hint() -> void:
 		hud.hint("")
 		return
 	var rows: PackedStringArray = []
-	for i in BUILD_ORDER.size():
+	var page := BUILD_ORDER.find(_build_kind) / 9
+	for i in range(page * 9, mini(page * 9 + 9, BUILD_ORDER.size())):
 		var k := BUILD_ORDER[i]
 		var d: Dictionary = Build.PIECES[k]
 		var cost: PackedStringArray = []
@@ -351,8 +379,8 @@ func _show_build_hint() -> void:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
 		var locked: String = d.get("stage", "")
 		var lock := "" if locked == "" or Terraform.reached(planet, locked) else "  [opens at %s]" % _stage_name(locked)
-		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i + 1, d.name, ", ".join(cost), lock])
-	rows.append("Left click place · X remove · B leave build mode")
+		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i % 9 + 1, d.name, ", ".join(cost), lock])
+	rows.append("Left click place · X remove · R turn (%s) · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
 	hud.hint("\n".join(rows))
 
 
@@ -387,7 +415,7 @@ func _update_ghost() -> void:
 		_ghost = null
 	if key == "" or base.pieces.has(key):
 		return
-	_ghost = base.make_piece(key, _build_kind, base.level_for(key, _cell_ground(key)), true)
+	_ghost = base.make_piece(key, _build_kind, base.level_for(key, _cell_ground(key)), true, _build_dir)
 	add_child(_ghost)
 
 
@@ -410,8 +438,21 @@ func place_aimed() -> bool:
 	if paid == null:
 		hud.message("Not enough for a %s." % Build.PIECES[_build_kind].name)
 		return false
+	var extra := {}
+	if Build.PIECES[_build_kind].place == "factory":
+		extra = {"dir": _build_dir}
+		if _build_kind == "miner":
+			var ore := _ore_near(Build.cell_centre(Build._cell_from(key)))
+			if ore == "":
+				hud.message("A miner must stand within %d m of a deposit." % int(Factory.MINER_REACH))
+				return false
+			extra.ore = ore
+		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
+			extra.recipe = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
-	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)))
+	base.place(key, _build_kind, base.level_for(key, _cell_ground(key)), extra)
+	if key.begins_with("fac:"):
+		_factory_add(key, base.pieces[key])
 	_ghost_key = ""
 	return true
 
@@ -435,12 +476,157 @@ func remove_aimed() -> bool:
 	if key == "":
 		return false
 	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
+	if key.begins_with("fac:"):
+		player.inventory = Inventory.merge(player.inventory, factory.remove(Build._cell_from(key)))
 	base.remove(key)
 	return true
 
 
-## E: whatever is within reach that can be used — for now, a boss altar.
+## What a miner here would dig: the ore of the nearest deposit within reach (mined out or not — the
+## seam runs deeper than the boulder), or "".
+func _ore_near(at: Vector2) -> String:
+	var best := ""
+	var best_d := Factory.MINER_REACH
+	var cx := floori(at.x / Nodes.CELL)
+	var cz := floori(at.y / Nodes.CELL)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for n: Dictionary in Nodes.in_cell(terrain_gen, cx + dx, cz + dz):
+				var d := at.distance_to(Vector2(n.x, n.z))
+				if d < best_d and Factory.ORE_OF.has(n.kind):
+					best_d = d
+					best = Factory.ORE_OF[n.kind]
+	return best
+
+
+func _factory_add(key: String, piece: Dictionary) -> void:
+	var cell := Build._cell_from(key)
+	var kind: String = piece.kind
+	if kind == "belt":
+		factory.add_belt(cell, int(piece.dir))
+	elif Factory.MACHINES.has(kind):
+		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")))
+
+
+var _supplied := 0.0
+var _demanded := 0.0
+
+
+## Power: sources make it, the factory and terraforming machines draw it; everything runs at the share
+## that's met.
+func _update_power(delta: float) -> void:
+	var wind := clampf(float(planet.get("pressure", 0.0)) / 20000.0, 0.0, 1.0)
+	_supplied = Factory.supply(base.count_of(Factory.SOURCES), sky.daylight(), wind)
+	_demanded = factory.demand()
+	var tf := base.count_of(Terraform.MACHINES)
+	for kind: String in tf:
+		_demanded += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
+	power_share = Factory.power_share(_supplied, _demanded)
+	factory.run(delta, power_share)
+
+
+## E on a factory machine: a crafter switches to its next recipe; a chest hands you what it holds.
+func _use_factory(key: String) -> bool:
+	var cell := Build._cell_from(key)
+	if not factory.machines.has(cell):
+		return false
+	var m: Dictionary = factory.machines[cell]
+	if m.kind == "chest":
+		if (m.input as Dictionary).is_empty():
+			hud.message("The chest is empty.")
+		else:
+			player.inventory = Inventory.merge(player.inventory, m.input)
+			hud.message("Took everything from the chest.")
+			m.input = {}
+		return true
+	var options: Array = Factory.MACHINES[m.kind].recipes
+	if options.is_empty():
+		hud.message("Miner digging %s." % Items.display_name(m.ore))
+		return true
+	var next: String = options[(options.find(m.recipe) + 1) % options.size()]
+	# What it held for the old recipe comes back to you.
+	player.inventory = Inventory.merge(player.inventory, m.input)
+	m.input = {}
+	m.progress = 0.0
+	m.recipe = next
+	base.pieces[key].recipe = next
+	hud.message("%s now makes %s." % [Build.PIECES[m.kind].name, Items.display_name(Recipes.DEFS[next].out.keys()[0])])
+	return true
+
+
+## Items on belts, drawn as small coloured blocks.
+func _item_multimesh() -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var box := BoxMesh.new()
+	box.size = Vector3(0.35, 0.3, 0.35)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	box.material = m
+	mm.mesh = box
+	return mm
+
+
+func _draw_items() -> void:
+	var placed: Array[Array] = []
+	for cell: Vector2i in factory.belts:
+		var belt: Dictionary = factory.belts[cell]
+		var key := "fac:%d:%d" % [cell.x, cell.y]
+		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
+		var c := Build.cell_centre(cell)
+		var d: Vector2i = Factory.DIRS[belt.dir]
+		for item: Dictionary in belt.items:
+			var along := (float(item.pos) - 0.5) * Build.CELL
+			placed.append([Vector3(c.x + d.x * along, y + 0.42, c.y + d.y * along), _item_color(item.id)])
+	var mm := _items_view.multimesh
+	if mm.instance_count < placed.size():
+		mm.instance_count = placed.size() + 64
+	mm.visible_instance_count = placed.size()
+	for i in placed.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), placed[i][0]))
+		mm.set_instance_color(i, placed[i][1])
+
+
+static func _item_color(id: String) -> Color:
+	var known := {"iron_ore": Color(0.5, 0.33, 0.25), "copper_ore": Color(0.35, 0.55, 0.4), "iron_ingot": Color(0.7, 0.7, 0.75), "copper_ingot": Color(0.85, 0.5, 0.25), "stone": Color(0.4, 0.4, 0.42), "ice": Color(0.75, 0.9, 1.0), "glass": Color(0.6, 0.85, 0.95), "plate": Color(0.8, 0.8, 0.82), "wire": Color(0.95, 0.6, 0.2), "circuit": Color(0.2, 0.7, 0.3), "sulphur": Color(0.9, 0.85, 0.3), "silica": Color(0.85, 0.8, 0.65)}
+	return known.get(id, Color.from_hsv(float(hash(id) % 1000) / 1000.0, 0.5, 0.8))
+
+
+## Everything held in the factory, by piece key, for the save: {key: {input, output, belt: [ids]}}.
+func _factory_contents() -> Dictionary:
+	var out := {}
+	for cell: Vector2i in factory.machines:
+		var m: Dictionary = factory.machines[cell]
+		if not (m.input as Dictionary).is_empty() or not (m.output as Dictionary).is_empty():
+			out["fac:%d:%d" % [cell.x, cell.y]] = {"input": m.input, "output": m.output, "belt": []}
+	for cell: Vector2i in factory.belts:
+		var ids: Array = factory.belts[cell].items.map(func(it: Dictionary) -> String: return it.id)
+		if not ids.is_empty():
+			out["fac:%d:%d" % [cell.x, cell.y]] = {"input": {}, "output": {}, "belt": ids}
+	return out
+
+
+func _restore_factory_contents(held: Dictionary) -> void:
+	for key: String in held:
+		var cell := Build._cell_from(key)
+		var h: Dictionary = held[key]
+		if factory.machines.has(cell):
+			factory.machines[cell].input = h.input
+			factory.machines[cell].output = h.output
+		elif factory.belts.has(cell):
+			var ids: Array = h.belt
+			for i in ids.size():
+				(factory.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
+
+
+## E: whatever is within reach that can be used — a factory machine you aim at, or a boss altar.
 func interact() -> void:
+	var hit: Variant = _aim_point()
+	if hit != null:
+		var key := base.key_of((hit as Dictionary).collider)
+		if key.begins_with("fac:") and _use_factory(key):
+			return
 	for b: String in altars:
 		var altar: Altar = altars[b]
 		if altar.global_position.distance_to(player.global_position) > Altar.REACH + 1.0:
@@ -735,6 +921,26 @@ func _pose_for_shot(shot: String) -> void:
 			sky.snap_atmosphere()
 			player.view_yaw = 2.4
 			player.view_pitch = -0.05
+		"factory", "factory_later":
+			sky.time = SkyCycle.DAY_SECONDS * 0.45
+			if factory.machines.is_empty():
+				var c := Build.cell_of(Vector3(-16, 0, 20))
+				var line: Array = [["miner", {"ore": "iron_ore"}], ["belt", {}], ["belt", {}], ["belt", {}], ["smelter_m", {"recipe": "iron_ingot"}], ["belt", {}], ["belt", {}], ["constructor", {"recipe": "plate"}], ["belt", {}], ["chest", {}]]
+				for i in line.size():
+					var key := "fac:%d:%d" % [c.x + i, c.y]
+					var extra: Dictionary = line[i][1].duplicate()
+					extra.dir = 1
+					base.place(key, line[i][0], base.level_for(key, _cell_ground(key)), extra)
+					_factory_add(key, base.pieces[key])
+				for i in 5:
+					var pk := "fac:%d:%d" % [c.x + i * 2, c.y + 3]
+					base.place(pk, "solar_panel", base.level_for(pk, _cell_ground(pk)), {"dir": 0})
+				var wk := "fac:%d:%d" % [c.x + 11, c.y + 2]
+				base.place(wk, "wind_turbine", base.level_for(wk, _cell_ground(wk)), {"dir": 0})
+				var at := Vector3((c.x + 5) * Build.CELL, 0, (c.y - 6) * Build.CELL)
+				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				player.view_yaw = PI + 0.25
+				player.view_pitch = -0.4
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
