@@ -60,15 +60,15 @@ static func reached(values: Dictionary, stage: String) -> bool:
 	return false
 
 
-## The values after `dt` seconds of the given machines running ({kind: count}).
-static func step(values: Dictionary, machines: Dictionary, dt: float) -> Dictionary:
+## The values after `dt` seconds of the given machines running ({kind: count}) at a power share (0 … 1).
+static func step(values: Dictionary, machines: Dictionary, dt: float, power: float = 1.0) -> Dictionary:
 	var out := values.duplicate()
 	for k: String in WEIGHTS:
 		out[k] = float(out.get(k, 0.0))
 	for kind: String in machines:
 		var adds: Dictionary = MACHINES[kind]
 		for k: String in adds:
-			out[k] += float(adds[k]) * int(machines[kind]) * dt
+			out[k] += float(adds[k]) * int(machines[kind]) * dt * power
 	return out
 
 

@@ -1,0 +1,250 @@
+## The factory, Satisfactory-style but on the build grid: miners beside deposits produce ore; belts carry
+## items cell to cell; machines take from behind and put out in front; chests collect. Runs on a fixed
+## step, independent of rendering and of where you are, so a factory you left keeps working. Pure.
+class_name Factory
+extends RefCounted
+
+## The simulation's step (seconds).
+const STEP := 0.05
+## Belt speed in cells per second, and the gap kept between items (cells): 1 item per second per belt.
+const BELT_SPEED := 0.5
+const BELT_GAP := 0.5
+## Directions a piece can face: north (-z), east (+x), south (+z), west (-x).
+const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+## A machine holds at most this many of an item waiting to go out.
+const OUT_CAP := 10
+
+## kind -> {recipes (ids it can run; empty for miners and chests), seconds per craft, power kW}
+const MACHINES := {
+	"miner": {"recipes": [], "seconds": 2.0, "power": 6.0},
+	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel"], "seconds": 2.0, "power": 8.0},
+	"constructor": {"recipes": ["plate", "wire"], "seconds": 2.0, "power": 6.0},
+	"assembler": {"recipes": ["circuit", "ration"], "seconds": 4.0, "power": 12.0},
+	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
+	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
+}
+## Routers hold this many items in passing.
+const ROUTER_CAP := 2
+## One battery stores this much energy (kJ, i.e. kW·s): a small base through a night.
+const BATTERY_KJ := 3000.0
+
+## Power sources: kind -> kW at full output (solar by daylight, wind by the air's pressure).
+const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
+## Terraforming machines draw power too (kW), and work at the share that's met.
+const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0}
+## Which ore a miner digs beside each kind of deposit.
+const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica"}
+## A miner must stand this close to a deposit (metres).
+const MINER_REACH := 6.0
+
+
+## kW from the sources built ({kind: count}), at a daylight (0 … 1) and pressure share (0 … 1).
+static func supply(sources: Dictionary, daylight: float, wind: float) -> float:
+	return float(sources.get("solar_panel", 0)) * SOURCES.solar_panel * daylight \
+		+ float(sources.get("wind_turbine", 0)) * SOURCES.wind_turbine * (0.25 + 0.75 * wind)
+
+
+## The share of demand met: 1 with enough power (or none needed), less when short.
+static func power_share(supplied: float, demanded: float) -> float:
+	return 1.0 if demanded <= 0.0 else clampf(supplied / demanded, 0.0, 1.0)
+
+## Cell -> {dir, items: [{id, pos}]}
+var belts := {}
+## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
+var machines := {}
+var _carry := 0.0
+## Items made or dug since the counter was last read: {id: n}.
+var produced := {}
+
+
+func add_belt(cell: Vector2i, dir: int) -> void:
+	belts[cell] = {"dir": dir, "items": []}
+
+
+## A machine facing `dir`: it takes from the cell behind and puts out to the cell in front. `ore` is what
+## a miner digs; `recipe` what a crafter makes.
+func add_machine(cell: Vector2i, kind: String, dir: int, recipe := "", ore := "") -> void:
+	assert(MACHINES.has(kind), "unknown machine %s" % kind)
+	assert(recipe == "" or (MACHINES[kind].recipes as Array).has(recipe), "%s can't make %s" % [kind, recipe])
+	machines[cell] = {"kind": kind, "dir": dir, "recipe": recipe, "ore": ore, "input": {}, "output": {}, "progress": 0.0}
+
+
+## Take a piece out; whatever it held is returned so it isn't lost.
+func remove(cell: Vector2i) -> Dictionary:
+	var held := {}
+	if belts.has(cell):
+		for item: Dictionary in belts[cell].items:
+			held[item.id] = int(held.get(item.id, 0)) + 1
+		belts.erase(cell)
+	if machines.has(cell):
+		var m: Dictionary = machines[cell]
+		held = Inventory.merge(Inventory.merge(held, m.input), m.output)
+		machines.erase(cell)
+	return held
+
+
+## Total power the running machines draw (kW).
+func demand() -> float:
+	var kw := 0.0
+	for cell: Vector2i in machines:
+		kw += float(MACHINES[machines[cell].kind].power)
+	return kw
+
+
+## Advance by `dt` seconds in fixed steps; `power` 0 … 1 is the share of demand that's met.
+func run(dt: float, power: float = 1.0) -> void:
+	_carry += dt
+	while _carry >= STEP:
+		_carry -= STEP
+		_tick(STEP, power)
+
+
+func _tick(dt: float, power: float) -> void:
+	for cell: Vector2i in machines:
+		_work(machines[cell], dt * power)
+		_push_out(cell, machines[cell])
+	for cell: Vector2i in belts:
+		_move(cell, belts[cell], dt)
+
+
+func _work(m: Dictionary, dt: float) -> void:
+	var def: Dictionary = MACHINES[m.kind]
+	if m.kind == "chest":
+		return
+	if m.kind in ["splitter", "merger"]:
+		# Routers pass what they took straight to their way out.
+		m.output = Inventory.merge(m.output, m.input)
+		m.input = {}
+		return
+	if m.kind == "miner":
+		if m.ore == "" or Inventory.count(m.output, m.ore) >= OUT_CAP:
+			return
+		m.progress += dt / float(def.seconds)
+		if m.progress >= 1.0:
+			m.progress -= 1.0
+			m.output = Inventory.add(m.output, m.ore, 1)
+			produced[m.ore] = int(produced.get(m.ore, 0)) + 1
+		return
+	if m.recipe == "":
+		return
+	var r: Dictionary = Recipes.DEFS[m.recipe]
+	var made: String = r.out.keys()[0]
+	if not Inventory.can_afford(m.input, r.in) or Inventory.count(m.output, made) >= OUT_CAP:
+		return
+	m.progress += dt / float(def.seconds)
+	if m.progress >= 1.0:
+		m.progress = 0.0
+		m.input = Inventory.pay(m.input, r.in)
+		m.output = Inventory.merge(m.output, r.out)
+		produced = Inventory.merge(produced, r.out)
+
+
+## One finished item at a time onto the belt in front (a splitter tries front, left, right in turn), if
+## there's room at its start.
+func _push_out(cell: Vector2i, m: Dictionary) -> void:
+	if m.output.is_empty():
+		return
+	var ways: Array[int] = [int(m.dir)]
+	if m.kind == "splitter":
+		var turn := int(m.get("turn", 0))
+		ways = []
+		for i in 3:
+			ways.append((int(m.dir) + [0, 3, 1][(turn + i) % 3]) % 4)
+	for way in ways:
+		var front: Vector2i = cell + DIRS[way]
+		if not belts.has(front) or not _room_at_start(belts[front]) or (int(belts[front].dir) + 2) % 4 == way:
+			continue
+		_put_on(belts[front], m)
+		if m.kind == "splitter":
+			m.turn = (int(m.get("turn", 0)) + 1) % 3
+		return
+
+
+func _put_on(belt: Dictionary, m: Dictionary) -> void:
+	var id: String = m.output.keys()[0]
+	m.output = Inventory.pay(m.output, {id: 1})
+	(belt.items as Array).push_back({"id": id, "pos": 0.0})
+
+
+func _room_at_start(belt: Dictionary) -> bool:
+	for item: Dictionary in belt.items:
+		if float(item.pos) < BELT_GAP:
+			return false
+	return true
+
+
+## Items slide along; the one at the end hands off to the belt, machine or chest in front, or waits.
+func _move(cell: Vector2i, belt: Dictionary, dt: float) -> void:
+	var items: Array = belt.items
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.pos) > float(b.pos))
+	var limit := 1.0
+	var handed := -1
+	for i in items.size():
+		var item: Dictionary = items[i]
+		item.pos = minf(float(item.pos) + BELT_SPEED * dt, limit)
+		if i == 0 and float(item.pos) >= 1.0 and _hand_off(cell + DIRS[belt.dir], belt.dir, item.id):
+			handed = i
+			continue
+		limit = float(item.pos) - BELT_GAP
+	if handed >= 0:
+		items.remove_at(handed)
+
+
+func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
+	if belts.has(target):
+		var next: Dictionary = belts[target]
+		# A belt facing straight back can't take it.
+		if (int(next.dir) + 2) % 4 == from_dir or not _room_at_start(next):
+			return false
+		(next.items as Array).push_back({"id": id, "pos": 0.0})
+		return true
+	if machines.has(target):
+		var m: Dictionary = machines[target]
+		if not _accepts(m, id):
+			return false
+		m.input = Inventory.add(m.input, id, 1)
+		return true
+	return false
+
+
+func _accepts(m: Dictionary, id: String) -> bool:
+	if m.kind == "chest":
+		return true
+	if m.kind in ["splitter", "merger"]:
+		return _held(m.input) + _held(m.output) < ROUTER_CAP
+	if m.recipe == "":
+		return false
+	var need: Dictionary = Recipes.DEFS[m.recipe].in
+	return need.has(id) and Inventory.count(m.input, id) < int(need[id]) * 2 + 2
+
+
+static func _held(inv: Dictionary) -> int:
+	var n := 0
+	for id: String in inv:
+		n += int(inv[id])
+	return n
+
+
+## Battery charge after `dt` seconds: surplus (kW) charges, a deficit drains; returns
+## {charge, share} where share is the part of demand met after the batteries helped.
+static func batteries(charge: float, capacity: float, supplied: float, demanded: float, dt: float) -> Dictionary:
+	var surplus := supplied - demanded
+	if surplus >= 0.0:
+		return {"charge": minf(capacity, charge + surplus * dt), "share": 1.0}
+	var need := -surplus * dt
+	var drawn := minf(charge, need)
+	var met := supplied + drawn / dt if dt > 0.0 else supplied
+	return {"charge": charge - drawn, "share": power_share(met, demanded)}
+
+
+## Every item anywhere in the factory (for tests: nothing appears or vanishes).
+func census() -> Dictionary:
+	var all := {}
+	for cell: Vector2i in belts:
+		for item: Dictionary in belts[cell].items:
+			all[item.id] = int(all.get(item.id, 0)) + 1
+	for cell: Vector2i in machines:
+		all = Inventory.merge(Inventory.merge(all, machines[cell].input), machines[cell].output)
+	return all

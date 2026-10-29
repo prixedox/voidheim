@@ -25,9 +25,11 @@ func _ready() -> void:
 	_mats.glow = glow
 
 
-func place(key: String, kind: String, y: float) -> void:
+## `extra` holds what a factory piece needs: dir, and recipe or ore.
+func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 	pieces[key] = {"kind": kind, "y": y}
-	var node := make_piece(key, kind, y, false)
+	pieces[key].merge(extra)
+	var node := make_piece(key, kind, y, false, int(extra.get("dir", 0)))
 	add_child(node)
 	_nodes[key] = node
 	_refresh_rooms()
@@ -69,8 +71,8 @@ func level_for(key: String, ground: float) -> float:
 	return ceilf(ground * 4.0) / 4.0 + 0.05
 
 
-## A piece's body, solid or as a see-through placing preview.
-func make_piece(key: String, kind: String, y: float, ghost: bool) -> Node3D:
+## A piece's body, solid or as a see-through placing preview; factory pieces face `dir`.
+func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) -> Node3D:
 	var body := StaticBody3D.new() if not ghost else Node3D.new()
 	var parts := key.split(":")
 	var x := int(parts[1])
@@ -84,6 +86,10 @@ func make_piece(key: String, kind: String, y: float, ghost: bool) -> Node3D:
 			body.position = Vector3((x + 0.5) * c, y + Build.WALL_HEIGHT, (z + 0.5) * c)
 			_box(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), _mats.panel, ghost, true)
 			_box(body, Vector3(c + 0.12, 0.05, 0.12), Vector3(0, 0.17, 0), _mats.trim, ghost, false)
+		"fac":
+			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
+			body.rotation.y = [PI, PI / 2, 0.0, -PI / 2][dir]
+			_factory_piece(body, kind, ghost)
 		"device":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			if kind != "o2_generator":
@@ -170,6 +176,80 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 			_box(body, Vector3(1.5, 0.1, 0.9), Vector3(0, 1.7, 0), _mats.panel, ghost, false)
 
 
+## Factory pieces, built facing +z (their output side): a belt with sliding chevrons; machines as
+## housings with a coloured band and an orange output hatch; a miner with a drill head down; panels and
+## a turbine for power.
+func _factory_piece(body: Node3D, kind: String, ghost: bool) -> void:
+	var c := Build.CELL
+	match kind:
+		"belt":
+			_box(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), _mats.dark, ghost, true)
+			var top := PlaneMesh.new()
+			top.size = Vector2(c * 0.7, c)
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://game/belt.gdshader")
+			_mesh(body, top, Vector3(0, 0.26, 0), m, ghost)
+		"splitter", "merger":
+			_box(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), _mats.dark, ghost, true)
+			var arrow := _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
+			for i in (3 if kind == "splitter" else 1):
+				var a := BoxMesh.new()
+				a.size = Vector3(0.12, 0.05, 0.6)
+				var am := MeshInstance3D.new()
+				am.mesh = a
+				am.material_override = GHOST if ghost else arrow
+				am.position = Vector3(0, 0.93, 0.25).rotated(Vector3.UP, [0.0, PI / 2, -PI / 2][i])
+				am.rotation.y = [0.0, PI / 2, -PI / 2][i]
+				body.add_child(am)
+		"battery":
+			_box(body, Vector3(c * 0.7, 1.4, c * 0.5), Vector3(0, 0.7, 0), _mats.dark, ghost, true)
+			for i in 4:
+				_box(body, Vector3(c * 0.5, 0.1, 0.04), Vector3(0, 0.3 + i * 0.28, c * 0.26), _mats.glow, ghost, false)
+		"solar_panel":
+			_box(body, Vector3(0.2, 1.2, 0.2), Vector3(0, 0.6, 0), _mats.dark, ghost, true)
+			var panel := _mat(Color(0.1, 0.14, 0.3), 0.15, 0.6)
+			var b := BoxMesh.new()
+			b.size = Vector3(c * 0.95, 0.06, c * 0.95)
+			var mi := MeshInstance3D.new()
+			mi.mesh = b
+			mi.material_override = GHOST if ghost else panel
+			mi.position = Vector3(0, 1.25, 0)
+			mi.rotation.x = -0.45
+			body.add_child(mi)
+		"wind_turbine":
+			var mast := CylinderMesh.new()
+			mast.top_radius = 0.12
+			mast.bottom_radius = 0.25
+			mast.height = 7.0
+			_mesh(body, mast, Vector3(0, 3.5, 0), _mats.panel, ghost)
+			_shape(body, Vector3(0.5, 7.0, 0.5), Vector3(0, 3.5, 0), ghost)
+			var rotor := Node3D.new()
+			rotor.name = "Rotor"
+			rotor.position = Vector3(0, 7.0, 0.3)
+			body.add_child(rotor)
+			for i in 3:
+				var blade := BoxMesh.new()
+				blade.size = Vector3(0.18, 2.6, 0.04)
+				var bm := MeshInstance3D.new()
+				bm.mesh = blade
+				bm.material_override = GHOST if ghost else _mats.panel
+				bm.position = Vector3(0, 1.3, 0).rotated(Vector3.FORWARD, TAU * i / 3.0)
+				bm.rotation.z = TAU * i / 3.0
+				rotor.add_child(bm)
+		_:
+			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62)}[kind]
+			var h := 1.0 if kind == "chest" else 1.8
+			_box(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), _mats.panel, ghost, true)
+			_box(body, Vector3(c * 0.87, 0.18, c * 0.87), Vector3(0, h * 0.7, 0), _mat(band, 0.5, 0.0), ghost, false)
+			_box(body, Vector3(0.7, 0.5, 0.05), Vector3(0, 0.45, c * 0.43), _mats.trim, ghost, false)
+			if kind == "miner":
+				var bit := CylinderMesh.new()
+				bit.top_radius = 0.25
+				bit.bottom_radius = 0.0
+				bit.height = 0.8
+				_mesh(body, bit, Vector3(0, -0.1, 0), _mats.dark, ghost)
+
+
 ## A slow pale plume rising from a vent.
 func _plume() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
@@ -197,14 +277,23 @@ func _plume() -> CPUParticles3D:
 	return p
 
 
-## How many of each terraforming machine are built: {kind: count}.
-func machines() -> Dictionary:
+## How many of each kind in `table` are built: {kind: count}.
+func count_of(table: Dictionary) -> Dictionary:
 	var out := {}
 	for key: String in pieces:
 		var kind: String = pieces[key].kind
-		if Terraform.MACHINES.has(kind):
+		if table.has(kind):
 			out[kind] = int(out.get(kind, 0)) + 1
 	return out
+
+
+## Wind turbines turn.
+func _process(delta: float) -> void:
+	for key: String in _nodes:
+		if pieces[key].kind == "wind_turbine":
+			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
+			if rotor:
+				rotor.rotation.z += delta * 1.5
 
 
 func _refresh_rooms() -> void:
