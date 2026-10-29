@@ -9,7 +9,7 @@ static var carried: SaveData = null
 var _travelling := false
 
 var save := _load_save()
-var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body))
+var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
 var system_map := SystemMap.new()
 var _since_save := 0.0
 var terrain: TerrainField
@@ -71,6 +71,9 @@ var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
+## A factory left behind runs at most this long when you come back (seconds); shortcut: a factory away
+## for hours still only catches up ten minutes, until it gets a rate-based catch-up.
+const FACTORY_CATCH_UP := 600.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
 const SETTINGS_PATH := "user://settings.cfg"
@@ -86,6 +89,8 @@ var boss: Creature = null
 var _summon_timer := 0.0
 ## The Queen calls crawlers to her side this often while she fights (seconds).
 const QUEEN_SUMMON_EVERY := 14.0
+## Each boss calls its world's small fry to its side.
+const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm": "ice_crawler"}
 
 
 func _ready() -> void:
@@ -124,7 +129,6 @@ func _ready() -> void:
 	if save.aboard >= 0 and save.aboard < ships.size():
 		player.board.call_deferred(ships[save.aboard])
 		hud.message("Arrived at %s." % SolarSystem.BODIES[save.body].name)
-	_catch_up()
 	_fps_label.position = Vector2(24, 24)
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
@@ -135,6 +139,7 @@ func _ready() -> void:
 		if key.begins_with("fac:"):
 			_factory_add(key, piece)
 	_restore_factory_contents(save.factory_items)
+	_catch_up()
 	_items_view.multimesh = _item_multimesh()
 	_items_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_items_view)
@@ -153,6 +158,8 @@ func _ready() -> void:
 	for id in save.defeated:
 		defeated[id] = true
 	for b: String in Bosses.DEFS:
+		if Bosses.DEFS[b].body != save.body:
+			continue
 		var at: Variant = Bosses.lair(terrain_gen, b)
 		if at == null:
 			continue
@@ -531,7 +538,7 @@ func travel(dest: String) -> void:
 	ship_data.h2 = sb.h2 - cost
 	save.time += SolarSystem.trip_seconds(save.body, dest)
 	save.switch_to(dest, sky.time)
-	var dest_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, dest))
+	var dest_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, dest), dest)
 	var arrive := Vector3(30, dest_gen.height(30, 30) + 150.0, 30)
 	ship_data.transform = Transform3D(Basis(), arrive)
 	save.ships.append(ship_data)
@@ -549,6 +556,8 @@ func _catch_up() -> void:
 	if save.left_at <= 0.0 or away <= 0.0:
 		return
 	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), away, 1.0)
+	# The factory runs for the time away too, up to a cap: stepping it costs real time on load.
+	factory.run(minf(away, FACTORY_CATCH_UP))
 	save.left_at = 0.0
 
 
@@ -1094,7 +1103,7 @@ func _update_boss(delta: float) -> void:
 		if _summon_timer <= 0.0:
 			_summon_timer = QUEEN_SUMMON_EVERY
 			for s: float in [-1.0, 1.0]:
-				spawn_creature("crawler", boss.global_position + boss.global_basis.x * s * 4.0)
+				spawn_creature(MINIONS[boss.kind], boss.global_position + boss.global_basis.x * s * 4.0)
 
 
 func stations_near(at: Vector3) -> Array:
@@ -1167,7 +1176,7 @@ func _update_creatures(delta: float) -> void:
 	var at := player.global_position + Vector3(cos(angle), 0, sin(angle)) * r
 	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS:
 		return
-	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night())
+	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night(), save.body)
 	# Where the ground is alive and trees have come, grazers come with them.
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]

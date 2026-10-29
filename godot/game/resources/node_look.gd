@@ -13,6 +13,9 @@ const COLORS := {
 	"meteor": Color(0.16, 0.15, 0.17),
 	"cobalt": Color(0.25, 0.32, 0.6),
 	"crystal": Color(0.75, 0.9, 1.0),
+	"uranium": Color(0.45, 0.9, 0.35),
+	"aluminium": Color(0.75, 0.55, 0.45),
+	"deuterium": Color(0.55, 0.75, 0.95),
 }
 
 
@@ -26,7 +29,7 @@ static func mesh(kind: String) -> Mesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = hash(kind)
 	noise.frequency = 1.6
-	var crystals := kind in ["crystal", "ice", "cobalt"]
+	var crystals := kind in ["crystal", "ice", "cobalt", "uranium", "deuterium"]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var arrays := sphere.get_mesh_arrays()
@@ -69,7 +72,7 @@ static func material(kind: String) -> Material:
 	m.albedo_color = COLORS[kind]
 	m.roughness = 0.2 if kind in ["ice", "crystal"] else 0.85
 	m.metallic = 0.5 if kind in ["meteor", "cobalt"] else 0.0
-	if kind in ["crystal", "cobalt"]:
+	if kind in ["crystal", "cobalt", "uranium"]:
 		m.emission_enabled = true
 		m.emission = COLORS[kind]
 		m.emission_energy_multiplier = 0.4

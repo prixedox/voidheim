@@ -6,14 +6,15 @@ func test_placement_is_stable() -> void:
 	check(Nodes.in_cell(gen, 3, -7) == Nodes.in_cell(gen, 3, -7), "same cell placed differently")
 
 
-func test_every_region_has_nodes_and_items_exist() -> void:
-	var gen := TerrainGen.new(20261029)
+func test_every_kind_appears_on_some_world_and_items_exist() -> void:
 	var kinds := {}
-	for cx in range(-60, 60, 3):
-		for cz in range(-60, 60, 3):
-			for n: Dictionary in Nodes.in_cell(gen, cx, cz):
-				kinds[n.kind] = true
-				check(Vector2(n.x, n.z).length() <= TerrainGen.RADIUS, "node beyond the edge")
+	for body: String in ["outhold", "cinder", "rime"]:
+		var gen := TerrainGen.new(SolarSystem.body_seed(20261029, body), body)
+		for cx in range(-60, 60, 3):
+			for cz in range(-60, 60, 3):
+				for n: Dictionary in Nodes.in_cell(gen, cx, cz):
+					kinds[n.kind] = true
+					check(Vector2(n.x, n.z).length() <= TerrainGen.RADIUS, "node beyond the edge")
 	check(kinds.size() == Nodes.KINDS.size(), "kinds placed: %s" % [kinds.keys()])
 	for kind: String in Nodes.KINDS:
 		for item: String in Nodes.KINDS[kind].drops:
