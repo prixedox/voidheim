@@ -165,6 +165,23 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 			_shape(body, Vector3(1.0, 4.0, 1.0), Vector3(0, 2.0, 0), ghost)
 			if not ghost:
 				body.add_child(_plume())
+		"vegetube", "tree_spreader":
+			var tall := 1.4 if kind == "vegetube" else 2.4
+			_box(body, Vector3(1.0, 0.2, 1.0), Vector3(0, 0.1, 0), _mats.dark, ghost, false)
+			var tube := CylinderMesh.new()
+			tube.top_radius = 0.42
+			tube.bottom_radius = 0.42
+			tube.height = tall
+			var glass := _mat(Color(0.7, 0.95, 0.8, 0.3), 0.05, 0.0)
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_mesh(body, tube, Vector3(0, 0.2 + tall / 2, 0), glass, ghost)
+			var leaf := _mat(Color(0.25, 0.6, 0.25), 0.8, 0.0)
+			var plant := SphereMesh.new()
+			plant.radius = 0.3 if kind == "vegetube" else 0.38
+			plant.height = 0.5 if kind == "vegetube" else 1.2
+			_mesh(body, plant, Vector3(0, 0.45 + plant.height / 2, 0), leaf, ghost)
+			_box(body, Vector3(0.9, 0.12, 0.9), Vector3(0, 0.26 + tall, 0), _mats.panel, ghost, false)
+			_shape(body, Vector3(0.9, tall + 0.3, 0.9), Vector3(0, (tall + 0.3) / 2, 0), ghost)
 		"algae_generator":
 			_box(body, Vector3(1.6, 0.25, 1.0), Vector3(0, 0.12, 0), _mats.dark, ghost, false)
 			var tank := _mat(Color(0.3, 0.9, 0.4, 0.55), 0.1, 0.0)

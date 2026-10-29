@@ -22,6 +22,8 @@ const PIECES := {
 	"heater": {"name": "Heater", "place": "device", "cost": {"iron_ingot": 4, "copper_ingot": 2, "stone": 6}},
 	"vent": {"name": "Pressure Vent", "place": "device", "cost": {"iron_ingot": 5, "plate": 2, "sulphur": 4}, "stage": "haze"},
 	"algae_generator": {"name": "Algae Generator", "place": "device", "cost": {"glass": 4, "plate": 2, "ice": 6, "circuit": 1}, "stage": "blue_sky"},
+	"vegetube": {"name": "Vegetube", "place": "device", "cost": {"glass": 3, "ice": 4, "silica": 4}, "stage": "moss"},
+	"tree_spreader": {"name": "Tree Spreader", "place": "device", "cost": {"glass": 6, "plate": 4, "circuit": 2, "ice": 10}, "stage": "trees"},
 	# Factory: placed on a cell, facing a direction (R turns it).
 	"belt": {"name": "Conveyor Belt", "place": "factory", "cost": {"plate": 1, "iron_ingot": 1}},
 	"miner": {"name": "Miner", "place": "factory", "cost": {"iron_ingot": 6, "plate": 4, "circuit": 1}},

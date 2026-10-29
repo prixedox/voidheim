@@ -55,7 +55,7 @@ func _ready() -> void:
 
 func _build(size: float) -> void:
 	var shell := StandardMaterial3D.new()
-	var tone: Color = {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2)}[kind]
+	var tone: Color = {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38)}[kind]
 	shell.albedo_color = tone
 	shell.roughness = 0.45
 	shell.metallic = 0.15
@@ -129,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	var move := Vector3.ZERO
 	match state:
 		State.WANDER:
-			if dist < float(def.sight):
+			if dist < float(def.sight) and not def.get("passive", false):
 				_enter(State.CHASE)
 			elif position.distance_to(_wander_to) < 1.0 or _state_time > 8.0:
 				_wander_to = position + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
@@ -137,7 +137,12 @@ func _physics_process(delta: float) -> void:
 			else:
 				move = (_wander_to - position).normalized() * float(def.speed) * 0.35
 		State.CHASE:
-			if dist > float(def.sight) * 1.8:
+			if def.get("passive", false):
+				# Grazers don't fight: struck, they bolt away from you for a while.
+				move = -to_target / maxf(dist, 0.01) * float(def.speed)
+				if _state_time > 6.0:
+					_enter(State.WANDER)
+			elif dist > float(def.sight) * 1.8:
 				_enter(State.WANDER)
 			elif dist < float(def.reach):
 				_enter(State.WINDUP)

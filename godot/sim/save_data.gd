@@ -150,6 +150,10 @@ static func parse(text: String) -> Dictionary:
 			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
 		var entry := {"kind": str(piece.kind), "y": float(piece.y)}
 		var pd := piece as Dictionary
+		if pd.has("since"):
+			if typeof(pd.since) != TYPE_FLOAT or not is_finite(float(pd.since)) or float(pd.since) < 0.0:
+				return {"data": null, "error": "save piece at %s has a bad planting time %s" % [key, pd.since]}
+			entry.since = float(pd.since)
 		if str(key).begins_with("fac:"):
 			if typeof(pd.get("dir")) != TYPE_FLOAT or not [0.0, 1.0, 2.0, 3.0].has(pd.get("dir")):
 				return {"data": null, "error": "save factory piece at %s needs a dir 0–3, got %s" % [key, pd.get("dir")]}

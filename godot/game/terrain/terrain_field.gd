@@ -29,6 +29,8 @@ var _clock := 0.0
 var _done_mutex := Mutex.new()
 var _done: Array[Dictionary] = []
 var _task_ids: Array[int] = []
+var _last_focus := Vector3(INF, 0, 0)
+var _since_cover := 0.0
 
 
 func _init(terrain: TerrainGen, ground_material: Material) -> void:
@@ -51,6 +53,12 @@ func update_focus(delta: float, focus: Vector3) -> void:
 		_busy -= 1
 		_pending.erase(job.key)
 		_add_tile(job.key, job.data)
+	# Walking the tree is the costly part: only when you've moved a little, a tile arrived, or now and then.
+	_since_cover += delta
+	if arrived.is_empty() and focus.distance_to(_last_focus) < 2.0 and _since_cover < 0.5:
+		return
+	_last_focus = focus
+	_since_cover = 0.0
 	var shown := {}
 	_cover(Vector3i(0, 0, 0), focus, shown)
 	for key: Vector3i in _tiles.keys():
