@@ -31,9 +31,11 @@ html, body {
 #fps { position: absolute; bottom: 84px; left: 16px; font: 12px ui-monospace, monospace; color: #cfe; text-shadow: 0 1px 2px #000; }
 #fps[hidden] { display: none; }
 
-#status { position: absolute; top: 12px; left: 16px; color: var(--fg); text-shadow: 1px 1px 0 var(--night); }
+#topleft { position: absolute; top: 12px; left: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* Wraps before it reaches the compass in the middle. */
+#status { max-width: calc(50vw - min(210px, 25vw) - 32px); color: var(--fg); text-shadow: 1px 1px 0 var(--night); }
 #objective {
-  position: absolute; top: 34px; left: 16px; max-width: 420px;
+  max-width: 420px;
   color: var(--fg); background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 10px;
 }
 
@@ -66,7 +68,7 @@ html, body {
 .status.good { border-color: var(--accent2); }
 .status.bad { border-color: var(--hp); }
 .status small { color: var(--muted); }
-#hint { position: absolute; top: 110px; left: 16px; max-width: 380px; background: var(--panel); border: 1px solid var(--accent2); padding: 8px 10px; font-size: 13px; }
+#hint { max-width: 380px; background: var(--panel); border: 1px solid var(--accent2); padding: 8px 10px; font-size: 13px; }
 #hint b { color: var(--accent2); }
 
 #hotbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
