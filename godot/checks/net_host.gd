@@ -21,7 +21,20 @@ func run(main: Node) -> String:
 	for i in 400:
 		await tree.create_timer(0.05).timeout
 		if (main.get("base") as Base).pieces.has("cell:40:40"):
+			break
+	if not (main.get("base") as Base).pieces.has("cell:40:40"):
+		return "the guest's floor never reached the host (pieces %s)" % [(main.get("base") as Base).pieces.keys()]
+	# A crawler beside the guest: it strikes them once, then the guest fights it.
+	var puppets: Dictionary = main.get("_puppets")
+	var guest_rig: Node3D = puppets.values()[0]
+	var c: Creature = main.call("spawn_creature", "crawler", guest_rig.global_position + Vector3(2, 0, 0))
+	c.target = guest_rig
+	await tree.create_timer(1.0).timeout
+	main.call("_on_creature_struck", c, 20.0)
+	for i in 600:
+		await tree.create_timer(0.05).timeout
+		if not is_instance_valid(c) or c.state == Creature.State.DEAD:
 			# Stay up a little so the guest can finish its own checks.
 			await tree.create_timer(4.0).timeout
 			return ""
-	return "the guest's floor never reached the host (pieces %s)" % [(main.get("base") as Base).pieces.keys()]
+	return "the guest never killed the crawler (hp %s, last hit by %s)" % [c.hp, c.last_hit_by]

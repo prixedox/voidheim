@@ -52,4 +52,31 @@ func run(main: Node) -> String:
 	await tree.create_timer(1.5).timeout
 	if (world.get("base") as Base).pieces.has("cell:300:300"):
 		return "the host let me build out of reach"
-	return ""
+	# The host's crawler appears beside us, strikes, and we kill it for its loot.
+	var health := me.vitals.health
+	var c: Creature = null
+	for i in 200:
+		await tree.create_timer(0.05).timeout
+		var remote: Dictionary = world.get("remote_creatures")
+		if not remote.is_empty():
+			c = remote.values()[0]
+			break
+	if c == null:
+		return "the host's crawler never showed up here"
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if me.vitals.health < health:
+			break
+	if me.vitals.health >= health:
+		return "the crawler's blow never reached me"
+	var hides := Inventory.count(me.inventory, "hide")
+	for i in 20:
+		if not is_instance_valid(c) or c.state == Creature.State.DEAD:
+			break
+		world.call("do_op", {"op": "hit", "cid": c.cid, "damage": 30.0})
+		await tree.create_timer(0.3).timeout
+	for i in 60:
+		await tree.create_timer(0.05).timeout
+		if Inventory.count(me.inventory, "hide") > hides:
+			return ""
+	return "killed the crawler but no loot came to me: %s" % [me.inventory]

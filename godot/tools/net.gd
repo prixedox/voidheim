@@ -133,6 +133,49 @@ func _world_tick(state: Dictionary) -> void:
 		main.call("apply_world_tick", state)
 
 
+## Host: a creature's blow lands on a guest; they block or take it on their side.
+func send_struck(peer: int, cid: int, damage: float) -> void:
+	_struck.rpc_id(peer, cid, damage)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _struck(cid: int, damage: float) -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("on_struck"):
+		main.call("on_struck", cid, damage)
+
+
+var _creature_timer := 0.0
+
+
+## Host, ten times a second: every creature's place and doing, for the guests to draw.
+func send_creatures(delta: float, list: Array) -> void:
+	if role != Role.HOST or others.is_empty():
+		return
+	_creature_timer -= delta
+	if _creature_timer > 0.0:
+		return
+	_creature_timer = 0.1
+	_creatures.rpc(list)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _creatures(list: Array) -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("apply_creatures") and joined:
+		main.call("apply_creatures", list)
+
+
+## Host: the world changed under everyone (a trip): send it to every guest again.
+func send_world_to_all() -> void:
+	var main := get_tree().current_scene
+	if role != Role.HOST or main == null or not main.has_method("snapshot"):
+		return
+	var json: String = main.call("snapshot")
+	for id: int in multiplayer.get_peers():
+		_receive_world.rpc_id(id, json)
+
+
 ## Every frame: send our state now and then.
 func send_state(delta: float, state: Dictionary) -> void:
 	if role == Role.OFFLINE or (role == Role.GUEST and not joined):

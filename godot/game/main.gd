@@ -40,6 +40,10 @@ const MELEE_ARC := 0.45
 ## Bare drills are poor weapons.
 const DRILL_AS_WEAPON := 0.5
 var creatures: Array[Creature] = []
+## A guest's copies of the host's creatures, by number.
+var remote_creatures := {}
+var _next_cid := 1
+var _target_timer := 0.0
 var caches: Array[Cache] = []
 var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -149,6 +153,9 @@ func _ready() -> void:
 			_factory_add(key, piece)
 	_restore_factory_contents(save.factory_items)
 	_catch_up()
+	# The host arrived somewhere new: the guests come along.
+	if Net.role == Net.Role.HOST and not multiplayer.get_peers().is_empty():
+		Net.send_world_to_all.call_deferred()
 	_items_view.multimesh = _item_multimesh()
 	_items_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_items_view)
@@ -350,12 +357,21 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 				player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[kind].cost)
 				hud.message("Ground down the %s." % Ship.BLOCKS[kind].name)
 			return
+	for c: Creature in remote_creatures.values():
+		var to_c := c.global_position - player.global_position
+		to_c.y = 0.0
+		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
+			do_op({"op": "hit", "cid": c.cid, "damage": damage})
+			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			landed = true
 	for c in creatures:
 		if c.state == Creature.State.DEAD:
 			continue
 		var to := c.global_position - player.global_position
 		to.y = 0.0
 		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
+			if Net.role == Net.Role.HOST:
+				c.last_hit_by = multiplayer.get_unique_id()
 			c.take_hit(damage)
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			landed = true
@@ -451,7 +467,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
 	elif event.is_action_pressed("system_map"):
-		if system_map.visible:
+		if Net.is_guest():
+			hud.message("Only the host can take the group to another world.")
+		elif system_map.visible:
 			system_map.close()
 		elif player.piloting == null:
 			hud.message("You need a ship to travel.")
@@ -640,6 +658,21 @@ func validate_op(op: Dictionary, peer: int) -> String:
 		"mined":
 			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
 				return "malformed mined"
+		"hit", "stun":
+			if typeof(op.get("cid")) != TYPE_INT and typeof(op.get("cid")) != TYPE_FLOAT:
+				return "malformed %s" % kind
+			var c := _creature(int(op.cid))
+			if c == null:
+				return "no such creature"
+			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
+				return "out of reach"
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
+				return "implausible damage"
+		"summon":
+			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != save.body or defeated.has(op.boss) or boss != null:
+				return "can't summon that now"
+			if (altars[op.boss] as Altar).global_position.distance_to(near) > Altar.REACH + 4.0:
+				return "not at the altar"
 		"station":
 			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
 				return "malformed station"
@@ -719,6 +752,25 @@ func apply_op(op: Dictionary) -> void:
 			base.pieces[op.key]["recipe"] = op.recipe
 		"dest":
 			base.pieces[op.key]["dest"] = op.dest
+		"hit":
+			var c := _creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.last_hit_by = int(op.by)
+				c.take_hit(float(op.damage))
+		"stun":
+			var c := _creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.stun(Combat.PARRY_STUN)
+		"summon":
+			if not Net.is_guest():
+				summon(op.boss)
+		"loot":
+			if mine:
+				_loot(op.kind)
+		"defeated":
+			defeated[op.boss] = true
+			if altars.has(op.boss):
+				(altars[op.boss] as Altar).quiet()
 
 
 ## Host, once a second: the planet, the batteries and what the factory holds, so guests see the same.
@@ -1369,7 +1421,7 @@ func interact() -> void:
 				hud.message("The altar wants %s." % ", ".join(need))
 			else:
 				player.inventory = paid
-				summon(b)
+				do_op({"op": "summon", "boss": b})
 		return
 
 
@@ -1452,12 +1504,22 @@ func _night() -> bool:
 
 
 func _update_creatures(delta: float) -> void:
+	# A guest's creatures are the host's.
+	if Net.is_guest():
+		return
+	_target_timer -= delta
+	var retarget := _target_timer <= 0.0
+	if retarget:
+		_target_timer = 0.5
 	for c: Creature in creatures.duplicate():
 		if not is_instance_valid(c):
 			creatures.erase(c)
-		elif c != boss and c.global_position.distance_to(player.global_position) > DESPAWN:
+		elif c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
 			creatures.erase(c)
 			c.queue_free()
+		elif retarget:
+			c.target = _nearest_player(c.global_position)
+	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
@@ -1478,33 +1540,111 @@ func _update_creatures(delta: float) -> void:
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:
 	var c := Creature.new(kind, terrain_gen, player)
+	c.cid = _next_cid
+	_next_cid += 1
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
-	c.died.connect(_on_creature_died)
+	c.died.connect(_on_creature_died.bind(c))
 	creatures.append(c)
 	return c
 
 
+## The player (you, or another's pilot on this body) nearest a point.
+func _nearest_player(at: Vector3) -> Node3D:
+	var best: Node3D = player
+	for id: int in _puppets:
+		var r: Node3D = _puppets[id]
+		if r.visible and r.global_position.distance_to(at) < best.global_position.distance_to(at):
+			best = r
+	return best
+
+
 func _on_creature_struck(c: Creature, damage: float) -> void:
+	if c.target != player:
+		# The blow is on another player: it's theirs to block or take.
+		for id: int in _puppets:
+			if _puppets[id] == c.target:
+				Net.send_struck(id, c.cid, damage)
+		return
 	if player.dead:
 		return
+	_take_blow(c.cid, damage)
+
+
+## A guest: a host creature's blow reached you.
+func on_struck(cid: int, damage: float) -> void:
+	if not player.dead:
+		_take_blow(cid, damage)
+
+
+func _take_blow(cid: int, damage: float) -> void:
+	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
-	match outcome:
-		Combat.Outcome.PARRIED:
-			c.stun(Combat.PARRY_STUN)
-			hud.message("Parried!")
+	if outcome == Combat.Outcome.PARRIED:
+		do_op({"op": "stun", "cid": cid})
+		hud.message("Parried!")
+		if c != null:
 			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
-		Combat.Outcome.BLOCKED:
-			Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
-		Combat.Outcome.GUARD_BREAK:
-			hud.message("Guard broken!")
+	elif outcome == Combat.Outcome.BLOCKED:
+		Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
+	elif outcome == Combat.Outcome.GUARD_BREAK:
+		hud.message("Guard broken!")
 
 
-func _on_creature_died(kind: String, at: Vector3) -> void:
+## A creature by number: the host's own, or a guest's copy.
+func _creature(cid: int) -> Creature:
+	for c in creatures:
+		if is_instance_valid(c) and c.cid == cid:
+			return c
+	return remote_creatures.get(cid)
+
+
+## A guest: the host's creatures, as they are now; copies come and go with them.
+func apply_creatures(list: Array) -> void:
+	var seen := {}
+	for row: Array in list:
+		var cid: int = row[0]
+		var kind: String = row[1]
+		if not Creatures.DEFS.has(kind):
+			continue
+		seen[cid] = true
+		var c: Creature = remote_creatures.get(cid)
+		if c == null:
+			c = Creature.new(kind, terrain_gen, player)
+			c.cid = cid
+			c.puppet = true
+			c.position = row[2]
+			add_child(c)
+			remote_creatures[cid] = c
+		c.follow_host(row[2], float(row[3]), int(row[4]), float(row[5]), get_process_delta_time())
+	for cid: int in remote_creatures.keys():
+		if not seen.has(cid):
+			(remote_creatures[cid] as Node).queue_free()
+			remote_creatures.erase(cid)
+	# A boss among them shows its bar here too.
+	var shown := false
+	for c: Creature in remote_creatures.values():
+		if c.def.get("boss", false) and c.state != Creature.State.DEAD:
+			hud.show_boss(c.def.name, c.hp, c.def.hp)
+			shown = true
+	if not shown:
+		hud.show_boss("", 0, 1)
+
+
+func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	if Bosses.DEFS.has(kind):
-		defeated[kind] = true
-		(altars[kind] as Altar).quiet()
+		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
+		apply_op(beaten)
+		Net.broadcast_op(beaten)
+	# The kill's loot goes to whoever struck last: here, or a guest.
+	if Net.role == Net.Role.HOST and c.last_hit_by != 0 and c.last_hit_by != multiplayer.get_unique_id():
+		Net.broadcast_op({"op": "loot", "kind": kind, "by": c.last_hit_by})
+		return
+	_loot(kind)
+
+
+func _loot(kind: String) -> void:
 	var got := Creatures.roll_drops(kind, _rng)
 	var parts: PackedStringArray = ["%s slain" % Creatures.DEFS[kind].name]
 	for item: String in got:
