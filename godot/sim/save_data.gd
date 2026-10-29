@@ -27,6 +27,8 @@ var defeated := PackedStringArray()
 var fed := 0.0
 ## Built pieces: {key: {kind, y}}
 var pieces := {}
+## Terraforming values: {heat, pressure, oxygen, biomass}
+var planet := {}
 
 
 func to_json() -> String:
@@ -44,6 +46,7 @@ func to_json() -> String:
 		"defeated": defeated,
 		"fed": fed,
 		"pieces": pieces,
+		"planet": planet,
 	}, "\t")
 
 
@@ -140,6 +143,14 @@ static func parse(text: String) -> Dictionary:
 		if typeof(piece) != TYPE_DICTIONARY or not Build.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
 			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
 		s.pieces[str(key)] = {"kind": str(piece.kind), "y": float(piece.y)}
+	var pl: Variant = d.get("planet", {})
+	if typeof(pl) != TYPE_DICTIONARY:
+		return {"data": null, "error": "save planet must be an object, got %s" % [pl]}
+	for k: Variant in (pl as Dictionary):
+		var amount: Variant = (pl as Dictionary)[k]
+		if not Terraform.WEIGHTS.has(k) or typeof(amount) != TYPE_FLOAT or not is_finite(float(amount)) or float(amount) < 0.0:
+			return {"data": null, "error": "save planet %s must be a known value, 0 or more, got %s" % [k, amount]}
+		s.planet[str(k)] = float(amount)
 	return {"data": s, "error": ""}
 
 

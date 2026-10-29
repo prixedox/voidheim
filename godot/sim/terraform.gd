@@ -1,0 +1,100 @@
+## Terraforming: four planet-wide values that machines raise every second, their sum the Terraformation
+## Index (TI), and the stages the planet passes through as it climbs. What the world looks like at a TI —
+## sky, haze, clouds, ice, water — is a pure function of the values, so it can be tested and saved as four
+## numbers. Pure.
+class_name Terraform
+extends RefCounted
+
+## Units, roughly Planet Crafter's spirit: heat in kelvin gained, pressure in millipascals, oxygen in
+## parts per million, biomass in kilograms. The TI weighs them so each matters about equally.
+const WEIGHTS := {"heat": 1.0, "pressure": 1.0, "oxygen": 1.0, "biomass": 1.0}
+
+## [id, name, TI needed, what it opens]
+const STAGES := [
+	["dead", "Dead Moon", 0.0, ""],
+	["haze", "Thin Haze", 200.0, "Vents can be built"],
+	["blue_sky", "Blue Sky", 1500.0, "Algae generators can be built"],
+	["thaw", "Ice Thaw", 6000.0, "The ice begins to melt"],
+	["rain", "First Rain", 18000.0, "Rain falls; pools gather"],
+	["lakes", "Lakes", 45000.0, "Water rises in the basins"],
+	["moss", "Moss", 100000.0, "Lichen and moss take hold"],
+	["grass", "Grass", 220000.0, "Grass spreads from what you plant"],
+	["trees", "Trees", 500000.0, "Trees grow"],
+	["breathable", "Breathable Air", 1200000.0, "You can breathe outside"],
+]
+
+## Machine kind -> what it adds per second.
+const MACHINES := {
+	"heater": {"heat": 0.6},
+	"vent": {"pressure": 0.9},
+	"algae_generator": {"oxygen": 0.8, "biomass": 0.2},
+}
+
+
+static func ti(values: Dictionary) -> float:
+	var total := 0.0
+	for k: String in WEIGHTS:
+		total += float(values.get(k, 0.0)) * float(WEIGHTS[k])
+	return total
+
+
+## The index of the highest stage reached.
+static func stage_index(values: Dictionary) -> int:
+	var t := ti(values)
+	var at := 0
+	for i in STAGES.size():
+		if t >= float(STAGES[i][2]):
+			at = i
+	return at
+
+
+static func stage_id(values: Dictionary) -> String:
+	return STAGES[stage_index(values)][0]
+
+
+## Whether a stage (by id) has been reached.
+static func reached(values: Dictionary, stage: String) -> bool:
+	for i in stage_index(values) + 1:
+		if STAGES[i][0] == stage:
+			return true
+	return false
+
+
+## The values after `dt` seconds of the given machines running ({kind: count}).
+static func step(values: Dictionary, machines: Dictionary, dt: float) -> Dictionary:
+	var out := values.duplicate()
+	for k: String in WEIGHTS:
+		out[k] = float(out.get(k, 0.0))
+	for kind: String in machines:
+		var adds: Dictionary = MACHINES[kind]
+		for k: String in adds:
+			out[k] += float(adds[k]) * int(machines[kind]) * dt
+	return out
+
+
+## 0 … 1: how far the planet is from dead to breathable, eased so early stages show quickly.
+static func progress(values: Dictionary) -> float:
+	var top: float = STAGES[STAGES.size() - 1][2]
+	return clampf(log(1.0 + ti(values)) / log(1.0 + top), 0.0, 1.0)
+
+
+## What the sky and land look like: {sky_top, sky_horizon, fog_density, cloud_cover, ice, water_level}.
+## Pressure thickens the haze then turns the sky blue; heat melts ice; oxygen and pressure bring clouds
+## and water.
+static func atmosphere(values: Dictionary) -> Dictionary:
+	var t := ti(values)
+	var air := smoothstep(0.0, 1500.0, float(values.get("pressure", 0.0)) * 2.0 + t * 0.2)
+	var blue := smoothstep(800.0, 6000.0, t)
+	var wet := smoothstep(12000.0, 60000.0, t)
+	var dead_top := Color(0.10, 0.11, 0.16)
+	var dead_horizon := Color(0.74, 0.62, 0.52)
+	var blue_top := Color(0.22, 0.42, 0.78)
+	var blue_horizon := Color(0.72, 0.82, 0.92)
+	return {
+		"sky_top": dead_top.lerp(blue_top, blue),
+		"sky_horizon": dead_horizon.lerp(blue_horizon, blue),
+		"fog_density": 0.0016 + 0.0024 * air * (1.0 - blue * 0.6),
+		"cloud_cover": 0.75 * wet,
+		"ice": 1.0 - smoothstep(4000.0, 30000.0, float(values.get("heat", 0.0)) * 4.0),
+		"water_level": lerpf(-60.0, -6.0, wet),
+	}

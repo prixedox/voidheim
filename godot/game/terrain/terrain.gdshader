@@ -5,6 +5,8 @@ render_mode cull_back;
 
 uniform sampler2D grit : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+// 1 on a dead moon: the frozen highlands are white ice; it melts away toward bare rock as heat rises.
+uniform float ice = 1.0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -22,6 +24,9 @@ void fragment() {
 	vec3 dust = COLOR.rgb * (0.82 + 0.35 * mid) * (0.9 + 0.2 * far);
 	vec3 rock = COLOR.rgb * vec3(0.55, 0.52, 0.55) * (0.7 + 0.5 * texture(grain, world_pos.xy / 5.0 + world_pos.zy / 7.0).r);
 	vec3 col = mix(dust, rock, slope);
+	// Ice shows as the pale blue-white of the highlands' vertex tint; thawed, the same ground is wet dark rock.
+	float icy = smoothstep(0.7, 0.8, COLOR.b) * (1.0 - slope);
+	col = mix(col, vec3(0.32, 0.31, 0.33) * (0.8 + 0.3 * mid), icy * (1.0 - ice));
 	col *= mix(1.0, 0.75 + 0.5 * near, 1.0 - smoothstep(10.0, 60.0, length(VERTEX)));
 	// Two grit scales at odd ratios, so neither one's repeat reads as a grid.
 	col *= (texture(grit, world_pos.xz / 6.7).rgb + texture(grit, world_pos.xz / 2.9 + 0.37).rgb) * 0.3 + 0.6;
