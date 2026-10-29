@@ -23,6 +23,8 @@ interface Flame {
   life: number;
 }
 const FLAME_LIFE = 0.16;
+const RIPPLE_SECONDS = 0.8;
+const BREATH = new THREE.Color(0.9, 0.95, 1);
 const MAX_FLAMES = 40;
 
 interface Dust {
@@ -68,6 +70,7 @@ export class Fx {
   private readonly chipColors: THREE.Color[] = [];
   private readonly dust: Dust[] = [];
   private readonly flames: Flame[] = [];
+  private readonly rippleGeo = new THREE.RingGeometry(0.8, 1, 24);
   /** Additive, so overlapping tongues build a bright core. */
   private readonly flameMat = new THREE.SpriteMaterial({ map: dustTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   private readonly dustMap = dustTexture();
@@ -265,6 +268,31 @@ export class Fx {
       obj.rotation.y += dt * 8;
       return k >= 1;
     });
+  }
+
+  /** Something broke the surface of a pool at `at`: droplets thrown up, and a ring spreading out. */
+  splash(at: THREE.Vector3, color: THREE.Color, size: number): void {
+    this.chips(at.clone().add(new THREE.Vector3(0, 0.1, 0)), color, Math.round(4 + size * 6), { power: 2 + size * 2, size: 0.04 + size * 0.03, spread: 0.3 * size });
+    const ring = new THREE.Mesh(this.rippleGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(at).setY(at.y + 0.04);
+    this.add(ring, () => (ring.material as THREE.Material).dispose(), (m, dt) => {
+      m.t += dt;
+      const k = m.t / RIPPLE_SECONDS;
+      ring.scale.setScalar(0.3 + size * 1.6 * k);
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - k);
+      return k >= 1;
+    });
+  }
+
+  /** A breath fogging in the cold at `at`, drifting along `dir`. */
+  breath(at: THREE.Vector3, dir: THREE.Vector3): void {
+    if (this.dust.length >= MAX_DUST) this.retireDust(this.dust[0]);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dustMap, color: BREATH, transparent: true, depthWrite: false, opacity: 0 }));
+    sprite.position.copy(at);
+    this.scene.add(sprite);
+    const max = 1.1;
+    this.dust.push({ sprite, vel: dir.clone().multiplyScalar(0.5).add(new THREE.Vector3(0, 0.15, 0)), life: max, max, grow: 0.45, drag: 0.8, opacity: 0.4 });
   }
 
   /** A jet of flame from a nozzle at `at`, blowing along `dir` (a unit vector): one short-lived glowing tongue. */

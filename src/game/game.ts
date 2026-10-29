@@ -66,6 +66,7 @@ import { drink, isTonic, TONIC_COOLDOWN, UNBURDENED_CARRY } from '../sim/tonics'
 import { CHEST_MAX_KINDS, fireTurret, isProcessor, processorBusy, TURRET_INTERVAL, TURRET_RANGE } from '../sim/stations';
 import { windUniforms } from './wind';
 import { VisorRain } from './visor';
+import { Flyers } from './flyers';
 import { buy, ORBIT_SHOP, sell, SHOP, type TradeResult } from '../sim/trader';
 import { DUNGEONS, inPocket, WALL_HEIGHT_DUNGEON } from '../sim/dungeon';
 import { HELD_O2_DRAIN, isHeld, podArea, wildness, type HeldArea } from '../sim/reclaim';
@@ -104,6 +105,7 @@ const FOOT_DUST: Record<Biome, THREE.Color> = {
 };
 /** Ground cover regrows each time held ground moves this many metres. */
 const HELD_COVER_STEP = 4;
+const ACID_SPLASH = new THREE.Color(P.acid).multiplyScalar(0.55);
 /** Chimney smoke shows within this distance (metres). */
 const SMOKE_RANGE = 70;
 const HEAVY_COOLDOWN = 1.0;
@@ -336,6 +338,7 @@ export class Game {
     this.fx = new Fx(this.world.scene, (x, z, y) => this.base.groundHeight(x, z, y));
     this.base = new Base(this.world, (obj) => this.fx.collapse(obj, surfaceColor(obj), () => disposeGeometry(obj)));
     this.weather = new Weather(this.world.scene);
+    this.flyers = new Flyers(this.world.scene, (x, z) => this.world.height(x, z));
     this.map = new MapView((x, z) => this.world.height(x, z), (x, z) => this.world.biome(x, z));
     this.map.onPin = (x, z, remove) => this.pin(x, z, remove);
     this.progress = save.progress;
@@ -585,6 +588,7 @@ export class Game {
     // No weather underground; the surface's keeps its state for when you come back up.
     this.world.fogDensity = inPocket(this.pos.x) ? 0 : this.weather.update(dt, biome, this.pos, this.time);
     this.weather.updateMotes(biome, this.pos, this.time, this.world.daylight, !inPocket(this.pos.x));
+    this.flyers.update(dt, this.time, this.pos, biome, this.world.daylight < 0.25, !inPocket(this.pos.x));
     // Rain reaches the visor outdoors, not under a roof or underground.
     const sheltered = inPocket(this.pos.x) || this.base.roomAt(this.pos.x, this.pos.y, this.pos.z) !== null;
     this.visor.update(dt, this.weather.wetting && !sheltered ? 1 : 0);
@@ -718,9 +722,11 @@ export class Game {
     const wasAirborne = !this.grounded;
     this.grounded = this.pos.y <= ground;
     const outdoors = !inPocket(this.pos.x);
+    const inAcid = outdoors && this.world.inAcid(this.pos.x, this.pos.z);
     if (this.grounded && wasAirborne && this.velY < -5) {
       this.pose.land();
-      if (outdoors) this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 6, 1.1);
+      if (inAcid) this.fx.splash(this.pos.clone(), ACID_SPLASH, 1.2);
+      else if (outdoors) this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 6, 1.1);
     }
     if (this.grounded) {
       this.pos.y = ground;
@@ -728,9 +734,24 @@ export class Game {
     }
     // Running feet kick up dust (snow in the frost); walking is too light to.
     this.stepDust -= dt;
-    if (this.grounded && moving && speed > WALK_SPEED && outdoors && this.stepDust <= 0) {
+    if (this.grounded && moving && inAcid && this.stepDust <= 0) {
+      // Wading: every step splashes, walking or running.
+      this.stepDust = 0.28;
+      this.fx.splash(this.pos.clone(), ACID_SPLASH, 0.5);
+    } else if (this.grounded && moving && speed > WALK_SPEED && outdoors && this.stepDust <= 0) {
       this.stepDust = 0.3;
       this.fx.puff(this.pos.clone(), FOOT_DUST[this.world.biome(this.pos.x, this.pos.z)], 1, 0.6);
+    }
+    // In the cold, your breath fogs the air in front of the helmet now and then.
+    this.breathTimer -= dt;
+    if (this.breathTimer <= 0) {
+      this.breathTimer = 2.4 + Math.random() * 1.2;
+      const cold = outdoors && (this.world.biome(this.pos.x, this.pos.z) === 'frost' || this.activeStatuses.includes('cold') || this.activeStatuses.includes('freezing'));
+      const head = this.avatar.root.getObjectByName('Head');
+      if (cold && head && this.deadFor === null) {
+        const forward = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+        this.fx.breath(head.localToWorld(new THREE.Vector3(0, 0.02, 0.17)), forward);
+      }
     }
 
     this.attackCd -= dt;
@@ -2337,6 +2358,8 @@ export class Game {
   }
 
   private smokeTimer = 0;
+  private readonly flyers: Flyers;
+  private breathTimer = 0;
   /** Camera shake left, in metres; and seconds of hit-stop left. */
   private shake = 0;
   private hitStop = 0;
