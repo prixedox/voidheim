@@ -7,6 +7,7 @@ const MESSAGE_SECONDS := 4.0
 var _bars := {}
 var _message := Label.new()
 var _hint := Label.new()
+var _planet := Label.new()
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -66,6 +67,15 @@ func _ready() -> void:
 	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hint.add_theme_constant_override("outline_size", 5)
 	add_child(_hint)
+	_planet.anchor_left = 1.0
+	_planet.anchor_right = 1.0
+	_planet.offset_left = -360
+	_planet.offset_right = -24
+	_planet.offset_top = 20
+	_planet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_planet.add_theme_color_override("font_outline_color", Color.BLACK)
+	_planet.add_theme_constant_override("outline_size", 5)
+	add_child(_planet)
 	_message.anchor_left = 0.5
 	_message.anchor_right = 0.5
 	_message.anchor_top = 0.72
@@ -89,6 +99,23 @@ func show_boss(boss_name: String, hp: float, max_hp: float) -> void:
 	_boss_name.text = boss_name
 	_boss_bar.max_value = max_hp
 	_boss_bar.value = hp
+
+
+## The planet's terraforming: index, stage, and each value with its rate per second.
+func show_planet(values: Dictionary, rates: Dictionary) -> void:
+	var stage: Array = Terraform.STAGES[Terraform.stage_index(values)]
+	var lines: PackedStringArray = ["TI %s · %s" % [_short(Terraform.ti(values)), stage[1]]]
+	for k: String in ["heat", "pressure", "oxygen", "biomass"]:
+		lines.append("%s %s  +%.1f/s" % [k.capitalize(), _short(float(values.get(k, 0.0))), float(rates.get(k, 0.0))])
+	_planet.text = "\n".join(lines)
+
+
+static func _short(v: float) -> String:
+	if v >= 1000000.0:
+		return "%.2fM" % (v / 1000000.0)
+	if v >= 1000.0:
+		return "%.1fk" % (v / 1000.0)
+	return "%d" % int(v)
 
 
 ## A standing hint in the corner (build mode's controls), or "" for none.

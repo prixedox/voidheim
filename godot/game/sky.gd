@@ -44,6 +44,31 @@ func _ready() -> void:
 	add_child(world)
 
 
+## The planet's air as terraforming has made it (see Terraform.atmosphere): colours and haze ease toward
+## it, so a stage change sweeps across the sky over a few seconds.
+var _air := Terraform.atmosphere({})
+var _overcast := 0.0
+
+
+func set_atmosphere(air: Dictionary) -> void:
+	_air = air
+
+
+## Jump straight to the current air (loading, screenshots), without the slow sweep.
+func snap_atmosphere() -> void:
+	_sky_material.sky_top_color = _air.sky_top
+	_sky_material.sky_horizon_color = _air.sky_horizon
+	environment.fog_light_color = _air.sky_horizon
+	environment.fog_density = _air.fog_density
+	_overcast = float(_air.get("overcast", 0.0))
+
+
+## 0 at night … 1 in full day.
+func daylight() -> float:
+	var angle := (day_fraction() - 0.25) * TAU
+	return clampf(sin(angle) * 4.0 + 0.2, 0.0, 1.0)
+
+
 ## 0 at midnight … 0.5 at noon.
 func day_fraction() -> float:
 	return fmod(time, DAY_SECONDS) / DAY_SECONDS
@@ -56,7 +81,15 @@ func _process(delta: float) -> void:
 	var dir := Vector3(cos(angle), sin(angle), -0.35).normalized()
 	sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
 	var daylight := clampf(dir.y * 4.0 + 0.2, 0.0, 1.0)
-	sun.light_energy = 1.6 * daylight
+	# Under rain clouds the sun goes dim and shadows soften to almost nothing.
+	_overcast = lerpf(_overcast, float(_air.get("overcast", 0.0)), minf(1.0, delta * 0.5))
+	sun.light_energy = 1.6 * daylight * (1.0 - 0.7 * _overcast)
 	sun.light_color = Color(1.0, 0.86, 0.7).lerp(Color(1.0, 0.97, 0.92), clampf(dir.y * 2.0, 0.0, 1.0))
 	environment.ambient_light_energy = 0.25 + 0.6 * daylight
 	_sky_material.sky_energy_multiplier = 0.15 + 0.85 * daylight
+	var k := minf(1.0, delta * 0.5)
+	_sky_material.sky_top_color = _sky_material.sky_top_color.lerp(_air.sky_top, k)
+	_sky_material.sky_horizon_color = _sky_material.sky_horizon_color.lerp(_air.sky_horizon, k)
+	_sky_material.ground_horizon_color = _sky_material.sky_horizon_color.darkened(0.3)
+	environment.fog_light_color = environment.fog_light_color.lerp(_air.sky_horizon, k)
+	environment.fog_density = lerpf(environment.fog_density, _air.fog_density, k)

@@ -18,6 +18,10 @@ const PIECES := {
 	"airlock": {"name": "Airlock", "place": "edge", "cost": {"iron_ingot": 2, "stone": 2}, "closes": true},
 	"roof": {"name": "Roof", "place": "roof", "cost": {"stone": 3}},
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
+	# Terraforming machines: placed on bare ground or a floor; some open only at a stage.
+	"heater": {"name": "Heater", "place": "device", "cost": {"iron_ingot": 4, "copper_ingot": 2, "stone": 6}},
+	"vent": {"name": "Pressure Vent", "place": "device", "cost": {"iron_ingot": 5, "plate": 2, "sulphur": 4}, "stage": "haze"},
+	"algae_generator": {"name": "Algae Generator", "place": "device", "cost": {"glass": 4, "plate": 2, "ice": 6, "circuit": 1}, "stage": "blue_sky"},
 }
 
 ## Pieces are keyed by where they sit: "cell:x:z", "roof:x:z", "device:x:z", "h:x:z" (the edge on the

@@ -41,7 +41,12 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator"]
+## The planet's terraforming values.
+var planet := {}
+var water: MeshInstance3D
+var clouds := Clouds.new()
+var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
 var _build_kind := "floor"
@@ -66,6 +71,11 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(craft)
 	add_child(base)
+	planet = save.planet.duplicate()
+	water = _water_plane()
+	add_child(water)
+	add_child(clouds)
+	add_child(rain)
 	for key: String in save.pieces:
 		base.place(key, save.pieces[key].kind, save.pieces[key].y)
 	craft.craft_requested.connect(_on_craft)
@@ -114,6 +124,7 @@ func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
 	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position)
 	_update_ghost()
+	_update_planet(delta)
 	nodes.update_focus(player.global_position)
 	_update_creatures(delta)
 	_update_boss(delta)
@@ -148,6 +159,7 @@ func write_save() -> void:
 	save.mined = PackedStringArray(nodes.mined.keys())
 	save.defeated = PackedStringArray(defeated.keys())
 	save.pieces = base.pieces.duplicate(true)
+	save.planet = planet.duplicate()
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -276,6 +288,56 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("You eat a ration. You feel strong." if player.eat() else "No rations. Cook crawler meat at a fabricator.")
 
 
+func _stage_name(id: String) -> String:
+	for st: Array in Terraform.STAGES:
+		if st[0] == id:
+			return st[1]
+	return id
+
+
+## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.
+func _update_planet(delta: float) -> void:
+	var before := Terraform.stage_index(planet)
+	var machines := base.machines()
+	planet = Terraform.step(planet, machines, delta)
+	var after := Terraform.stage_index(planet)
+	if after > before:
+		var st: Array = Terraform.STAGES[after]
+		hud.message("%s — %s" % [st[1], st[3]])
+		_show_build_hint()
+	var rates := Terraform.step({}, machines, 1.0)
+	hud.show_planet(planet, rates)
+	var air := Terraform.atmosphere(planet)
+	# Rain darkens the sky, thickens the haze and fills in the clouds.
+	var wet := Weather.rain(save.world_seed, sky.time, planet)
+	air.sky_top = (air.sky_top as Color).darkened(0.45 * wet)
+	air.sky_horizon = (air.sky_horizon as Color).darkened(0.3 * wet)
+	air.fog_density = float(air.fog_density) * (1.0 + 2.5 * wet)
+	air.overcast = wet
+	sky.set_atmosphere(air)
+	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
+	rain.follow(player.camera.global_position, wet)
+	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
+	terrain.material.set_shader_parameter("ice", float(air.ice))
+
+
+## A wide sheet of water that follows you at the planet's water level; below the lowest basins while the
+## moon is dead, it rises into them as terraforming wets the air.
+func _water_plane() -> MeshInstance3D:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(4000, 4000)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.12, 0.3, 0.42, 0.82)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.05
+	m.metallic = 0.2
+	var w := MeshInstance3D.new()
+	w.mesh = plane
+	w.material_override = m
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return w
+
+
 func _show_build_hint() -> void:
 	if not build_mode:
 		hud.hint("")
@@ -287,7 +349,9 @@ func _show_build_hint() -> void:
 		var cost: PackedStringArray = []
 		for item: String in d.cost:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
-		rows.append("%s%d  %s  (%s)" % ["> " if k == _build_kind else "", i + 1, d.name, ", ".join(cost)])
+		var locked: String = d.get("stage", "")
+		var lock := "" if locked == "" or Terraform.reached(planet, locked) else "  [opens at %s]" % _stage_name(locked)
+		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i + 1, d.name, ", ".join(cost), lock])
 	rows.append("Left click place · X remove · B leave build mode")
 	hud.hint("\n".join(rows))
 
@@ -337,6 +401,10 @@ func place_aimed() -> bool:
 		return false
 	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
 		hud.message("Build within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+		return false
+	var needs: String = Build.PIECES[_build_kind].get("stage", "")
+	if needs != "" and not Terraform.reached(planet, needs):
+		hud.message("%s opens at the %s stage." % [Build.PIECES[_build_kind].name, _stage_name(needs)])
 		return false
 	var paid: Variant = Inventory.pay(player.inventory, Build.PIECES[_build_kind].cost)
 	if paid == null:
@@ -647,6 +715,26 @@ func _pose_for_shot(shot: String) -> void:
 				var look := Vector3((c.x + 1.5) * Build.CELL, 0, (c.y + 1) * Build.CELL) - player.global_position
 				player.view_yaw = atan2(-look.x, -look.z) + 0.3
 				player.view_pitch = -0.3
+		"stage_dead", "stage_haze", "stage_blue", "stage_lakes":
+			var ti: float = {"stage_dead": 0.0, "stage_haze": 600.0, "stage_blue": 9000.0, "stage_lakes": 80000.0}[shot]
+			planet = {"heat": ti * 0.4, "pressure": ti * 0.4, "oxygen": ti * 0.2, "biomass": 0.0}
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			sky.time = SkyCycle.DAY_SECONDS * 0.42
+			player.view_yaw = 2.4
+			player.view_pitch = -0.12
+		"rain", "rain_later":
+			planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
+			var t := 0.0
+			while Weather.rain(save.world_seed, t, planet) < 0.9:
+				t += Weather.WINDOW * 0.5
+			sky.time = floorf(t / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
+			while Weather.rain(save.world_seed, sky.time, planet) < 0.9:
+				sky.time += Weather.WINDOW * 0.5
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			player.view_yaw = 2.4
+			player.view_pitch = -0.05
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
