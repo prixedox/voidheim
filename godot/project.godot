@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.7", "Mobile")
 
 Capture="*res://tools/capture.gd"
 Checks="*res://tools/checks.gd"
+Net="*res://tools/net.gd"
 
 [debug]
 

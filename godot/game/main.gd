@@ -7,6 +7,8 @@ const AUTOSAVE_SECONDS := 60.0
 ## The save handed from one scene to the next across a trip (so travel works without a file, in checks).
 static var carried: SaveData = null
 var _travelling := false
+## Other players, drawn as pilots: peer id -> PilotRig.
+var _puppets := {}
 
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
@@ -192,6 +194,8 @@ func _ready() -> void:
 	player.inventory = save.inventory
 	player.fed = save.fed
 	Capture.shot_requested.connect(_pose_for_shot)
+	if not Net.world_received.is_connected(_on_world_received):
+		Net.world_received.connect(_on_world_received)
 
 
 func _process(delta: float) -> void:
@@ -200,6 +204,7 @@ func _process(delta: float) -> void:
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
+	_update_net(delta)
 	_update_power(delta)
 	_update_logistics(delta)
 	_update_ships()
@@ -226,8 +231,9 @@ func _exit_tree() -> void:
 func write_save() -> void:
 	_since_save = 0.0
 	# Screenshot runs pose the world; they never touch the player's save. Mid-trip, the save already
-	# holds the destination's world and must not be overwritten with this one's.
-	if Capture.active() or _travelling:
+	# holds the destination's world and must not be overwritten with this one's. A guest plays in the
+	# host's world, which isn't theirs to save.
+	if Capture.active() or _travelling or Net.is_guest():
 		return
 	_gather_save()
 	_write_file()
@@ -580,6 +586,50 @@ func _trade(after: Variant) -> void:
 		return
 	player.inventory = after
 	trade.refresh(player.inventory)
+
+
+## The world as it is now, as JSON, for a guest who has just joined (host only).
+func snapshot() -> String:
+	_gather_save()
+	return save.to_json()
+
+
+## A guest: the host's world arrived. Load it, keeping your own pack and health, standing near the host.
+func _on_world_received(world: SaveData) -> void:
+	world.inventory = player.inventory
+	world.health = player.vitals.health
+	world.stamina = player.vitals.stamina
+	world.oxygen = player.vitals.oxygen
+	world.player_position = world.player_position + Vector3(3, 0, 3)
+	world.aboard = -1
+	carried = world
+	_travelling = true
+	get_tree().reload_current_scene()
+
+
+## Send where we are; draw everyone else where they say they are (on this body only).
+func _update_net(delta: float) -> void:
+	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body})
+	for id: int in _puppets.keys():
+		if not Net.others.has(id):
+			(_puppets[id] as Node).queue_free()
+			_puppets.erase(id)
+	for id: int in Net.others:
+		var st: Dictionary = Net.others[id]
+		if st.body != save.body:
+			if _puppets.has(id):
+				(_puppets[id] as Node3D).visible = false
+			continue
+		if not _puppets.has(id):
+			var rig := PilotRig.new()
+			add_child(rig)
+			_puppets[id] = rig
+		var r: PilotRig = _puppets[id]
+		r.visible = true
+		r.global_position = r.global_position.lerp(st.pos, minf(1.0, delta * 12.0)) if r.global_position.distance_to(st.pos) < 10.0 else st.pos
+		r.rotation.y = lerp_angle(r.rotation.y, st.yaw, minf(1.0, delta * 12.0))
+		r.loop = st.loop as PilotRig.Loop
+		r.airborne = st.air
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).

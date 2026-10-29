@@ -1,0 +1,109 @@
+## Co-op over ENet, up to five players: one hosts, the others join by address. The host's world is the
+## authority: a joining guest receives it as a snapshot and plays in it (their own save is never
+## written meanwhile). Everyone sends where they are and what they're doing; everyone draws the others.
+## An autoload, so the connection outlives the scene reloads that loading a world takes.
+extends Node
+
+const PORT := 24560
+const MAX_GUESTS := 4
+## How often each player sends where they are (per second).
+const SEND_RATE := 20.0
+
+enum Role { OFFLINE, HOST, GUEST }
+
+var role := Role.OFFLINE
+## Set on a guest once the host's world has arrived and been loaded.
+var joined := false
+## peer id -> latest state {pos, yaw, loop, air, body}
+var others := {}
+var _send_timer := 0.0
+
+signal world_received(save: SaveData)
+signal peers_changed
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--host":
+			host.call_deferred()
+		elif arg.begins_with("--join="):
+			join.call_deferred(arg.trim_prefix("--join="))
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(func(id: int) -> void:
+		others.erase(id)
+		peers_changed.emit())
+	multiplayer.server_disconnected.connect(func() -> void:
+		push_error("Lost the connection to the host; playing on alone.")
+		role = Role.OFFLINE
+		others.clear()
+		multiplayer.multiplayer_peer = null
+		peers_changed.emit())
+
+
+func host(port: int = PORT) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, MAX_GUESTS)
+	if err != OK:
+		push_error("Could not host on port %d: %s" % [port, error_string(err)])
+		return err
+	multiplayer.multiplayer_peer = peer
+	role = Role.HOST
+	return OK
+
+
+func join(address: String, port: int = PORT) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(address, port)
+	if err != OK:
+		push_error("Could not join %s:%d: %s" % [address, port, error_string(err)])
+		return err
+	multiplayer.multiplayer_peer = peer
+	role = Role.GUEST
+	return OK
+
+
+func is_guest() -> bool:
+	return role == Role.GUEST
+
+
+## Host: a guest arrived; send them the world as it is now.
+func _on_peer_connected(id: int) -> void:
+	if role != Role.HOST:
+		return
+	var main := get_tree().current_scene
+	if main == null or not main.has_method("snapshot"):
+		return
+	_receive_world.rpc_id(id, main.call("snapshot"))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_world(json: String) -> void:
+	var r := SaveData.parse(json)
+	if r.error != "":
+		push_error("The host's world could not be read: %s" % r.error)
+		return
+	joined = true
+	world_received.emit(r.data)
+
+
+## Every frame: send our state now and then.
+func send_state(delta: float, state: Dictionary) -> void:
+	if role == Role.OFFLINE or (role == Role.GUEST and not joined):
+		return
+	_send_timer -= delta
+	if _send_timer > 0.0:
+		return
+	_send_timer = 1.0 / SEND_RATE
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String) -> void:
+	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
+	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body):
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var fresh := not others.has(id)
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body}
+	if fresh:
+		peers_changed.emit()

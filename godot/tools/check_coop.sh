@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Two real instances on this machine: a host and a guest that joins it over localhost.
+# Exits 0 only if both checks pass.
+set -u
+cd "$(dirname "$0")/.."
+logs=$(mktemp -d)
+godot --headless --path . -- --check=net_host --host > $logs/host.log 2>&1 &
+host=$!
+sleep 4
+godot --headless --path . -- --check=net_guest --join=127.0.0.1 > $logs/guest.log 2>&1
+guest=$?
+wait $host
+hosted=$?
+grep -h "^check" $logs/host.log $logs/guest.log
+[ $guest -eq 0 ] && [ $hosted -eq 0 ]
