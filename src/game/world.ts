@@ -601,9 +601,22 @@ export class World {
   }
 
   private spawnNodes(pois: Poi[]): void {
+    // Sites bucketed by 32 m cell: a wide world tests hundreds of thousands of spots against hundreds of sites.
+    const CELL = 32;
+    const near = new Map<number, Poi[]>();
+    for (const p of pois) {
+      for (let i = Math.floor((p.x - 10) / CELL); i <= Math.floor((p.x + 10) / CELL); i++) {
+        for (let j = Math.floor((p.z - 10) / CELL); j <= Math.floor((p.z + 10) / CELL); j++) {
+          const k = i * 100003 + j;
+          const list = near.get(k);
+          if (list) list.push(p);
+          else near.set(k, [p]);
+        }
+      }
+    }
     const blocked = (x: number, z: number) =>
       BOSS_IDS.some((b) => Math.hypot(x - this.lairs[b].x, z - this.lairs[b].z) < LAIR_CLEAR) ||
-      pois.some((p) => Math.hypot(x - p.x, z - p.z) < POI_CLEAR_RADIUS[p.kind]);
+      (near.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []).some((p) => Math.hypot(x - p.x, z - p.z) < POI_CLEAR_RADIUS[p.kind]);
     const spawns = generateNodes(this.seed, blocked);
     for (const d of this.dungeons) for (const room of d.layout.rooms) for (const s of salvageSpots(d.origin, room)) spawns.push({ kind: 'salvage', x: s.x, z: s.z, scale: 0.5, rot: 0 });
 
