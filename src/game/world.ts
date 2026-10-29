@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from './merge';
 import {
-  ACID_LEVEL, biomeAt, FROST_LINE, inAcid, TERRAIN_SEGMENTS, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome,
+  biomeAt, inAcid, terrainHeight, WORLD_HALF, WORLD_RADIUS, type Biome,
 } from '../sim/terrain';
 import { BOSS_IDS, lairPosition, type BossId } from '../sim/bosses';
 import { mulberry32 } from '../sim/rng';
@@ -18,7 +18,8 @@ import { blinkPodLight, sceneModel } from './props';
 import type { AirState } from './atmosphere';
 import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
-import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
+import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, isEdited, NO_EDITS, type TerrainEdits } from '../sim/terraform';
+import { TerrainField } from './terrainfield';
 import { BOSS_INK, P, SIGNALS, type Signals } from './palette';
 import { Heavens } from './sky';
 import { inStation } from './orbit';
@@ -103,7 +104,6 @@ export interface PoiRuntime {
 const ROCK_TINT: Record<Biome, number> = {
   plains: 0xffffff, forest: 0xd9cff2, marsh: 0xccd9bf, frost: 0xf2f8ff, wastes: 0xffd9b3, edge: 0x888888,
 };
-const BIOME_INDEX: Record<Biome, number> = { plains: 0, forest: 1, marsh: 2, frost: 3, wastes: 4, edge: 4 };
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -165,13 +165,9 @@ export class World {
   private readonly rand = mulberry32(Date.now() % 100000);
   private readonly tmp = new THREE.Matrix4();
   edits: TerrainEdits = NO_EDITS;
-  private readonly terrainBase: TerrainBase;
-  /** One texel per chunk: 255 where a patch replaces the base mesh. */
-  private readonly patchMask = new THREE.DataTexture(new Uint8Array(CHUNKS * CHUNKS), CHUNKS, CHUNKS, THREE.RedFormat);
-  private readonly patchMaterial: THREE.MeshStandardMaterial;
-  /** The whole-world terrain's material (edited chunks draw with patchMaterial). */
   private readonly terrainMaterial: THREE.MeshStandardMaterial;
-  private readonly patches = new Map<number, THREE.Mesh>();
+  /** The ground, streamed in tiles around the focus. */
+  private readonly terrain: TerrainField;
 
   constructor(readonly seed: number) {
     this.lairs = Object.fromEntries(BOSS_IDS.map((b) => [b, lairPosition(seed, b)])) as Record<BossId, { x: number; z: number }>;
@@ -213,11 +209,8 @@ export class World {
 
     this.heavens = new Heavens(seed);
     this.scene.add(this.heavens.root);
-    this.patchMask.needsUpdate = true;
-    this.patchMaterial = terrainMaterial(this.patchMask, false);
-    this.terrainMaterial = terrainMaterial(this.patchMask, true);
-    this.terrainBase = this.sampleTerrain();
-    this.scene.add(this.makeTerrain());
+    this.terrainMaterial = terrainMaterial();
+    this.terrain = new TerrainField(this.scene, seed, this.terrainMaterial, this.edits);
     this.scene.add(this.makeVoidWall());
     const pod = makeCrashPod();
     mergeStatic(pod);
@@ -464,6 +457,7 @@ export class World {
     this.sun.target.position.copy(focus);
 
     this.cullScenery(focus);
+    this.terrain.update(dt, focus);
     for (const node of this.depleted) {
       if (node.respawnAt !== null && time >= node.respawnAt) {
         node.respawnAt = null;
@@ -710,7 +704,7 @@ export class World {
 
   private applyTerrainDefines(): void {
     const defines = Object.fromEntries(Object.entries(this.terrainDefines).filter(([, on]) => on).map(([k]) => [k, '']));
-    for (const m of [this.terrainMaterial, this.patchMaterial]) {
+    for (const m of [this.terrainMaterial]) {
       m.defines = defines;
       m.needsUpdate = true;
     }
@@ -945,182 +939,19 @@ export class World {
 
   // ---------- scenery ----------
 
-  /** The whole-world terrain mesh; chunks with edits are cut out of it and drawn as patches. */
-  private makeTerrain(): THREE.Mesh {
-    const size = WORLD_HALF * 2;
-    const seg = TERRAIN_SEGMENTS;
-    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const t = this.terrainBase;
-    for (let i = 0; i < pos.count; i++) {
-      // PlaneGeometry orders vertices row by row from -z to +z, each row from -x to +x: the same as terrainBase.
-      pos.setY(i, t.heights[i]);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(t.colors, 3));
-    geo.setAttribute('biomeWeights', new THREE.BufferAttribute(t.weights, 4));
-    geo.setAttribute('acid', new THREE.BufferAttribute(t.acid, 1));
-    geo.setAttribute('paved', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, this.terrainMaterial);
-    m.receiveShadow = true;
-    return m;
-  }
-
-  /** Per-vertex height, colour, biome weights and acid of the base mesh grid, sampled once at load. */
-  private sampleTerrain(): TerrainBase {
-    const seg = TERRAIN_SEGMENTS;
-    const n = (seg + 1) * (seg + 1);
-    const step = (WORLD_HALF * 2) / seg;
-    const heights = new Float32Array(n);
-    const colors = new Float32Array(n * 3);
-    const weights = new Float32Array(n * 4);
-    const acid = new Float32Array(n);
-    // Per-biome tints over the photo textures (low ground first, high ground second): teal plains, violet
-    // forest, amber marsh, rust wastes — alien ground that still keeps the photo's detail.
-    const tint = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
-    const tints: Record<Biome, [THREE.Color, THREE.Color]> = {
-      plains: [tint(0.6, 0.86, 0.84), tint(0.86, 1.0, 0.98)],
-      forest: [tint(0.68, 0.56, 0.9), tint(0.9, 0.78, 1.05)],
-      marsh: [tint(0.72, 0.64, 0.46), tint(0.9, 0.85, 0.66)],
-      frost: [tint(0.82, 0.88, 1.0), tint(1.0, 1.0, 1.0)],
-      wastes: [tint(1.0, 0.7, 0.56), tint(1.08, 0.9, 0.78)],
-      edge: [tint(0.2, 0.18, 0.28), tint(0.35, 0.3, 0.45)],
-    };
-    const c = new THREE.Color();
-    // Average biome colour/weights over a small footprint so borders blend instead of stepping.
-    const SAMPLES: [number, number][] = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]];
-    const w = [0, 0, 0, 0, 0];
-    for (let iz = 0; iz <= seg; iz++) {
-      for (let ix = 0; ix <= seg; ix++) {
-        const i = iz * (seg + 1) + ix;
-        const x = -WORLD_HALF + ix * step;
-        const z = -WORLD_HALF + iz * step;
-        const h = terrainHeight(this.seed, x, z);
-        const wet = inAcid(this.seed, x, z, h);
-        heights[i] = wet ? ACID_LEVEL : h;
-        acid[i] = wet ? 1 : 0;
-        w.fill(0);
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        for (const [dx, dz] of SAMPLES) {
-          const sh = terrainHeight(this.seed, x + dx, z + dz);
-          const biome = biomeAt(this.seed, x + dx, z + dz, sh);
-          w[BIOME_INDEX[biome]] += 1 / SAMPLES.length;
-          const [lo, hi] = tints[biome];
-          const k = biome === 'frost' ? THREE.MathUtils.clamp((sh - FROST_LINE) / 20, 0, 1) : THREE.MathUtils.clamp((sh + 6) / 18, 0, 1);
-          c.copy(lo).lerp(hi, k);
-          r += c.r / SAMPLES.length;
-          g += c.g / SAMPLES.length;
-          b += c.b / SAMPLES.length;
-        }
-        colors.set([r, g, b], i * 3);
-        weights.set([w[1], w[2], w[3], w[4]], i * 4);
-      }
-    }
-    return { heights, colors, weights, acid };
-  }
-
-  /**
-   * A patch redraws one chunk at the edit grid's resolution. Every attribute is the bilinear upsample of
-   * the base mesh's own vertices plus the edit, so along chunk borders (which lie on mesh grid lines)
-   * the patch matches the base mesh exactly.
-   */
-  private makePatch(chunk: number): THREE.Mesh {
-    const n = CHUNK_CELLS + 1;
-    const cx = chunk % CHUNKS;
-    const cz = Math.floor(chunk / CHUNKS);
-    const seg = TERRAIN_SEGMENTS;
-    const t = this.terrainBase;
-    const position = new Float32Array(n * n * 3);
-    const uv = new Float32Array(n * n * 2);
-    const colors = new Float32Array(n * n * 3);
-    const weights = new Float32Array(n * n * 4);
-    const acid = new Float32Array(n * n);
-    const paved = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const v = j * n + i;
-        const gx = cx * CHUNK_CELLS + i;
-        const gz = cz * CHUNK_CELLS + j;
-        const x = -WORLD_HALF + gx * EDIT_STEP;
-        const z = -WORLD_HALF + gz * EDIT_STEP;
-        // Position inside the base mesh quad this vertex falls in.
-        const mx = Math.min(seg - 1, Math.floor(gx / EDIT_SUB));
-        const mz = Math.min(seg - 1, Math.floor(gz / EDIT_SUB));
-        const fx = gx / EDIT_SUB - mx;
-        const fz = gz / EDIT_SUB - mz;
-        const corners = [mz * (seg + 1) + mx, mz * (seg + 1) + mx + 1, (mz + 1) * (seg + 1) + mx, (mz + 1) * (seg + 1) + mx + 1];
-        const cw = [(1 - fx) * (1 - fz), fx * (1 - fz), (1 - fx) * fz, fx * fz];
-        const lerp = (arr: Float32Array, stride: number, k: number) => corners.reduce((sum, c, ci) => sum + arr[c * stride + k] * cw[ci], 0);
-        position.set([x, lerp(t.heights, 1, 0) + deltaAt(this.edits, x, z), z], v * 3);
-        uv.set([(x + WORLD_HALF) / (WORLD_HALF * 2), 1 - (z + WORLD_HALF) / (WORLD_HALF * 2)], v * 2);
-        colors.set([0, 1, 2].map((k) => lerp(t.colors, 3, k)), v * 3);
-        weights.set([0, 1, 2, 3].map((k) => lerp(t.weights, 4, k)), v * 4);
-        acid[v] = lerp(t.acid, 1, 0);
-        paved[v] = this.edits.paved.has(vertexKey(gx, gz)) ? 1 : 0;
-      }
-    }
-    const index: number[] = [];
-    for (let j = 0; j < CHUNK_CELLS; j++) {
-      for (let i = 0; i < CHUNK_CELLS; i++) {
-        const a = j * n + i;
-        index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setAttribute('biomeWeights', new THREE.BufferAttribute(weights, 4));
-    geo.setAttribute('acid', new THREE.BufferAttribute(acid, 1));
-    geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-    // Rim vertices reach a little past the chunk so the patch overlaps the base mesh instead of leaving
-    // sub-pixel cracks; the overlap is flat (edits are zero on an unpatched neighbour's border).
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const v = j * n + i;
-        if (i === 0) position[v * 3] -= PATCH_OVERLAP;
-        if (i === n - 1) position[v * 3] += PATCH_OVERLAP;
-        if (j === 0) position[v * 3 + 2] -= PATCH_OVERLAP;
-        if (j === n - 1) position[v * 3 + 2] += PATCH_OVERLAP;
-      }
-    }
-    const m = new THREE.Mesh(geo, this.patchMaterial);
-    m.receiveShadow = true;
-    return m;
-  }
-
-  /** Swap in new edits: rebuild the touched patches, update the cut-out mask, and settle nodes onto the ground. */
+  /** Swap in new edits: rebuild the ground over the touched chunks and settle nodes onto it. */
   setEdits(edits: TerrainEdits, chunks: Iterable<number>): void {
     this.edits = edits;
-    const live = editedChunks(edits);
-    const mask = this.patchMask.image.data as Uint8Array;
+    const span = CHUNK_CELLS * EDIT_STEP;
     for (const c of chunks) {
-      const old = this.patches.get(c);
-      if (old) {
-        this.scene.remove(old);
-        old.geometry.dispose();
-        this.patches.delete(c);
-      }
-      mask[c] = live.has(c) ? 255 : 0;
-      if (live.has(c)) {
-        const patch = this.makePatch(c);
-        this.patches.set(c, patch);
-        this.scene.add(patch);
-      }
-      const x0 = -WORLD_HALF + (c % CHUNKS) * CHUNK_CELLS * EDIT_STEP;
-      const z0 = -WORLD_HALF + Math.floor(c / CHUNKS) * CHUNK_CELLS * EDIT_STEP;
-      const span = CHUNK_CELLS * EDIT_STEP;
+      const x0 = -WORLD_HALF + (c % CHUNKS) * span;
+      const z0 = -WORLD_HALF + Math.floor(c / CHUNKS) * span;
+      this.terrain.setEdits(edits, { x0, z0, x1: x0 + span, z1: z0 + span });
       for (const node of this.nodesNear(x0 + span / 2, z0 + span / 2, span)) {
         node.y = this.height(node.x, node.z);
         this.writeNode(node, 0);
       }
     }
-    this.patchMask.needsUpdate = true;
   }
 
   private makeVoidWall(): THREE.Mesh {
@@ -1176,14 +1007,6 @@ const GRADE: Record<Biome, { density: number; shafts: number; tint: [number, num
 /** Metres per terrain texture tile. */
 const TERRAIN_TILE = 6;
 /** How far a patch reaches past its chunk to cover rasterisation cracks. */
-const PATCH_OVERLAP = 0.05;
-
-interface TerrainBase {
-  heights: Float32Array;
-  colors: Float32Array;
-  weights: Float32Array;
-  acid: Float32Array;
-}
 
 /**
  * PBR terrain: seven photo-texture layers (biomes, cliffs, paving) from texture arrays, blended per vertex by
@@ -1206,7 +1029,7 @@ export function setHeldColours(s: Signals): void {
   heldUniforms.lift.value.set(...s.heldLift);
 }
 
-function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THREE.MeshStandardMaterial {
+function terrainMaterial(): THREE.MeshStandardMaterial {
   const t = assets().terrain;
   // Dummy maps switch on three's UV and tangent-frame code; the shader samples the arrays itself.
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -1214,12 +1037,11 @@ function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THR
   dummy.repeat.set(TERRAIN_REPEAT, TERRAIN_REPEAT);
   dummy.needsUpdate = true;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, map: dummy, normalMap: dummy });
-  mat.customProgramCacheKey = () => (cutPatches ? 'terrain-base' : 'terrain-patch');
+  mat.customProgramCacheKey = () => 'terrain';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.layerAlbedo = { value: t.albedo };
     shader.uniforms.layerNormal = { value: t.normal };
     shader.uniforms.layerArm = { value: t.arm };
-    shader.uniforms.patchMask = { value: patchMask };
     shader.uniforms.heldAreas = heldUniforms.areas;
     shader.uniforms.heldTint = heldUniforms.tint;
     shader.uniforms.heldLift = heldUniforms.lift;
@@ -1229,15 +1051,11 @@ function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THR
       .replace('#include <common>', '#include <common>\nattribute vec4 biomeWeights;\nattribute float acid;\nattribute float paved;\nvarying vec4 vBiome;\nvarying float vAcid;\nvarying float vPaved;\nvarying vec2 vTerrainXZ;\nvarying float vUp;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = objectNormal.y;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBiome = biomeWeights;\nvAcid = acid;\nvPaved = paved;\nvTerrainXZ = position.xz;');
-    const cut = cutPatches
-      ? `if ( texture2D( patchMask, ( vTerrainXZ + ${WORLD_HALF.toFixed(1)} ) / ${(WORLD_HALF * 2).toFixed(1)} ).r > 0.5 ) discard;\n`
-      : '';
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2DArray layerAlbedo;
 uniform sampler2DArray layerNormal;
 uniform sampler2DArray layerArm;
-uniform sampler2D patchMask;
 uniform vec4 heldAreas[ ${MAX_HELD} ];
 uniform vec3 heldTint;
 uniform vec3 heldLift;
@@ -1263,8 +1081,7 @@ vec4 tLayer( sampler2DArray tex, float layer, vec2 uv, float m ) {
   vec4 b = texture( tex, vec3( r, layer ) );
   return mix( a, b, m );
 }`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${cut}`)
-      .replace('#include <map_fragment>', `
+            .replace('#include <map_fragment>', `
 vec2 tUv = vTerrainXZ / ${TERRAIN_TILE.toFixed(1)};
 float tMix = smoothstep( 0.3, 0.7, tNoise( vTerrainXZ * 0.045 ) );
 float tRock = smoothstep( 0.78, 0.6, vUp ) * ( 1.0 - vPaved );
@@ -1317,7 +1134,7 @@ float tAo = mix( tArm.r, 1.0, vAcid );
 reflectedLight.indirectDiffuse *= tAo;
 reflectedLight.indirectSpecular *= tAo;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vAcid * ( 0.008 + 0.04 * tR1 * tR2 ) * vec3( ${glslColor(P.acid)} );`);
-    for (const needle of ['tLayer( layerAlbedo', 'tHeld = max', 'uniform vec4 heldAreas', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y', ...(cutPatches ? ['patchMask, ('] : [])]) {
+    for (const needle of ['tLayer( layerAlbedo', 'tHeld = max', 'uniform vec4 heldAreas', 'normal = normalize( tbn * mapN )', 'tAo = mix', 'roughnessFactor = mix( tArm.g', 'vUp = objectNormal.y']) {
       if (!shader.fragmentShader.includes(needle) && !shader.vertexShader.includes(needle)) {
         throw new Error(`Terrain shader patch failed at "${needle}": three.js chunks changed; update terrainMaterial`);
       }

@@ -11,7 +11,7 @@ loading.
 
 ## Steps
 
-1. **Streamed terrain.** Square tiles around you, built in a Web Worker from the pure terrain functions,
+1. **Streamed terrain** (done in 7.0.0-a).** Square tiles around you, built in a Web Worker from the pure terrain functions,
    finer near you and coarser far away (four levels), with skirts to hide the seams between levels and
    normals from the height field so tiles meet without lighting seams. Terrain edits rebuild their tiles.
    Same world, same look; it's the foundation for the rest.
