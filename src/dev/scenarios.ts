@@ -104,12 +104,15 @@ export const SCENARIOS = {
     for (let i = 0; i < 10; i++) {
       const x = 14 + (i % 5) * 6;
       const z = i < 5 ? -8 : 2;
+      // The front row is composite, the back row timber.
+      const t = i < 5 ? '' : 'timber_';
+      const k = (kind: string) => (t + kind) as SavedPiece['kind'];
       pieces.push(
-        piece('floor', x, z), piece('floor', x, z + 2),
-        piece('wall', x, z - 1), piece('wall', x, z + 3), piece('wall', x - 1, z, 1), piece('wall', x - 1, z + 2, 1), piece('wall', x + 1, z, 1),
-        piece('airlock', x + 1, z + 2, 1), piece('roof', x, z), piece('roof', x, z + 2, 2),
+        piece(k('floor'), x, z), piece(k('floor'), x, z + 2),
+        piece(k('wall'), x, z - 1), piece(k('wall'), x, z + 3), piece(k('wall'), x - 1, z, 1), piece(k('wall'), x - 1, z + 2, 1), piece(k('wall'), x + 1, z, 1),
+        t ? piece('timber_door', x + 1, z + 2, 1) : piece('airlock', x + 1, z + 2, 1), piece(k('roof'), x, z), piece(k('roof'), x, z + 2, 2),
         // Gables close both roof ends: rising toward the ridge (rot 3 toward +z, rot 1 toward -z).
-        piece('gable', x - 1, z, 3), piece('gable', x - 1, z + 2, 1), piece('gable', x + 1, z, 3), piece('gable', x + 1, z + 2, 1),
+        piece(k('gable'), x - 1, z, 3), piece(k('gable'), x - 1, z + 2, 1), piece(k('gable'), x + 1, z, 3), piece(k('gable'), x + 1, z + 2, 1),
       );
     }
     return { ...s, time: DAY_LENGTH * 1.5, player: { x: 10, y: null, z: -3 }, pieces };

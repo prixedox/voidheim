@@ -410,8 +410,9 @@ export const PIECE_PART = { panel: 'panel', lit: 'lit', crop: 'crop', surface: '
 const MATERIAL_LOOK: Record<Exclude<Material, 'device'>, { wall: THREE.Material; floor: THREE.Material; roof: THREE.Material; frame: THREE.Material; trim: THREE.Material | null }> = {
   composite: { wall: pieceMats.wall, floor: pieceMats.floor, roof: pieceMats.wall, frame: pieceMats.dark, trim: pieceMats.stripe },
   timber: {
-    wall: std(0xc9b8a0, { ...PLANKS }), floor: std(0xb8a48c, { ...PLANKS }), roof: std(0xb09a8a, { ...SHINGLES }),
-    frame: pieceMats.timber, trim: null,
+    // Warm honey boards between dark posts, so a timber hall reads as wood from across a clearing.
+    wall: std(0xffe2bc, { ...PLANKS }), floor: std(0xf0d2ac, { ...PLANKS }), roof: std(0xd8bca4, { ...SHINGLES }),
+    frame: std(0x8a6a58, { ...PLANKS }), trim: null,
   },
   ironite: {
     wall: std(0x9aa2ae, { ...STEEL }), floor: std(0x8a929e, { ...STEEL }), roof: std(0x8a929e, { ...STEEL }),

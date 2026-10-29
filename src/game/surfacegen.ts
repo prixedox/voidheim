@@ -347,7 +347,7 @@ function leather(): Recipe {
 function planks(): Recipe {
   const grain = fbm(871, 4, 4);
   const tone = noise(8, 872);
-  const wood: Rgb = rgb(0x7a5e44);
+  const wood: Rgb = rgb(0x9a7452);
   return (u, v) => {
     const board = Math.floor(v * 6);
     const gap = smooth(0.04, 0.0, Math.min((v * 6) % 1, 1 - ((v * 6) % 1)));
@@ -361,7 +361,7 @@ function planks(): Recipe {
 /** Roof shingles: overlapping rows of split boards, each row's lower edge casting a shadow. */
 function shingles(): Recipe {
   const grain = fbm(881, 6, 3);
-  const wood: Rgb = rgb(0x5e4a3c);
+  const wood: Rgb = rgb(0x6e5444);
   return (u, v) => {
     const row = Math.floor(v * 8);
     const inRow = (v * 8) % 1;
