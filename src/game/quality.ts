@@ -15,6 +15,8 @@ export interface QualityPreset {
   shadowMap: number | null;
   /** Terrain texture tiles per layer: 2 hides repetition, 1 reads half the textures. */
   terrainTiles: 1 | 2;
+  /** Lit surface detail on the ground (its normal maps). */
+  terrainNormals: boolean;
   /** Trees, rocks and set pieces further than this aren't drawn (metres). */
   viewDistance: number;
   /** Share of the full ground cover and of the air's motes. */
@@ -23,7 +25,7 @@ export interface QualityPreset {
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { maxPixelRatio: 1, minPixelRatio: 0.5, targetFps: 60, air: false, bloom: false, shadowMap: null, terrainTiles: 1, viewDistance: 200, grass: 0.4, motes: 0.3 },
-  medium: { maxPixelRatio: 1, minPixelRatio: 0.6, targetFps: 45, air: true, bloom: false, shadowMap: 1024, terrainTiles: 2, viewDistance: 260, grass: 0.7, motes: 0.6 },
-  high: { maxPixelRatio: 2, minPixelRatio: 2, targetFps: null, air: true, bloom: true, shadowMap: 2048, terrainTiles: 2, viewDistance: 320, grass: 1, motes: 1 },
+  low: { maxPixelRatio: 1, minPixelRatio: 0.5, targetFps: 60, air: false, bloom: false, shadowMap: null, terrainTiles: 1, terrainNormals: false, viewDistance: 200, grass: 0.4, motes: 0.3 },
+  medium: { maxPixelRatio: 1, minPixelRatio: 0.6, targetFps: 45, air: true, bloom: false, shadowMap: 1024, terrainTiles: 2, terrainNormals: true, viewDistance: 260, grass: 0.7, motes: 0.6 },
+  high: { maxPixelRatio: 2, minPixelRatio: 2, targetFps: null, air: true, bloom: true, shadowMap: 2048, terrainTiles: 2, terrainNormals: true, viewDistance: 320, grass: 1, motes: 1 },
 };
