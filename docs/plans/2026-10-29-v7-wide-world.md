@@ -49,3 +49,6 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
   third-of-the-segments far model. Load placement fixed: nodes were checked against every site (60 million
   distance tests); a 32 m bucket grid made that 3 to 4 times faster. The wide forest measures Low 63 fps at
   61 % scale, Medium 49 at 60 %, High 29 (`scripts/perf.mjs` now has that scene).
+- **7.0.0-f.** Trees beyond 140 m are cards: a picture of each kind of tree baked once from its real parts,
+  turned to face you and dimmed with the day. The wide forest went from Low 63 fps at 61 % scale to 79 at
+  76 %, High from 29 to 39.
