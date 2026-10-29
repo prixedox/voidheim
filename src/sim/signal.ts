@@ -17,7 +17,7 @@ export const RELAY_LOGS: Record<BossId, [HolderLog, HolderLog]> = {
   brood_mother: [
     {
       title: 'Landfall', by: 'Commander Ilse Varga',
-      text: 'Holder log, day 1. The Long Hold came down in one piece, which is more than the survey promised. The air is poison and the ground is soft, and under everything the scanner picks up a hum. We are raising the first relay to find out what is humming.',
+      text: 'Day 1. The Long Hold came down in one piece, which is more than the survey promised. The air is poison, the ground is soft, and under everything the scanner hears a hum. We are raising the first relay to find out what is humming.',
     },
     {
       title: 'The hum', by: 'Commander Ilse Varga',
@@ -37,7 +37,7 @@ export const RELAY_LOGS: Record<BossId, [HolderLog, HolderLog]> = {
   leviathan: [
     {
       title: 'Acid', by: 'Commander Ilse Varga',
-      text: 'We lost two crew in the marsh this week. The acid is not weather. It pools where the pulse is weakest, like a wound that will not close. We are building vaults to keep the relays dry.',
+      text: 'We lost two crew in the marsh this week. The acid is not weather: it pools where the pulse is weakest, like a wound that will not close. We are building vaults to keep the relays dry.',
     },
     {
       title: 'Answer', by: 'Dr. Ren Ota',
@@ -57,7 +57,7 @@ export const RELAY_LOGS: Record<BossId, [HolderLog, HolderLog]> = {
   queen: [
     {
       title: 'Crystal memory', by: 'Dr. Ren Ota',
-      text: 'The void crystals hold the pulse the way a battery holds charge. The moon has been remembering us in them: every word we sent, every death in the marsh. All of it, kept in crystal.',
+      text: 'The void crystals hold the pulse the way a battery holds charge. The moon has been remembering us in them: every word we sent, every death in the marsh, all of it kept in crystal.',
     },
     {
       title: 'The last relay', by: 'Commander Ilse Varga',
@@ -78,11 +78,11 @@ export const SITE_LOGS: Record<DungeonKind, HolderLog> = {
   },
   icecave: {
     title: 'The vote', by: 'Commander Ilse Varga',
-    text: 'Thirty-one to leave, twenty-nine to stay. The drive takes thirty-one. Those who stay keep the relays running, so the moon has someone to talk to. Those who leave remember us.',
+    text: 'Thirty-one to leave, twenty-nine to stay. The drive takes thirty-one. Those who stay keep the relays running, so the moon has someone to talk to. Those who leave will remember us.',
   },
   hive: {
     title: 'Why you fell', by: 'Unsigned',
-    text: 'The ship left at dawn and the moon went quiet for nine days. Then it called again, on our frequency, out past the gas giant. If you are hearing this, that is why you fell. It was calling for them. It found you.',
+    text: 'The ship left at dawn, and the moon went quiet for nine days. Then it called again, on our frequency, out past the gas giant. If you are hearing this, that is why you fell: it was calling for them, and it found you.',
   },
 };
 
