@@ -17,7 +17,7 @@ const OUT_CAP := 10
 ## kind -> {recipes (ids it can run; empty for miners and chests), seconds per craft, power kW}
 const MACHINES := {
 	"miner": {"recipes": [], "seconds": 2.0, "power": 6.0},
-	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel"], "seconds": 2.0, "power": 8.0},
+	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot"], "seconds": 2.0, "power": 8.0},
 	"constructor": {"recipes": ["plate", "wire"], "seconds": 2.0, "power": 6.0},
 	"assembler": {"recipes": ["circuit", "ration"], "seconds": 4.0, "power": 12.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
@@ -35,7 +35,7 @@ const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
 ## Terraforming machines draw power too (kW), and work at the share that's met.
 const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0}
 ## Which ore a miner digs beside each kind of deposit.
-const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica"}
+const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore"}
 ## A miner must stand this close to a deposit (metres).
 const MINER_REACH := 6.0
 

@@ -11,6 +11,21 @@ const DEFS := {
 		"offering": {"trophy_crawler": 3},
 		## Searched outward from here (metres) for the first ground in her region.
 		"min_distance": 380.0,
+		"body": "outhold",
+	},
+	"ember_titan": {
+		"name": "Ember Titan",
+		"region": TerrainGen.Region.CANYONS,
+		"offering": {"trophy_ember": 3, "uranium_ore": 2},
+		"min_distance": 300.0,
+		"body": "cinder",
+	},
+	"rime_wyrm": {
+		"name": "Rime Wyrm",
+		"region": TerrainGen.Region.ICE,
+		"offering": {"trophy_ice": 3, "deuterium": 4},
+		"min_distance": 300.0,
+		"body": "rime",
 	},
 }
 

@@ -18,6 +18,8 @@ var ship := Ship.new()
 var move_input := Vector3.ZERO
 var turn_input := Vector2.ZERO
 var piloted := false
+## This body's gravity for ships (m/s²).
+var gravity := Ship.MOON_GRAVITY
 ## Hydrogen aboard.
 var h2 := 0.0
 ## Damage taken per block (cells missing here are whole).
@@ -34,7 +36,7 @@ var _flames: Array[Node3D] = []
 
 
 func _ready() -> void:
-	gravity_scale = Ship.MOON_GRAVITY / float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+	gravity_scale = gravity / float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	can_sleep = true
 	contact_monitor = true
@@ -127,7 +129,7 @@ func _physics_process(delta: float) -> void:
 		f.visible = false
 	if not piloted or ship.blocks.is_empty():
 		return
-	var g := Vector3(0, -Ship.MOON_GRAVITY, 0)
+	var g := Vector3(0, -gravity, 0)
 	var basis_now := global_basis.orthonormalized()
 	var v_local := basis_now.inverse() * linear_velocity
 	var g_local := basis_now.inverse() * g

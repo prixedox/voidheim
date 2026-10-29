@@ -7,6 +7,8 @@ uniform sampler2D grit : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 // 1 on a dead moon: the frozen highlands are white ice; it melts away toward bare rock as heat rises.
 uniform float ice = 1.0;
+// Each body's ground has its own cast (Cinder's ochre, Rime's blue).
+uniform vec3 palette = vec3(1.0);
 // Life: up to 32 sources (x, z, reach), life everywhere (0 … 1), and which layers can grow.
 uniform vec4 life_sources[32];
 uniform int life_count = 0;
@@ -29,7 +31,7 @@ void fragment() {
 	float slope = 1.0 - smoothstep(0.65, 0.85, world_normal.y);
 	vec3 dust = COLOR.rgb * (0.82 + 0.35 * mid) * (0.9 + 0.2 * far);
 	vec3 rock = COLOR.rgb * vec3(0.55, 0.52, 0.55) * (0.7 + 0.5 * texture(grain, world_pos.xy / 5.0 + world_pos.zy / 7.0).r);
-	vec3 col = mix(dust, rock, slope);
+	vec3 col = mix(dust, rock, slope) * palette;
 	// Ice shows as the pale blue-white of the highlands' vertex tint; thawed, the same ground is wet dark rock.
 	float icy = smoothstep(0.7, 0.8, COLOR.b) * (1.0 - slope);
 	col = mix(col, vec3(0.32, 0.31, 0.33) * (0.8 + 0.3 * mid), icy * (1.0 - ice));

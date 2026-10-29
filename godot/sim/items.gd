@@ -14,6 +14,16 @@ const DEFS := {
 	"meteor_iron": ["Meteoric Iron", 3.0],
 	"cobalt_ore": ["Cobalt Ore", 2.0],
 	"frost_crystal": ["Frost Crystal", 0.5],
+	# From the other bodies: each is found on one world only.
+	"uranium_ore": ["Uranium Ore", 3.0],
+	"aluminium_ore": ["Aluminium Ore", 2.0],
+	"deuterium": ["Deuterium Ice", 1.0],
+	"aluminium_ingot": ["Aluminium Ingot", 1.0],
+	"fuel_rod": ["Fuel Rod", 2.0],
+	"ember_heart": ["Ember Heart", 3.0],
+	"wyrm_scale": ["Wyrm Scale", 3.0],
+	"trophy_ember": ["Ember Crawler Specimen", 1.0],
+	"trophy_ice": ["Ice Crawler Specimen", 1.0],
 	# Refined.
 	"iron_ingot": ["Iron Ingot", 2.0],
 	"copper_ingot": ["Copper Ingot", 2.0],

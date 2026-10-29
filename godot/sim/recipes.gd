@@ -14,6 +14,8 @@ const DEFS := {
 	"iron_ingot": {"station": "smelter", "in": {"iron_ore": 2}, "out": {"iron_ingot": 1}},
 	"copper_ingot": {"station": "smelter", "in": {"copper_ore": 2}, "out": {"copper_ingot": 1}},
 	"glass": {"station": "smelter", "in": {"silica": 3}, "out": {"glass": 1}},
+	"aluminium_ingot": {"station": "smelter", "in": {"aluminium_ore": 2}, "out": {"aluminium_ingot": 1}},
+	"fuel_rod": {"station": "fabricator", "in": {"uranium_ore": 3, "steel": 1}, "out": {"fuel_rod": 1}},
 	"steel": {"station": "smelter", "in": {"iron_ingot": 2, "meteor_iron": 1}, "out": {"steel": 1}},
 	"ration": {"station": "fabricator", "in": {"crawler_meat": 2, "ice": 1}, "out": {"ration": 1}},
 	"hydrogen_cell": {"station": "fabricator", "in": {"ice": 4, "wire": 1}, "out": {"hydrogen_cell": 1}},
@@ -23,7 +25,7 @@ const DEFS := {
 	"iron_blade": {"station": "fabricator", "in": {"iron_ingot": 4, "stone": 2}, "out": {"iron_blade": 1}},
 	"plasma_drill": {"station": "fabricator", "in": {"iron_ingot": 6, "copper_ingot": 3, "circuit": 1, "queen_gland": 1}, "out": {"plasma_drill": 1}},
 	"copper_mace": {"station": "fabricator", "in": {"copper_ingot": 6, "iron_ingot": 2}, "out": {"copper_mace": 1}},
-	"cobalt_drill": {"station": "fabricator", "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2}, "out": {"cobalt_drill": 1}},
+	"cobalt_drill": {"station": "fabricator", "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2, "aluminium_ingot": 4}, "out": {"cobalt_drill": 1}},
 	"cobalt_blade": {"station": "fabricator", "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
 }
 

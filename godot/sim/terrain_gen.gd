@@ -23,6 +23,8 @@ const BORDER_BLEND := 0.35
 const CRATER_CELL := 140.0
 
 var world_seed: int
+## Which body of the system this land is (decides its resources and creatures).
+var body: String
 var _base := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 var _hills := FastNoiseLite.new()
@@ -35,8 +37,9 @@ var _crater_value := FastNoiseLite.new()
 var _crater_border := FastNoiseLite.new()
 
 
-func _init(for_seed: int) -> void:
+func _init(for_seed: int, on_body: String = "outhold") -> void:
 	world_seed = for_seed
+	body = on_body
 	_base.noise_type = FastNoiseLite.TYPE_PERLIN
 	_base.seed = for_seed
 	_base.frequency = 1.0 / 900.0

@@ -20,9 +20,27 @@ const KINDS := {
 	"meteor": {"name": "Meteorite", "hp": 220.0, "tier": 2, "drops": {"meteor_iron": [2, 3], "iron_ore": [1, 2]}, "size": 1.8},
 	"cobalt": {"name": "Cobalt Vein", "hp": 260.0, "tier": 2, "drops": {"cobalt_ore": [2, 3]}, "size": 1.7},
 	"crystal": {"name": "Frost Crystal", "hp": 80.0, "tier": 2, "drops": {"frost_crystal": [1, 3]}, "size": 1.2},
+	"uranium": {"name": "Uranium Seam", "hp": 320.0, "tier": 3, "drops": {"uranium_ore": [1, 3]}, "size": 1.6},
+	"aluminium": {"name": "Bauxite Outcrop", "hp": 160.0, "tier": 2, "drops": {"aluminium_ore": [2, 4], "stone": [1, 2]}, "size": 1.5},
+	"deuterium": {"name": "Heavy Ice", "hp": 90.0, "tier": 2, "drops": {"deuterium": [1, 3], "ice": [1, 2]}, "size": 1.3},
 }
 
-## Region -> [[kind, weight], …]; the weights pick a kind for each slot, "" leaves it empty.
+## Body -> region -> [[kind, weight], …]; the weights pick a kind for each slot, "" leaves it empty.
+const BY_BODY := {"outhold": BY_REGION, "cinder": CINDER, "rime": RIME}
+const CINDER := {
+	TerrainGen.Region.BASALT: [["rock", 4], ["sulphur", 3], ["copper", 1], ["", 5]],
+	TerrainGen.Region.CRATERS: [["rock", 2], ["sulphur", 2], ["meteor", 1], ["", 5]],
+	TerrainGen.Region.ICE: [["rock", 3], ["copper", 2], ["", 6]],
+	TerrainGen.Region.DUNES: [["sulphur", 5], ["silica", 2], ["", 5]],
+	TerrainGen.Region.CANYONS: [["uranium", 2], ["copper", 3], ["rock", 2], ["", 5]],
+}
+const RIME := {
+	TerrainGen.Region.BASALT: [["ice", 5], ["aluminium", 2], ["", 5]],
+	TerrainGen.Region.CRATERS: [["ice", 3], ["aluminium", 3], ["", 5]],
+	TerrainGen.Region.ICE: [["ice", 4], ["deuterium", 3], ["crystal", 1], ["", 4]],
+	TerrainGen.Region.DUNES: [["ice", 3], ["silica", 2], ["", 5]],
+	TerrainGen.Region.CANYONS: [["aluminium", 3], ["deuterium", 1], ["rock", 2], ["", 5]],
+}
 const BY_REGION := {
 	TerrainGen.Region.BASALT: [["rock", 4], ["iron", 2], ["ice", 1], ["", 5]],
 	TerrainGen.Region.CRATERS: [["rock", 3], ["iron", 2], ["meteor", 1], ["", 5]],
@@ -47,7 +65,7 @@ static func in_cell(gen: TerrainGen, cx: int, cz: int) -> Array[Dictionary]:
 		# Keep the crash site's clearing open.
 		if Vector2(x, z).length() < 16.0:
 			continue
-		var kind := _pick(BY_REGION[gen.region(x, z)], roll)
+		var kind := _pick(BY_BODY[gen.body][gen.region(x, z)], roll)
 		if kind != "":
 			out.append({"id": "%d:%d:%d" % [cx, cz, i], "kind": kind, "x": x, "z": z, "yaw": yaw})
 	return out
