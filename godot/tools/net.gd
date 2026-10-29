@@ -62,6 +62,16 @@ func join(address: String, port: int = PORT) -> Error:
 	return OK
 
 
+## Leave the game (host or guest): the connection closes and you're alone again.
+func leave() -> void:
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = null
+	role = Role.OFFLINE
+	joined = false
+	others.clear()
+
+
 func is_guest() -> bool:
 	return role == Role.GUEST
 

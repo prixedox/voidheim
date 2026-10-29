@@ -44,7 +44,5 @@ func test_every_machine_can_be_built() -> void:
 
 func test_quality_presets() -> void:
 	check(Quality.next("low") == "medium" and Quality.next("high") == "low", "preset cycle")
-	check(Quality.parse("high\n").quality == "high" and Quality.parse("high").error == "", "parse high")
-	check(Quality.parse("ultra").error != "", "accepted an unknown preset")
 	for name: String in Quality.ORDER:
 		check(Quality.PRESETS.has(name), "no preset %s" % name)

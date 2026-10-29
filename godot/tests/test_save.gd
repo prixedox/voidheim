@@ -122,3 +122,12 @@ func test_version_two_saves_migrate() -> void:
 	d.erase("left_at")
 	var r := SaveData.from_dict(JSON.parse_string(JSON.stringify(d)), false)
 	check(r.error == "" and (r.data as SaveData).body == "outhold", "v2 save: %s" % r.error)
+
+
+func test_settings_parse_and_round_trip() -> void:
+	var r := Settings.parse("quality=high\nsensitivity=1.5\n")
+	check(r.settings.quality == "high" and r.settings.sensitivity == 1.5 and r.errors.is_empty(), "parse: %s" % [r])
+	check(Settings.parse(Settings.format(r.settings)).settings == r.settings, "round trip changed settings")
+	check(Settings.parse("low").settings.quality == "low", "old one-word settings file not read")
+	var bad := Settings.parse("quality=ultra\nsensitivity=99\nfov=200")
+	check(bad.settings == Settings.DEFAULTS and bad.errors.size() == 3, "bad values: %s" % [bad])

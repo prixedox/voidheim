@@ -1,5 +1,9 @@
 ## The game scene: the moon's ground, sky and the player, put together in code.
+class_name Main
 extends Node3D
+
+## The seed a new world gets (the title screen rolls one; checks keep the fixed default).
+static var new_world_seed := NEW_WORLD_SEED
 
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
@@ -83,8 +87,8 @@ const SHIP_FREEZE_DISTANCE := 90.0
 const FACTORY_CATCH_UP := 600.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
-const SETTINGS_PATH := "user://settings.cfg"
 var _fps_label := Label.new()
+var pause := PauseMenu.new()
 var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -131,6 +135,18 @@ func _ready() -> void:
 	vegetation = Vegetation.new(terrain_gen)
 	add_child(vegetation)
 	_load_quality()
+	add_child(pause)
+	pause.resume.connect(pause.toggle)
+	pause.to_title.connect(func() -> void:
+		write_save()
+		Net.leave()
+		_travelling = true
+		get_tree().change_scene_to_file("res://game/menu.tscn"))
+	pause.quit_game.connect(func() -> void:
+		write_save()
+		_travelling = true
+		get_tree().quit())
+	pause.settings.changed.connect(_apply_settings)
 	for sd: Dictionary in save.ships:
 		var sb := ShipBody.new()
 		sb.transform = sd.transform
@@ -309,7 +325,7 @@ func _load_save() -> SaveData:
 		DirAccess.rename_absolute(SAVE_PATH, aside)
 		push_error("The save could not be read (%s); it was moved to %s and a new world started." % [result.error, aside])
 	var fresh := SaveData.new()
-	fresh.world_seed = NEW_WORLD_SEED
+	fresh.world_seed = new_world_seed
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
 	return fresh
@@ -410,7 +426,9 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("inventory"):
+	if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+		pause.toggle()
+	elif event.is_action_pressed("inventory"):
 		craft.toggle()
 		_refresh_craft()
 	elif event.is_action_pressed("build"):
@@ -526,22 +544,26 @@ func _update_planet(delta: float) -> void:
 
 
 func _load_quality() -> void:
-	if FileAccess.file_exists(SETTINGS_PATH):
-		var r := Quality.parse(FileAccess.get_file_as_string(SETTINGS_PATH))
-		if r.error != "":
-			push_error(r.error)
-		quality = r.quality
+	_apply_settings(SettingsPanel.load_settings())
+
+
+func _apply_settings(s: Dictionary) -> void:
+	quality = s.quality
+	player.sensitivity = float(s.sensitivity)
 	_apply_quality()
 
 
+## F2 cycles quality straight away, saved like the settings panel saves it.
 func _save_quality() -> void:
+	var s := SettingsPanel.load_settings()
+	s.quality = quality
 	if Capture.active():
 		return
-	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(SettingsPanel.PATH, FileAccess.WRITE)
 	if f == null:
-		push_error("Could not save settings to %s: %s" % [SETTINGS_PATH, error_string(FileAccess.get_open_error())])
+		push_error("Could not save settings to %s: %s" % [SettingsPanel.PATH, error_string(FileAccess.get_open_error())])
 		return
-	f.store_string(quality)
+	f.store_string(Settings.format(s))
 
 
 func _apply_quality() -> void:
@@ -1873,6 +1895,9 @@ func _pose_for_shot(shot: String) -> void:
 		"trade":
 			player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
 			trade.open(player.inventory)
+		"paused":
+			if not pause.visible:
+				pause.toggle()
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

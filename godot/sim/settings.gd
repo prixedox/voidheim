@@ -1,0 +1,40 @@
+## Player settings, kept apart from any world: graphics quality and mouse sensitivity. The file is user
+## data: unknown or bad values are reported and replaced by the default for that one setting. Pure.
+class_name Settings
+extends RefCounted
+
+const DEFAULTS := {"quality": "medium", "sensitivity": 1.0}
+const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
+
+
+## Reads "key=value" lines (a bare preset name from older versions means the quality).
+## Returns {settings, errors: PackedStringArray}.
+static func parse(text: String) -> Dictionary:
+	var out := DEFAULTS.duplicate()
+	var errors := PackedStringArray()
+	for raw in text.split("\n", false):
+		var line := raw.strip_edges()
+		if line == "":
+			continue
+		if not line.contains("="):
+			line = "quality=" + line
+		var key := line.get_slice("=", 0).strip_edges()
+		var value := line.get_slice("=", 1).strip_edges()
+		match key:
+			"quality":
+				if Quality.PRESETS.has(value):
+					out.quality = value
+				else:
+					errors.append("unknown graphics quality '%s'; using %s" % [value, DEFAULTS.quality])
+			"sensitivity":
+				if value.is_valid_float() and float(value) >= SENSITIVITY_RANGE.x and float(value) <= SENSITIVITY_RANGE.y:
+					out.sensitivity = float(value)
+				else:
+					errors.append("mouse sensitivity '%s' must be %s to %s; using %s" % [value, SENSITIVITY_RANGE.x, SENSITIVITY_RANGE.y, DEFAULTS.sensitivity])
+			_:
+				errors.append("unknown setting '%s' ignored" % key)
+	return {"settings": out, "errors": errors}
+
+
+static func format(s: Dictionary) -> String:
+	return "quality=%s\nsensitivity=%s\n" % [s.quality, s.sensitivity]

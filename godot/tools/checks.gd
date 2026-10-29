@@ -11,7 +11,9 @@ func _ready() -> void:
 
 
 func _run(check_name: String) -> void:
-	await get_tree().process_frame
+	# The title screen hands over to the game scene first.
+	while not (get_tree().current_scene is Main):
+		await get_tree().process_frame
 	var script := load("res://checks/%s.gd" % check_name) as GDScript
 	if script == null:
 		printerr("check %s: no such script res://checks/%s.gd" % [check_name, check_name])

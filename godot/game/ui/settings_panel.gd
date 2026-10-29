@@ -1,0 +1,58 @@
+## Graphics quality and mouse sensitivity, saved to the settings file as they change.
+class_name SettingsPanel
+extends VBoxContainer
+
+const PATH := "user://settings.cfg"
+
+signal changed(settings: Dictionary)
+
+var settings := Settings.DEFAULTS.duplicate()
+
+
+static func load_settings() -> Dictionary:
+	if not FileAccess.file_exists(PATH):
+		return Settings.DEFAULTS.duplicate()
+	var r := Settings.parse(FileAccess.get_file_as_string(PATH))
+	for e: String in r.errors:
+		push_warning("settings: " + e)
+	return r.settings
+
+
+func _ready() -> void:
+	settings = load_settings()
+	add_theme_constant_override("separation", 10)
+	var q := OptionButton.new()
+	for name: String in Quality.ORDER:
+		q.add_item(name.capitalize())
+	q.selected = Quality.ORDER.find(settings.quality)
+	q.item_selected.connect(func(i: int) -> void: _store("quality", Quality.ORDER[i]))
+	add_child(_row("Graphics", q))
+	var s := HSlider.new()
+	s.min_value = Settings.SENSITIVITY_RANGE.x
+	s.max_value = Settings.SENSITIVITY_RANGE.y
+	s.step = 0.05
+	s.value = settings.sensitivity
+	s.custom_minimum_size.x = 220
+	s.value_changed.connect(func(v: float) -> void: _store("sensitivity", v))
+	add_child(_row("Mouse sensitivity", s))
+
+
+func _store(key: String, value: Variant) -> void:
+	settings[key] = value
+	if not Capture.active():
+		var f := FileAccess.open(PATH, FileAccess.WRITE)
+		if f == null:
+			push_error("Could not save settings to %s: %s" % [PATH, error_string(FileAccess.get_open_error())])
+		else:
+			f.store_string(Settings.format(settings))
+	changed.emit(settings)
+
+
+func _row(label: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size.x = 170
+	row.add_child(l)
+	row.add_child(control)
+	return row
