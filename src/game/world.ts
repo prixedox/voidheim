@@ -19,7 +19,7 @@ import type { AirState } from './atmosphere';
 import { windUniforms } from './wind';
 import { isHeld, type HeldArea } from '../sim/reclaim';
 import { CHUNK_CELLS, CHUNKS, deltaAt, EDIT_STEP, EDIT_SUB, editedChunks, isEdited, NO_EDITS, vertexKey, type TerrainEdits } from '../sim/terraform';
-import { BOSS_INK, P } from './palette';
+import { BOSS_INK, P, SIGNALS, type Signals } from './palette';
 import { Heavens } from './sky';
 import { inStation } from './orbit';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -1178,7 +1178,16 @@ const MAX_HELD = 16;
 const heldUniforms = {
   areas: { value: Array.from({ length: MAX_HELD }, () => new THREE.Vector4()) },
   count: { value: 0 },
+  /** How held ground recolours the terrain (palette.ts signals). */
+  tint: { value: new THREE.Vector3(...SIGNALS.standard.heldTint) },
+  lift: { value: new THREE.Vector3(...SIGNALS.standard.heldLift) },
 };
+
+/** Recolour held ground for the current palette. */
+export function setHeldColours(s: Signals): void {
+  heldUniforms.tint.value.set(...s.heldTint);
+  heldUniforms.lift.value.set(...s.heldLift);
+}
 
 function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THREE.MeshStandardMaterial {
   const t = assets().terrain;
@@ -1195,6 +1204,8 @@ function terrainMaterial(patchMask: THREE.DataTexture, cutPatches: boolean): THR
     shader.uniforms.layerArm = { value: t.arm };
     shader.uniforms.patchMask = { value: patchMask };
     shader.uniforms.heldAreas = heldUniforms.areas;
+    shader.uniforms.heldTint = heldUniforms.tint;
+    shader.uniforms.heldLift = heldUniforms.lift;
     shader.uniforms.windTime = windUniforms.windTime;
     shader.uniforms.heldCount = heldUniforms.count;
     shader.vertexShader = shader.vertexShader
@@ -1211,6 +1222,8 @@ uniform sampler2DArray layerNormal;
 uniform sampler2DArray layerArm;
 uniform sampler2D patchMask;
 uniform vec4 heldAreas[ ${MAX_HELD} ];
+uniform vec3 heldTint;
+uniform vec3 heldLift;
 uniform float windTime;
 uniform int heldCount;
 varying vec4 vBiome;
@@ -1264,7 +1277,7 @@ for ( int i = 0; i < ${MAX_HELD}; i++ ) {
   if ( i >= heldCount ) break;
   tHeld = max( tHeld, smoothstep( heldAreas[i].z, heldAreas[i].z - 6.0, distance( vTerrainXZ, heldAreas[i].xy ) ) );
 }
-tAlbedo.rgb = mix( tAlbedo.rgb, tAlbedo.rgb * vec3( 0.72, 1.1, 0.86 ) + vec3( 0.0, 0.035, 0.02 ), tHeld * ( 1.0 - vPaved ) * 0.65 );
+tAlbedo.rgb = mix( tAlbedo.rgb, tAlbedo.rgb * heldTint + heldLift, tHeld * ( 1.0 - vPaved ) * 0.65 );
 diffuseColor *= tAlbedo;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( tArm.g, 0.08, vAcid );')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')

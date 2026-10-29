@@ -40,3 +40,44 @@ export const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0'
 
 /** 0..255 channels for canvas pixel work. */
 export const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+
+/** The colours that carry meaning: bars, telegraphs, held ground. Everything else keeps its ink. */
+export interface Signals {
+  health: number;
+  stamina: number;
+  oxygen: number;
+  /** Attack telegraphs (which also carry a shape: teeth pointing in). */
+  danger: number;
+  accent: number;
+  accent2: number;
+  /** Held ground: the terrain's colour multiplier and lift, the ground cover, and the map overlay. */
+  heldTint: [number, number, number];
+  heldLift: [number, number, number];
+  heldCover: [number, number, number];
+  heldMap: string;
+}
+
+// Alternatives draw on the Okabe-Ito set, chosen to stay apart for each kind of colour blindness.
+export const SIGNALS: Record<'standard' | 'red_green' | 'blue_yellow', Signals> = {
+  standard: {
+    health: P.alarm, stamina: P.sun, oxygen: P.mint, danger: P.alarm, accent: P.signal, accent2: P.mint,
+    heldTint: [0.72, 1.1, 0.86], heldLift: [0, 0.035, 0.02], heldCover: [0.04, 0.16, 0.06], heldMap: 'rgba(80, 220, 120, 0.35)',
+  },
+  // Red and green look alike: health goes vermilion, oxygen sky blue, held ground turns blue rather than green.
+  red_green: {
+    health: 0xd55e00, stamina: 0xf0e442, oxygen: 0x56b4e9, danger: 0xd55e00, accent: 0xe69f00, accent2: 0x56b4e9,
+    heldTint: [0.78, 0.95, 1.2], heldLift: [0, 0.01, 0.045], heldCover: [0.035, 0.09, 0.13], heldMap: 'rgba(86, 180, 233, 0.4)',
+  },
+  // Blue and yellow look alike: stamina goes pink, oxygen bluish green, telegraphs vermilion.
+  blue_yellow: {
+    health: 0xd55e00, stamina: 0xcc79a7, oxygen: 0x009e73, danger: 0xe8384f, accent: 0xe8384f, accent2: 0x009e73,
+    heldTint: [0.72, 1.1, 0.86], heldLift: [0, 0.035, 0.02], heldCover: [0.04, 0.16, 0.06], heldMap: 'rgba(80, 220, 120, 0.35)',
+  },
+};
+
+/** The palette in use; read when something meaningful is coloured. Set from the settings. */
+export let signals: Signals = SIGNALS.standard;
+
+export function setSignals(name: keyof typeof SIGNALS): void {
+  signals = SIGNALS[name];
+}

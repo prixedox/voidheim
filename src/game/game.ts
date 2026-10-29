@@ -8,10 +8,10 @@ import { QUALITY } from './quality';
 import { ResolutionGovernor } from './resolution';
 import { AtmospherePass } from './atmosphere';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { BOSS_INK, css, P } from './palette';
-import { World, DAY_LENGTH, type ResourceNode } from './world';
+import { BOSS_INK, css, P, setSignals, signals } from './palette';
+import { setHeldColours, World, DAY_LENGTH, type ResourceNode } from './world';
 import { Enemies, type Enemy, type EnemyEvent } from './enemies';
-import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeWarningRing, PIECE_PART } from './models';
+import { ARMOR_TINT, disposeAll, disposeGeometry, makeCache, makeGearMesh, makeMarkerRing, PIECE_PART } from './models';
 import { makePilot, type PilotParts } from './pilot';
 import { Base, type BuiltPiece } from './base';
 import { Sfx, type SfxName } from './audio';
@@ -239,7 +239,7 @@ export class Game {
   private readonly tonicReady = new Map<Item, number>();
   private readonly turretCooldown = new Map<BuiltPiece, number>();
   private readonly headLamp = new THREE.PointLight(P.cream, 0, 26, 1.2);
-  private readonly brushRing = makeWarningRing(1.8, P.mint);
+  private readonly brushRing = makeMarkerRing(1.8, P.mint);
   sledSpeed = 0;
   /** Seconds spent in a pressurised habitat since Morale last lifted. */
   private moraleTimer = 0;
@@ -472,6 +472,15 @@ export class Game {
     this.sfx.setVolume(s.volume);
     this.sfx.setMusicVolume(s.music);
     document.documentElement.style.setProperty('--ui-scale', String(s.uiScale));
+    setSignals(s.palette);
+    const root = document.documentElement.style;
+    root.setProperty('--hp', css(signals.health));
+    root.setProperty('--st', css(signals.stamina));
+    root.setProperty('--o2', css(signals.oxygen));
+    root.setProperty('--accent', css(signals.accent));
+    root.setProperty('--accent2', css(signals.accent2));
+    setHeldColours(signals);
+    this.grass.regrow();
     const q = QUALITY[s.quality];
     const max = Math.min(devicePixelRatio, q.maxPixelRatio);
     this.governor = q.targetFps === null ? null : new ResolutionGovernor(Math.min(max, q.minPixelRatio), max, q.targetFps);

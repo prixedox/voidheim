@@ -187,6 +187,8 @@ describe('settings', () => {
     expect(parseSettings('{"sensitivity": 50, "fov": 10}').settings).toEqual({ ...DEFAULT_SETTINGS, sensitivity: 3, fov: 50 });
     expect(parseSettings('{"invertY": true}').settings).toEqual({ ...DEFAULT_SETTINGS, invertY: true });
     expect(parseSettings('{"showFps": true}').settings).toEqual({ ...DEFAULT_SETTINGS, showFps: true });
+    expect(parseSettings('{"palette": "red_green"}').settings.palette).toBe('red_green');
+    expect(parseSettings('{"palette": "purple"}').settings.palette).toBe('standard');
     expect(parseSettings('{"quality": "high"}').settings).toEqual({ ...DEFAULT_SETTINGS, quality: 'high' });
     expect(parseSettings('{"quality": "ultra"}').settings.quality).toBe('medium');
     expect(parseSettings('{"effects": false}').settings.quality).toBe('low');
