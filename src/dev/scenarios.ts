@@ -108,6 +108,8 @@ export const SCENARIOS = {
         piece('floor', x, z), piece('floor', x, z + 2),
         piece('wall', x, z - 1), piece('wall', x, z + 3), piece('wall', x - 1, z, 1), piece('wall', x - 1, z + 2, 1), piece('wall', x + 1, z, 1),
         piece('airlock', x + 1, z + 2, 1), piece('roof', x, z), piece('roof', x, z + 2, 2),
+        // Gables close both roof ends: rising toward the ridge (rot 3 toward +z, rot 1 toward -z).
+        piece('gable', x - 1, z, 3), piece('gable', x - 1, z + 2, 1), piece('gable', x + 1, z, 3), piece('gable', x + 1, z + 2, 1),
       );
     }
     return { ...s, time: DAY_LENGTH * 1.5, player: { x: 10, y: null, z: -3 }, pieces };

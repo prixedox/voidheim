@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CATEGORY_ORDER, comfortLevel, computeSupport, isRoof, MIN_SUPPORT, onEdge, PIECE_DEFS, PIECE_KINDS, pieceFootprint, ROOF_STEEP_RISE,
-  samePlacement, slopeHeightAt, snapPiece, WALL_HEIGHT, type PieceKind, type SupportNode,
-} from './build';
+import { CATEGORY_ORDER, comfortLevel, computeSupport, isRoof, MIN_SUPPORT, onEdge, PIECE_DEFS, PIECE_KINDS, pieceFootprint, ROOF_STEEP_RISE, samePlacement, slopeHeightAt, snapPiece, WALL_HEIGHT, type PieceKind, type SupportNode, pieceHeight, ROOF_RISE } from './build';
 import { fireTurret, loadTurret, turretAmmo, TURRET_MAX_AMMO } from './stations';
 
 /** A row of floors hanging off one grounded wall, all of `floor` kind; returns each floor's support. */
@@ -66,5 +63,15 @@ describe('turret', () => {
     expect(shots).toBe(TURRET_MAX_AMMO);
     expect(turretAmmo(s)).toBe(0);
     expect(() => loadTurret(s, 'regolith', 1)).toThrow(/don't take/);
+  });
+});
+
+describe('gables', () => {
+  it('stand on wall edges and rise as high as a shallow roof', () => {
+    for (const k of ['gable', 'timber_gable', 'ironite_gable'] as const) {
+      expect(onEdge(k)).toBe(true);
+      expect(pieceHeight(k)).toBe(ROOF_RISE);
+      expect(pieceFootprint({ kind: k, x: 1, z: 0, rot: 1 }).solid).toBe(true);
+    }
   });
 });

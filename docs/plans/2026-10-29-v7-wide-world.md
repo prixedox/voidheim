@@ -57,3 +57,5 @@ Every step keeps saves and keeps Low at 60 fps on the UHD 620 (measured with `sc
 - **7.0.0-h.** Wide worlds build in about 3 s (from 5 to 6): sites keep their colliders and spots from the
   start but build their looks the first time you come within view distance, and resource nodes find their
   ground height (and rocks their tint) only once drawn or touched.
+- **7.0.0-i/j.** Roof panels overhang as eaves with a fascia board. New gable panels (composite, plank,
+  ironite; unlocked with the roofs) stand on a wall and close a roof's end, rising the way they face.

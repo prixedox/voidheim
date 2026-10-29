@@ -125,7 +125,7 @@ export const TECH = {
   life_support_3: n('Life Support Mk 3', 'suit', 3, C[3], ['life_support_2'], ['o2tank_3']),
   crystal_plating: n('Crystal Plating', 'suit', 4, C[4], ['argentite_plating', 'crystal_forge'], ['crystal_helm', 'crystal_plate', 'crystal_greaves', 'shard_cape']),
   // Habitat
-  shelter: n('Shelter', 'habitat', 0, 0, [], [], ['floor', 'wall', 'half_wall', 'window_wall', 'door', 'ramp', 'roof', 'roof_steep', 'beam', 'chest', 'bed', 'grow_plot']),
+  shelter: n('Shelter', 'habitat', 0, 0, [], [], ['floor', 'wall', 'half_wall', 'window_wall', 'door', 'ramp', 'roof', 'roof_steep', 'gable', 'beam', 'chest', 'bed', 'grow_plot']),
   life_support_systems: n('Life Support Systems', 'habitat', 0, 0, [], [], ['generator', 'solar_panel', 'battery', 'pylon', 'airlock', 'lamp']),
   biomass_burner: n('Biomass Burner', 'habitat', 0, C[0], ['life_support_systems'], [], ['biomass_burner']),
   reclamation: n('Reclamation', 'habitat', 0, C[0], ['life_support_systems'], [], ['reclaimer']),
@@ -133,12 +133,12 @@ export const TECH = {
   comforts: n('Comforts', 'habitat', 0, C[0], ['shelter'], [], ['table', 'chair', 'rug', 'shelf', 'banner', 'heater']),
   defences: n('Defences', 'habitat', 0, C[0], ['shelter'], [], ['spike_wall', 'timber_stakes']),
   timber_construction: n('Timber Construction', 'habitat', 1, C[1], ['shelter'], [], [
-    'pillar', 'timber_floor', 'timber_wall', 'timber_half_wall', 'timber_window', 'timber_door', 'timber_stairs', 'timber_roof', 'timber_roof_steep', 'timber_beam',
+    'pillar', 'timber_floor', 'timber_wall', 'timber_half_wall', 'timber_window', 'timber_door', 'timber_stairs', 'timber_roof', 'timber_roof_steep', 'timber_gable', 'timber_beam',
   ]),
   displays: n('Displays', 'habitat', 1, C[1], ['comforts'], [], ['trophy_stand', 'armor_stand', 'banner_forest', 'banner_frost']),
   teleport_pads: n('Teleport Pads', 'habitat', 1, C[1], ['biomass_burner'], [], ['portal']),
   ironite_construction: n('Ironite Construction', 'habitat', 2, C[2], ['timber_construction', 'ironite_tools'], [], [
-    'ironite_floor', 'ironite_wall', 'ironite_half_wall', 'ironite_gate', 'ironite_beam', 'ironite_pole', 'ironite_roof',
+    'ironite_floor', 'ironite_wall', 'ironite_half_wall', 'ironite_gate', 'ironite_beam', 'ironite_pole', 'ironite_roof', 'ironite_gable',
   ]),
   bolt_turret: n('Bolt Turret', 'habitat', 2, C[2], ['defences', 'polearms_bows'], [], ['turret']),
   hover_sled: n('Rover', 'habitat', 1, C[1], ['alloys'], [], ['sled']),
