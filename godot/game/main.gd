@@ -11,6 +11,8 @@ var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
 var player := Player.new()
+var pod := Pod.new()
+var hud := Hud.new()
 
 
 func _ready() -> void:
@@ -22,17 +24,26 @@ func _ready() -> void:
 	add_child(terrain)
 	add_child(sky)
 	add_child(player)
+	add_child(hud)
+	add_child(pod)
+	pod.position = Vector3(6, terrain_gen.height(6, -4), -4)
 	# The player waits, still, until the ground under the landing site has collision.
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	var at := save.player_position
 	player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.1, at.z)
 	player.view_yaw = save.view_yaw
 	sky.time = save.time
+	player.vitals.health = save.health
+	player.vitals.stamina = save.stamina
+	player.vitals.oxygen = save.oxygen
+	player.inventory = save.inventory
 	Capture.shot_requested.connect(_pose_for_shot)
 
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
+	player.breathable = pod.breathable_at(player.global_position)
+	hud.show_vitals(player.vitals)
 	if player.process_mode == Node.PROCESS_MODE_DISABLED and terrain.has_collision_at(player.global_position.x, player.global_position.z):
 		player.process_mode = Node.PROCESS_MODE_INHERIT
 	_since_save += delta
@@ -53,6 +64,10 @@ func write_save() -> void:
 	save.player_position = player.position
 	save.view_yaw = player.view_yaw
 	save.time = sky.time
+	save.health = player.vitals.health
+	save.stamina = player.vitals.stamina
+	save.oxygen = player.vitals.oxygen
+	save.inventory = player.inventory
 	# Write beside the save and swap, so a crash mid-write never leaves half a file.
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)

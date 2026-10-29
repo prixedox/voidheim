@@ -1,0 +1,64 @@
+## On-screen readouts: health, stamina and oxygen bars, and a line for messages that fades.
+class_name Hud
+extends CanvasLayer
+
+const MESSAGE_SECONDS := 4.0
+
+var _bars := {}
+var _message := Label.new()
+var _message_left := 0.0
+
+
+func _ready() -> void:
+	var box := VBoxContainer.new()
+	box.position = Vector2(24, 0)
+	box.anchor_top = 1.0
+	box.anchor_bottom = 1.0
+	box.offset_top = -110
+	box.add_theme_constant_override("separation", 6)
+	add_child(box)
+	for spec: Array in [["health", Color(0.85, 0.25, 0.25)], ["stamina", Color(0.95, 0.75, 0.25)], ["oxygen", Color(0.35, 0.8, 1.0)]]:
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(260, 16)
+		bar.show_percentage = false
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = spec[1]
+		fill.set_corner_radius_all(3)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0, 0, 0, 0.45)
+		back.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", back)
+		box.add_child(bar)
+		_bars[spec[0]] = bar
+	_message.anchor_left = 0.5
+	_message.anchor_right = 0.5
+	_message.anchor_top = 0.72
+	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.add_theme_font_size_override("font_size", 22)
+	_message.add_theme_color_override("font_outline_color", Color.BLACK)
+	_message.add_theme_constant_override("outline_size", 6)
+	add_child(_message)
+
+
+func show_vitals(v: Vitals) -> void:
+	_set_bar("health", v.health, v.max_health)
+	_set_bar("stamina", v.stamina, v.max_stamina)
+	_set_bar("oxygen", v.oxygen, v.max_oxygen)
+
+
+func message(text: String) -> void:
+	_message.text = text
+	_message_left = MESSAGE_SECONDS
+
+
+func _process(delta: float) -> void:
+	_message_left -= delta
+	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
+
+
+func _set_bar(bar_name: String, value: float, max_value: float) -> void:
+	var bar: ProgressBar = _bars[bar_name]
+	bar.max_value = max_value
+	bar.value = value

@@ -10,6 +10,11 @@ var player_position := Vector3.ZERO
 var view_yaw := 0.0
 ## Seconds since the first dawn.
 var time := 0.0
+var health := 100.0
+var stamina := 100.0
+var oxygen := 100.0
+## {item id: count}
+var inventory := {}
 
 
 func to_json() -> String:
@@ -19,6 +24,8 @@ func to_json() -> String:
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
 		"time": time,
+		"vitals": [health, stamina, oxygen],
+		"inventory": inventory,
 	}, "\t")
 
 
@@ -53,4 +60,21 @@ static func parse(text: String) -> Dictionary:
 	s.time = float(d.time)
 	if s.time < 0.0:
 		return {"data": null, "error": "save time %s is negative" % [s.time]}
+	var v: Variant = d.get("vitals")
+	if typeof(v) != TYPE_ARRAY or (v as Array).size() != 3 or (v as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_FLOAT or float(x) < 0.0 or float(x) > 1000.0):
+		return {"data": null, "error": "save vitals must be three numbers from 0 to 1000, got %s" % [v]}
+	var va := v as Array
+	s.health = float(va[0])
+	s.stamina = float(va[1])
+	s.oxygen = float(va[2])
+	var inv: Variant = d.get("inventory")
+	if typeof(inv) != TYPE_DICTIONARY:
+		return {"data": null, "error": "save inventory must be an object, got %s" % [inv]}
+	for id: Variant in (inv as Dictionary):
+		var n: Variant = (inv as Dictionary)[id]
+		if typeof(id) != TYPE_STRING or not Items.exists(str(id)):
+			return {"data": null, "error": "save inventory holds an unknown item %s" % [id]}
+		if typeof(n) != TYPE_FLOAT or float(n) != floorf(float(n)) or float(n) < 1.0:
+			return {"data": null, "error": "save inventory count of %s must be a whole number above 0, got %s" % [id, n]}
+		s.inventory[str(id)] = int(n)
 	return {"data": s, "error": ""}

@@ -11,8 +11,14 @@ const GRAVITY := 18.0
 const TURN_RATE := 12.0
 const CAMERA_DISTANCE := 6.5
 const MOUSE_SENSITIVITY := 0.0025
+## Past this weight, stamina drains even at rest.
+const CARRY_LIMIT := 300.0
 
 var rig := PilotRig.new()
+var vitals := Vitals.new()
+var inventory := {}
+## Whether the air here can be breathed (set by the world each frame).
+var breathable := false
 var camera := Camera3D.new()
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
@@ -61,7 +67,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0
+	# Sprinting needs stamina; once spent, you walk until some comes back.
+	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
+	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT})
 	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
 	# Movement is relative to where the camera looks.
 	var move := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw) * speed
