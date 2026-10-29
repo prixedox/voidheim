@@ -22,6 +22,7 @@ import { MapView, type Marker } from '../ui/map';
 import { BIOME_NAMES, WORLD_HALF, WORLD_RADIUS, type Biome } from '../sim/terrain';
 import { add, count, itemName, merge, pay, type Item } from '../sim/items';
 import type { CoopSession } from './coop';
+import type { Stroke } from '../net/protocol';
 import { GEAR, isBroken, scaledBlock, scaledDamage, scaledHarvest, type Damage, type GearDef, type GearInstance, type Slot } from '../sim/gear';
 import {
   activeGear, carryWeight, gearStaminaRegen, maxCarry, removeGear, equippedIn, hasEffect, isEncumbered, O2_PER_TANK, speedModifier, toggleEquip, totalArmor, wear,
@@ -526,7 +527,8 @@ export class Game {
     if (this.deadFor === null) this.updateSurvival(dt, biome, breathable);
     this.suit.update(dt, this.activeStatuses.includes('pressurised'));
 
-    this.base.step(dt, this.world.sunlight, this.director.ion);
+    // A guest's stations run on the host; their states arrive with its updates.
+    if (this.coop?.role !== 'guest') this.base.step(dt, this.world.sunlight, this.director.ion);
     this.base.animate(this.time, dt, this.world.air.sunDir);
     this.updateHeld();
     if (this.coop?.role === 'guest') {
@@ -752,32 +754,44 @@ export class Game {
   }
 
   private terraform(g: GearInstance): void {
-    // shortcut: terrain edits aren't shared yet, so a guest's would split their world from the host's.
-    if (this.coop?.role === 'guest') return this.hud.message('In co-op, only the host can reshape the ground for now.');
     const mode = this.terraformMode;
     const costs = mode === 'raise' || mode === 'pave';
     if (costs && count(this.progress.inventory, 'regolith') < 1) return this.hud.message(`${mode === 'raise' ? 'Raising' : 'Paving'} needs regolith.`);
     const spent = spendStamina(this.vitals, GEAR.terraformer.stamina ?? 5);
     if (!spent) return this.hud.message('Too exhausted to dig.');
     const p = this.brushPoint();
-    const result = applyBrush(this.world.edits, {
-      mode, x: p.x, z: p.z,
-      target: this.world.height(this.pos.x, this.pos.z),
-      base: (x, z) => this.world.baseHeight(x, z),
-      blocked: (x, z) => this.world.inAcid(x, z) || Math.hypot(x, z) < POD_PAD_RADIUS,
-    });
+    const stroke: Stroke = { mode, x: p.x, z: p.z, target: this.world.height(this.pos.x, this.pos.z) };
     this.attackCd = ATTACK_COOLDOWN;
-    if (result.changed === 0) return this.hud.message(this.world.inAcid(p.x, p.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
     this.vitals = spent;
     this.swing = 0.3;
     this.avatar.animator.play('attack', 1.6);
     this.facing = this.camYaw + Math.PI;
-    this.world.setEdits(result.edits, result.chunks);
-    this.grass.invalidate(p.x, p.z, 3);
-    if (mode === 'dig') this.gain('regolith', 1);
-    if (costs) this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
     this.wearGear(g.uid, 1);
     this.play('harvest');
+    // A guest's stroke lands when the host relays it, in the host's order, so every copy of the ground agrees.
+    if (this.coop?.role === 'guest') return this.coop.requestStroke(stroke);
+    if (this.shapeGround(stroke)) this.strokePaid(mode);
+    else this.hud.message(this.world.inAcid(p.x, p.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
+  }
+
+  /** Apply one terraformer stroke to the ground; false (with a reason shown) if it changed nothing. */
+  shapeGround(stroke: Stroke): boolean {
+    const result = applyBrush(this.world.edits, {
+      ...stroke,
+      base: (x, z) => this.world.baseHeight(x, z),
+      blocked: (x, z) => this.world.inAcid(x, z) || Math.hypot(x, z) < POD_PAD_RADIUS,
+    });
+    if (this.coop?.role === 'host') this.coop.stroke(stroke);
+    if (result.changed === 0) return false;
+    this.world.setEdits(result.edits, result.chunks);
+    this.grass.invalidate(stroke.x, stroke.z, 3);
+    return true;
+  }
+
+  /** Your own stroke changed the ground: digging yields regolith, raising and paving spend it. */
+  strokePaid(mode: TerraformMode): void {
+    if (mode === 'dig') this.gain('regolith', 1);
+    if (mode === 'raise' || mode === 'pave') this.progress = { ...this.progress, inventory: pay(this.progress.inventory, { regolith: 1 }) };
   }
 
   private placeAvatar(): void {
@@ -809,11 +823,8 @@ export class Game {
     if (lights) lights.visible = this.world.isNight(this.time) || inPocket(this.pos.x);
     const r = Math.hypot(next.x, next.z);
     const k = r > WORLD_RADIUS - 2 ? (WORLD_RADIUS - 2) / r : 1;
-    sled.data = { ...sled.data, x: next.x * k, z: next.z * k };
-    const ground = Math.max(this.world.height(sled.data.x, sled.data.z), -1.2) + 0.35;
-    sled.obj.position.set(sled.data.x, ground, sled.data.z);
-    sled.obj.rotation.y = h;
-    this.pos.set(sled.data.x, ground + 0.7, sled.data.z);
+    this.base.moveRover(sled, next.x * k, next.z * k, h);
+    this.pos.set(sled.data.x, sled.obj.position.y + 0.7, sled.data.z);
     this.facing = h;
     this.velY = 0;
     this.grounded = true;
@@ -2240,6 +2251,11 @@ export class Game {
   }
 
   // ---------- persistence ----------
+
+  /** Where every player in this world stands: you, and co-op guests if you host. */
+  playerSpots(): { x: number; z: number }[] {
+    return [this.pos, ...(this.coop?.role === 'host' ? this.coop.targets().map((t) => t.pos) : [])];
+  }
 
   /** The world and character as they are now, in save form. */
   saveData(): SaveData {

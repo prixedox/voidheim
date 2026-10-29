@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { acceptJoin, type Link } from '../net/link';
 import {
   BadMessage, MAX_PLAYERS, parseGuestMessage, parseHostMessage, PROTOCOL_VERSION,
-  type CreatureView, type GuestMessage, type HostMessage, type PlayerPose, type RemotePlayer,
+  stateHash, type CreatureView, type GuestMessage, type HostMessage, type PieceStatus, type PlayerPose, type RemotePlayer, type Stroke,
 } from '../net/protocol';
 import { PIECES, type PlacedPiece } from '../sim/build';
 import { ITEMS, type Item } from '../sim/items';
@@ -19,6 +19,8 @@ import type { WeatherKind } from './weather';
 
 /** Snapshots per second. */
 const SNAP_RATE = 15;
+/** Station states and power go out this often, only what changed (seconds). */
+const STATES_EVERY = 0.5;
 /** How far from where a guest stands they may build, dismantle or harvest (metres). */
 const REACH = 24;
 /** How far a guest's hits and shots may land from them (metres). */
@@ -51,6 +53,9 @@ export class HostSession {
   private readonly lastSeen = new Map<string, PlayerPose>();
   private readonly remotes: RemotePlayers;
   private snapTimer = 0;
+  private statesTimer = 0;
+  /** What each piece's state and power looked like when last sent. */
+  private sentStates = new Map<BuiltPiece, number>();
   private died: number[] = [];
   /** Set while handling a guest's request, so the change is reported to them as theirs. */
   private requester: Guest | null = null;
@@ -135,6 +140,7 @@ export class HostSession {
     };
     this.guests.set(id, guest);
     this.send(link, { t: 'welcome', id, world: JSON.stringify(g.saveData()), at: { x: at.x, y: at.y, z: at.z } });
+    this.send(link, { t: 'states', pieces: g.base.pieces.filter(hasStatus).map(statusOf) });
     g.hud.message(`${msg.name} joined (${this.guests.size + 1} of ${MAX_PLAYERS}).`);
     return guest;
   }
@@ -184,6 +190,45 @@ export class HostSession {
         g.world.depleteAt(msg.node, g.time + node.def.respawn);
         return;
       }
+      case 'door': {
+        const p = g.base.pieces.find((b) => samePiece(b.data, msg.piece) && Math.abs(b.obj.position.y - msg.y) < 0.3);
+        if (!p || p.open === msg.open || !near(p.data.x, p.data.z, REACH)) return;
+        this.requester = guest;
+        g.base.toggleDoor(p);
+        this.requester = null;
+        return;
+      }
+      case 'brush': {
+        if (!near(msg.x, msg.z, REACH)) return;
+        this.requester = guest;
+        g.shapeGround(msg);
+        this.requester = null;
+        return;
+      }
+      case 'chest': {
+        const site = g.world.dungeons.find((d) => d.poi.id === msg.site);
+        if (!site || !site.layout.rooms[msg.room]?.chest || g.world.siteAt(guest.pos.x, guest.pos.z) !== site) return;
+        this.requester = guest;
+        g.dungeons.chestOpened(msg.site, msg.room);
+        this.chestOpened(msg.site, msg.room);
+        this.requester = null;
+        return;
+      }
+      case 'drive': {
+        const p = g.base.rovers()[msg.rover];
+        // Rovers move fast, so the reach is from where it was, not where the driver last said they stood.
+        if (!p || p === g.riding || Math.hypot(msg.x - p.data.x, msg.z - p.data.z) > 8) return;
+        g.base.moveRover(p, msg.x, msg.z, msg.heading);
+        return;
+      }
+      case 'state': {
+        const p = g.base.pieces.find((b) => samePiece(b.data, msg.piece) && Math.abs(b.obj.position.y - msg.y) < 0.3);
+        if (!p || !near(p.data.x, p.data.z, REACH)) return;
+        // Made against the state as it is: take it. Otherwise someone got there first; resend what's real.
+        if (stateHash(p.state) === msg.base) p.state = msg.state ?? undefined;
+        this.sentStates.delete(p);
+        return;
+      }
       case 'hit': {
         const e = g.enemies.byId(msg.enemy);
         if (!e || e.tamed || !near(e.x, e.z, HIT_REACH)) return;
@@ -196,12 +241,37 @@ export class HostSession {
     }
   }
 
-  private pieceChanged(change: 'added' | 'removed', p: BuiltPiece): void {
+  private pieceChanged(change: 'added' | 'removed' | 'door', p: BuiltPiece): void {
     const y = p.obj.position.y;
     for (const guest of this.guests.values()) {
       const yours = guest === this.requester;
-      this.send(guest.link, change === 'added' ? { t: 'built', piece: p.data, y, hp: p.hp, yours } : { t: 'removed', piece: p.data, y, yours });
+      if (change === 'door') this.send(guest.link, { t: 'door', piece: p.data, y, open: p.open });
+      else this.send(guest.link, change === 'added' ? { t: 'built', piece: p.data, y, hp: p.hp, yours } : { t: 'removed', piece: p.data, y, yours });
     }
+  }
+
+  /** A dungeon chest was opened: everyone else's copy empties too. */
+  chestOpened(site: number, room: number): void {
+    for (const guest of this.guests.values()) if (guest !== this.requester) this.send(guest.link, { t: 'chest', site, room });
+  }
+
+  /** A terraformer stroke was applied here: every guest applies it too, in this order. */
+  stroke(s: Stroke): void {
+    for (const guest of this.guests.values()) this.send(guest.link, { t: 'brush', ...s, yours: guest === this.requester });
+  }
+
+  private sendStates(): void {
+    const changed: PieceStatus[] = [];
+    const next = new Map<BuiltPiece, number>();
+    for (const p of this.g.base.pieces) {
+      if (!hasStatus(p)) continue;
+      const s = statusOf(p);
+      const h = stateHash(s.state) ^ (s.powered ? 1 : 0);
+      next.set(p, h);
+      if (this.sentStates.get(p) !== h) changed.push(s);
+    }
+    this.sentStates = next;
+    if (changed.length) this.broadcast({ t: 'states', pieces: changed });
   }
 
   /** The guests, for creatures to hunt. */
@@ -214,6 +284,11 @@ export class HostSession {
     const everyone: RemotePlayer[] = [{ id: 0, name: 'Host', ...poseOf(g) }, ...[...this.guests.values()].map((x) => ({ id: x.id, name: x.name, ...x.pose }))];
     this.remotes.set(everyone.filter((p) => p.id !== 0));
     this.remotes.update(dt);
+    this.statesTimer -= dt;
+    if (this.statesTimer <= 0) {
+      this.statesTimer = STATES_EVERY;
+      this.sendStates();
+    }
     this.snapTimer -= dt;
     if (this.snapTimer > 0) return;
     this.snapTimer = 1 / SNAP_RATE;
@@ -225,7 +300,8 @@ export class HostSession {
         .map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.obj.position.y, z: e.z, rot: e.obj.rotation.y, hp: e.hp, maxHp: e.maxHp, moving: e.moved > 0.3 }));
       this.send(guest.link, {
         t: 'snap', time: g.time, weather: g.weather.kind,
-        players: everyone.filter((p) => p.id !== guest.id), creatures, died,
+        players: everyone.filter((p) => p.id !== guest.id), creatures, died, apexes: g.bossesDefeated,
+        rovers: g.base.rovers().map((p) => ({ x: p.data.x, z: p.data.z, heading: p.obj.rotation.y })),
       });
     }
   }
@@ -251,6 +327,8 @@ export class GuestSession {
   readonly role = 'guest';
   private readonly remotes: RemotePlayers;
   private poseTimer = 0;
+  /** Each station's state as the host last told it, by fingerprint: a difference is this player's edit. */
+  private readonly synced = new Map<BuiltPiece, number>();
   /** A refusal or lost connection, to show once the game notices. */
   ended: string | null = null;
 
@@ -284,6 +362,25 @@ export class GuestSession {
         g.weather.follow(msg.weather as WeatherKind);
         this.remotes.set(msg.players);
         g.enemies.mirror(msg.creatures, msg.died);
+        g.base.rovers().forEach((p, i) => {
+          const r = msg.rovers[i];
+          if (r && p !== g.riding) g.base.moveRover(p, r.x, r.z, r.heading);
+        });
+        if (msg.apexes.length !== g.bossesDefeated.length) {
+          g.bossesDefeated = msg.apexes;
+          g.updateBeacons();
+        }
+        return;
+      }
+      case 'door': {
+        const p = g.base.pieces.find((b) => samePiece(b.data, msg.piece) && Math.abs(b.obj.position.y - msg.y) < 0.3);
+        if (p && p.open !== msg.open) g.base.toggleDoor(p);
+        return;
+      }
+      case 'brush': {
+        const changed = g.shapeGround(msg);
+        if (msg.yours && changed) g.strokePaid(msg.mode);
+        if (msg.yours && !changed) g.hud.message(g.world.inAcid(msg.x, msg.z) ? 'Acid eats anything you shape here.' : 'Nothing to shape here.');
         return;
       }
       case 'built': {
@@ -303,6 +400,19 @@ export class GuestSession {
       }
       case 'node':
         g.world.depleteAt(msg.node, msg.respawnAt ?? g.time);
+        return;
+      case 'chest':
+        g.dungeons.chestOpened(msg.site, msg.room);
+        return;
+      case 'states':
+        for (const s of msg.pieces) {
+          const p = g.base.pieces.find((b) => samePiece(b.data, s.piece) && Math.abs(b.obj.position.y - s.y) < 0.3);
+          if (!p) continue;
+          p.state = s.state ?? undefined;
+          p.powered = s.powered;
+          this.synced.set(p, stateHash(p.state));
+          g.base.refreshVisuals(p);
+        }
         return;
       case 'kill': {
         const drops = msg.drops.map(([item, n]): [Item, number] => {
@@ -337,6 +447,18 @@ export class GuestSession {
     this.send({ t: 'dismantle', piece: p.data, y: p.obj.position.y });
   }
 
+  chestOpened(site: number, room: number): void {
+    this.send({ t: 'chest', site, room });
+  }
+
+  requestDoor(p: BuiltPiece, open: boolean): void {
+    this.send({ t: 'door', piece: p.data, y: p.obj.position.y, open });
+  }
+
+  requestStroke(s: Stroke): void {
+    this.send({ t: 'brush', ...s });
+  }
+
   tookNode(index: number): void {
     this.send({ t: 'deplete', node: index });
   }
@@ -348,10 +470,19 @@ export class GuestSession {
   update(dt: number): void {
     this.remotes.update(dt);
     this.g.enemies.stepMirrors(dt, this.g.time);
+    // A station open here whose state no longer matches the host's was just changed by this player.
+    const p = this.g.openStation;
+    const base = p ? this.synced.get(p) : undefined;
+    if (p && base !== undefined && stateHash(p.state) !== base) {
+      this.send({ t: 'state', piece: p.data, y: p.obj.position.y, base, state: p.state ?? null });
+      this.synced.set(p, stateHash(p.state));
+    }
     this.poseTimer -= dt;
     if (this.poseTimer > 0 || this.link === null) return;
     this.poseTimer = 1 / SNAP_RATE;
     this.send({ t: 'pose', ...poseOf(this.g) });
+    const riding = this.g.riding;
+    if (riding) this.send({ t: 'drive', rover: this.g.base.rovers().indexOf(riding), x: riding.data.x, z: riding.data.z, heading: riding.obj.rotation.y });
   }
 
   close(): void {
@@ -361,6 +492,15 @@ export class GuestSession {
 }
 
 export type CoopSession = HostSession | GuestSession;
+
+/** Pieces whose contents or power others need to see. */
+function hasStatus(p: BuiltPiece): boolean {
+  return p.state !== undefined || PIECES[p.data.kind].power !== undefined;
+}
+
+function statusOf(p: BuiltPiece): PieceStatus {
+  return { piece: p.data, y: p.obj.position.y, state: p.state ?? null, powered: p.powered };
+}
 
 /** Guest side, after the codes are traded: say hello and wait for the host's welcome (or refusal). */
 export function hello(link: Link, name: string): Promise<{ id: number; world: string; at: { x: number; y: number; z: number } }> {
