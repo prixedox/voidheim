@@ -10,8 +10,12 @@
 
     <div id="hud" hidden>
       <div id="fps" hidden></div>
-      <div id="status"></div>
-      <div id="objective"></div>
+      <!-- Status, objective and ORRA's log stack in one column, so a long line pushes the rest down. -->
+      <div id="topleft">
+        <div id="status"></div>
+        <div id="objective"></div>
+        <div id="hint" hidden><b>ORRA</b> <small id="hint-stamp"></small><span id="hint-text"></span></div>
+      </div>
       <div id="boss" hidden>
         <div class="boss-name" id="boss-name"></div>
         <div class="bar"><div id="boss-fill"></div></div>
@@ -27,7 +31,6 @@
       <div id="foods"></div>
       <div id="statuses"></div>
       <div id="weight"></div>
-      <div id="hint" hidden><b>ORRA</b> <small id="hint-stamp"></small><span id="hint-text"></span></div>
       <div id="vitals">
         <div class="bar hp"><div id="hp-fill"></div><span>Health</span></div>
         <div class="bar st"><div id="st-fill"></div><span>Stamina</span></div>
