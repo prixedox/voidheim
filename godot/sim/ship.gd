@@ -30,6 +30,10 @@ const BLOCKS := {
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
 const WHEEL_REACH := 2.8
+## A landing gear locks when it's this close above something (metres from its block's centre), and the
+## ship has nearly stopped (m/s).
+const GEAR_REACH := 2.0
+const GEAR_LOCK_SPEED := 1.0
 const WHEEL_DRIVE := 6000.0
 const WHEEL_STEER := 9000.0
 
