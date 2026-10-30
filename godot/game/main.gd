@@ -2335,6 +2335,13 @@ func _pose_for_shot(shot: String) -> void:
 				_add_station("fabricator", player.global_position + ahead * 4.0 - side * 1.6, player.view_yaw + PI)
 				_add_station("smelter", player.global_position + ahead * 4.5 + side * 2.0, player.view_yaw + PI)
 			player.view_pitch = -0.2
+		"ghost":
+			# Placing a wall: its hologram where you aim.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			build_mode = true
+			player.building = true
+			_build_kind = "floor"
+			player.view_pitch = -0.45
 		"pilot":
 			# The pilot turned to face the camera, close.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
