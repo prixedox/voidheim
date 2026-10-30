@@ -80,6 +80,8 @@ func _build(size: float) -> void:
 	eye.emission_enabled = true
 	eye.emission = eye.albedo_color
 	eye.emission_energy_multiplier = 2.5
+	if def.get("boss", false):
+		_aura(size, EYES.get(kind, Color(1.0, 0.3, 0.2)))
 	if kind == "grazer":
 		_build_grazer(size, shell, under, eye)
 		return
@@ -136,6 +138,44 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material) 
 			_segment(hip, Vector3.ZERO, knee, 0.07 * size, hide)
 			_legs.append(hip)
 			_knees.append(_knee(hip, knee, foot, 0.05 * size, under))
+
+
+## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
+func _aura(size: float, color: Color) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 2.0
+	light.omni_range = 5.0 * size
+	light.position = Vector3(0, 0.6 * size, 0)
+	add_child(light)
+	var motes := CPUParticles3D.new()
+	motes.amount = 40
+	motes.lifetime = 2.5
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	motes.emission_sphere_radius = 0.6 * size
+	motes.position = Vector3(0, 0.7 * size, 0)
+	motes.direction = Vector3.UP
+	motes.spread = 30.0
+	motes.initial_velocity_min = 0.4
+	motes.initial_velocity_max = 1.2
+	motes.gravity = Vector3(0, 0.3, 0)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(color, 0.9))
+	fade.set_color(1, Color(color, 0.0))
+	motes.color_ramp = fade
+	var dot := SphereMesh.new()
+	dot.radius = 0.04 * size
+	dot.height = 0.08 * size
+	dot.radial_segments = 6
+	dot.rings = 3
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.vertex_color_use_as_albedo = true
+	dot.material = m
+	motes.mesh = dot
+	add_child(motes)
 
 
 ## A knee joint at `knee` on `hip`, with the lower leg down to `foot` hanging from it.
