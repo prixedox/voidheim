@@ -82,30 +82,17 @@ func _build(size: float) -> void:
 	eye.emission_energy_multiplier = 2.5
 	if def.get("boss", false):
 		_aura(size, EYES.get(kind, Color(1.0, 0.3, 0.2)))
+	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
+	var limbs := {"Shell": Surface.material(_pattern(), tone, 0.4, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
 	if kind == "grazer":
-		_build_grazer(size, shell, under, eye)
+		_build_grazer(size, shell, under, eye, limbs)
 		return
 	var long := 1.5 if kind.ends_with("stalker") or def.get("boss", false) else 1.0
 	var y := 0.55 * size
-	# Thorax, a banded abdomen trailing behind, and the head in front.
-	_part(_ellipsoid(0.36 * size, 0.24 * size, 0.34 * size * long), shell, Vector3(0, y, 0.05 * size))
-	for b in 3:
-		var k := 1.0 - b * 0.18
-		_part(_ellipsoid(0.38 * size * k, 0.26 * size * k, 0.22 * size * long), shell if b % 2 == 0 else under, Vector3(0, y + 0.02 * size, (-0.3 - b * 0.28) * size * long))
-	_part(_ellipsoid(0.24 * size, 0.2 * size, 0.24 * size), _flash, Vector3(0, y + 0.06 * size, 0.42 * size * long))
-	for side: float in [-1.0, 1.0]:
-		_part(_ellipsoid(0.05 * size, 0.06 * size, 0.04 * size), eye, Vector3(side * 0.12 * size, y + 0.14 * size, 0.6 * size * long))
-		# Mandibles, or a stalker's scythe arms.
-		var reach := (0.8 if long > 1.0 else 0.3) * size
-		_segment(_body_pivot, Vector3(side * 0.12 * size, y - 0.02 * size, 0.55 * size * long), Vector3(side * 0.2 * size, y + (0.25 if long > 1.0 else -0.05) * size, (0.55 * long + 0.35) * size + reach * 0.4), 0.05 * size, under)
-	# Carapace ridges along the back, spikes on the big ones.
-	for r in 4:
-		var z := (0.2 - r * 0.3) * size * long
-		var spike := CylinderMesh.new()
-		spike.top_radius = 0.0
-		spike.bottom_radius = 0.06 * size
-		spike.height = (0.35 if size > 1.2 else 0.14) * size
-		_part(spike, under, Vector3(0, y + 0.24 * size + spike.height * 0.4, z))
+	var paint := {"Shell": shell, "Under": under, "Eye": eye}
+	# Thorax and banded abdomen under shell plates (with a stalker's scythes), and the head in front.
+	_part("bug_body_long" if long > 1.0 else "bug_body", paint, Vector3.ZERO, size)
+	_part("bug_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
 	# Legs: two segments each, up to a knee and down to a planted foot.
 	var pairs := 2 if long > 1.0 and not def.get("boss", false) else 3
 	for i in pairs:
@@ -115,29 +102,27 @@ func _build(size: float) -> void:
 			_body_pivot.add_child(hip)
 			var knee := Vector3(side * 0.42 * size, 0.28 * size, 0.05 * size * (1 - i))
 			var foot := Vector3(side * 0.62 * size, -y, 0.12 * size * (1 - i))
-			_segment(hip, Vector3.ZERO, knee, 0.055 * size, shell)
+			_limb(hip, Vector3.ZERO, knee, 0.055 * size, "bug_leg_upper", limbs)
 			_legs.append(hip)
-			_knees.append(_knee(hip, knee, foot, 0.04 * size, under))
+			_knees.append(_knee(hip, knee, foot, 0.04 * size, "bug_leg_lower", limbs))
 
 
 ## A grazer: a deep rounded body, a long neck rising to a small head, four long legs.
-func _build_grazer(size: float, hide: Material, under: Material, eye: Material) -> void:
+func _build_grazer(size: float, hide: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
 	var y := 0.95 * size
-	_part(_ellipsoid(0.42 * size, 0.38 * size, 0.7 * size), hide, Vector3(0, y, 0))
-	_part(_ellipsoid(0.3 * size, 0.2 * size, 0.4 * size), under, Vector3(0, y - 0.2 * size, 0))
-	_segment(_body_pivot, Vector3(0, y + 0.15 * size, 0.5 * size), Vector3(0, y + 0.75 * size, 0.85 * size), 0.12 * size, hide)
-	_part(_ellipsoid(0.13 * size, 0.12 * size, 0.24 * size), _flash, Vector3(0, y + 0.8 * size, 0.98 * size))
+	var paint := {"Shell": hide, "Under": under, "Eye": eye}
+	_part("grazer_body", paint, Vector3.ZERO, size)
+	_part("grazer_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.8 * size, 0.98 * size), size)
 	for side: float in [-1.0, 1.0]:
-		_part(_ellipsoid(0.03 * size, 0.03 * size, 0.03 * size), eye, Vector3(side * 0.09 * size, y + 0.86 * size, 1.08 * size))
 		for z: float in [0.45, -0.45]:
 			var hip := Node3D.new()
 			hip.position = Vector3(side * 0.25 * size, y - 0.1 * size, z * size)
 			_body_pivot.add_child(hip)
 			var knee := Vector3(0, -0.45 * size, 0.06 * size)
 			var foot := Vector3(0, -(y - 0.1 * size), 0)
-			_segment(hip, Vector3.ZERO, knee, 0.07 * size, hide)
+			_limb(hip, Vector3.ZERO, knee, 0.07 * size, "grazer_leg_upper", limbs)
 			_legs.append(hip)
-			_knees.append(_knee(hip, knee, foot, 0.05 * size, under))
+			_knees.append(_knee(hip, knee, foot, 0.05 * size, "grazer_leg_lower", limbs))
 
 
 ## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
@@ -179,30 +164,22 @@ func _aura(size: float, color: Color) -> void:
 
 
 ## A knee joint at `knee` on `hip`, with the lower leg down to `foot` hanging from it.
-func _knee(hip: Node3D, knee: Vector3, foot: Vector3, radius: float, material: Material) -> Node3D:
+func _knee(hip: Node3D, knee: Vector3, foot: Vector3, radius: float, mesh: String, paint: Dictionary) -> Node3D:
 	var joint := Node3D.new()
 	joint.position = knee
 	hip.add_child(joint)
-	_segment(joint, Vector3.ZERO, foot - knee, radius, material)
+	_limb(joint, Vector3.ZERO, foot - knee, radius, mesh, paint)
 	return joint
 
 
-## A tapered limb between two points.
-func _segment(parent: Node3D, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+## A limb part (modelled up its y from 0 to 1, base radius 1) stretched between two points.
+func _limb(parent: Node3D, from: Vector3, to: Vector3, radius: float, mesh: String, paint: Dictionary) -> void:
 	var dir := to - from
-	var m := CylinderMesh.new()
-	m.top_radius = radius * 0.7
-	m.bottom_radius = radius
-	m.height = dir.length()
-	m.radial_segments = 6
-	m.rings = 1
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.material_override = material
+	var mi := _dressed(mesh, paint)
 	var up := dir.normalized()
 	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
-	mi.basis = Basis(side, up, side.cross(up))
-	mi.position = from + dir * 0.5
+	mi.basis = Basis(side * radius, dir, side.cross(up) * radius)
+	mi.position = from
 	parent.add_child(mi)
 
 
@@ -219,24 +196,34 @@ const TONES := {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 
 const EYES := {"night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "grazer": Color(0.1, 0.1, 0.1)}
 
 
-func _part(mesh: Mesh, material: Material, at: Vector3) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.material_override = material
+## The creature parts modelled in Blender (tools/blender/creatures.py), by name, loaded once.
+static var _models := {}
+
+
+## A body part `mesh` scaled by `size` at `at` on the body.
+func _part(mesh: String, paint: Dictionary, at: Vector3, size: float) -> MeshInstance3D:
+	var m := _dressed(mesh, paint)
 	m.position = at
+	m.scale = Vector3.ONE * size
 	_body_pivot.add_child(m)
 	return m
 
 
-func _ellipsoid(rx: float, ry: float, rz: float) -> Mesh:
-	var m := SphereMesh.new()
-	m.radius = 1.0
-	m.height = 2.0
-	m.radial_segments = 14
-	m.rings = 8
-	var st := SurfaceTool.new()
-	st.append_from(m, 0, Transform3D(Basis.from_scale(Vector3(rx, ry, rz)), Vector3.ZERO))
-	return st.commit()
+## An instance of part `mesh`, each material slot painted from `paint` (slot name -> material).
+func _dressed(mesh: String, paint: Dictionary) -> MeshInstance3D:
+	if _models.is_empty():
+		var scene := (preload("res://art/creatures.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_models[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_models.has(mesh), "creatures.glb has no part %s (has %s)" % [mesh, _models.keys()])
+	var m := MeshInstance3D.new()
+	m.mesh = _models[mesh]
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh])
+		m.set_surface_override_material(i, paint[slot])
+	return m
 
 
 func _physics_process(delta: float) -> void:
