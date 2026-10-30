@@ -10,9 +10,9 @@ extends RefCounted
 const BODIES := {
 	"outhold": {"name": "Outhold", "seed": 0, "orbit": 1.0, "gravity": 3.6, "palette": Color(1.0, 1.0, 1.0), "landable": true,
 		"blurb": "The moon you crashed on. Basalt, iron, ice."},
-	"cinder": {"name": "Cinder", "seed": 7101, "orbit": 0.55, "gravity": 6.2, "palette": Color(1.25, 0.8, 0.6), "landable": true,
+	"cinder": {"name": "Cinder", "seed": 7101, "orbit": 0.55, "gravity": 6.2, "palette": Color(1.25, 0.8, 0.6), "landable": true, "ground": "lava",
 		"blurb": "Hot inner world. Sulphur, copper and uranium; heat-loving things that bite."},
-	"rime": {"name": "Rime", "seed": 9203, "orbit": 1.8, "gravity": 2.4, "palette": Color(0.8, 0.95, 1.2), "landable": true,
+	"rime": {"name": "Rime", "seed": 9203, "orbit": 1.8, "gravity": 2.4, "palette": Color(0.8, 0.95, 1.2), "landable": true, "ground": "frost",
 		"blurb": "Frozen outer moon. Ice, aluminium, deuterium; the cold is the enemy."},
 	"ring_station": {"name": "Ring Station", "seed": 0, "orbit": 1.25, "gravity": 0.0, "palette": Color(1, 1, 1), "landable": false,
 		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},

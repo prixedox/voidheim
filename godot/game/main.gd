@@ -125,6 +125,9 @@ func _ready() -> void:
 	ground.set_shader_parameter("grain", _noise_texture(1, 0.02, false))
 	ground.set_shader_parameter("grit", _noise_texture(2, 0.09, true))
 	ground.set_shader_parameter("palette", SolarSystem.BODIES[save.body].palette)
+	# A world's own ground: Cinder split by glowing fissures, Rime glittering with frost.
+	ground.set_shader_parameter("lava", 1.0 if SolarSystem.BODIES[save.body].get("ground", "") == "lava" else 0.0)
+	ground.set_shader_parameter("frost", 1.0 if SolarSystem.BODIES[save.body].get("ground", "") == "frost" else 0.0)
 	terrain = TerrainField.new(terrain_gen, ground)
 	add_child(terrain)
 	add_child(sky)
@@ -448,7 +451,14 @@ func _load_save() -> SaveData:
 		var aside := "%s.bad-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
 		DirAccess.rename_absolute(SAVE_PATH, aside)
 		push_error("The save could not be read (%s); it was moved to %s and a new world started." % [result.error, aside])
-	return _fresh_save()
+	var fresh := _fresh_save()
+	# Screenshot runs can start on another body: --capture-body=<id>.
+	for arg: String in OS.get_cmdline_user_args():
+		if Capture.active() and arg.begins_with("--capture-body="):
+			var body := arg.trim_prefix("--capture-body=")
+			assert(SolarSystem.BODIES.has(body) and SolarSystem.BODIES[body].landable, "no landable body %s" % body)
+			fresh.body = body
+	return fresh
 
 
 ## A new world: the seed picked on the menu, morning, and a hand drill.

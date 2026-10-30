@@ -8,6 +8,9 @@ uniform sampler2D grit : source_color, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 // 1 on a dead moon: the frozen highlands are white ice; it melts away toward bare rock as heat rises.
 uniform float ice = 1.0;
+// 1 on a world whose ground is split by molten fissures; 1 on one whose ground glitters with frost.
+uniform float lava = 0.0;
+uniform float frost = 0.0;
 // Each body's ground has its own cast (Cinder's ochre, Rime's blue).
 uniform vec3 palette = vec3(1.0);
 // Life: up to 32 sources (x, z, reach), life everywhere (0 … 1), and which layers can grow.
@@ -70,9 +73,18 @@ void fragment() {
 	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);
+	// Molten fissures: thin winding cracks, charred at the lips, glowing and slowly pulsing in the low ground.
+	float vein = 1.0 - smoothstep(0.0, 0.035, abs(texture(grain, world_pos.xz / 37.0 + 0.13).r - 0.5));
+	vein *= lava * (1.0 - slope * 0.7) * smoothstep(0.35, 0.6, 1.0 - mid);
+	col *= 1.0 - smoothstep(0.0, 0.4, vein) * 0.92;
+	EMISSION = vec3(1.0, 0.2, 0.02) * smoothstep(0.45, 1.0, vein) * (1.3 + 0.35 * sin(TIME * 0.8 + world_pos.x * 0.05));
+	// Frost: pale crystals scattered over the flats, catching the light.
+	float glint = smoothstep(0.86, 0.95, texture(grain, world_pos.xz / 0.6 + 0.77).r) * frost * (1.0 - slope);
+	col = mix(col, vec3(0.9, 0.95, 1.0), frost * 0.15 * (1.0 - slope));
+	col += vec3(0.6, 0.7, 0.8) * glint * 0.5;
 	ALBEDO = col;
-	ROUGHNESS = mix(0.92, 0.75, icy * ice);
-	SPECULAR = 0.25;
+	ROUGHNESS = mix(mix(0.92, 0.75, icy * ice), 0.25, glint);
+	SPECULAR = 0.25 + glint * 0.6;
 	// Bump: the relief's slope in world space tilts the normal; it fades out with distance, where it would
 	// only shimmer.
 	float e = 0.25;
