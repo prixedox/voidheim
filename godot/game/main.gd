@@ -2368,8 +2368,19 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
 			player.view_yaw = 0.3
 			player.view_pitch = -0.05
-			player.set("_facing", player.view_yaw + PI)
+			player.set("_facing", player.view_yaw)
 			(player.get("_arm") as SpringArm3D).spring_length = 2.4
+		"variants":
+			# Every world's crawlers and stalkers side by side, close.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.0
+			player.view_pitch = -0.2
+			if creatures.is_empty():
+				var row := ["ember_crawler", "magma_stalker", "night_crawler", "ice_crawler", "frost_stalker"]
+				for i in row.size():
+					var c := spawn_creature(row[i], player.global_position + Vector3(-4.0 + i * 2.0, 0, -4.5 - (i % 2) * 1.5))
+					c.rotation.y = PI + 0.6
+					c.process_mode = Node.PROCESS_MODE_DISABLED
 		"closeup":
 			sky.time = SkyCycle.DAY_SECONDS * 0.36
 			player.view_yaw = 0.6
