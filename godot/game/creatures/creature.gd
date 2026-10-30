@@ -122,9 +122,9 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material, 
 			_body_pivot.add_child(hip)
 			var knee := Vector3(0, -0.45 * size, 0.06 * size)
 			var foot := Vector3(0, -(y - 0.1 * size), 0)
-			_limb(hip, Vector3.ZERO, knee, 0.07 * size, "grazer_leg_upper", limbs)
+			_limb(hip, Vector3.ZERO, knee, 0.1 * size, "grazer_leg_upper", limbs)
 			_legs.append(hip)
-			_knees.append(_knee(hip, knee, foot, 0.05 * size, "grazer_leg_lower", limbs))
+			_knees.append(_knee(hip, knee, foot, 0.065 * size, "grazer_leg_lower", limbs))
 
 
 ## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
