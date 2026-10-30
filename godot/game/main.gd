@@ -2327,6 +2327,14 @@ func _pose_for_shot(shot: String) -> void:
 				c.state = Creature.State.RECOVER
 				c.set("_state_time", 0.15)
 				c.set("_flinch", 0.6)
+		"stations":
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			if stations.is_empty():
+				var ahead := Vector3(-sin(player.view_yaw), 0, -cos(player.view_yaw))
+				var side := ahead.cross(Vector3.UP)
+				_add_station("fabricator", player.global_position + ahead * 4.0 - side * 1.6, player.view_yaw + PI)
+				_add_station("smelter", player.global_position + ahead * 4.5 + side * 2.0, player.view_yaw + PI)
+			player.view_pitch = -0.2
 		"pilot":
 			# The pilot turned to face the camera, close.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
