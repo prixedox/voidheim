@@ -14,64 +14,20 @@ func _ready() -> void:
 	glow.emission_enabled = true
 	glow.emission = Color(0.3, 1.0, 0.8)
 	glow.emission_energy_multiplier = 2.5
-	# Half buried and tipped over: a capsule hull, heat shield and a lit hatch.
-	var body := Node3D.new()
+	var paint := {"Hull": hull, "Scorch": scorch, "Glow": glow, "Dark": Hull.material(Color(0.07, 0.075, 0.085), 0.6, 0.5, 0.5, 0.5),
+		"Accent": Hull.material(Color(0.95, 0.45, 0.08), 0.8, 0.2, 0.5, 0.5)}
+	var parts := _parts()
+	# Half buried and tipped over: the capsule modelled in Blender (tools/blender/pod.py).
+	var body := _dressed(parts.pod, paint)
 	body.rotation = Vector3(0.0, 0.4, 1.25)
 	body.position = Vector3(0, 1.0, 0)
 	add_child(body)
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 1.3
-	capsule.height = 4.4
-	_part(body, capsule, hull, Vector3.ZERO)
-	var shield := CylinderMesh.new()
-	shield.top_radius = 1.45
-	shield.bottom_radius = 1.6
-	shield.height = 0.4
-	_part(body, shield, scorch, Vector3(0, -2.0, 0))
-	# The hatch: a dark frame, lit from inside, its door hanging open beside it.
-	var frame := BoxMesh.new()
-	frame.size = Vector3(1.1, 1.4, 0.12)
-	_part(body, frame, scorch, Vector3(0, 0.4, 1.24))
-	var hatch := BoxMesh.new()
-	hatch.size = Vector3(0.85, 1.15, 0.1)
-	_part(body, hatch, glow, Vector3(0, 0.4, 1.29))
-	var door := MeshInstance3D.new()
-	door.mesh = hatch
-	door.material_override = hull
-	door.position = Vector3(0.75, 0.4, 1.55)
-	door.rotation.y = -1.1
-	body.add_child(door)
-	# Fins round the base, one bent by the landing.
-	for i in 3:
-		var fin := BoxMesh.new()
-		fin.size = Vector3(0.08, 1.1, 0.7)
-		var f := MeshInstance3D.new()
-		f.mesh = fin
-		f.material_override = scorch
-		var a := TAU * i / 3.0 + 0.5
-		f.position = Vector3(cos(a) * 1.35, -1.4, sin(a) * 1.35)
-		f.rotation = Vector3(0.0, -a, 0.35 if i == 1 else 0.0)
-		body.add_child(f)
-	# An antenna mast near the nose, snapped and leaning.
-	var mast := CylinderMesh.new()
-	mast.top_radius = 0.03
-	mast.bottom_radius = 0.05
-	mast.height = 1.6
-	var m := MeshInstance3D.new()
-	m.mesh = mast
-	m.material_override = scorch
-	m.position = Vector3(0.4, 2.6, 0.3)
-	m.rotation = Vector3(0.5, 0.0, 0.4)
-	body.add_child(m)
 	# Torn-off plating strewn around, half buried.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for i in 7:
-		var bit := BoxMesh.new()
-		bit.size = Vector3(rng.randf_range(0.3, 0.9), rng.randf_range(0.05, 0.15), rng.randf_range(0.3, 0.7))
-		var d := MeshInstance3D.new()
-		d.mesh = bit
-		d.material_override = hull if i % 3 == 0 else scorch
+		var d := _dressed(parts.pod_plate, {"Hull": hull if i % 3 == 0 else scorch})
+		d.scale = Vector3.ONE * rng.randf_range(0.5, 1.2)
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(3.5, 9.0)
 		d.position = Vector3(cos(a) * r, 0.0, sin(a) * r)
@@ -99,9 +55,23 @@ func breathable_at(point: Vector3) -> bool:
 	return point.distance_to(global_position) < AIR_RADIUS
 
 
-func _part(parent: Node3D, mesh: Mesh, material: Material, at: Vector3) -> void:
+## The pod's meshes from art/pod.glb by name.
+func _parts() -> Dictionary:
+	var scene := (preload("res://art/pod.glb") as PackedScene).instantiate()
+	var out := {}
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		out[String(mi.name)] = mi.mesh
+	scene.free()
+	assert(out.has("pod") and out.has("pod_plate"), "pod.glb lacks its parts: %s" % [out.keys()])
+	return out
+
+
+## An instance of `mesh` with each material slot painted from `paint` (slot name -> material).
+func _dressed(mesh: Mesh, paint: Dictionary) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
-	m.material_override = material
-	m.position = at
-	parent.add_child(m)
+	for i in mesh.get_surface_count():
+		var slot := mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh.resource_name])
+		m.set_surface_override_material(i, paint[slot])
+	return m
