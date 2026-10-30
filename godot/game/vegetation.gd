@@ -25,6 +25,9 @@ var _broad_mesh: Mesh
 var _pebble_mesh: Mesh
 ## Loose stones near you, on every ground living or dead: candidates per patch side.
 const PEBBLE_GRID := 12
+const PEBBLE_RADIUS := 32.0
+var _focus := Vector2.ZERO
+var _stone_mat: StandardMaterial3D = null
 ## The ground's cast on this world, for the stones lying on it.
 var stone_color := Color(0.42, 0.4, 0.4)
 var _sources: Array = []
@@ -47,6 +50,7 @@ func _init(terrain: TerrainGen) -> void:
 func update_focus(focus: Vector3, sources: Array, values: Dictionary) -> void:
 	_sources = sources
 	_values = values
+	_focus = Vector2(focus.x, focus.z)
 	var r := int(ceil(tree_radius / PATCH))
 	var fx := floori(focus.x / PATCH)
 	var fz := floori(focus.z / PATCH)
@@ -83,7 +87,7 @@ func build_some() -> void:
 
 ## What a patch would show, coarsely: rebuilt only when this changes.
 func _signature(p: Vector2i, near: bool) -> String:
-	var parts: PackedStringArray = [str(near), str(grass_share)]
+	var parts: PackedStringArray = [str(near), str(grass_share), str(_stones_near(p))]
 	for layer: String in Flora.LAYERS:
 		parts.append("1" if Flora.layer_open(layer, _values) else "0")
 	for corner: Vector2 in [Vector2(0.2, 0.2), Vector2(0.8, 0.2), Vector2(0.2, 0.8), Vector2(0.8, 0.8), Vector2(0.5, 0.5)]:
@@ -96,7 +100,7 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	add_child(holder)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([gen.world_seed, p.x, p.y])
-	if near:
+	if _stones_near(p):
 		holder.add_child(_pebbles(p, rng))
 	if near and Flora.layer_open("grass", _values):
 		holder.add_child(_scatter(p, roundi(GRASS_GRID * sqrt(grass_share)), _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
@@ -124,6 +128,11 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	return holder
 
 
+## Stones only close by: further out they're too small to see but still cost frames.
+func _stones_near(p: Vector2i) -> bool:
+	return Vector2((p.x + 0.5) * PATCH - _focus.x, (p.y + 0.5) * PATCH - _focus.y).length() < PEBBLE_RADIUS
+
+
 ## Stones strewn over the patch: most small, a few fist-sized, half sunk, at any turn; not on steep slopes.
 func _pebbles(p: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	var spots: Array[Transform3D] = []
@@ -148,7 +157,12 @@ func _pebbles(p: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 		mm.set_instance_transform(k, spots[k])
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
-	inst.material_override = Surface.material(Surface.Pattern.ROCK, stone_color, 0.9, 0.0, 4.0)
+	# A plain material: at this size the facets do the work and a patterned shader only costs frames.
+	if _stone_mat == null:
+		_stone_mat = StandardMaterial3D.new()
+		_stone_mat.albedo_color = stone_color
+		_stone_mat.roughness = 0.9
+	inst.material_override = _stone_mat
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return inst
 
