@@ -2425,6 +2425,10 @@ func _pose_for_shot(shot: String) -> void:
 					base.place("v:%d:%d" % [c.x, c.y + dz], "wall", y)
 					base.place("v:%d:%d" % [c.x + 3, c.y + dz], "airlock" if dz == 0 else "wall", y)
 				base.place("device:%d:%d" % [c.x + 1, c.y + 1], "o2_generator", y)
+				# Terraformers outside the front wall.
+				for t: Array in [[0, "heater"], [1, "vegetube"], [2, "algae_generator"], [-1, "vent"]]:
+					var dk := "device:%d:%d" % [c.x + t[0], c.y - 2]
+					base.place(dk, t[1], _cell_ground(dk))
 				var at := Vector3(-24 + 4, 0, 24 - 7)
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				var look := Vector3((c.x + 1.5) * Build.CELL, 0, (c.y + 1) * Build.CELL) - player.global_position

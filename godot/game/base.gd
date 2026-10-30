@@ -170,15 +170,7 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			if kind != "o2_generator":
 				_machine(body, kind, ghost)
 				return body
-			var tank := CylinderMesh.new()
-			tank.top_radius = 0.35
-			tank.bottom_radius = 0.4
-			tank.height = 1.3
-			_mesh(body, tank, Vector3(0, 0.65, 0), _mats.dark, ghost)
-			var ring := TorusMesh.new()
-			ring.inner_radius = 0.38
-			ring.outer_radius = 0.46
-			_mesh(body, ring, Vector3(0, 1.0, 0), _mats.glow, ghost)
+			body.add_child(_habitat_part("o2_generator", ghost))
 			_shape(body, Vector3(0.8, 1.3, 0.8), Vector3(0, 0.65, 0), ghost)
 		"h", "v":
 			var along_x: bool = parts[0] == "h"
@@ -207,25 +199,18 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 	return body
 
 
-## Terraforming machines: a heater's glowing coils, a vent's tall stack breathing a plume, an algae
-## generator's green-lit glass tank.
+## Terraforming machines, modelled in Blender: a heater's glowing coils, a vent's tall stack breathing a
+## plume, a plant growing in a vegetube, an algae generator's green-lit glass tank.
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 	match kind:
 		"heater", "heater_2", "fusion_heater":
-			# Higher tiers are bigger, with more coils; the fusion heater burns blue-white.
+			# Higher tiers are bigger; the fusion heater burns blue-white.
 			var s: float = {"heater": 1.0, "heater_2": 1.35, "fusion_heater": 1.8}[kind]
 			var hot := Color(0.6, 0.8, 1.0) if kind == "fusion_heater" else Color(1.0, 0.35, 0.1)
-			_box(body, Vector3(1.4, 0.5, 1.4) * s, Vector3(0, 0.25 * s, 0), _mats.dark, ghost, true)
-			var coil := _mat(hot, 0.4, 0.0)
-			coil.emission_enabled = true
-			coil.emission = hot
-			coil.emission_energy_multiplier = 3.0
-			var rings: int = {"heater": 3, "heater_2": 4, "fusion_heater": 6}[kind]
-			for i in rings:
-				var ring := TorusMesh.new()
-				ring.inner_radius = (0.38 - i * 0.3 / rings) * s
-				ring.outer_radius = (0.44 - i * 0.3 / rings) * s
-				_mesh(body, ring, Vector3(0, (0.55 + i * 0.12) * s, 0), coil, ghost)
+			var model := _habitat_part("heater", ghost, hot)
+			model.scale = Vector3.ONE * s
+			body.add_child(model)
+			_shape(body, Vector3(1.4, 0.5, 1.4) * s, Vector3(0, 0.25 * s, 0), ghost)
 			if not ghost:
 				var light := OmniLight3D.new()
 				light.light_color = hot.lerp(Color.WHITE, 0.2)
@@ -235,14 +220,9 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 				body.add_child(light)
 		"vent", "vent_2":
 			var s := 1.0 if kind == "vent" else 1.5
-			var stack := CylinderMesh.new()
-			stack.top_radius = 0.3 * s
-			stack.bottom_radius = 0.5 * s
-			stack.height = 4.0 * s
-			_mesh(body, stack, Vector3(0, 2.0 * s, 0), _mats.panel, ghost)
-			_box(body, Vector3(1.2, 0.3, 1.2) * s, Vector3(0, 0.15 * s, 0), _mats.dark, ghost, false)
-			for band in (1 if kind == "vent" else 2):
-				_box(body, Vector3(0.66, 0.1, 0.66) * s, Vector3(0, (3.0 - band * 1.2) * s, 0), _mats.trim, ghost, false)
+			var model := _habitat_part("vent", ghost)
+			model.scale = Vector3.ONE * s
+			body.add_child(model)
 			_shape(body, Vector3(1.0, 4.0, 1.0) * s, Vector3(0, 2.0 * s, 0), ghost)
 			if not ghost:
 				var plume := _plume()
@@ -250,30 +230,48 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 				body.add_child(plume)
 		"vegetube", "tree_spreader":
 			var tall := 1.4 if kind == "vegetube" else 2.4
-			_box(body, Vector3(1.0, 0.2, 1.0), Vector3(0, 0.1, 0), _mats.dark, ghost, false)
-			var tube := CylinderMesh.new()
-			tube.top_radius = 0.42
-			tube.bottom_radius = 0.42
-			tube.height = tall
-			var glass := _mat(Color(0.7, 0.95, 0.8, 0.3), 0.05, 0.0)
-			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_mesh(body, tube, Vector3(0, 0.2 + tall / 2, 0), glass, ghost)
-			var leaf := _mat(Color(0.25, 0.6, 0.25), 0.8, 0.0)
-			var plant := SphereMesh.new()
-			plant.radius = 0.3 if kind == "vegetube" else 0.38
-			plant.height = 0.5 if kind == "vegetube" else 1.2
-			_mesh(body, plant, Vector3(0, 0.45 + plant.height / 2, 0), leaf, ghost)
-			_box(body, Vector3(0.9, 0.12, 0.9), Vector3(0, 0.26 + tall, 0), _mats.panel, ghost, false)
+			body.add_child(_habitat_part(kind, ghost))
 			_shape(body, Vector3(0.9, tall + 0.3, 0.9), Vector3(0, (tall + 0.3) / 2, 0), ghost)
 		"algae_generator":
-			_box(body, Vector3(1.6, 0.25, 1.0), Vector3(0, 0.12, 0), _mats.dark, ghost, false)
-			var tank := _mat(Color(0.3, 0.9, 0.4, 0.55), 0.1, 0.0)
-			tank.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			tank.emission_enabled = true
-			tank.emission = Color(0.2, 0.8, 0.3)
-			tank.emission_energy_multiplier = 0.7
-			_box(body, Vector3(1.4, 1.4, 0.8), Vector3(0, 0.95, 0), tank, ghost, true)
-			_box(body, Vector3(1.5, 0.1, 0.9), Vector3(0, 1.7, 0), _mats.panel, ghost, false)
+			body.add_child(_habitat_part("algae_generator", ghost))
+			_shape(body, Vector3(1.4, 1.4, 0.8), Vector3(0, 0.95, 0), ghost)
+
+
+## The habitat devices' meshes from art/habitat.glb (tools/blender/habitat.py), loaded once.
+static var _habitat_meshes := {}
+
+
+## An instance of habitat device `mesh_name`, painted by material slot, its coils glowing `coil`.
+func _habitat_part(mesh_name: String, ghost: bool, coil := Color(1.0, 0.35, 0.1)) -> MeshInstance3D:
+	if _habitat_meshes.is_empty():
+		var scene := (preload("res://art/habitat.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_habitat_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_habitat_meshes.has(mesh_name), "habitat.glb has no %s (has %s)" % [mesh_name, _habitat_meshes.keys()])
+	var hot := _mat(coil, 0.4, 0.0)
+	hot.emission_enabled = true
+	hot.emission = coil
+	hot.emission_energy_multiplier = 3.0
+	var glass := _mat(Color(0.7, 0.95, 0.8, 0.3), 0.05, 0.0)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var tank := _mat(Color(0.3, 0.9, 0.4, 0.55), 0.1, 0.0)
+	tank.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tank.emission_enabled = true
+	tank.emission = Color(0.2, 0.8, 0.3)
+	tank.emission_energy_multiplier = 0.7
+	var leaf := _mat(Color(0.25, 0.6, 0.25), 0.8, 0.0)
+	leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Glow": _mats.glow, "Coil": hot,
+		"Glass": glass, "Leaf": leaf, "Tank": tank}
+	var m := MeshInstance3D.new()
+	m.mesh = _habitat_meshes[mesh_name]
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh_name])
+		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return m
 
 
 ## Factory pieces, built facing +z (their output side): a belt with sliding chevrons; machines as
