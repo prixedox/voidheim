@@ -73,6 +73,22 @@ func _build(size: float) -> void:
 	tone.h = fposmod(tone.h + step * 0.012, 1.0)
 	var shell := _shell(tone, 0.4)
 	var under := _shell(tone.darkened(0.45), 0.7)
+	var world: String = def.get("body", "outhold")
+	if world == "cinder":
+		# Cinder's kind run hot: magma glows in the seams between their plates.
+		under = Surface.make(_pattern(), tone.darkened(0.6), 0.7, 0.1)
+		under.set_shader_parameter("glow_color", Color(1.0, 0.4, 0.08))
+		under.set_shader_parameter("glow", 0.7)
+	elif world == "rime":
+		# Rime's are rimed: glassy, ice-pale plates over a frost-blue glow.
+		shell = _shell(tone.lightened(0.1), 0.12, 0.35)
+		under = Surface.make(_pattern(), tone.darkened(0.2), 0.3, 0.2)
+		under.set_shader_parameter("glow_color", Color(0.35, 0.7, 1.0))
+		under.set_shader_parameter("glow", 0.25)
+	elif kind == "night_crawler":
+		under = Surface.make(_pattern(), tone.darkened(0.4), 0.7, 0.1)
+		under.set_shader_parameter("glow_color", Color(0.45, 0.2, 0.9))
+		under.set_shader_parameter("glow", 0.35)
 	_flash = Surface.make(_pattern(), tone.lightened(0.15), 0.4, 0.1)
 	_flash.set_shader_parameter("glow_color", Color(1.0, 0.35, 0.15))
 	var eye := StandardMaterial3D.new()
@@ -185,8 +201,8 @@ func _limb(parent: Node3D, from: Vector3, to: Vector3, radius: float, mesh: Stri
 	parent.add_child(mi)
 
 
-func _shell(color: Color, roughness: float) -> ShaderMaterial:
-	return Surface.material(_pattern(), color, roughness, 0.1)
+func _shell(color: Color, roughness: float, metal := 0.1) -> ShaderMaterial:
+	return Surface.material(_pattern(), color, roughness, metal)
 
 
 ## Grazers are furred; everything else wears chitin.
