@@ -93,6 +93,8 @@ func _build(size: float) -> void:
 	# Thorax and banded abdomen under shell plates (with a stalker's scythes), and the head in front.
 	_part("bug_body_long" if long > 1.0 else "bug_body", paint, Vector3.ZERO, size)
 	_part("bug_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
+	if def.get("boss", false):
+		_part("boss_crown", paint, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
 	# Legs: two segments each, up to a knee and down to a planted foot.
 	var pairs := 2 if long > 1.0 and not def.get("boss", false) else 3
 	for i in pairs:

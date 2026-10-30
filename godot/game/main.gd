@@ -2388,8 +2388,11 @@ func _pose_for_shot(shot: String) -> void:
 				var at := altar.global_position + Vector3(-6, 0, 10)
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				var q := summon("queen")
-				q.global_position = altar.global_position + Vector3(4, 0, 2)
-				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z)
+				# Between you and the altar, standing on the ground, clear of anything around it.
+				var near := at.lerp(altar.global_position, 0.55)
+				q.global_position = Vector3(near.x, terrain_gen.height(near.x, near.z), near.z)
+				# Turned three-quarters on, so her length shows.
+				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z) + 0.8
 				q.process_mode = Node.PROCESS_MODE_DISABLED
 				player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
 				player.view_pitch = -0.15
