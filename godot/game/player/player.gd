@@ -161,6 +161,7 @@ func _physics_process(delta: float) -> void:
 	rig.loop = PilotRig.Loop.RUN if moving and sprinting else PilotRig.Loop.MOVE if moving else PilotRig.Loop.IDLE
 	rig.speed = Vector2(velocity.x, velocity.z).length() / (SPRINT_SPEED if sprinting else WALK_SPEED)
 	rig.airborne = not is_on_floor()
+	rig.wear(Gear.best(inventory, "suit"))
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
@@ -183,7 +184,7 @@ func blocking() -> bool:
 func receive_hit(raw: float) -> Combat.Outcome:
 	var result := Combat.incoming(raw, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW,
-		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": 0.0,
+		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))

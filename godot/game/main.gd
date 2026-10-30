@@ -1926,7 +1926,7 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
-		craft.refresh(player.inventory, stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon")])
+		craft.refresh(player.inventory, stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")])
 
 
 func _on_craft(recipe: String) -> void:
@@ -2310,6 +2310,11 @@ func _pose_for_shot(shot: String) -> void:
 			for cell: Vector2i in factory.machines:
 				if factory.machines[cell].kind == "smelter_m":
 					_use_factory("fac:%d:%d" % [cell.x, cell.y])
+		"suit":
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.inventory = Inventory.add(player.inventory, "cobalt_suit", 1)
+			player.view_yaw = -1.2
+			player.view_pitch = -0.2
 		"tiers":
 			sky.time = SkyCycle.DAY_SECONDS * 0.8
 			var kinds := ["heater", "heater_2", "fusion_heater", "vent", "vent_2"]

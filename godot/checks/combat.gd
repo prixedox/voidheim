@@ -49,4 +49,14 @@ func run(main: Node) -> String:
 	await tree.create_timer(0.3).timeout
 	if Inventory.count(player.inventory, "stone") != carried:
 		return "cache not recovered: %s" % [player.inventory]
+	# A suit in the pack takes the edge off a blow.
+	player.vitals.health = 100.0
+	player.receive_hit(20.0)
+	var bare := 100.0 - player.vitals.health
+	player.inventory = Inventory.add(player.inventory, "plated_suit", 1)
+	player.vitals.health = 100.0
+	player.receive_hit(20.0)
+	var suited := 100.0 - player.vitals.health
+	if suited >= bare:
+		return "a plated suit didn't soften a blow: %s with, %s without" % [suited, bare]
 	return ""

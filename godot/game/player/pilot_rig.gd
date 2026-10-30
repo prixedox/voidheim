@@ -31,6 +31,10 @@ var _time := 0.0
 var _air := 0.0
 ## The one-shot swing in progress: 0 … 1 through it, or -1 when none.
 var _swing := -1.0
+## The shell's colour shows the suit worn.
+const SUIT_COLORS := {"": Color(0.82, 0.84, 0.86), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
+var _shell: StandardMaterial3D
+var _suit := ""
 const SWING_SECONDS := 0.55
 
 
@@ -42,12 +46,22 @@ func flinch() -> void:
 
 
 ## Swing the held tool: wind up over the shoulder, then cut down and across.
+## Show `suit` (a Gear suit id, or "" for none).
+func wear(suit: String) -> void:
+	if suit == _suit or _shell == null:
+		return
+	_suit = suit
+	_shell.albedo_color = SUIT_COLORS[suit]
+	_shell.metallic = 0.5 if suit in ["plated_suit", "cobalt_suit"] else 0.1
+
+
 func swing() -> void:
 	_swing = 0.0
 
 
 func _ready() -> void:
-	var shell := _mat(Color(0.82, 0.84, 0.86), 0.45, 0.1)
+	var shell := _mat(SUIT_COLORS[""], 0.45, 0.1)
+	_shell = shell
 	var under := _mat(Color(0.16, 0.17, 0.2), 0.7, 0.0)
 	var dark := _mat(Color(0.17, 0.18, 0.21), 0.45, 0.6)
 	var accent := _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
