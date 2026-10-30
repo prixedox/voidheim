@@ -133,3 +133,22 @@ func test_settings_parse_and_round_trip() -> void:
 	check(Settings.parse("low").settings.quality == "low", "old one-word settings file not read")
 	var bad := Settings.parse("quality=ultra\nsensitivity=99\nfov=200")
 	check(bad.settings == Settings.DEFAULTS and bad.errors.size() == 3, "bad values: %s" % [bad])
+
+
+func test_a_character_goes_home_without_the_world() -> void:
+	var home := SaveData.new()
+	home.world_seed = 5
+	home.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}}
+	var away := SaveData.new()
+	away.world_seed = 9
+	away.inventory = {"cobalt_suit": 1}
+	away.meals = {"ration": 100.0}
+	away.goal = 4
+	away.logs = PackedStringArray(["h01"])
+	home.carry_character(away)
+	check(home.inventory == away.inventory and home.meals == away.meals and home.goal == 4 and home.logs == away.logs, "character not carried: %s %s %s" % [home.inventory, home.goal, home.logs])
+	check(home.world_seed == 5 and home.pieces.has("cell:0:0"), "the world came along with the character")
+	away.inventory["stone"] = 1
+	check(not home.inventory.has("stone"), "the carried pack is still shared with the other save")
+	for f in SaveData.CHARACTER_FIELDS:
+		check(not SaveData.WORLD_FIELDS.has(f), "%s is both yours and the world's" % f)

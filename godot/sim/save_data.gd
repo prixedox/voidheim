@@ -96,6 +96,18 @@ func to_dict() -> Dictionary:
 	}
 
 
+## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
+## comes home with you.
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs"]
+
+
+## Take `from`'s character (see CHARACTER_FIELDS) into this save.
+func carry_character(from: SaveData) -> void:
+	for f in CHARACTER_FIELDS:
+		var v: Variant = from.get(f)
+		set(f, v.duplicate() if v is Dictionary or v is PackedStringArray else v)
+
+
 ## Leave this body for `dest` at time `now`: this world goes into `worlds`, and the destination's comes
 ## out (or a fresh one, first time there).
 func switch_to(dest: String, now: float) -> void:

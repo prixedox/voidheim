@@ -335,12 +335,15 @@ func _goal_state() -> Dictionary:
 func write_save() -> void:
 	_since_save = 0.0
 	# Screenshot runs pose the world; they never touch the player's save. Mid-trip, the save already
-	# holds the destination's world and must not be overwritten with this one's. A guest plays in the
-	# host's world, which isn't theirs to save.
-	if Capture.active() or _travelling or Net.is_guest():
+	# holds the destination's world and must not be overwritten with this one's.
+	if Capture.active() or _travelling:
+		return
+	# A guest plays in the host's world, which isn't theirs to save; only their character goes home.
+	if Net.is_guest():
+		_write_character()
 		return
 	_gather_save()
-	_write_file()
+	_write_file(save)
 
 
 ## Everything in the world now, into `save`.
@@ -379,7 +382,22 @@ func _gather_save() -> void:
 		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
 
 
-func _write_file() -> void:
+## A guest: put what they carry, eat and have done into their own save, leaving their world as it was.
+func _write_character() -> void:
+	var own := _fresh_save()
+	if FileAccess.file_exists(SAVE_PATH):
+		var result := SaveData.parse(FileAccess.get_file_as_string(SAVE_PATH))
+		if result.data == null:
+			push_error("Your own save at %s can't be read (%s), so this session's items weren't saved into it." % [SAVE_PATH, result.error])
+			return
+		own = result.data
+	save.inventory = player.inventory
+	save.meals = player.meals
+	own.carry_character(save)
+	_write_file(own)
+
+
+func _write_file(data: SaveData) -> void:
 	if Capture.active():
 		return
 	# Write beside the save and swap, so a crash mid-write never leaves half a file.
@@ -388,7 +406,7 @@ func _write_file() -> void:
 	if f == null:
 		push_error("Could not write the save to %s: %s" % [tmp, error_string(FileAccess.get_open_error())])
 		return
-	f.store_string(save.to_json())
+	f.store_string(data.to_json())
 	f.close()
 	var err := DirAccess.rename_absolute(tmp, SAVE_PATH)
 	if err != OK:
@@ -409,6 +427,11 @@ func _load_save() -> SaveData:
 		var aside := "%s.bad-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
 		DirAccess.rename_absolute(SAVE_PATH, aside)
 		push_error("The save could not be read (%s); it was moved to %s and a new world started." % [result.error, aside])
+	return _fresh_save()
+
+
+## A new world: the seed picked on the menu, morning, and a hand drill.
+func _fresh_save() -> SaveData:
 	var fresh := SaveData.new()
 	fresh.world_seed = new_world_seed
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
@@ -706,7 +729,7 @@ func travel(dest: String) -> void:
 	save.ships.append(ship_data)
 	save.aboard = save.ships.size() - 1
 	save.player_position = arrive
-	_write_file()
+	_write_file(save)
 	_travelling = true
 	carried = save
 	get_tree().reload_current_scene()
@@ -1122,7 +1145,9 @@ func snapshot() -> String:
 
 ## A guest: the host's world arrived. Load it, keeping your own pack and health, standing near the host.
 func _on_world_received(world: SaveData) -> void:
-	world.inventory = player.inventory
+	save.inventory = player.inventory
+	save.meals = player.meals
+	world.carry_character(save)
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina
 	world.oxygen = player.vitals.oxygen
