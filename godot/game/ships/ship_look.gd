@@ -102,6 +102,11 @@ static func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, m: Material) -> void:
 static func _mat(name: String) -> Material:
 	if _mats.has(name):
 		return _mats[name]
+	# Hull plating: the shared plated shader, panels half a block wide.
+	var plated := {"hull": [Color(0.72, 0.73, 0.75), 0.4, 0.45], "dark": [Color(0.2, 0.21, 0.24), 0.6, 0.4], "cargo": [Color(0.55, 0.5, 0.35), 0.2, 0.65]}
+	if plated.has(name):
+		_mats[name] = Hull.material(plated[name][0], Ship.BLOCK * 0.5, plated[name][1], plated[name][2], 0.25)
+		return _mats[name]
 	var m := StandardMaterial3D.new()
 	match name:
 		"hull":

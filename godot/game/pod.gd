@@ -7,10 +7,7 @@ const AIR_RADIUS := 12.0
 
 
 func _ready() -> void:
-	var hull := StandardMaterial3D.new()
-	hull.albedo_color = Color(0.86, 0.87, 0.88)
-	hull.roughness = 0.4
-	hull.metallic = 0.3
+	var hull := Hull.material(Color(0.86, 0.87, 0.88), 0.8, 0.3, 0.4, 0.5)
 	var scorch := StandardMaterial3D.new()
 	scorch.albedo_color = Color(0.12, 0.1, 0.09)
 	scorch.roughness = 0.9

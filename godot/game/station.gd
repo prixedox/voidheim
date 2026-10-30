@@ -13,8 +13,8 @@ func _init(station_kind: String) -> void:
 
 
 func _ready() -> void:
-	var metal := _mat(Color(0.55, 0.57, 0.6), 0.45, 0.6)
-	var dark := _mat(Color(0.18, 0.18, 0.2), 0.6, 0.4)
+	var metal := Hull.material(Color(0.55, 0.57, 0.6), 0.5, 0.6, 0.45)
+	var dark := Hull.material(Color(0.2, 0.2, 0.22), 0.4, 0.4, 0.6)
 	var hot := _mat(Color(1.0, 0.45, 0.1), 0.5, 0.0)
 	hot.emission_enabled = true
 	hot.emission = Color(1.0, 0.45, 0.1)

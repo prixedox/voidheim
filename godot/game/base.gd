@@ -12,9 +12,9 @@ var _mats := {}
 
 
 func _ready() -> void:
-	_mats.panel = _mat(Color(0.78, 0.79, 0.8), 0.55, 0.15)
+	_mats.panel = Hull.material(Color(0.78, 0.79, 0.8), 1.0, 0.15, 0.55)
 	_mats.trim = _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
-	_mats.dark = _mat(Color(0.2, 0.21, 0.24), 0.5, 0.5)
+	_mats.dark = Hull.material(Color(0.22, 0.23, 0.26), 0.5, 0.5, 0.5, 0.2)
 	var glass := _mat(Color(0.6, 0.85, 1.0, 0.3), 0.05, 0.0)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats.glass = glass
