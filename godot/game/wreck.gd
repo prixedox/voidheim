@@ -12,13 +12,9 @@ func _init(wreck_id: String) -> void:
 
 
 func _ready() -> void:
-	var hull := StandardMaterial3D.new()
-	hull.albedo_color = Color(0.5, 0.48, 0.46)
-	hull.roughness = 0.8
-	hull.metallic = 0.4
-	var burnt := StandardMaterial3D.new()
-	burnt.albedo_color = Color(0.12, 0.1, 0.1)
-	burnt.roughness = 0.9
+	# Old plating, grimy and sand-scoured; the burnt parts charred to near black.
+	var hull := Hull.material(Color(0.5, 0.48, 0.46), 0.9, 0.4, 0.7, 0.9)
+	var burnt := Hull.material(Color(0.12, 0.1, 0.1), 0.6, 0.2, 0.9, 1.0)
 	var body := CapsuleMesh.new()
 	body.radius = 2.2
 	body.height = 11.0
