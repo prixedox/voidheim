@@ -24,11 +24,16 @@ static func mesh(kind: String) -> Mesh:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.6
 	sphere.height = 1.0 if kind != "silica" else 0.6
-	sphere.radial_segments = 10
-	sphere.rings = 6
+	sphere.radial_segments = 14
+	sphere.rings = 8
 	var noise := FastNoiseLite.new()
 	noise.seed = hash(kind)
 	noise.frequency = 1.6
+	# A second, sharper layer breaks the outline into ledges and chips.
+	var chips := FastNoiseLite.new()
+	chips.seed = hash(kind) + 3
+	chips.frequency = 4.5
+	chips.noise_type = FastNoiseLite.TYPE_CELLULAR
 	var crystals := kind in ["crystal", "ice", "cobalt", "uranium", "deuterium"]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -37,7 +42,7 @@ static func mesh(kind: String) -> Mesh:
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for idx in indices:
 		var v := verts[idx]
-		var push := 1.0 + noise.get_noise_3dv(v * 1.0) * (0.25 if not crystals else 0.12)
+		var push := 1.0 + noise.get_noise_3dv(v * 1.0) * (0.3 if not crystals else 0.12) + chips.get_noise_3dv(v) * (0.12 if not crystals else 0.05)
 		v *= push
 		v.y = maxf(v.y, -0.05) + 0.35
 		st.add_vertex(v)
@@ -71,12 +76,19 @@ static func material(kind: String) -> Material:
 	# Stone is cracked and lumpy; crystals and ice keep their smooth, lit look.
 	if not kind in ["ice", "crystal", "cobalt", "uranium", "deuterium"]:
 		return Surface.material(Surface.Pattern.ROCK, COLORS[kind], 0.85, 0.5 if kind == "meteor" else 0.0, 1.2)
+	# Crystal: glassy and a little see-through, light catching its edges, a faint glow from inside.
 	var m := StandardMaterial3D.new()
-	m.albedo_color = COLORS[kind]
-	m.roughness = 0.2 if kind in ["ice", "crystal"] else 0.85
-	m.metallic = 0.5 if kind in ["meteor", "cobalt"] else 0.0
+	m.albedo_color = Color(COLORS[kind], 0.85)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	m.roughness = 0.12
+	m.metallic = 0.2
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.8
+	m.rim_enabled = true
+	m.rim = 0.5
+	m.rim_tint = 0.8
 	if kind in ["crystal", "cobalt", "uranium"]:
 		m.emission_enabled = true
 		m.emission = COLORS[kind]
-		m.emission_energy_multiplier = 0.4
+		m.emission_energy_multiplier = 0.15
 	return m
