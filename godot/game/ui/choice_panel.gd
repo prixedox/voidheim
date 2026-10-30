@@ -1,8 +1,9 @@
-## E on a factory crafter: pick what it makes from a list of its recipes, each with what goes in.
-class_name RecipePanel
+## E on a factory machine: pick from lists of choices — what a crafter makes, where a landing pad sends
+## and what it loads. Each choice carries a value ("recipe:plate", "dest:rime") handed back when picked.
+class_name ChoicePanel
 extends CanvasLayer
 
-signal picked(recipe: String)
+signal picked(value: String)
 
 var _title := Label.new()
 var _list := VBoxContainer.new()
@@ -38,36 +39,43 @@ func _ready() -> void:
 	shut.pressed.connect(close)
 	head.add_child(shut)
 	col.add_child(head)
-	col.add_child(_list)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
+	col.add_child(scroll)
 
 
-## Show `kind`'s recipes, `current` marked as running.
-func open(kind: String, current: String) -> void:
-	_title.text = Build.PIECES[kind].name.to_upper()
+## Show `sections`: [[heading, [[label, value, chosen], …]], …]; the chosen ones are marked and can't be
+## picked again.
+func open(title: String, sections: Array) -> void:
+	_title.text = title.to_upper()
 	for c in _list.get_children():
 		c.queue_free()
 	var first: Button = null
-	for r: String in Factory.MACHINES[kind].recipes:
-		var def: Dictionary = Recipes.DEFS[r]
-		var ins := PackedStringArray()
-		for id: String in def.in:
-			ins.append("%d %s" % [def.in[id], Items.display_name(id)])
-		var row := HBoxContainer.new()
-		var l := Label.new()
-		var out_id: String = def.out.keys()[0]
-		l.text = "%d %s  ←  %s" % [def.out[out_id], Items.display_name(out_id), ", ".join(ins)]
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var b := Button.new()
-		b.text = "Making" if r == current else "Make"
-		b.disabled = r == current
-		b.pressed.connect(func() -> void:
-			picked.emit(r)
-			close())
-		row.add_child(b)
-		_list.add_child(row)
-		if first == null and not b.disabled:
-			first = b
+	for section: Array in sections:
+		if sections.size() > 1:
+			var h := Label.new()
+			h.text = section[0]
+			h.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
+			_list.add_child(h)
+		for choice: Array in section[1]:
+			var row := HBoxContainer.new()
+			var l := Label.new()
+			l.text = choice[0]
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(l)
+			var b := Button.new()
+			b.text = "Chosen" if choice[2] else "Choose"
+			b.disabled = choice[2]
+			var value: String = choice[1]
+			b.pressed.connect(func() -> void:
+				picked.emit(value)
+				close())
+			row.add_child(b)
+			_list.add_child(row)
+			if first == null and not b.disabled:
+				first = b
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# A gamepad needs somewhere to start.

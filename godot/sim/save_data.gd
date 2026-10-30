@@ -236,6 +236,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 				if typeof(pd.dest) != TYPE_STRING or not (pd.dest == "" or SolarSystem.BODIES.has(pd.dest)):
 					return {"data": null, "error": "save landing pad at %s sends to unknown %s" % [key, pd.dest]}
 				entry["dest"] = str(pd.dest)
+			if pd.has("filter"):
+				if typeof(pd.filter) != TYPE_STRING or not (pd.filter == "" or Factory.cargo_items().has(pd.filter)):
+					return {"data": null, "error": "save landing pad at %s loads unknown %s" % [key, pd.filter]}
+				entry["filter"] = str(pd.filter)
 			if pd.has("ore"):
 				if not Factory.ORE_OF.values().has(pd.ore):
 					return {"data": null, "error": "save miner at %s digs unknown %s" % [key, pd.ore]}

@@ -16,6 +16,16 @@ func run(main: Node) -> String:
 	(main.get("base") as Base).place(key, "landing_pad", gen.height(13, 13) + 0.1, {"dir": 0, "dest": "cinder"})
 	main.call("_factory_add", key, (main.get("base") as Base).pieces[key])
 	var pad: Dictionary = (main.get("factory") as Factory).machines[Vector2i(6, 6)]
+	# E on the pad opens its choices; setting it to load only ingots reaches the running factory.
+	player.global_position = Vector3(16, gen.height(16, 16) + 0.3, 16)
+	main.call("_use_factory", key)
+	var panel: ChoicePanel = main.get("choices")
+	if not panel.visible:
+		return "using the pad did not open its choices"
+	panel.picked.emit("filter:iron_ingot")
+	panel.close()
+	if pad.get("filter", "") != "iron_ingot" or (main.get("base") as Base).pieces[key].get("filter", "") != "iron_ingot":
+		return "the pad's load filter didn't take: %s" % [pad.get("filter")]
 	pad.input = {"iron_ingot": 80, "hydrogen_cell": 10}
 	for f in 5:
 		await tree.process_frame

@@ -82,7 +82,7 @@ func test_every_field_round_trips() -> void:
 	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}}]
 	s.defeated = PackedStringArray(["queen"])
 	s.fed = 120.0
-	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}}
+	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}, "fac:4:0": {"kind": "landing_pad", "y": 1.0, "dir": 0, "dest": "rime", "filter": "steel"}}
 	s.planet = {"heat": 10.0, "pressure": 20.0}
 	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
 	s.battery = 99.0
