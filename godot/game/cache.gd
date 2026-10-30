@@ -17,9 +17,7 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.8, 0.5, 0.6)
 	crate.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.95, 0.55, 0.15)
-	crate.material_override = mat
+	crate.material_override = Hull.material(Color(0.95, 0.55, 0.15), 0.25, 0.2, 0.5, 0.4)
 	crate.position.y = 0.25
 	add_child(crate)
 	var beam := MeshInstance3D.new()

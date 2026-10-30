@@ -14,9 +14,7 @@ func _init(for_boss: String) -> void:
 
 
 func _ready() -> void:
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.22, 0.2, 0.22)
-	stone.roughness = 0.9
+	var stone := Surface.material(Surface.Pattern.ROCK, Color(0.24, 0.21, 0.23), 0.9, 0.0, 0.8)
 	var rune := StandardMaterial3D.new()
 	rune.albedo_color = Color(0.9, 0.3, 0.2)
 	rune.emission_enabled = true

@@ -33,6 +33,8 @@ var _stagger := 0.0
 var _wander_to := Vector3.ZERO
 var _phase := 0.0
 var _legs: Array[Node3D] = []
+## 1 just hit, easing to 0: the body squashes and springs back.
+var _flinch := 0.0
 var _body_pivot := Node3D.new()
 var _flash: ShaderMaterial
 
@@ -281,6 +283,17 @@ func _animate(delta: float, speed: float) -> void:
 		rear = sin(_state_time * 20.0) * 0.15
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
 	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed)
+	# It draws back through the wind-up and throws its weight forward with the strike.
+	var size := float(def.size)
+	var reach := 0.0
+	if state == State.WINDUP:
+		reach = -0.18 * size * ease(_state_time / float(def.windup), 0.5)
+	elif state == State.RECOVER and _state_time < 0.3:
+		reach = sin(_state_time / 0.3 * PI) * 0.35 * size
+	_body_pivot.position.z = lerpf(_body_pivot.position.z, reach, minf(1.0, delta * 18.0))
+	_flinch = maxf(0.0, _flinch - delta * 5.0)
+	var f := _flinch * _flinch
+	_body_pivot.scale = Vector3(1.0 + 0.14 * f, 1.0 - 0.18 * f, 1.0 + 0.1 * f)
 
 
 ## A guest's copy follows what the host says this creature is doing.
@@ -301,6 +314,7 @@ func take_hit(damage: float) -> void:
 	if state == State.DEAD:
 		return
 	hp -= damage
+	_flinch = 1.0
 	if hp <= 0.0:
 		_enter(State.DEAD)
 		collision_layer = 0

@@ -31,6 +31,9 @@ var _time := 0.0
 var _air := 0.0
 ## The one-shot swing in progress: 0 … 1 through it, or -1 when none.
 var _swing := -1.0
+## 1 on touching down after a fall, easing to 0: knees give and the body dips.
+var _land := 0.0
+var _was_airborne := false
 ## The shell's colour shows the suit worn.
 const SUIT_COLORS := {"": Color(0.82, 0.84, 0.86), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
 var _shell: ShaderMaterial
@@ -122,7 +125,18 @@ func _process(delta: float) -> void:
 	_gait += (target - _gait) * minf(1.0, delta * 8.0)
 	_air += ((1.0 if airborne else 0.0) - _air) * minf(1.0, delta * 10.0)
 	_phase = fmod(_phase + delta * (0.85 + 0.75 * _gait) * maxf(0.6, speed), 1.0)
+	if _was_airborne and not airborne and _air > 0.5:
+		_land = 1.0
+	_was_airborne = airborne
+	_land = maxf(0.0, _land - delta * 4.0)
 	_pose()
+	if _land > 0.0:
+		var l := sin(_land * PI * 0.5)
+		(_j["Body"] as Node3D).position.y -= 0.14 * l
+		for side: String in ["L", "R"]:
+			_blend("UpperLeg" + side, Vector3(-0.55, 0, 0), l)
+			_blend("LowerLeg" + side, Vector3(1.0, 0, 0), l)
+		_blend("Torso", Vector3(0.3, 0, 0), l)
 	_guard += ((1.0 if blocking else 0.0) - _guard) * minf(1.0, delta * 14.0)
 	if _guard > 0.01:
 		_blend("ShoulderR", Vector3(-1.3, -0.5, -0.3), _guard)
@@ -164,15 +178,24 @@ func _pose() -> void:
 	_rot("Head", Vector3(sin(_time * 0.31) * 0.05 * (1.0 - g), glance * (1.0 - g), 0))
 
 
-## Laid over the loop pose, eased in over the first fifth and out over the last (ported from v7's attack).
+## Laid over the loop pose, eased in over the first fifth and out over the last: the body coils back with
+## the arm raised, then the cut snaps through (fast, then slowing) as the weight goes onto the front foot.
 func _pose_swing(k: float) -> void:
-	var w := minf(1.0, minf(k * 5.0, (1.0 - k) * 5.0))
-	var cut := 0.0 if k < 0.3 else minf(1.0, (k - 0.3) / 0.35)
-	var arm := Vector3(lerpf(-2.6, -0.3, cut), lerpf(0.3, -0.5, cut), lerpf(-0.4, 0.2, cut))
+	var w := minf(1.0, minf(k * 5.0, (1.0 - k) * 4.0))
+	var x := 0.0 if k < 0.3 else minf(1.0, (k - 0.3) / 0.3)
+	var cut := 1.0 - pow(1.0 - x, 3.0)
+	var coil := minf(1.0, k / 0.3)
+	var arm := Vector3(lerpf(-2.7, -0.2, cut), lerpf(0.35, -0.6, cut), lerpf(-0.45, 0.25, cut))
 	_blend("ShoulderR", arm, w)
-	_blend("ElbowR", Vector3(lerpf(-1.2, -0.2, cut), 0, 0), w)
-	_blend("Torso", Vector3(0.15, lerpf(0.5, -0.45, cut), 0), w)
-	_blend("Abdomen", Vector3(0, lerpf(0.2, -0.2, cut), 0), w)
+	_blend("ElbowR", Vector3(lerpf(-1.3, -0.15, cut), 0, 0), w)
+	_blend("ShoulderL", Vector3(lerpf(-0.6, 0.3, cut), 0, lerpf(0.4, 0.2, cut)), w * 0.8)
+	_blend("Torso", Vector3(lerpf(0.05, 0.3, cut), lerpf(0.55 * coil, -0.5, cut), 0), w)
+	_blend("Abdomen", Vector3(0, lerpf(0.25 * coil, -0.25, cut), 0), w)
+	# The front foot steps in as the blow lands; the back knee gives.
+	_blend("UpperLegL", Vector3(-0.45 * cut, 0, 0), w)
+	_blend("LowerLegL", Vector3(0.3 * cut, 0, 0), w)
+	_blend("LowerLegR", Vector3(0.45 * cut, 0, 0), w)
+	(_j["Body"] as Node3D).position.y -= 0.06 * cut * w
 
 
 func _blend(joint: String, euler: Vector3, w: float) -> void:
