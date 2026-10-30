@@ -19,15 +19,11 @@ func _ready() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(SettingsPanel.load_settings().volume))))
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.04, 0.06)
+	var sky := ShaderMaterial.new()
+	sky.shader = preload("res://game/ui/menu_bg.gdshader")
+	bg.material = sky
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var glow := ColorRect.new()
-	glow.color = Color(0.55, 0.32, 0.2, 0.25)
-	glow.anchor_top = 0.62
-	glow.anchor_bottom = 1.0
-	glow.anchor_right = 1.0
-	add_child(glow)
 	var col := VBoxContainer.new()
 	col.anchor_left = 0.5
 	col.anchor_right = 0.5
@@ -41,6 +37,8 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 64)
 	title.add_theme_color_override("font_color", Color(0.95, 0.75, 0.35))
+	title.add_theme_color_override("font_outline_color", Color(0.5, 0.22, 0.08, 0.6))
+	title.add_theme_constant_override("outline_size", 14)
 	col.add_child(title)
 	var sub := Label.new()
 	sub.text = "Survive. Build. Terraform. Fly."
