@@ -183,35 +183,43 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 ## generator's green-lit glass tank.
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 	match kind:
-		"heater":
-			_box(body, Vector3(1.4, 0.5, 1.4), Vector3(0, 0.25, 0), _mats.dark, ghost, true)
-			var coil := _mat(Color(1.0, 0.35, 0.1), 0.4, 0.0)
+		"heater", "heater_2", "fusion_heater":
+			# Higher tiers are bigger, with more coils; the fusion heater burns blue-white.
+			var s: float = {"heater": 1.0, "heater_2": 1.35, "fusion_heater": 1.8}[kind]
+			var hot := Color(0.6, 0.8, 1.0) if kind == "fusion_heater" else Color(1.0, 0.35, 0.1)
+			_box(body, Vector3(1.4, 0.5, 1.4) * s, Vector3(0, 0.25 * s, 0), _mats.dark, ghost, true)
+			var coil := _mat(hot, 0.4, 0.0)
 			coil.emission_enabled = true
-			coil.emission = Color(1.0, 0.35, 0.1)
+			coil.emission = hot
 			coil.emission_energy_multiplier = 3.0
-			for i in 3:
+			var rings: int = {"heater": 3, "heater_2": 4, "fusion_heater": 6}[kind]
+			for i in rings:
 				var ring := TorusMesh.new()
-				ring.inner_radius = 0.38 - i * 0.1
-				ring.outer_radius = 0.44 - i * 0.1
-				_mesh(body, ring, Vector3(0, 0.55 + i * 0.12, 0), coil, ghost)
+				ring.inner_radius = (0.38 - i * 0.3 / rings) * s
+				ring.outer_radius = (0.44 - i * 0.3 / rings) * s
+				_mesh(body, ring, Vector3(0, (0.55 + i * 0.12) * s, 0), coil, ghost)
 			if not ghost:
 				var light := OmniLight3D.new()
-				light.light_color = Color(1.0, 0.45, 0.2)
-				light.light_energy = 1.2
-				light.omni_range = 5.0
-				light.position.y = 1.0
+				light.light_color = hot.lerp(Color.WHITE, 0.2)
+				light.light_energy = 1.2 * s
+				light.omni_range = 5.0 * s
+				light.position.y = 1.0 * s
 				body.add_child(light)
-		"vent":
+		"vent", "vent_2":
+			var s := 1.0 if kind == "vent" else 1.5
 			var stack := CylinderMesh.new()
-			stack.top_radius = 0.3
-			stack.bottom_radius = 0.5
-			stack.height = 4.0
-			_mesh(body, stack, Vector3(0, 2.0, 0), _mats.panel, ghost)
-			_box(body, Vector3(1.2, 0.3, 1.2), Vector3(0, 0.15, 0), _mats.dark, ghost, false)
-			_box(body, Vector3(0.66, 0.1, 0.66), Vector3(0, 3.0, 0), _mats.trim, ghost, false)
-			_shape(body, Vector3(1.0, 4.0, 1.0), Vector3(0, 2.0, 0), ghost)
+			stack.top_radius = 0.3 * s
+			stack.bottom_radius = 0.5 * s
+			stack.height = 4.0 * s
+			_mesh(body, stack, Vector3(0, 2.0 * s, 0), _mats.panel, ghost)
+			_box(body, Vector3(1.2, 0.3, 1.2) * s, Vector3(0, 0.15 * s, 0), _mats.dark, ghost, false)
+			for band in (1 if kind == "vent" else 2):
+				_box(body, Vector3(0.66, 0.1, 0.66) * s, Vector3(0, (3.0 - band * 1.2) * s, 0), _mats.trim, ghost, false)
+			_shape(body, Vector3(1.0, 4.0, 1.0) * s, Vector3(0, 2.0 * s, 0), ghost)
 			if not ghost:
-				body.add_child(_plume())
+				var plume := _plume()
+				plume.position.y *= s
+				body.add_child(plume)
 		"vegetube", "tree_spreader":
 			var tall := 1.4 if kind == "vegetube" else 2.4
 			_box(body, Vector3(1.0, 0.2, 1.0), Vector3(0, 0.1, 0), _mats.dark, ghost, false)
