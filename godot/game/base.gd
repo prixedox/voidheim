@@ -9,6 +9,9 @@ var pieces := {}
 var _nodes := {}
 ## Belt key -> the side it's fed from (see belt_turn), for the ones that turn a corner.
 var _turns := {}
+## Factory machines at work right now (key -> true), set by the world each frame: their parts move.
+var working := {}
+var _clock := 0.0
 var rooms: Array[Dictionary] = []
 var _mats := {}
 
@@ -45,6 +48,17 @@ func remove(key: String) -> void:
 	_nodes.erase(key)
 	_refresh_rooms()
 	_refresh_belts_around(key)
+
+
+func has_node_for(key: String) -> bool:
+	return _nodes.has(key)
+
+
+## A machine stopped: its furnace glow fades back to embers.
+func cool(key: String) -> void:
+	var glow := (_nodes[key] as Node).get_node_or_null("Glow") as MeshInstance3D
+	if glow:
+		(glow.material_override as StandardMaterial3D).emission_energy_multiplier = 0.3
 
 
 ## Which side a belt at `key` is fed from, in its own frame: 0 from behind (or not fed, or fed from
@@ -338,12 +352,63 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			_box(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), _mats.panel, ghost, true)
 			_box(body, Vector3(c * 0.87, 0.18, c * 0.87), Vector3(0, h * 0.7, 0), _mat(band, 0.5, 0.0), ghost, false)
 			_box(body, Vector3(0.7, 0.5, 0.05), Vector3(0, 0.45, c * 0.43), _mats.trim, ghost, false)
-			if kind == "miner":
-				var bit := CylinderMesh.new()
-				bit.top_radius = 0.25
-				bit.bottom_radius = 0.0
-				bit.height = 0.8
-				_mesh(body, bit, Vector3(0, -0.1, 0), _mats.dark, ghost)
+			if ghost:
+				return
+			# Working parts, named so _process can move them while the machine runs.
+			match kind:
+				"miner":
+					# A drill head on a shaft through the housing's top: it spins and bobs as it bites.
+					var spin := Node3D.new()
+					spin.name = "Spin"
+					body.add_child(spin)
+					var bit := CylinderMesh.new()
+					bit.top_radius = 0.28
+					bit.bottom_radius = 0.0
+					bit.height = 0.8
+					_mesh(spin, bit, Vector3(0, -0.1, 0), _mats.dark, false)
+					for i in 3:
+						_box(spin, Vector3(0.08, 0.5, 0.3), Vector3(0, 0.0, 0).rotated(Vector3.UP, TAU * i / 3.0) + Vector3(0.18, 0.05, 0).rotated(Vector3.UP, TAU * i / 3.0), _mats.trim, false, false)
+					var shaft := CylinderMesh.new()
+					shaft.top_radius = 0.12
+					shaft.bottom_radius = 0.12
+					shaft.height = 0.9
+					_mesh(body, shaft, Vector3(0, 2.1, 0), _mats.dark, false)
+				"smelter_m":
+					# A chimney, and a furnace mouth that glows and flickers while it smelts.
+					var stack := CylinderMesh.new()
+					stack.top_radius = 0.2
+					stack.bottom_radius = 0.28
+					stack.height = 1.4
+					_mesh(body, stack, Vector3(0.35, 2.4, -0.35), _mats.dark, false)
+					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
+					glow.emission_enabled = true
+					glow.emission = Color(1.0, 0.45, 0.12)
+					glow.emission_energy_multiplier = 0.3
+					var mouth := MeshInstance3D.new()
+					mouth.name = "Glow"
+					var box := BoxMesh.new()
+					box.size = Vector3(0.6, 0.35, 0.04)
+					mouth.mesh = box
+					mouth.material_override = glow
+					mouth.position = Vector3(0, 1.0, c * 0.43)
+					body.add_child(mouth)
+				"constructor":
+					# A press that stamps down onto the work.
+					var arm := Node3D.new()
+					arm.name = "Press"
+					arm.position = Vector3(0, 2.0, 0)
+					body.add_child(arm)
+					_box(arm, Vector3(0.5, 0.5, 0.5), Vector3.ZERO, _mats.dark, false, false)
+					_box(arm, Vector3(0.15, 0.6, 0.15), Vector3(0, 0.5, 0), _mats.trim, false, false)
+				"assembler":
+					# Two arms turning over the top, placing parts.
+					var spin := Node3D.new()
+					spin.name = "Spin"
+					spin.position = Vector3(0, 1.95, 0)
+					body.add_child(spin)
+					for s: float in [-1.0, 1.0]:
+						_box(spin, Vector3(0.9, 0.1, 0.12), Vector3(s * 0.45, 0.1, 0), _mats.dark, false, false)
+						_box(spin, Vector3(0.1, 0.3, 0.1), Vector3(s * 0.85, -0.05, 0), _mats.trim, false, false)
 
 
 ## A cargo rocket: a slim white body, a red nose, three fins. Stands on its pad; flies off on launch.
@@ -426,6 +491,22 @@ func count_of(table: Dictionary) -> Dictionary:
 
 ## Wind turbines turn.
 func _process(delta: float) -> void:
+	_clock += delta
+	for key: String in working:
+		if not _nodes.has(key):
+			continue
+		var n := _nodes[key] as Node
+		var spin := n.get_node_or_null("Spin") as Node3D
+		if spin:
+			spin.rotation.y += delta * (9.0 if pieces[key].kind == "miner" else 1.6)
+			if pieces[key].kind == "miner":
+				spin.position.y = -0.08 * absf(sin(_clock * 6.0))
+		var press := n.get_node_or_null("Press") as Node3D
+		if press:
+			press.position.y = 2.0 - 0.45 * pow(absf(sin(_clock * 2.5)), 6.0)
+		var glow := n.get_node_or_null("Glow") as MeshInstance3D
+		if glow:
+			(glow.material_override as StandardMaterial3D).emission_energy_multiplier = 2.2 + 0.6 * sin(_clock * 13.0) * sin(_clock * 7.0)
 	for key: String in _nodes:
 		if pieces[key].kind == "wind_turbine":
 			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
