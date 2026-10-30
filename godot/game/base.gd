@@ -570,11 +570,9 @@ func _shape(parent: Node3D, size: Vector3, at: Vector3, ghost: bool) -> void:
 static var GHOST := _ghost_material()
 
 
-static func _ghost_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.4, 0.9, 1.0, 0.35)
+static func _ghost_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/ghost.gdshader")
 	return m
 
 
