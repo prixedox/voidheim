@@ -234,14 +234,16 @@ def action(name, keys):
     rig.animation_data.action = None
 
 
-# A slight lift of the arms off the body, kept in every pose.
-REST = {"UpperArm.L": (0, 0, -8), "UpperArm.R": (0, 0, 8), "LowerArm.L": (-12, 0, 0), "LowerArm.R": (-12, 0, 0)}
+# The arms are modelled held out from the body: every pose brings them in to hang at the sides (the
+# clips' upper-arm angles are on top of this) and bends the elbows a little.
+REST = {"UpperArm.L": (0, 0, 14), "UpperArm.R": (0, 0, -14), "LowerArm.L": (-12, 0, 0), "LowerArm.R": (-12, 0, 0)}
 
 
 def pose(**kw):
     p = dict(REST)
     for k, v in kw.items():
-        p[k.replace("_L", ".L").replace("_R", ".R")] = v
+        bone = k.replace("_L", ".L").replace("_R", ".R")
+        p[bone] = tuple(a + b for a, b in zip(REST[bone], v)) if bone.startswith("UpperArm") else v
     return p
 
 
@@ -264,23 +266,23 @@ float_ = pose(UpperLeg_L=(-10, 0, 0), LowerLeg_L=(30, 0, 0), UpperLeg_R=(-14, 0,
 action("Run", [(1, stride), (6, float_), (11, mirror(stride)), (16, mirror(float_)), (21, stride)])
 action("Swing", [
     (1, pose()),
-    (6, pose(UpperArm_R=(-150, 0, 20), LowerArm_R=(-60, 0, 0), Chest=(0, 16, 0), Spine=(5, 6, 0),
-             UpperLeg_L=(-12, 0, 0), UpperArm_L=(-30, 0, -20))),
-    (10, pose(UpperArm_R=(-35, 0, -10), LowerArm_R=(-8, 0, 0), Chest=(-8, -12, 0), Spine=(-14, -5, 0),
-              UpperLeg_L=(-30, 0, 0), LowerLeg_L=(20, 0, 0), LowerLeg_R=(25, 0, 0), UpperArm_L=(20, 0, -15),
+    (6, pose(UpperArm_R=(-155, 0, -12), LowerArm_R=(-70, 0, 0), Chest=(0, 16, 0), Spine=(5, 6, 0),
+             UpperLeg_L=(-12, 0, 0), UpperArm_L=(-30, 0, -34))),
+    (10, pose(UpperArm_R=(-35, 0, 4), LowerArm_R=(-8, 0, 0), Chest=(-8, -12, 0), Spine=(-14, -5, 0),
+              UpperLeg_L=(-30, 0, 0), LowerLeg_L=(20, 0, 0), LowerLeg_R=(25, 0, 0), UpperArm_L=(20, 0, -29),
               **{"Hips.z": -0.04})),
     (17, pose()),
 ])
 action("Jump", [
     (1, pose(UpperLeg_L=(-50, 0, 0), LowerLeg_L=(70, 0, 0), UpperLeg_R=(-20, 0, 0), LowerLeg_R=(45, 0, 0),
-             UpperArm_L=(-40, 0, -35), UpperArm_R=(-40, 0, 35))),
+             UpperArm_L=(-40, 0, -49), UpperArm_R=(-40, 0, 49))),
     (11, pose(UpperLeg_L=(-45, 0, 0), LowerLeg_L=(65, 0, 0), UpperLeg_R=(-25, 0, 0), LowerLeg_R=(50, 0, 0),
-              UpperArm_L=(-50, 0, -40), UpperArm_R=(-50, 0, 40))),
+              UpperArm_L=(-50, 0, -54), UpperArm_R=(-50, 0, 54))),
 ])
 action("Block", [
-    (1, pose(UpperArm_R=(-75, 0, -25), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 25), LowerArm_L=(-100, 0, 0),
+    (1, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
              Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
-    (11, pose(UpperArm_R=(-75, 0, -25), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 25), LowerArm_L=(-100, 0, 0),
+    (11, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
               Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
 ])
 # Previews show a named action at a frame: --pose Walk:1
