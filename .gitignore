@@ -2,3 +2,4 @@ node_modules
 dist
 .playwright-mcp
 scripts/.zoo/
+__pycache__/
