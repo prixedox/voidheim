@@ -23,6 +23,11 @@ const BLOCK_POWER := 12.0
 var rig := PilotRig.new()
 ## This body's gravity relative to Outhold's.
 var gravity_scale := 1.0
+## Where the water stands here (set by the world); deeper than chest height, you swim.
+var water_level := -INF
+const SWIM_DEPTH := 1.2
+const SWIM_SPEED := 2.6
+var _swimming := false
 ## Mouse sensitivity from settings (1 = the default feel).
 var sensitivity := 1.0
 var vitals := Vitals.new()
@@ -118,14 +123,27 @@ func _physics_process(delta: float) -> void:
 	vitals.max_health = 100.0 + (FED_HEALTH if fed > 0.0 else 0.0)
 	vitals.max_stamina = 100.0 + (FED_STAMINA if fed > 0.0 else 0.0)
 	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": FED_REGEN if fed > 0.0 else 0.0})
-	var speed := SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() else 1.0)
+	# Once afloat you stay afloat until the water is shallow enough to stand in.
+	var depth := water_level - global_position.y
+	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
+	var swimming := _swimming
+	var speed := SWIM_SPEED if swimming else SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() else 1.0)
 	if dead:
 		input = Vector2.ZERO
 	# Movement is relative to where the camera looks.
 	var move := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw) * speed
 	velocity.x = move.x
 	velocity.z = move.z
-	if is_on_floor():
+	if swimming:
+		# Afloat: drift up to float at the surface, Space rises faster, Shift dives.
+		var float_to := water_level - SWIM_DEPTH * 1.15
+		var rise := clampf((float_to - global_position.y) * 2.0, -2.0, 4.0)
+		if Input.is_action_pressed("jump"):
+			rise = 2.5
+		elif Input.is_action_pressed("sprint"):
+			rise = -2.0
+		velocity.y = lerpf(velocity.y, rise, minf(1.0, delta * 4.0))
+	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY
 	else:

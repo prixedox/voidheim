@@ -572,6 +572,7 @@ func _update_planet(delta: float) -> void:
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
+	player.water_level = float(air.water_level)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
 	_update_life()
 
@@ -1343,11 +1344,8 @@ func _update_life() -> void:
 func _water_plane() -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(4000, 4000)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.3, 0.42, 0.82)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.05
-	m.metallic = 0.2
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/water.gdshader")
 	var w := MeshInstance3D.new()
 	w.mesh = plane
 	w.material_override = m
@@ -2197,6 +2195,29 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = atan2(-look.x, -look.z) + 0.25
 			player.view_pitch = -0.2
 			sky.time = SkyCycle.DAY_SECONDS * 0.7
+		"lake":
+			planet = {"heat": 32000.0, "pressure": 32000.0, "oxygen": 16000.0}
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			# Stand on a shore: the first ground just above the water, looking out over it.
+			var level := float(Terraform.atmosphere(planet).water_level)
+			var best := Vector3.ZERO
+			for r in range(40, 1400, 20):
+				for i in 24:
+					var a := TAU * i / 24.0
+					var x := cos(a) * r
+					var z := sin(a) * r
+					var h := terrain_gen.height(x, z)
+					var inner := terrain_gen.height(x * 0.9, z * 0.9)
+					if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
+						var out := terrain_gen.height(x * 1.06, z * 1.06)
+						if out < level - 1.0:
+							best = Vector3(x, h, z)
+			if best != Vector3.ZERO:
+				player.global_position = best + Vector3(0, 0.3, 0)
+				player.view_yaw = atan2(best.x, best.z) + PI
+				player.view_pitch = -0.25
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
