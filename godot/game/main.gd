@@ -2291,7 +2291,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_pitch = -0.25
 		"vista":
 			sky.time = SkyCycle.DAY_SECONDS * 0.42
-			player.view_yaw = 2.4
+			player.view_yaw = 1.0
 			player.view_pitch = -0.05
 		"nodes":
 			sky.time = SkyCycle.DAY_SECONDS * 0.38
@@ -2451,7 +2451,7 @@ func _pose_for_shot(shot: String) -> void:
 			_update_planet(0.0)
 			sky.snap_atmosphere()
 			sky.time = SkyCycle.DAY_SECONDS * 0.42
-			player.view_yaw = 2.4
+			player.view_yaw = 1.0
 			player.view_pitch = -0.12
 		"rain", "rain_later":
 			planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
@@ -2463,7 +2463,7 @@ func _pose_for_shot(shot: String) -> void:
 				sky.time += Weather.WINDOW * 0.5
 			_update_planet(0.0)
 			sky.snap_atmosphere()
-			player.view_yaw = 2.4
+			player.view_yaw = 1.0
 			player.view_pitch = -0.05
 		"factory", "factory_later":
 			sky.time = SkyCycle.DAY_SECONDS * 0.45
