@@ -27,9 +27,20 @@ func _ready() -> void:
 	panel.add_child(_text)
 
 
-func toggle(found: PackedStringArray) -> void:
+func toggle(found: PackedStringArray, ending: String) -> void:
 	visible = not visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
+	_text.text = _logs(found) + ending
+
+
+## The end of the game: the epilogue and what it took, shown at once; L shows it again later.
+func show_ending(found: PackedStringArray, ending: String) -> void:
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_text.text = ending + "\n" + _logs(found)
+
+
+static func _logs(found: PackedStringArray) -> String:
 	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — logs of the Holders (%d of %d found)\n" % [found.size(), HolderLogs.LOGS.size()]]
 	for id: String in HolderLogs.LOGS:
 		if not found.has(id):
@@ -38,4 +49,4 @@ func toggle(found: PackedStringArray) -> void:
 		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[l[0]].name, l[1], l[2]])
 	if found.is_empty():
 		parts.append("Nothing yet. The Holders' wrecks lie across every world; their beacons still glow.")
-	_text.text = "\n".join(parts)
+	return "\n".join(parts)

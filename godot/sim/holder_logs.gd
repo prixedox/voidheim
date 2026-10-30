@@ -24,3 +24,6 @@ static func for_body(body: String) -> Array[String]:
 		if LOGS[id][0] == body:
 			out.append(id)
 	return out
+
+## Read once the air on Outhold can be breathed: the answer to the Holders' last entry.
+const EPILOGUE := "You took off your helmet on Outhold today. The air was thin and cold and smelled of rain on warm stone, and it was enough. The Holders' heaters are still running beside yours; their vegetubes are buried under grass now. They asked whoever came after them to keep the machines going. Somebody did."
