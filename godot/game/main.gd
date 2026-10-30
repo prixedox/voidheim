@@ -2027,9 +2027,7 @@ func _update_creatures(delta: float) -> void:
 	if retarget:
 		_target_timer = 0.5
 	for c: Creature in creatures.duplicate():
-		if not is_instance_valid(c):
-			creatures.erase(c)
-		elif c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
+		if c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
 			creatures.erase(c)
 			c.queue_free()
 		elif retarget:
@@ -2087,6 +2085,8 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
 	c.died.connect(_on_creature_died.bind(c))
+	# A corpse frees itself once it has fallen; it leaves the list with it.
+	c.tree_exiting.connect(func() -> void: creatures.erase(c))
 	creatures.append(c)
 	return c
 
