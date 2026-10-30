@@ -63,8 +63,8 @@ void fragment() {
 	}
 	life *= moss_open * (1.0 - slope * 0.8);
 	float patch = smoothstep(0.35, 0.65, mid + life * 0.6 - 0.3);
-	vec3 moss = vec3(0.16, 0.26, 0.12) * (0.8 + 0.4 * near);
-	vec3 grass = vec3(0.22, 0.42, 0.14) * (0.85 + 0.3 * near);
+	vec3 moss = vec3(0.11, 0.2, 0.08) * (0.8 + 0.4 * near);
+	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);
 	ALBEDO = col;

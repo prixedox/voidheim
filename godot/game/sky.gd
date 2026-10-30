@@ -38,9 +38,6 @@ func _ready() -> void:
 	environment.fog_light_color = Color(0.72, 0.6, 0.5)
 	environment.fog_density = 0.0016
 	environment.fog_sky_affect = 0.4
-	# Haze pools in the low ground: basins and canyons fade before the ridges do.
-	environment.fog_height = 8.0
-	environment.fog_height_density = 0.02
 	environment.ssao_radius = 1.6
 	environment.ssao_intensity = 1.8
 	environment.ssao_power = 1.4
@@ -54,8 +51,9 @@ func _ready() -> void:
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	# A touch more contrast and colour than the tonemapper leaves.
 	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 1.12
+	environment.adjustment_contrast = 1.12
+	environment.adjustment_saturation = 1.2
+	environment.tonemap_exposure = 0.92
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -112,7 +110,7 @@ func _process(delta: float) -> void:
 	_overcast = lerpf(_overcast, float(_air.get("overcast", 0.0)), minf(1.0, delta * 0.5))
 	sun.light_energy = 1.6 * daylight * (1.0 - 0.7 * _overcast)
 	sun.light_color = Color(1.0, 0.86, 0.7).lerp(Color(1.0, 0.97, 0.92), clampf(dir.y * 2.0, 0.0, 1.0))
-	environment.ambient_light_energy = 0.25 + 0.6 * daylight
+	environment.ambient_light_energy = 0.2 + 0.45 * daylight
 	_sky_material.sky_energy_multiplier = 0.15 + 0.85 * daylight
 	var k := minf(1.0, delta * 0.5)
 	_sky_material.sky_top_color = _sky_material.sky_top_color.lerp(_air.sky_top, k)
