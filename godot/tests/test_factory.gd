@@ -175,3 +175,17 @@ func test_a_belt_fed_from_the_side_turns_a_corner() -> void:
 	pieces["fac:1:1"] = {"kind": "belt", "y": 0.0, "dir": 0}
 	pieces["fac:1:-1"] = {"kind": "belt", "y": 0.0, "dir": 0}
 	check(Base.belt_turn(pieces, "fac:1:0") == -1, "fed from the south: %d" % Base.belt_turn(pieces, "fac:1:0"))
+
+
+func test_a_pad_set_to_one_item_loads_only_that_and_its_fuel() -> void:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "chest", 1)
+	f.machines[Vector2i(0, 0)].output = {"hydrogen_cell": 2, "stone": 3}
+	f.add_belt(Vector2i(1, 0), 1)
+	f.add_machine(Vector2i(2, 0), "landing_pad", 1)
+	f.machines[Vector2i(2, 0)].filter = "iron_ingot"
+	f.run(30.0)
+	var pad: Dictionary = f.machines[Vector2i(2, 0)].input
+	check(Inventory.count(pad, "stone") == 0, "a pad loading only ingots took stone: %s" % [pad])
+	check(Inventory.count(pad, "hydrogen_cell") == 2, "the pad refused its fuel: %s" % [pad])
+	check(Factory.cargo_items().has("iron_ingot") and Factory.cargo_items().has("iron_ore"), "cargo list: %s" % [Factory.cargo_items()])

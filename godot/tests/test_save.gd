@@ -49,11 +49,13 @@ func test_ships_round_trip_and_reject_bad_blocks() -> void:
 	var s := SaveData.new()
 	s.world_seed = 1
 	var t := Transform3D(Basis(Vector3.UP, 0.5), Vector3(10, 4, -3))
-	s.ships = [{"transform": t, "blocks": [[0, 0, 0, "cockpit", 0], [0, -1, 0, "ion_thruster", 3]]}]
+	s.ships = [{"transform": t, "blocks": [[0, 0, 0, "cockpit", 0], [0, -1, 0, "ion_thruster", 3]], "wear": [[0, -1, 0, 35.5]]}]
 	var r: Dictionary = SaveData.parse(s.to_json())
 	check(r.error == "", "ship save rejected: %s" % r.error)
 	var back := (r.data as SaveData).ships
 	check(back.size() == 1 and (back[0].transform as Transform3D).is_equal_approx(t) and back[0].blocks == s.ships[0].blocks, "ship changed: %s" % [back])
+	check(back[0].wear == s.ships[0].wear, "block damage lost in a save: %s" % [back[0].wear])
+	check(SaveData.parse(s.to_json().replace("35.5", "-1")).data == null, "accepted negative block damage")
 	var bad := s.to_json().replace('"ion_thruster"', '"warp_drive"')
 	check(SaveData.parse(bad).data == null, "accepted an unknown ship block")
 
@@ -80,7 +82,7 @@ func test_every_field_round_trips() -> void:
 	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}}]
 	s.defeated = PackedStringArray(["queen"])
 	s.fed = 120.0
-	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}}
+	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}, "fac:4:0": {"kind": "landing_pad", "y": 1.0, "dir": 0, "dest": "rime", "filter": "steel"}}
 	s.planet = {"heat": 10.0, "pressure": 20.0}
 	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
 	s.battery = 99.0

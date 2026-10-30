@@ -89,7 +89,7 @@ func to_dict() -> Dictionary:
 		"battery": battery,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "sid": sh.get("sid", 0)}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "sid": sh.get("sid", 0), "wear": sh.get("wear", [])}),
 	}
 
 
@@ -236,6 +236,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 				if typeof(pd.dest) != TYPE_STRING or not (pd.dest == "" or SolarSystem.BODIES.has(pd.dest)):
 					return {"data": null, "error": "save landing pad at %s sends to unknown %s" % [key, pd.dest]}
 				entry["dest"] = str(pd.dest)
+			if pd.has("filter"):
+				if typeof(pd.filter) != TYPE_STRING or not (pd.filter == "" or Factory.cargo_items().has(pd.filter)):
+					return {"data": null, "error": "save landing pad at %s loads unknown %s" % [key, pd.filter]}
+				entry["filter"] = str(pd.filter)
 			if pd.has("ore"):
 				if not Factory.ORE_OF.values().has(pd.ore):
 					return {"data": null, "error": "save miner at %s digs unknown %s" % [key, pd.ore]}
@@ -297,7 +301,18 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var ship_id: Variant = (sh as Dictionary).get("sid", 0.0)
 		if typeof(ship_id) != TYPE_FLOAT or float(ship_id) != floorf(float(ship_id)) or float(ship_id) < 0.0:
 			return {"data": null, "error": "save ship number must be a whole number, got %s" % [ship_id]}
-		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "sid": int(ship_id)})
+		# Damage taken by blocks still standing: [x, y, z, hit points lost].
+		var wr: Variant = (sh as Dictionary).get("wear", [])
+		if typeof(wr) != TYPE_ARRAY:
+			return {"data": null, "error": "save ship wear must be a list, got %s" % [wr]}
+		var wear := []
+		for w: Variant in (wr as Array):
+			var ok := typeof(w) == TYPE_ARRAY and (w as Array).size() == 4 and (w as Array).all(func(x: Variant) -> bool: return typeof(x) == TYPE_FLOAT and is_finite(float(x)))
+			ok = ok and float(w[3]) >= 0.0 and (w as Array).slice(0, 3).all(func(x: Variant) -> bool: return float(x) == floorf(float(x)))
+			if not ok:
+				return {"data": null, "error": "save ship wear must be [x, y, z, damage 0 or more], got %s" % [w]}
+			wear.append([int(w[0]), int(w[1]), int(w[2]), float(w[3])])
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "sid": int(ship_id), "wear": wear})
 	var bd: Variant = d.get("body", "outhold")
 	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
 		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}

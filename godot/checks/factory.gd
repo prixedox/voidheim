@@ -58,10 +58,10 @@ func run(main: Node) -> String:
 	# E on the smelter opens its recipe picker; picking switches what it makes.
 	var sk := "fac:%d:%d" % [c.x + 3, c.y]
 	main.call("_use_factory", sk)
-	var picker: RecipePanel = main.get("recipes")
+	var picker: ChoicePanel = main.get("choices")
 	if not picker.visible:
 		return "using the smelter did not open its recipe picker"
-	picker.picked.emit("copper_ingot")
+	picker.picked.emit("recipe:copper_ingot")
 	picker.close()
 	await tree.create_timer(0.2).timeout
 	if factory.machines[Vector2i(c.x + 3, c.y)].recipe != "copper_ingot" or base.pieces[sk].recipe != "copper_ingot":

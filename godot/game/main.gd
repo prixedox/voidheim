@@ -18,9 +18,9 @@ var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
 var system_map := SystemMap.new()
 var trade := TradePanel.new()
-var recipes := RecipePanel.new()
-## The machine the recipe picker is open on.
-var _recipe_key := ""
+var choices := ChoicePanel.new()
+## The machine the choice panel is open on.
+var _choice_key := ""
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -131,8 +131,8 @@ func _ready() -> void:
 	add_child(production)
 	add_child(system_map)
 	add_child(trade)
-	add_child(recipes)
-	recipes.picked.connect(_on_recipe_picked)
+	add_child(choices)
+	choices.picked.connect(_on_choice_picked)
 	trade.sell_requested.connect(func(id: String, n: int) -> void: _trade(Trade.sell(player.inventory, id, n)))
 	trade.buy_requested.connect(func(id: String, n: int) -> void: _trade(Trade.buy(player.inventory, id, n)))
 	trade.closed.connect(func() -> void:
@@ -181,6 +181,9 @@ func _ready() -> void:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
 		sb.sid = int(sd.get("sid", 0))
+		for w: Array in sd.get("wear", []):
+			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
+				sb.wear[Vector3i(w[0], w[1], w[2])] = float(w[3])
 		sb.remote = Net.is_guest()
 		_add_ship(sb)
 	# Arriving from another body: you're in the ship you came in, high over the landing site.
@@ -323,7 +326,10 @@ func _gather_save() -> void:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
 			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid})
+		var wear := []
+		for c: Vector3i in sb.wear:
+			wear.append([c.x, c.y, c.z, sb.wear[c]])
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -716,7 +722,7 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "spot taken or not a grid place"
 			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
 				return "out of reach"
-		"remove", "take", "recipe", "dest":
+		"remove", "take", "recipe", "dest", "filter":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key):
 				return "no such piece"
 			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
@@ -725,6 +731,8 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "machine can't make that"
 			if kind == "dest" and not (op.get("dest") == "" or SolarSystem.BODIES.has(op.get("dest"))):
 				return "unknown body"
+			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
+				return "not cargo"
 		"mined":
 			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
 				return "malformed mined"
@@ -857,6 +865,11 @@ func apply_op(op: Dictionary) -> void:
 			base.pieces[op.key]["recipe"] = op.recipe
 		"dest":
 			base.pieces[op.key]["dest"] = op.dest
+		"filter":
+			base.pieces[op.key]["filter"] = op.filter
+			var fc := Build._cell_from(op.key)
+			if factory.machines.has(fc):
+				factory.machines[fc].filter = op.filter
 		"hit":
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:
@@ -1506,6 +1519,8 @@ func _factory_add(key: String, piece: Dictionary) -> void:
 		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]))
 	elif Factory.MACHINES.has(kind):
 		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")))
+		if kind == "landing_pad":
+			factory.machines[cell].filter = str(piece.get("filter", ""))
 
 
 var _supplied := 0.0
@@ -1575,34 +1590,54 @@ func _use_factory(key: String) -> bool:
 			do_op({"op": "take", "key": key})
 		return true
 	if m.kind == "landing_pad":
-		var choices: Array[String] = [""]
+		var dest: String = base.pieces[key].get("dest", "")
+		var sends := [["Nowhere (receive only)", "dest:", dest == ""]]
 		for id: String in SolarSystem.BODIES:
 			if id != save.body and SolarSystem.BODIES[id].landable:
-				choices.append(id)
-		var now: String = base.pieces[key].get("dest", "")
-		var next: String = choices[(choices.find(now) + 1) % choices.size()]
-		do_op({"op": "dest", "key": key, "dest": next})
-		if next == "":
-			hud.message("Landing pad: receiving only.")
-		else:
-			hud.message("Landing pad sends to %s (%d hydrogen cells a trip)." % [SolarSystem.BODIES[next].name, Logistics.cells_for(save.body, next)])
+				sends.append(["%s  (%d hydrogen cells a trip)" % [SolarSystem.BODIES[id].name, Logistics.cells_for(save.body, id)], "dest:" + id, dest == id])
+		var only: String = base.pieces[key].get("filter", "")
+		var loads := [["Anything", "filter:", only == ""]]
+		for id: String in Factory.cargo_items():
+			loads.append([Items.display_name(id), "filter:" + id, only == id])
+		_choice_key = key
+		choices.open("Landing pad", [["Send to", sends], ["Load only (hydrogen cells always)", loads]])
 		return true
 	var options: Array = Factory.MACHINES[m.kind].recipes
 	if options.is_empty():
 		hud.message("Miner digging %s." % Items.display_name(m.ore))
 		return true
-	_recipe_key = key
-	recipes.open(m.kind, m.recipe)
+	var makes := []
+	for r: String in options:
+		var def: Dictionary = Recipes.DEFS[r]
+		var ins := PackedStringArray()
+		for id: String in def.in:
+			ins.append("%d %s" % [def.in[id], Items.display_name(id)])
+		var out_id: String = def.out.keys()[0]
+		makes.append(["%d %s  ←  %s" % [def.out[out_id], Items.display_name(out_id), ", ".join(ins)], "recipe:" + r, r == m.recipe])
+	_choice_key = key
+	choices.open(Build.PIECES[m.kind].name, [["Makes", makes]])
 	return true
 
 
-## The recipe picker chose for the machine it was opened on.
-func _on_recipe_picked(recipe: String) -> void:
-	if not base.pieces.has(_recipe_key):
+## The choice panel picked for the machine it was opened on: a recipe, a pad's destination or its load.
+func _on_choice_picked(value: String) -> void:
+	if not base.pieces.has(_choice_key):
 		hud.message("That machine is gone.")
 		return
-	do_op({"op": "recipe", "key": _recipe_key, "recipe": recipe})
-	hud.message("%s now makes %s." % [Build.PIECES[base.pieces[_recipe_key].kind].name, Items.display_name(Recipes.DEFS[recipe].out.keys()[0])])
+	var what := value.get_slice(":", 0)
+	var id := value.get_slice(":", 1)
+	match what:
+		"recipe":
+			do_op({"op": "recipe", "key": _choice_key, "recipe": id})
+			hud.message("%s now makes %s." % [Build.PIECES[base.pieces[_choice_key].kind].name, Items.display_name(Recipes.DEFS[id].out.keys()[0])])
+		"dest":
+			do_op({"op": "dest", "key": _choice_key, "dest": id})
+			hud.message("Landing pad: receiving only." if id == "" else "Landing pad sends to %s." % SolarSystem.BODIES[id].name)
+		"filter":
+			do_op({"op": "filter", "key": _choice_key, "filter": id})
+			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
+		_:
+			push_error("unknown choice %s" % value)
 
 
 ## Items on belts, drawn as small coloured blocks: round a corner belt's bend, and rising or falling
@@ -2162,7 +2197,15 @@ func _pose_for_shot(shot: String) -> void:
 				player.view_pitch = -0.4
 		"recipes":
 			_pose_for_shot("factory")
-			recipes.open("smelter_m", "iron_ingot")
+			for cell: Vector2i in factory.machines:
+				if factory.machines[cell].kind == "smelter_m":
+					_use_factory("fac:%d:%d" % [cell.x, cell.y])
+		"pad":
+			var pk := "fac:3:3"
+			if not base.pieces.has(pk):
+				base.place(pk, "landing_pad", base.level_for(pk, _cell_ground(pk)), {"dir": 0, "dest": "cinder", "filter": "steel"})
+				_factory_add(pk, base.pieces[pk])
+			_use_factory(pk)
 		"life_moss", "life_grass", "life_trees":
 			var ti: float = {"life_moss": 120000.0, "life_grass": 300000.0, "life_trees": 800000.0}[shot]
 			planet = {"heat": ti * 0.35, "pressure": ti * 0.35, "oxygen": ti * 0.2, "biomass": ti * 0.1}

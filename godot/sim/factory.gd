@@ -71,6 +71,20 @@ func add_belt(cell: Vector2i, dir: int, speed: float = BELT_SPEED) -> void:
 	belts[cell] = {"dir": dir, "speed": speed, "items": []}
 
 
+## What a landing pad can be set to load: ores, and everything the factory's machines make.
+static func cargo_items() -> Array[String]:
+	var out: Array[String] = []
+	for ore: String in ORE_OF.values():
+		if not out.has(ore):
+			out.append(ore)
+	for kind: String in MACHINES:
+		for r: String in MACHINES[kind].recipes:
+			for id: String in Recipes.DEFS[r].out:
+				if not out.has(id):
+					out.append(id)
+	return out
+
+
 ## A machine facing `dir`: it takes from the cell behind and puts out to the cell in front. `ore` is what
 ## a miner digs; `recipe` what a crafter makes.
 func add_machine(cell: Vector2i, kind: String, dir: int, recipe := "", ore := "") -> void:
@@ -218,8 +232,12 @@ func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
 
 
 func _accepts(m: Dictionary, id: String) -> bool:
-	if m.kind in ["chest", "landing_pad"]:
+	if m.kind == "chest":
 		return true
+	# A pad set to load one item still takes the hydrogen cells it flies on.
+	if m.kind == "landing_pad":
+		var only: String = m.get("filter", "")
+		return only == "" or id == only or id == "hydrogen_cell"
 	if m.kind in ["splitter", "merger"]:
 		return _held(m.input) + _held(m.output) < ROUTER_CAP
 	if m.recipe == "":
