@@ -9,6 +9,7 @@ var _message := Label.new()
 var _hint := Label.new()
 var _planet := Label.new()
 var _goal := Label.new()
+var _meals := Label.new()
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -23,9 +24,14 @@ func _ready() -> void:
 	box.offset_top = -110
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
+	_meals.add_theme_color_override("font_outline_color", Color.BLACK)
+	_meals.add_theme_constant_override("outline_size", 5)
+	_meals.add_theme_font_size_override("font_size", 14)
+	box.add_child(_meals)
 	for spec: Array in [["health", Color(0.85, 0.25, 0.25)], ["stamina", Color(0.95, 0.75, 0.25)], ["oxygen", Color(0.35, 0.8, 1.0)]]:
 		var bar := ProgressBar.new()
 		bar.custom_minimum_size = Vector2(260, 16)
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		bar.show_percentage = false
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = spec[1]
@@ -90,6 +96,14 @@ func _ready() -> void:
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 6)
 	add_child(_message)
+
+
+## The meals you're on, above the bars: each food and the minutes it has left.
+func show_meals(meals: Dictionary) -> void:
+	var parts := PackedStringArray()
+	for id: String in meals:
+		parts.append("%s %dm" % [Items.display_name(id), ceili(float(meals[id]) / 60.0)])
+	_meals.text = "  ·  ".join(parts)
 
 
 func show_vitals(v: Vitals) -> void:

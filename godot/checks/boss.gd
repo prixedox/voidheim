@@ -53,7 +53,7 @@ func run(main: Node) -> String:
 	if main.get("boss") != null:
 		return "a beaten queen rose again"
 	player.inventory["ration"] = 1
-	if not player.eat() or player.fed <= 0.0:
+	if player.eat() != "ration" or player.meals.is_empty():
 		return "eating a ration did nothing"
 	await tree.physics_frame
 	await tree.physics_frame

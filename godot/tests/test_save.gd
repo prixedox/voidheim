@@ -81,7 +81,7 @@ func test_every_field_round_trips() -> void:
 	s.stations = [{"kind": "smelter", "x": 1.0, "z": 2.0, "yaw": 0.5}]
 	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}}]
 	s.defeated = PackedStringArray(["queen"])
-	s.fed = 120.0
+	s.meals = {"ration": 120.0, "fish_fillet": 30.0}
 	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}, "fac:4:0": {"kind": "landing_pad", "y": 1.0, "dir": 0, "dest": "rime", "filter": "steel"}}
 	s.planet = {"heat": 10.0, "pressure": 20.0}
 	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
@@ -92,7 +92,7 @@ func test_every_field_round_trips() -> void:
 	if r.data == null:
 		return
 	var b := r.data as SaveData
-	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "fed", "pieces", "planet", "factory_items", "battery", "goal"]:
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 

@@ -51,12 +51,8 @@ var building := false
 var piloting: ShipBody = null
 ## How far the camera sits behind a ship you fly (metres).
 const SHIP_CAMERA_DISTANCE := 16.0
-## Seconds of a meal left: while fed, max health and stamina are higher and health creeps back.
-var fed := 0.0
-const FED_HEALTH := 40.0
-const FED_STAMINA := 30.0
-const FED_REGEN := 1.0
-const MEAL_SECONDS := 600.0
+## The meals you're on: {food id: seconds left} (see Food).
+var meals := {}
 var camera := Camera3D.new()
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
@@ -119,10 +115,11 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
 	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
-	fed = maxf(0.0, fed - delta)
-	vitals.max_health = 100.0 + (FED_HEALTH if fed > 0.0 else 0.0)
-	vitals.max_stamina = 100.0 + (FED_STAMINA if fed > 0.0 else 0.0)
-	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": FED_REGEN if fed > 0.0 else 0.0})
+	meals = Food.step(meals, delta)
+	var fed := Food.bonus(meals)
+	vitals.max_health = 100.0 + float(fed.health)
+	vitals.max_stamina = 100.0 + float(fed.stamina)
+	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen)})
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
@@ -165,14 +162,14 @@ func _physics_process(delta: float) -> void:
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
-## Eat a ration if you carry one: a fresh meal, whatever was left of the last.
-func eat() -> bool:
-	var paid: Variant = Inventory.pay(inventory, {"ration": 1})
-	if paid == null:
-		return false
-	inventory = paid
-	fed = MEAL_SECONDS
-	return true
+## Eat the best food you carry that you aren't already eating; returns its id, or "" if none fits.
+func eat() -> String:
+	var id := Food.pick(inventory, meals)
+	if id == "":
+		return ""
+	inventory = Inventory.pay(inventory, {id: 1})
+	meals = Food.eat(meals, id)
+	return id
 
 
 ## Whether the guard is up (held block).

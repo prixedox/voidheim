@@ -253,7 +253,7 @@ func _ready() -> void:
 	player.vitals.stamina = save.stamina
 	player.vitals.oxygen = save.oxygen
 	player.inventory = save.inventory
-	player.fed = save.fed
+	player.meals = save.meals.duplicate()
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
 		Net.world_received.connect(_on_world_received)
@@ -279,6 +279,7 @@ func _process(delta: float) -> void:
 	_collect_caches()
 	_update_goal(delta)
 	hud.show_vitals(player.vitals)
+	hud.show_meals(player.meals)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
@@ -369,7 +370,7 @@ func _gather_save() -> void:
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
 		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
-	save.fed = player.fed
+	save.meals = player.meals.duplicate()
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
@@ -595,7 +596,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("eat"):
-		hud.message("You eat a ration. You feel strong." if player.eat() else "No rations. Cook crawler meat at a fabricator.")
+		var ate := player.eat()
+		if ate != "":
+			hud.message("You eat the %s." % Items.display_name(ate))
+		elif player.meals.size() >= Food.MAX_MEALS:
+			hud.message("You're full.")
+		else:
+			hud.message("Nothing new to eat. Cook meat or fish at a fabricator.")
 
 
 func _stage_name(id: String) -> String:
@@ -2313,6 +2320,7 @@ func _pose_for_shot(shot: String) -> void:
 		"suit":
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
 			player.inventory = Inventory.add(player.inventory, "cobalt_suit", 1)
+			player.meals = {"ember_skewer": 700.0, "frost_broth": 300.0, "fish_fillet": 90.0}
 			player.view_yaw = -1.2
 			player.view_pitch = -0.2
 		"tiers":

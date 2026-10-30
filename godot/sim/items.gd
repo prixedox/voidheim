@@ -55,6 +55,9 @@ const DEFS := {
 	"chitin": ["Chitin", 0.5],
 	"crawler_meat": ["Crawler Meat", 0.5],
 	"fish": ["Lake Fish", 0.4],
+	"fish_fillet": ["Grilled Fish", 0.3],
+	"ember_skewer": ["Ember Skewer", 0.4],
+	"frost_broth": ["Frost Broth", 0.5],
 	"trophy_crawler": ["Crawler Specimen", 1.0],
 	"queen_gland": ["Rift Queen Gland", 3.0],
 }
