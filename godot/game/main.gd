@@ -2396,6 +2396,14 @@ func _pose_for_shot(shot: String) -> void:
 				q.process_mode = Node.PROCESS_MODE_DISABLED
 				player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
 				player.view_pitch = -0.15
+		"wreck":
+			# The nearest wreck from a little way off, side on.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var w := (wrecks.values()[0].node as Node3D).global_position
+			var at := w + Vector3(9, 0, 9)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			player.view_yaw = atan2(-(w.x - at.x), -(w.z - at.z))
+			player.view_pitch = -0.12
 		"base":
 			sky.time = SkyCycle.DAY_SECONDS * 0.36
 			if base.pieces.is_empty():
