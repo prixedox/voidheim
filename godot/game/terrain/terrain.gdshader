@@ -1,10 +1,11 @@
 // The bare moon's ground: region tint from the vertices, grit and pebbles from world-space noise at two
-// scales, darker rock on steep slopes and dust settled on the flats.
+// scales, layered rock on steep slopes and dust settled on the flats; the noise also bumps the surface so
+// a low sun rakes across it.
 shader_type spatial;
 render_mode cull_back;
 
-uniform sampler2D grit : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform sampler2D grit : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 // 1 on a dead moon: the frozen highlands are white ice; it melts away toward bare rock as heat rises.
 uniform float ice = 1.0;
 // Each body's ground has its own cast (Cinder's ochre, Rime's blue).
@@ -24,13 +25,21 @@ void vertex() {
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+// Height of the small relief at a point: ripples and lumps of the regolith.
+float relief(vec2 p) {
+	return texture(grain, p / 3.1 + 0.21).r;
+}
+
 void fragment() {
 	float near = texture(grain, world_pos.xz / 4.3).r;
 	float mid = texture(grain, world_pos.xz / 23.0).r;
 	float far = texture(grain, world_pos.xz / 170.0).r;
 	float slope = 1.0 - smoothstep(0.65, 0.85, world_normal.y);
 	vec3 dust = COLOR.rgb * (0.82 + 0.35 * mid) * (0.9 + 0.2 * far);
-	vec3 rock = COLOR.rgb * vec3(0.55, 0.52, 0.55) * (0.7 + 0.5 * texture(grain, world_pos.xy / 5.0 + world_pos.zy / 7.0).r);
+	// Cliffs show their layers: bands in height, broken by noise so they don't run ruler-straight.
+	float side = texture(grain, world_pos.xy / 5.0 + world_pos.zy / 7.0).r;
+	float strata = 0.82 + 0.18 * sin(world_pos.y * 2.3 + side * 4.0) + 0.1 * sin(world_pos.y * 7.1 + side * 9.0);
+	vec3 rock = COLOR.rgb * vec3(0.55, 0.52, 0.55) * (0.65 + 0.5 * side) * strata;
 	vec3 col = mix(dust, rock, slope) * palette;
 	// Ice shows as the pale blue-white of the highlands' vertex tint; thawed, the same ground is wet dark rock.
 	float icy = smoothstep(0.7, 0.8, COLOR.b) * (1.0 - slope);
@@ -38,6 +47,13 @@ void fragment() {
 	col *= mix(1.0, 0.75 + 0.5 * near, 1.0 - smoothstep(10.0, 60.0, length(VERTEX)));
 	// Two grit scales at odd ratios, so neither one's repeat reads as a grid.
 	col *= (texture(grit, world_pos.xz / 6.7).rgb + texture(grit, world_pos.xz / 2.9 + 0.37).rgb) * 0.3 + 0.6;
+	// Broad patches of darker and paler ground, so the plain isn't one even grey to the horizon.
+	float broad = texture(grain, world_pos.xz / 410.0 + 0.5).r;
+	col *= 0.78 + 0.44 * smoothstep(0.25, 0.75, broad) * (0.7 + 0.6 * far);
+	// Pebbles up close: scattered dark and pale specks.
+	float speck = texture(grain, world_pos.xz / 0.9 + 0.63).r;
+	float fade = 1.0 - smoothstep(8.0, 30.0, length(VERTEX));
+	col *= 1.0 - fade * (smoothstep(0.72, 0.8, speck) * 0.35 - smoothstep(0.25, 0.18, speck) * 0.2);
 	// Living ground: dark moss first, then grass green, patchy at the edges of each source's reach.
 	float life = life_everywhere;
 	for (int i = 0; i < life_count; i++) {
@@ -47,11 +63,20 @@ void fragment() {
 	}
 	life *= moss_open * (1.0 - slope * 0.8);
 	float patch = smoothstep(0.35, 0.65, mid + life * 0.6 - 0.3);
-	vec3 moss = vec3(0.16, 0.26, 0.12) * (0.8 + 0.4 * near);
-	vec3 grass = vec3(0.22, 0.42, 0.14) * (0.85 + 0.3 * near);
+	vec3 moss = vec3(0.11, 0.2, 0.08) * (0.8 + 0.4 * near);
+	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);
 	ALBEDO = col;
-	ROUGHNESS = 0.92;
+	ROUGHNESS = mix(0.92, 0.75, icy * ice);
 	SPECULAR = 0.25;
+	// Bump: the relief's slope in world space tilts the normal; it fades out with distance, where it would
+	// only shimmer.
+	float e = 0.25;
+	vec2 p = world_pos.xz;
+	float h = relief(p);
+	vec2 grad = vec2(relief(p + vec2(e, 0.0)) - h, relief(p + vec2(0.0, e)) - h) / e;
+	float bump = 0.22 * (1.0 - smoothstep(25.0, 90.0, length(VERTEX))) * (1.0 - life * patch * 0.6);
+	vec3 n = normalize(world_normal - vec3(grad.x, 0.0, grad.y) * bump);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

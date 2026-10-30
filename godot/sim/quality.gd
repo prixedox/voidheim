@@ -4,11 +4,12 @@ extends RefCounted
 
 const ORDER := ["low", "medium", "high"]
 ## preset -> {scale (3D render scale), shadows, shadow_distance (m), grass (share of grass and shrubs),
-## grass_radius (m), tree_radius (m)}
+## grass_radius (m), tree_radius (m), ssao (contact shadows), glow (bloom on lights and the sun),
+## ssil (light bounced off nearby surfaces), soft_shadows (shadows blur with distance from what casts them)}
 const PRESETS := {
-	"low": {"scale": 0.7, "shadows": false, "shadow_distance": 0.0, "grass": 0.45, "grass_radius": 45.0, "tree_radius": 110.0},
-	"medium": {"scale": 0.85, "shadows": true, "shadow_distance": 90.0, "grass": 0.7, "grass_radius": 60.0, "tree_radius": 140.0},
-	"high": {"scale": 1.0, "shadows": true, "shadow_distance": 140.0, "grass": 1.0, "grass_radius": 75.0, "tree_radius": 170.0},
+	"low": {"scale": 0.7, "shadows": false, "shadow_distance": 0.0, "grass": 0.45, "grass_radius": 45.0, "tree_radius": 110.0, "ssao": false, "glow": false, "ssil": false, "soft_shadows": false},
+	"medium": {"scale": 0.85, "shadows": true, "shadow_distance": 90.0, "grass": 0.7, "grass_radius": 60.0, "tree_radius": 140.0, "ssao": true, "glow": true, "ssil": false, "soft_shadows": false},
+	"high": {"scale": 1.0, "shadows": true, "shadow_distance": 140.0, "grass": 1.0, "grass_radius": 75.0, "tree_radius": 170.0, "ssao": true, "glow": true, "ssil": true, "soft_shadows": true},
 }
 
 

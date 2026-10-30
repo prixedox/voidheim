@@ -716,6 +716,7 @@ func _apply_quality() -> void:
 	get_viewport().scaling_3d_scale = q.scale
 	sky.sun.shadow_enabled = q.shadows
 	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
+	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
@@ -2027,9 +2028,7 @@ func _update_creatures(delta: float) -> void:
 	if retarget:
 		_target_timer = 0.5
 	for c: Creature in creatures.duplicate():
-		if not is_instance_valid(c):
-			creatures.erase(c)
-		elif c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
+		if c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
 			creatures.erase(c)
 			c.queue_free()
 		elif retarget:
@@ -2087,6 +2086,8 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
 	c.died.connect(_on_creature_died.bind(c))
+	# A corpse frees itself once it has fallen; it leaves the list with it.
+	c.tree_exiting.connect(func() -> void: creatures.erase(c))
 	creatures.append(c)
 	return c
 
@@ -2272,6 +2273,15 @@ func _pose_for_shot(shot: String) -> void:
 				for spec: Array in [["crawler", Vector3(-2.2, 0, -3.5)], ["stalker", Vector3(2.4, 0, -5)], ["night_crawler", Vector3(-0.5, 0, -7.5)], ["grazer", Vector3(5.5, 0, -9)]]:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"closeup":
+			sky.time = SkyCycle.DAY_SECONDS * 0.36
+			player.view_yaw = 0.6
+			player.view_pitch = -0.12
+			if creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-1.2, 0, -1.6)], ["stalker", Vector3(1.6, 0, -2.8)], ["grazer", Vector3(-3.5, 0, -4.5)]]:
+					var c := spawn_creature(spec[0], player.global_position + spec[1])
+					c.rotation.y = 2.4
 					c.process_mode = Node.PROCESS_MODE_DISABLED
 		"boss":
 			sky.time = SkyCycle.DAY_SECONDS * 0.62

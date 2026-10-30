@@ -34,7 +34,7 @@ var _wander_to := Vector3.ZERO
 var _phase := 0.0
 var _legs: Array[Node3D] = []
 var _body_pivot := Node3D.new()
-var _flash: StandardMaterial3D
+var _flash: ShaderMaterial
 
 
 func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
@@ -66,10 +66,8 @@ func _build(size: float) -> void:
 	var tone: Color = TONES[kind]
 	var shell := _shell(tone, 0.4)
 	var under := _shell(tone.darkened(0.45), 0.7)
-	_flash = _shell(tone.lightened(0.15), 0.4)
-	_flash.emission_enabled = true
-	_flash.emission = Color(1.0, 0.35, 0.15)
-	_flash.emission_energy_multiplier = 0.0
+	_flash = Surface.make(_pattern(), tone.lightened(0.15), 0.4, 0.1)
+	_flash.set_shader_parameter("glow_color", Color(1.0, 0.35, 0.15))
 	var eye := StandardMaterial3D.new()
 	eye.albedo_color = EYES.get(kind, Color(1.0, 0.8, 0.2))
 	eye.emission_enabled = true
@@ -152,14 +150,13 @@ func _segment(parent: Node3D, from: Vector3, to: Vector3, radius: float, materia
 	parent.add_child(mi)
 
 
-func _shell(color: Color, roughness: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = roughness
-	m.metallic = 0.1
-	m.rim_enabled = true
-	m.rim = 0.25
-	return m
+func _shell(color: Color, roughness: float) -> ShaderMaterial:
+	return Surface.material(_pattern(), color, roughness, 0.1)
+
+
+## Grazers are furred; everything else wears chitin.
+func _pattern() -> Surface.Pattern:
+	return Surface.Pattern.HIDE if kind == "grazer" else Surface.Pattern.CHITIN
 
 
 const TONES := {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}
@@ -220,9 +217,9 @@ func _physics_process(delta: float) -> void:
 				move = to_target / dist * float(def.speed)
 		State.WINDUP:
 			_face(to_target, delta * 6.0)
-			_flash.emission_energy_multiplier = _state_time / float(def.windup) * 3.0
+			_flash.set_shader_parameter("glow", _state_time / float(def.windup) * 3.0)
 			if _state_time >= float(def.windup):
-				_flash.emission_energy_multiplier = 0.0
+				_flash.set_shader_parameter("glow", 0.0)
 				# The strike lands if you're still in reach and in front of it.
 				var forward := global_basis.z
 				if dist < float(def.reach) * 1.25 and forward.dot(to_target.normalized()) > 0.3:
@@ -254,7 +251,7 @@ func _enter(next: State) -> void:
 	state = next
 	_state_time = 0.0
 	if next != State.WINDUP:
-		_flash.emission_energy_multiplier = 0.0
+		_flash.set_shader_parameter("glow", 0.0)
 
 
 func _face(dir: Vector3, rate: float) -> void:

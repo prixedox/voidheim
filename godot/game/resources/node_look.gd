@@ -68,6 +68,9 @@ static func mesh(kind: String) -> Mesh:
 
 
 static func material(kind: String) -> Material:
+	# Stone is cracked and lumpy; crystals and ice keep their smooth, lit look.
+	if not kind in ["ice", "crystal", "cobalt", "uranium", "deuterium"]:
+		return Surface.material(Surface.Pattern.ROCK, COLORS[kind], 0.85, 0.5 if kind == "meteor" else 0.0, 1.2)
 	var m := StandardMaterial3D.new()
 	m.albedo_color = COLORS[kind]
 	m.roughness = 0.2 if kind in ["ice", "crystal"] else 0.85

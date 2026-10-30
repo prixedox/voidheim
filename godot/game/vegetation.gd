@@ -21,6 +21,7 @@ var _patches := {}
 var _grass_mesh: Mesh
 var _shrub_mesh: Mesh
 var _tree_mesh: Mesh
+var _broad_mesh: Mesh
 var _sources: Array = []
 ## Patches waiting to be built: [[patch, near, signature]], nearest first.
 var _queue: Array[Array] = []
@@ -32,6 +33,7 @@ func _init(terrain: TerrainGen) -> void:
 	_grass_mesh = _blades()
 	_shrub_mesh = _shrub()
 	_tree_mesh = _tree()
+	_broad_mesh = _broadleaf()
 
 
 ## Work out which patches are wanted around `focus` and which need building (once a second is enough);
@@ -93,21 +95,23 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	if near and Flora.layer_open("shrubs", _values):
 		holder.add_child(_scatter(p, SHRUB_GRID, _shrub_mesh, rng, 1.05, Vector2(0.5, 1.1), 0.1))
 	if Flora.layer_open("trees", _values):
-		var trees := _scatter(p, TREE_GRID, _tree_mesh, rng, 0.9, Vector2(0.8, 1.5), 0.0)
-		trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		holder.add_child(trees)
-		# Trunks you can't walk through, and that the camera keeps in front of.
+		# Two kinds: tall layered conifers, and fewer broad round-crowned trees among them.
 		var body := StaticBody3D.new()
-		var mm := trees.multimesh
-		for k in mm.instance_count:
-			var t := mm.get_instance_transform(k)
-			var shape := CylinderShape3D.new()
-			shape.radius = 0.35 * t.basis.get_scale().x
-			shape.height = 6.0 * t.basis.get_scale().y
-			var col := CollisionShape3D.new()
-			col.shape = shape
-			col.position = t.origin + Vector3(0, shape.height / 2, 0)
-			body.add_child(col)
+		for kind: Array in [[_tree_mesh, TREE_GRID, 0.9], [_broad_mesh, TREE_GRID - 1, 1.0]]:
+			var trees := _scatter(p, kind[1], kind[0], rng, kind[2], Vector2(0.8, 1.5), 0.0)
+			trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			holder.add_child(trees)
+			# Trunks you can't walk through, and that the camera keeps in front of.
+			var mm := trees.multimesh
+			for k in mm.instance_count:
+				var t := mm.get_instance_transform(k)
+				var shape := CylinderShape3D.new()
+				shape.radius = 0.35 * t.basis.get_scale().x
+				shape.height = 6.0 * t.basis.get_scale().y
+				var col := CollisionShape3D.new()
+				col.shape = shape
+				col.position = t.origin + Vector3(0, shape.height / 2, 0)
+				body.add_child(col)
 		holder.add_child(body)
 	return holder
 
@@ -159,11 +163,11 @@ static func _blades() -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	for b in 10:
+	for b in 16:
 		var a := rng.randf() * TAU
 		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.1, 0.35)
-		var h := rng.randf_range(0.3, 0.7)
-		var side := Vector3(-sin(a), 0, cos(a)) * 0.05
+		var h := rng.randf_range(0.25, 0.75)
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.07
 		var base := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.3)
 		var root := Color(0.12, 0.22, 0.08)
 		var tip := Color(0.45, 0.7, 0.25)
@@ -199,23 +203,54 @@ static func _shrub() -> Mesh:
 
 
 ## An alien tree: a leaning, tapering trunk and a few stacked flattened canopies.
+## A conifer: a tapered trunk under tiers of drooping cones, narrowing to a point.
 static func _tree() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.18
-	trunk.bottom_radius = 0.38
-	trunk.height = 6.0
+	trunk.top_radius = 0.08
+	trunk.bottom_radius = 0.4
+	trunk.height = 7.5
 	trunk.radial_segments = 7
 	trunk.rings = 3
-	_append(st, trunk, Transform3D(Basis(Vector3.FORWARD, 0.08), Vector3(0.15, 3.0, 0)), Color(0.3, 0.22, 0.18), Color(0.4, 0.3, 0.24))
-	for k in 3:
-		var cap := SphereMesh.new()
-		cap.radius = 2.4 - k * 0.6
-		cap.height = 1.4 - k * 0.25
-		cap.radial_segments = 9
-		cap.rings = 4
-		_append(st, cap, Transform3D(Basis(), Vector3(0.4 + k * 0.05, 5.6 + k * 1.1, 0)), Color(0.14, 0.3, 0.16), Color(0.3, 0.52, 0.22))
+	_append(st, trunk, Transform3D(Basis(), Vector3(0, 3.75, 0)), Color(0.22, 0.15, 0.12), Color(0.36, 0.26, 0.2))
+	for k in 5:
+		var tier := CylinderMesh.new()
+		tier.top_radius = 0.05
+		tier.bottom_radius = 2.3 - k * 0.38
+		tier.height = 2.3 - k * 0.18
+		tier.radial_segments = 8
+		tier.rings = 1
+		var turn := Basis(Vector3.UP, k * 0.7)
+		_append(st, tier, Transform3D(turn, Vector3(0, 2.6 + k * 1.15, 0)), Color(0.06, 0.2, 0.12), Color(0.2, 0.42, 0.22))
+	st.generate_normals()
+	st.set_material(_material())
+	return st.commit()
+
+
+## A broadleaf: a leaning trunk forking into a crown of a few round leaf clusters.
+static func _broadleaf() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.16
+	trunk.bottom_radius = 0.42
+	trunk.height = 5.0
+	trunk.radial_segments = 7
+	trunk.rings = 3
+	_append(st, trunk, Transform3D(Basis(Vector3.FORWARD, 0.06), Vector3(0.1, 2.5, 0)), Color(0.26, 0.18, 0.13), Color(0.38, 0.28, 0.2))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for k in 6:
+		var a := TAU * k / 6.0 + rng.randf_range(-0.3, 0.3)
+		var r := 1.0 if k > 0 else 0.0
+		var ball := SphereMesh.new()
+		ball.radius = rng.randf_range(1.2, 1.7)
+		ball.height = ball.radius * 1.5
+		ball.radial_segments = 8
+		ball.rings = 4
+		var at := Vector3(cos(a) * r * 1.4, 5.3 + rng.randf_range(-0.4, 0.8) + (1.0 if k == 0 else 0.0), sin(a) * r * 1.4)
+		_append(st, ball, Transform3D(Basis(), at), Color(0.1, 0.24, 0.1), Color(0.34, 0.5, 0.18))
 	st.generate_normals()
 	st.set_material(_material())
 	return st.commit()
