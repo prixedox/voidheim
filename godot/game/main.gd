@@ -513,6 +513,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 			if Net.role == Net.Role.HOST:
 				c.last_hit_by = multiplayer.get_unique_id()
 			c.take_hit(damage)
+			player.shake(0.25)
 			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			landed = true
@@ -1148,6 +1149,10 @@ func _update_sound(delta: float) -> void:
 	if moving and _step_timer <= 0.0:
 		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
 		audio.play("step", player.global_position, -10.0)
+		# Bare ground kicks up a puff at each step; grass and wet ground don't.
+		var p := player.global_position
+		if Flora.life_at(p.x, p.z, _sources_cache, planet) < 0.4 and p.y > player.water_level:
+			Effects.dust(self, p + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0 if player.rig.loop == PilotRig.Loop.RUN else 0.6)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
 	var wet := Weather.rain(save.world_seed, sky.time, planet)
 	audio.loop_level("wind", 0.05 + 0.6 * air + 0.3 * wet)
@@ -2274,6 +2279,19 @@ func _pose_for_shot(shot: String) -> void:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"action":
+			# Mid-swing, a puff of dust at the feet, a crawler throwing its strike.
+			sky.time = SkyCycle.DAY_SECONDS * 0.38
+			player.view_yaw = 0.9
+			player.view_pitch = -0.1
+			player.rig.set("_swing", 0.5)
+			Effects.dust(self, player.global_position + Vector3(0.3, 0.1, 0.2), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0)
+			if creatures.is_empty():
+				var c := spawn_creature("stalker", player.global_position + Vector3(-1.8, 0, -2.2))
+				c.rotation.y = 0.7
+				c.state = Creature.State.RECOVER
+				c.set("_state_time", 0.15)
+				c.set("_flinch", 0.6)
 		"closeup":
 			sky.time = SkyCycle.DAY_SECONDS * 0.36
 			player.view_yaw = 0.6

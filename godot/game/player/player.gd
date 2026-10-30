@@ -54,6 +54,10 @@ const SHIP_CAMERA_DISTANCE := 16.0
 ## The meals you're on: {food id: seconds left} (see Food).
 var meals := {}
 var camera := Camera3D.new()
+## Camera shake left (0 … 1); see shake().
+var _shake := 0.0
+const FOV := 65.0
+const SPRINT_FOV := 72.0
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
 var view_pitch := -0.3
@@ -82,7 +86,7 @@ func _ready() -> void:
 	_arm.add_excluded_object(get_rid())
 	_pitch_pivot.add_child(_arm)
 	_arm.add_child(camera)
-	camera.fov = 65.0
+	camera.fov = FOV
 	camera.far = 6000.0
 	camera.current = true
 	floor_snap_length = 0.5
@@ -172,6 +176,11 @@ func eat() -> String:
 	return id
 
 
+## Shake the view by `amount` (0 … 1): a hit taken or landed, a hard landing.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, clampf(amount, 0.0, 1.0))
+
+
 ## Whether the guard is up (held block).
 func blocking() -> bool:
 	return _guard_up >= 0.0 and not dead
@@ -187,6 +196,7 @@ func receive_hit(raw: float) -> Combat.Outcome:
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))
 	if float(result.damage) > 0.0:
 		rig.flinch()
+		shake(0.35 + float(result.damage) / 40.0)
 	if vitals.health <= 0.0 and not dead:
 		dead = true
 		died.emit()
@@ -293,3 +303,10 @@ func _process(delta: float) -> void:
 		_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch
+	# A shake that dies away fast, and the view opening out a little at a full sprint.
+	_shake = maxf(0.0, _shake - delta * 3.0)
+	var s := _shake * _shake * 0.18
+	camera.h_offset = randf_range(-s, s)
+	camera.v_offset = randf_range(-s, s)
+	var sprint := rig.loop == PilotRig.Loop.RUN and piloting == null
+	camera.fov = lerpf(camera.fov, SPRINT_FOV if sprint else FOV, minf(1.0, delta * 4.0))
