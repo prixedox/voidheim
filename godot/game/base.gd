@@ -325,41 +325,19 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			_box(body, Vector3(0.12, 0.04, c * 0.96), Vector3(0, 0.32, 0), _mats.trim, ghost, false)
 			if not ghost:
 				body.add_child(rocket())
-		"battery":
-			_box(body, Vector3(c * 0.7, 1.4, c * 0.5), Vector3(0, 0.7, 0), _mats.dark, ghost, true)
-			for i in 4:
-				_box(body, Vector3(c * 0.5, 0.1, 0.04), Vector3(0, 0.3 + i * 0.28, c * 0.26), _mats.glow, ghost, false)
-		"solar_panel":
-			_box(body, Vector3(0.2, 1.2, 0.2), Vector3(0, 0.6, 0), _mats.dark, ghost, true)
-			var panel := _mat(Color(0.1, 0.14, 0.3), 0.15, 0.6)
-			var b := BoxMesh.new()
-			b.size = Vector3(c * 0.95, 0.06, c * 0.95)
-			var mi := MeshInstance3D.new()
-			mi.mesh = b
-			mi.material_override = GHOST if ghost else panel
-			mi.position = Vector3(0, 1.25, 0)
-			mi.rotation.x = -0.45
-			body.add_child(mi)
+		"battery", "solar_panel":
+			body.add_child(_machine_part(kind, _power_paint(), ghost))
+			if kind == "battery":
+				_shape(body, Vector3(c * 0.7, 1.4, c * 0.5), Vector3(0, 0.7, 0), ghost)
+			else:
+				_shape(body, Vector3(0.2, 1.2, 0.2), Vector3(0, 0.6, 0), ghost)
 		"wind_turbine":
-			var mast := CylinderMesh.new()
-			mast.top_radius = 0.12
-			mast.bottom_radius = 0.25
-			mast.height = 7.0
-			_mesh(body, mast, Vector3(0, 3.5, 0), _mats.panel, ghost)
+			body.add_child(_machine_part("wind_turbine", _power_paint(), ghost))
 			_shape(body, Vector3(0.5, 7.0, 0.5), Vector3(0, 3.5, 0), ghost)
-			var rotor := Node3D.new()
+			var rotor := _machine_part("turbine_rotor", _power_paint(), ghost)
 			rotor.name = "Rotor"
-			rotor.position = Vector3(0, 7.0, 0.3)
+			rotor.position = Vector3(0, 6.7, 0.35)
 			body.add_child(rotor)
-			for i in 3:
-				var blade := BoxMesh.new()
-				blade.size = Vector3(0.18, 2.6, 0.04)
-				var bm := MeshInstance3D.new()
-				bm.mesh = blade
-				bm.material_override = GHOST if ghost else _mats.panel
-				bm.position = Vector3(0, 1.3, 0).rotated(Vector3.FORWARD, TAU * i / 3.0)
-				bm.rotation.z = TAU * i / 3.0
-				rotor.add_child(bm)
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62)}[kind]
 			var h := 1.0 if kind == "chest" else 1.8
@@ -405,6 +383,12 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					spin.name = "Spin"
 					spin.position = Vector3(0, 1.95, 0)
 					body.add_child(spin)
+
+
+## Paint for the power pieces' material slots.
+func _power_paint() -> Dictionary:
+	return {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mats.trim, "Glow": _mats.glow,
+		"Cell": _mat(Color(0.1, 0.14, 0.3), 0.15, 0.6)}
 
 
 ## The constructor's press head at rest, before it stamps down.

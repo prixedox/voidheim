@@ -1,8 +1,9 @@
 # Builds the factory machines' housings — miner, smelter, constructor, assembler and storage chest — and
-# their moving parts (the miner's auger, the constructor's press head, the assembler's arms) into
+# their moving parts (the miner's auger, the constructor's press head, the assembler's arms), and the
+# power pieces (battery bank, solar panel, wind turbine tower and its rotor) into
 # godot/art/machines.glb. Each sits on one 2 m build cell in its own frame (y up, z out of its front);
 # the game moves the moving parts and paints everything by material slot: "Panel", "Dark", "Trim" and
-# "Band" (the colour that tells the machines apart).
+# "Band" (the colour that tells the machines apart), "Glow" (charge lights) and "Cell" (solar cells).
 # Run: blender -b -P tools/blender/machines.py -- [--preview out.png]
 import math
 import os
@@ -25,6 +26,8 @@ PANEL = material("Panel", (0.78, 0.79, 0.8), 0.55, 0.15)
 DARK = material("Dark", (0.22, 0.23, 0.26), 0.5, 0.5)
 TRIM = material("Trim", (0.95, 0.55, 0.15), 0.5)
 BAND = material("Band", (0.85, 0.65, 0.2), 0.5)
+GLOW = material("Glow", (0.3, 1.0, 0.8), 0.3, emit=(0.3, 1.0, 0.8))
+CELL = material("Cell", (0.1, 0.14, 0.3), 0.15, 0.6)
 
 W = 1.7  # the housing's width on a 2 m cell
 
@@ -132,14 +135,78 @@ def chest():
     join("chest", p)
 
 
+def battery():
+    """A cabinet of four cells, each with its charge strip, cooling fins and cable conduits."""
+    p = [box((0, 0.06, 0), (1.45, 0.12, 1.05), DARK, bevel=0.02),
+         box((0, 0.74, 0), (1.36, 1.24, 0.96), PANEL, bevel=0.04),
+         box((0, 1.39, 0), (1.42, 0.08, 1.02), DARK, bevel=0.02)]
+    for i in range(4):
+        y = 0.3 + i * 0.28
+        p.append(box((0, y, 0.49), (1.1, 0.2, 0.03), DARK, bevel=0.01))
+        p.append(box((-0.15, y, 0.51), (0.7, 0.07, 0.02), GLOW, bevel=0.0))
+        p.append(box((0.42, y, 0.51), (0.12, 0.1, 0.02), TRIM, bevel=0.005))
+    for x in (-1, 1):
+        for i in range(6):
+            p.append(box((x * 0.69, 0.3 + i * 0.17, 0), (0.04, 0.03, 0.8), DARK, bevel=0.0))
+    for x in (-0.4, 0.4):
+        p.append(cyl((x, 1.43, -0.2), (x, 1.6, -0.2), 0.05, DARK, 10))
+        p.append(cyl((x, 1.6, -0.2), (x, 1.6, -0.55), 0.05, DARK, 10))
+    join("battery", p)
+
+
+def solar_panel():
+    """A tilted array of cells in a frame on a post with a bracing strut and a junction box."""
+    p = [box((0, 0.05, 0), (0.6, 0.1, 0.6), DARK, bevel=0.02), cyl((0, 0.1, 0), (0, 1.2, 0), 0.08, DARK, 12),
+         cyl((0, 0.5, -0.25), (0, 1.1, -0.05), 0.03, DARK, 8), box((0, 0.7, 0.1), (0.2, 0.25, 0.12), PANEL, bevel=0.02)]
+    tilt = (0.45, 0, 0)
+    p.append(box((0, 1.25, 0), (1.9, 0.06, 1.9), PANEL, rot=tilt, bevel=0.02))
+    for i in range(4):
+        for j in range(4):
+            x = -0.69 + i * 0.46
+            d = -0.69 + j * 0.46
+            p.append(box((x, 1.25 + 0.035 * math.cos(0.45) - d * math.sin(0.45), d * math.cos(0.45) + 0.035 * math.sin(0.45)),
+                         (0.43, 0.01, 0.43), CELL, rot=tilt, bevel=0.0))
+    join("solar_panel", p)
+
+
+def wind_turbine():
+    """A tapering tower with a service ring and a nacelle; the rotor is its own part, spun by the game."""
+    p = [box((0, 0.1, 0), (1.1, 0.2, 1.1), DARK, bevel=0.03),
+         cyl((0, 0.2, 0), (0, 6.8, 0), 0.26, PANEL, 20, top=0.13),
+         cyl((0, 3.0, 0), (0, 3.08, 0), 0.24, BAND, 20)]
+    p.append(cyl((0, 6.7, -0.55), (0, 6.7, 0.25), 0.2, PANEL, 20, top=0.17))
+    p.append(cyl((0, 6.7, -0.75), (0, 6.7, -0.55), 0.06, DARK, 10, top=0.2))
+    p.append(box((0, 6.95, -0.6), (0.04, 0.35, 0.3), BAND, bevel=0.01))
+    join("wind_turbine", p)
+    # The rotor about its hub (turning about z): a nose cone and three twisted, tapered blades.
+    q = [cyl((0, 0, -0.1), (0, 0, 0.35), 0.2, PANEL, 20, top=0.02)]
+    for i in range(3):
+        a = i * math.tau / 3
+        blade = box((0, 1.35, 0.05), (0.2, 2.5, 0.04), PANEL, bevel=0.015)
+        for v in blade.data.vertices:
+            # Taper toward the tip and twist along the span.
+            t = max(0.0, v.co.z / 2.6)
+            v.co.x *= 1.0 - 0.6 * t
+            v.co.x, v.co.y = v.co.x * (1 - 0.3 * t), v.co.y + v.co.x * 0.4 * t
+        blade.rotation_euler = (0, -a, 0)
+        bpy.context.view_layer.objects.active = blade
+        q.append(blade)
+    rotor = join("turbine_rotor", q)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    return rotor
+
+
 miner()
 smelter()
 constructor()
 assembler()
 chest()
+battery()
+solar_panel()
+wind_turbine()
 
 if PREVIEW:
-    names = ["miner", "smelter_m", "constructor", "assembler", "chest"]
+    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "battery", "solar_panel"]
     objs = [bpy.data.objects[n] for n in names]
     preview(PREVIEW, objs, 2.3, camera=(2.5, -10.0, 4.5), target=(0, 0, 1.2), lens=35)
 export(OUT)
