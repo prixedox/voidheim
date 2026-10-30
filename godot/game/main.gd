@@ -88,7 +88,7 @@ const CATCH_REACH := 2.5
 var quality := "medium"
 var ships: Array[ShipBody] = []
 var ship_build := false
-const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel"]
+const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector"]
 var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
@@ -520,7 +520,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_ship_kind = SHIP_ORDER[page * 9 + key - KEY_1]
 		_show_ship_hint()
 	elif player.piloting != null and event.is_action_pressed("rotate"):
-		_refuel(player.piloting)
+		if _dock_of(player.piloting) >= 0 or _dock_partner(player.piloting) != null:
+			do_op({"op": "dock", "sid": player.piloting.sid})
+		else:
+			_refuel(player.piloting)
 	elif ship_build and event.is_action_pressed("rotate"):
 		_ship_dir = (_ship_dir + 1) % 6
 		_show_ship_hint()
@@ -770,13 +773,13 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
 				return "implausible damage"
-		"board", "unboard":
+		"board", "unboard", "dock":
 			var sb := _ship(int(op.get("sid", -1)))
 			if sb == null:
 				return "no such ship"
 			if kind == "board" and (sb.pilot_peer != 0 or not sb.ship.has_cockpit() or sb.global_position.distance_to(near) > BUILD_REACH + 8.0):
 				return "can't board"
-			if kind == "unboard" and sb.pilot_peer != peer:
+			if kind in ["unboard", "dock"] and sb.pilot_peer != peer:
 				return "not your ship"
 		"loot_wreck":
 			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
@@ -960,6 +963,35 @@ func apply_op(op: Dictionary) -> void:
 					sb.turn_input = Vector2.ZERO
 				if mine and player.piloting == sb:
 					player.leave_ship()
+		"dock":
+			# Joints live where the physics runs: on the world's authority.
+			var sb := _ship(int(op.sid))
+			if sb == null or sb.remote:
+				return
+			var at := _dock_of(sb)
+			if at >= 0:
+				var d: Dictionary = _docks[at]
+				(d.joint as Node).queue_free()
+				_docks.remove_at(at)
+				if mine:
+					hud.message("Undocked.")
+				return
+			var other := _dock_partner(sb)
+			if other == null:
+				return
+			var joint := Generic6DOFJoint3D.new()
+			add_child(joint)
+			joint.global_position = (sb.global_position + other.global_position) * 0.5
+			joint.node_a = joint.get_path_to(sb)
+			joint.node_b = joint.get_path_to(other)
+			_docks.append({"a": sb, "b": other, "joint": joint})
+			# Docked, the pilot's tanks fill from the other ship's.
+			var h2 := minf(other.h2, sb.ship.h2_capacity() - sb.h2)
+			if h2 > 0.0:
+				other.h2 -= h2
+				sb.h2 += h2
+			if mine:
+				hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
 		"loot_wreck":
 			if save.looted.has(op.id):
 				return
@@ -1240,6 +1272,36 @@ func _ship(sid: int) -> ShipBody:
 	return null
 
 
+## Docked pairs of ships, held by a joint: [{a, b, joint}].
+var _docks: Array[Dictionary] = []
+
+
+## The dock a ship is in, or -1.
+func _dock_of(sb: ShipBody) -> int:
+	for i in _docks.size():
+		if _docks[i].a == sb or _docks[i].b == sb:
+			return i
+	return -1
+
+
+## A ship whose connector meets one of `sb`'s, or null.
+func _dock_partner(sb: ShipBody) -> ShipBody:
+	for other in ships:
+		if other != sb and is_instance_valid(other) and sb.connects_to(other):
+			return other
+	return null
+
+
+## Docks come apart when a ship or its connector is gone.
+func _check_docks() -> void:
+	for d: Dictionary in _docks.duplicate():
+		var a: ShipBody = d.a
+		var b: ShipBody = d.b
+		if not is_instance_valid(a) or not is_instance_valid(b) or a.connector_points().is_empty() or b.connector_points().is_empty():
+			(d.joint as Node).queue_free()
+			_docks.erase(d)
+
+
 func _drop_ship(sb: ShipBody) -> void:
 	if player.piloting == sb:
 		player.leave_ship()
@@ -1316,6 +1378,7 @@ func _update_ships() -> void:
 	elif Net.is_guest() and player.piloting != null:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
+	_check_docks()
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
@@ -2337,6 +2400,7 @@ func _pose_for_shot(shot: String) -> void:
 						sb.ship.add(Vector3i(x, 0, z), "armor")
 				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
 				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				sb.ship.add(Vector3i(0, 0, 2), "connector")
 				for c: Vector3i in [Vector3i(-2, 0, -1), Vector3i(2, 0, -1), Vector3i(-2, 0, 1), Vector3i(2, 0, 1)]:
 					sb.ship.add(c, "wheel")
 				_add_ship(sb)

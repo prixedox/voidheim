@@ -24,6 +24,7 @@ const BLOCKS := {
 	"cargo": {"name": "Cargo Container", "mass": 700.0, "cost": {"plate": 10}, "cargo": 400},
 	"hydrogen_tank": {"name": "Hydrogen Tank", "mass": 900.0, "cost": {"plate": 8, "steel": 2}, "store_h2": 4000.0},
 	"landing_gear": {"name": "Landing Gear", "mass": 300.0, "cost": {"plate": 4, "iron_ingot": 4}},
+	"connector": {"name": "Connector", "mass": 400.0, "cost": {"plate": 6, "steel": 2, "wire": 4}},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
 
@@ -34,6 +35,8 @@ const WHEEL_REACH := 2.8
 ## ship has nearly stopped (m/s).
 const GEAR_REACH := 2.0
 const GEAR_LOCK_SPEED := 1.0
+## Two connectors dock when their centres are this close (metres): blocks side by side, give or take.
+const DOCK_REACH := 3.2
 const WHEEL_DRIVE := 6000.0
 const WHEEL_STEER := 9000.0
 
