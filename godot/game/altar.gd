@@ -20,17 +20,19 @@ func _ready() -> void:
 	rune.emission_enabled = true
 	rune.emission = Color(1.0, 0.3, 0.15)
 	rune.emission_energy_multiplier = 2.0
-	var obelisk := BoxMesh.new()
-	obelisk.size = Vector3(0.8, 3.2, 0.8)
-	_mesh(obelisk, stone, Vector3(0, 1.6, 0), Vector3.ZERO)
-	var band := BoxMesh.new()
-	band.size = Vector3(0.84, 0.15, 0.84)
-	_mesh(band, rune, Vector3(0, 2.2, 0), Vector3.ZERO)
+	# The obelisk and standing stones modelled in Blender (tools/blender/altar.py).
+	var meshes := {}
+	var scene := (preload("res://art/altar.glb") as PackedScene).instantiate()
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		meshes[String(mi.name)] = mi.mesh
+	scene.free()
+	assert(meshes.has("altar") and meshes.has("altar_stone"), "altar.glb lacks its parts: %s" % [meshes.keys()])
+	var paint := {"Stone": stone, "Rune": rune}
+	_dressed(meshes.altar, paint, Vector3.ZERO, Vector3.ZERO)
 	for i in 7:
 		var a := TAU * i / 7.0
-		var slab := BoxMesh.new()
-		slab.size = Vector3(0.7, 2.4 + 0.3 * sin(i * 3.1), 0.35)
-		_mesh(slab, stone, Vector3(cos(a) * 4.5, 1.1, sin(a) * 4.5), Vector3(0.15 * sin(i * 1.7), -a, 0.12))
+		var slab := _dressed(meshes.altar_stone, paint, Vector3(cos(a) * 4.5, -0.1, sin(a) * 4.5), Vector3(0.15 * sin(i * 1.7), -a, 0.12))
+		slab.scale.y = 1.0 + 0.12 * sin(i * 3.1)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.8, 3.2, 0.8)
 	var col := CollisionShape3D.new()
@@ -52,6 +54,20 @@ func _ready() -> void:
 ## The boss is beaten: the beam goes out; the stones stay.
 func quiet() -> void:
 	_beam.visible = false
+
+
+## An instance of `mesh` with each material slot painted from `paint`.
+func _dressed(mesh: Mesh, paint: Dictionary, at: Vector3, rot: Vector3) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	for i in mesh.get_surface_count():
+		var slot := mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of the altar" % slot)
+		m.set_surface_override_material(i, paint[slot])
+	m.position = at
+	m.rotation = rot
+	add_child(m)
+	return m
 
 
 func _mesh(mesh: Mesh, material: Material, at: Vector3, rot: Vector3) -> MeshInstance3D:
