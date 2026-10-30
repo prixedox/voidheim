@@ -78,7 +78,7 @@ void fragment() {
 	vec2 grad = vec2(relief(p + vec2(e, 0.0)) - h, relief(p + vec2(0.0, e)) - h) / e;
 	// Gentle, and fading where the ground is seen edge-on: a strong bump under a low sun turns to blotches.
 	float facing = dot(world_normal, normalize(CAMERA_POSITION_WORLD - world_pos));
-	float bump = 0.1 * smoothstep(0.08, 0.45, facing) * (1.0 - smoothstep(25.0, 90.0, length(VERTEX))) * (1.0 - life * patch * 0.6);
+	float bump = 0.06 * smoothstep(0.08, 0.45, facing) * (1.0 - smoothstep(25.0, 90.0, length(VERTEX))) * (1.0 - life * patch * 0.6);
 	vec3 n = normalize(world_normal - vec3(grad.x, 0.0, grad.y) * bump);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }
