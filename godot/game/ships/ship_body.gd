@@ -316,3 +316,5 @@ func _physics_process(delta: float) -> void:
 		# A nozzle pointing along axis d fires when the ship is pushed the other way.
 		var push := Ship.AXES.find(-Ship.AXES[int(f.get_meta("dir"))])
 		f.visible = fired[push]
+		# The flame's length pulses as it burns.
+		f.scale = Vector3(1.0, randf_range(0.85, 1.15), 1.0)

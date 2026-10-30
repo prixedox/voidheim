@@ -2555,6 +2555,26 @@ func _pose_for_shot(shot: String) -> void:
 			var sb: ShipBody = ships[0]
 			for c: Vector3i in [Vector3i(1, 0, 1), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 1)]:
 				sb.damage(c, Ship.block_hp(sb.ship.blocks[c].kind) * (0.3 + 0.2 * c.x + 0.2 * c.y))
+		"liftoff":
+			# A ship climbing on its thrusters, seen from the chase camera.
+			sky.time = SkyCycle.DAY_SECONDS * 0.45
+			if ships.is_empty():
+				var at := player.global_position + Vector3(-20, 0, 20)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 9.0, at.z)
+				sb.ship.add(Vector3i(0, 0, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 0, 1), "hydrogen_tank")
+				sb.ship.add(Vector3i(1, 0, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 0, 0), "battery")
+				for c: Vector3i in [Vector3i(0, -1, 0), Vector3i(0, -1, 1), Vector3i(1, -1, 0), Vector3i(-1, -1, 0)]:
+					sb.ship.add(c, "hydrogen_thruster", 3)
+				sb.ship.add(Vector3i(0, 0, 2), "ion_thruster", 4)
+				sb.h2 = 4000.0
+				_add_ship(sb)
+				player.board(sb)
+				sb.piloted = true
+			player.piloting.move_input = Vector3(0, 1, -1)
+			player.view_pitch = -0.25
 		"night":
 			# Facing east, where Cinder rides high before dawn.
 			sky.time = SkyCycle.DAY_SECONDS * 0.02
