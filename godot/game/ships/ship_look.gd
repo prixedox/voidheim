@@ -67,6 +67,29 @@ static func block(kind: String, dir: int) -> Node3D:
 			tank.radius = b * 0.45
 			tank.height = b * 0.98
 			_mesh(root, tank, Vector3.ZERO, _mat("hull"))
+		"wheel":
+			_box(root, Vector3(b * 0.5, b * 0.3, b * 0.5), Vector3(0, b * 0.15, 0), _mat("dark"))
+			var tyre := CylinderMesh.new()
+			tyre.top_radius = b * 0.42
+			tyre.bottom_radius = b * 0.42
+			tyre.height = b * 0.35
+			tyre.radial_segments = 16
+			var t := MeshInstance3D.new()
+			t.mesh = tyre
+			t.material_override = _mat("tyre")
+			t.rotation.z = PI / 2
+			t.position = Vector3(0, -b * 0.25, 0)
+			root.add_child(t)
+			var hub := CylinderMesh.new()
+			hub.top_radius = b * 0.18
+			hub.bottom_radius = b * 0.18
+			hub.height = b * 0.37
+			var h := MeshInstance3D.new()
+			h.mesh = hub
+			h.material_override = _mat("trim")
+			h.rotation.z = PI / 2
+			h.position = t.position
+			root.add_child(h)
 		"landing_gear":
 			_box(root, Vector3(b * 0.9, b * 0.2, b * 0.9), Vector3(0, b * 0.35, 0), _mat("dark"))
 			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
@@ -102,6 +125,11 @@ static func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, m: Material) -> void:
 static func _mat(name: String) -> Material:
 	if _mats.has(name):
 		return _mats[name]
+	# Hull plating: the shared plated shader, panels half a block wide.
+	var plated := {"hull": [Color(0.72, 0.73, 0.75), 0.4, 0.45], "dark": [Color(0.2, 0.21, 0.24), 0.6, 0.4], "cargo": [Color(0.55, 0.5, 0.35), 0.2, 0.65]}
+	if plated.has(name):
+		_mats[name] = Hull.material(plated[name][0], Ship.BLOCK * 0.5, plated[name][1], plated[name][2], 0.25)
+		return _mats[name]
 	var m := StandardMaterial3D.new()
 	match name:
 		"hull":
@@ -119,6 +147,9 @@ static func _mat(name: String) -> Material:
 		"cargo":
 			m.albedo_color = Color(0.55, 0.5, 0.35)
 			m.roughness = 0.7
+		"tyre":
+			m.albedo_color = Color(0.08, 0.08, 0.09)
+			m.roughness = 0.95
 		"glass":
 			m.albedo_color = Color(0.25, 0.55, 0.7, 0.55)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

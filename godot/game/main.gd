@@ -47,6 +47,9 @@ var creatures: Array[Creature] = []
 ## A guest's copies of the host's creatures, by number.
 var remote_creatures := {}
 var _next_cid := 1
+var _next_sid := 1
+## Who is grinding right now (peer id), so a split's news goes out with the right owner.
+var _grinder := 0
 var _target_timer := 0.0
 var caches: Array[Cache] = []
 var _spawn_timer := 0.0
@@ -56,7 +59,7 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -77,14 +80,11 @@ var vegetation: Vegetation
 var quality := "medium"
 var ships: Array[ShipBody] = []
 var ship_build := false
-const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear"]
+const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel"]
 var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
-## A factory left behind runs at most this long when you come back (seconds); shortcut: a factory away
-## for hours still only catches up ten minutes, until it gets a rate-based catch-up.
-const FACTORY_CATCH_UP := 600.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
@@ -173,6 +173,8 @@ func _ready() -> void:
 		for b: Array in sd.blocks:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
+		sb.sid = int(sd.get("sid", 0))
+		sb.remote = Net.is_guest()
 		_add_ship(sb)
 	# Arriving from another body: you're in the ship you came in, high over the landing site.
 	if save.aboard >= 0 and save.aboard < ships.size():
@@ -308,7 +310,7 @@ func _gather_save() -> void:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
 			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -393,9 +395,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		if sb.ship.blocks.has(cell):
 			var kind: String = sb.ship.blocks[cell].kind
 			Effects.burst(self, on.position, Color(1.0, 0.75, 0.3), 10)
-			if sb.damage(cell, 40.0):
-				player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[kind].cost)
-				hud.message("Ground down the %s." % Ship.BLOCKS[kind].name)
+			do_op({"op": "ship_hit", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z], "damage": 40.0, "kind": kind})
 			return
 	for c: Creature in remote_creatures.values():
 		var to_c := c.global_position - player.global_position
@@ -572,6 +572,7 @@ func _update_planet(delta: float) -> void:
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
+	player.water_level = float(air.water_level)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
 	_update_life()
 
@@ -724,6 +725,33 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
 				return "implausible damage"
+		"ship_place", "ship_unplace", "ship_hit":
+			var cell: Variant = op.get("cell")
+			if typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return (typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT) or absf(float(v)) > 100.0):
+				return "malformed ship cell"
+			var sid := int(op.get("sid", -1))
+			var sb := _ship(sid)
+			if kind == "ship_place":
+				if not Ship.BLOCKS.has(op.get("kind")) or int(op.get("dir", -1)) < 0 or int(op.get("dir", -1)) > 5:
+					return "unknown block"
+				if sid == 0:
+					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
+						return "new ship out of reach"
+					return ""
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > BUILD_REACH + 20.0:
+				return "out of reach"
+			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
+				return "implausible damage"
+		"board", "unboard":
+			var sb := _ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if kind == "board" and (sb.pilot_peer != 0 or not sb.ship.has_cockpit() or sb.global_position.distance_to(near) > BUILD_REACH + 8.0):
+				return "can't board"
+			if kind == "unboard" and sb.pilot_peer != peer:
+				return "not your ship"
 		"loot_wreck":
 			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
 				return "no such wreck, or already searched"
@@ -763,6 +791,9 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 			for item: Dictionary in factory.belts[cell].items:
 				held = Inventory.add(held, item.id, 1)
 		op["items"] = held
+	elif op.op == "ship_place" and int(op.sid) == 0:
+		op["sid"] = _next_sid
+		_next_sid += 1
 	elif op.op == "take":
 		var cell := Build._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
@@ -828,6 +859,76 @@ func apply_op(op: Dictionary) -> void:
 		"loot":
 			if mine:
 				_loot(op.kind)
+		"ship_place":
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			var sb := _ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.position = op.at
+				sb.rotation.y = float(op.yaw)
+				sb.ship.add(cell, op.kind, int(op.dir))
+				_add_ship(sb)
+			elif not sb.ship.blocks.has(cell):
+				sb.add_block(cell, op.kind, int(op.dir))
+		"ship_unplace":
+			var sb := _ship(int(op.sid))
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			if sb != null and sb.ship.blocks.has(cell):
+				sb.remove_block(cell)
+				if sb.ship.blocks.is_empty():
+					_drop_ship(sb)
+		"ship_hit":
+			# Only the world's authority wears blocks down; a guest's copy hears the outcome as ship_set.
+			var sb := _ship(int(op.sid))
+			if sb != null and not sb.remote:
+				var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+				_grinder = int(op.by)
+				if sb.damage(cell, float(op.damage)):
+					var refund := {"op": "refund", "items": Ship.BLOCKS[op.get("kind", "armor")].cost, "by": int(op.by), "kind": op.get("kind", "armor")}
+					apply_op(refund)
+					Net.broadcast_op(refund)
+				_grinder = 0
+		"refund":
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				hud.message("Ground down the %s." % Ship.BLOCKS.get(op.kind, {"name": "block"}).name)
+		"ship_set":
+			var sb := _ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.transform = op.transform
+				for b: Array in op.blocks:
+					sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+				_add_ship(sb)
+			elif sb.remote:
+				sb.set_blocks(op.blocks)
+		"ship_gone":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				_drop_ship(sb)
+		"board":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = int(op.by)
+				if not sb.remote:
+					sb.piloted = true
+				if mine:
+					player.board(sb)
+					hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
+		"unboard":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = 0
+				if not sb.remote:
+					sb.piloted = false
+					sb.move_input = Vector3.ZERO
+					sb.turn_input = Vector2.ZERO
+				if mine and player.piloting == sb:
+					player.leave_ship()
 		"loot_wreck":
 			if save.looted.has(op.id):
 				return
@@ -961,8 +1062,8 @@ func _catch_up() -> void:
 	if save.left_at <= 0.0 or away <= 0.0:
 		return
 	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), away, 1.0)
-	# The factory runs for the time away too, up to a cap: stepping it costs real time on load.
-	factory.run(minf(away, FACTORY_CATCH_UP))
+	# The factory runs on for the time away: really for ten minutes, then at the rate it settled at.
+	factory.catch_up(away)
 	save.left_at = 0.0
 
 
@@ -1068,14 +1169,11 @@ func place_ship_block() -> bool:
 		if target.ship.blocks.has(cell):
 			return false
 		player.inventory = paid
-		target.add_block(cell, _ship_kind, _ship_dir)
+		do_op({"op": "ship_place", "sid": target.sid, "cell": [cell.x, cell.y, cell.z], "kind": _ship_kind, "dir": _ship_dir})
 	else:
 		player.inventory = paid
-		var sb := ShipBody.new()
-		sb.position = (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
-		sb.rotation.y = player.view_yaw
-		sb.ship.add(Vector3i.ZERO, _ship_kind, _ship_dir)
-		_add_ship(sb)
+		var at := (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
+		do_op({"op": "ship_place", "sid": 0, "cell": [0, 0, 0], "kind": _ship_kind, "dir": _ship_dir, "at": at, "yaw": player.view_yaw})
 	return true
 
 
@@ -1089,18 +1187,62 @@ func remove_ship_block() -> bool:
 	var cell := sb.cell_at(h.position, h.normal, Ship.BLOCK * 0.5)
 	if not sb.ship.blocks.has(cell):
 		return false
-	player.inventory = Inventory.merge(player.inventory, sb.remove_block(cell))
-	if sb.ship.blocks.is_empty():
-		ships.erase(sb)
-		sb.queue_free()
+	player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[sb.ship.blocks[cell].kind].cost)
+	do_op({"op": "ship_unplace", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z]})
 	return true
 
 
 func _add_ship(sb: ShipBody) -> void:
+	if sb.sid == 0:
+		sb.sid = _next_sid
+	_next_sid = maxi(_next_sid, sb.sid + 1)
 	sb.gravity = float(SolarSystem.BODIES[save.body].gravity)
 	add_child(sb)
 	ships.append(sb)
 	sb.block_destroyed.connect(_on_block_destroyed)
+
+
+func _ship(sid: int) -> ShipBody:
+	for sb in ships:
+		if is_instance_valid(sb) and sb.sid == sid:
+			return sb
+	return null
+
+
+func _drop_ship(sb: ShipBody) -> void:
+	if player.piloting == sb:
+		player.leave_ship()
+	ships.erase(sb)
+	sb.queue_free()
+
+
+## Host: tell every guest what a ship is now made of (after something broke or split).
+func _announce_ship(sb: ShipBody) -> void:
+	if Net.role != Net.Role.HOST:
+		return
+	if sb.ship.blocks.is_empty():
+		Net.broadcast_op({"op": "ship_gone", "sid": sb.sid})
+	else:
+		Net.broadcast_op({"op": "ship_set", "sid": sb.sid, "transform": sb.transform, "blocks": sb.block_list()})
+
+
+## Guest: where the host says each ship is.
+func apply_ships(list: Array) -> void:
+	for row: Array in list:
+		var sb := _ship(int(row[0]))
+		if sb == null or not sb.remote:
+			continue
+		var t: Transform3D = row[1]
+		sb.global_transform = t if sb.global_position.distance_to(t.origin) > 20.0 else sb.global_transform.interpolate_with(t, 0.5)
+
+
+## Host: a guest's stick and keys for the ship they fly.
+func on_ship_input(peer: int, sid: int, move: Vector3, turn: Vector2) -> void:
+	var sb := _ship(sid)
+	if sb == null or sb.pilot_peer != peer or not move.is_finite() or not turn.is_finite():
+		return
+	sb.move_input = move.limit_length(1.8)
+	sb.turn_input = turn.limit_length(1.0)
 
 
 ## A block broke: whatever no longer joins the rest flies off as a wreck of its own (the part with the
@@ -1108,13 +1250,12 @@ func _add_ship(sb: ShipBody) -> void:
 func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
 	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
 	if sb.ship.blocks.is_empty():
-		if player.piloting == sb:
-			player.leave_ship()
-		ships.erase(sb)
-		sb.queue_free()
+		_announce_ship(sb)
+		_drop_ship(sb)
 		return
 	var parts := sb.ship.pieces()
 	if parts.size() < 2:
+		_announce_ship(sb)
 		return
 	var keep := 0
 	for i in parts.size():
@@ -1132,16 +1273,25 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
 		_add_ship(wreck)
 		wreck.linear_velocity = sb.linear_velocity
 		wreck.angular_velocity = sb.angular_velocity
+		_announce_ship(wreck)
 	sb.call("_rebuild")
+	_announce_ship(sb)
 
 
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
+	if Net.role == Net.Role.HOST:
+		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform]))
+	elif Net.is_guest() and player.piloting != null:
+		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
 		var no_ground := not terrain.has_collision_at(sb.global_position.x, sb.global_position.z)
+		# A guest's copy is the host's to move; it stays frozen and follows.
+		if sb.remote:
+			continue
 		# Only on a change: setting it again every frame resets the body and it never moves.
 		var hold := not sb.piloted and (far or no_ground)
 		if sb.freeze != hold:
@@ -1194,11 +1344,8 @@ func _update_life() -> void:
 func _water_plane() -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(4000, 4000)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.3, 0.42, 0.82)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.05
-	m.metallic = 0.2
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/water.gdshader")
 	var w := MeshInstance3D.new()
 	w.mesh = plane
 	w.material_override = m
@@ -1342,8 +1489,8 @@ func _ore_near(at: Vector2) -> String:
 func _factory_add(key: String, piece: Dictionary) -> void:
 	var cell := Build._cell_from(key)
 	var kind: String = piece.kind
-	if kind == "belt":
-		factory.add_belt(cell, int(piece.dir))
+	if Factory.BELT_SPEEDS.has(kind):
+		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]))
 	elif Factory.MACHINES.has(kind):
 		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")))
 
@@ -1437,7 +1584,8 @@ func _use_factory(key: String) -> bool:
 	return true
 
 
-## Items on belts, drawn as small coloured blocks.
+## Items on belts, drawn as small coloured blocks: round a corner belt's bend, and rising or falling
+## across the edge to a belt at another height.
 func _item_multimesh() -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1458,10 +1606,22 @@ func _draw_items() -> void:
 		var key := "fac:%d:%d" % [cell.x, cell.y]
 		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
 		var c := Build.cell_centre(cell)
-		var d: Vector2i = Factory.DIRS[belt.dir]
+		var dir := int(belt.dir)
+		var fwd := Vector2(Factory.DIRS[dir])
+		var right := Vector2(fwd.y, -fwd.x)
+		var turn := Base.belt_turn(base.pieces, key)
+		# Where items come in from: behind, or the side a corner is fed from (in the belt's own frame).
+		var entry := Vector2(turn * 0.5, 0.0) if turn != 0 else Vector2(0.0, -0.5)
+		var from_side := (dir + 2) % 4 if turn == 0 else (dir + 1) % 4 if turn < 0 else (dir + 3) % 4
+		var y_in := (y + _belt_level(cell + Factory.DIRS[from_side], y)) * 0.5
+		var y_out := (y + _belt_level(cell + Factory.DIRS[dir], y)) * 0.5
 		for item: Dictionary in belt.items:
-			var along := (float(item.pos) - 0.5) * Build.CELL
-			placed.append([Vector3(c.x + d.x * along, y + 0.42, c.y + d.y * along), _item_color(item.id)])
+			var t := float(item.pos)
+			# A bend is a quadratic curve through the centre; straight belts are its special case.
+			var local := entry * (1.0 - t) * (1.0 - t) + Vector2(0.0, 0.5) * t * t
+			var at := c + (right * local.x + fwd * local.y) * Build.CELL
+			var h := lerpf(y_in, y, t * 2.0) if t < 0.5 else lerpf(y, y_out, t * 2.0 - 1.0)
+			placed.append([Vector3(at.x, h + 0.42, at.y), _item_color(item.id)])
 	var mm := _items_view.multimesh
 	if mm.instance_count < placed.size():
 		mm.instance_count = placed.size() + 64
@@ -1469,6 +1629,14 @@ func _draw_items() -> void:
 	for i in placed.size():
 		mm.set_instance_transform(i, Transform3D(Basis(), placed[i][0]))
 		mm.set_instance_color(i, placed[i][1])
+
+
+## The level of the belt at `cell`, or `fallback` where there's none (items keep their height).
+func _belt_level(cell: Vector2i, fallback: float) -> float:
+	var key := "fac:%d:%d" % [cell.x, cell.y]
+	if base.pieces.has(key) and Factory.BELT_SPEEDS.has(base.pieces[key].kind):
+		return float(base.pieces[key].y)
+	return fallback
 
 
 static func _item_color(id: String) -> Color:
@@ -1507,7 +1675,7 @@ func _restore_factory_contents(held: Dictionary) -> void:
 ## a factory machine you aim at, a boss altar.
 func interact() -> void:
 	if player.piloting != null:
-		player.leave_ship()
+		do_op({"op": "unboard", "sid": player.piloting.sid})
 		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node
@@ -1520,11 +1688,12 @@ func interact() -> void:
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
-		if sb.ship.has_cockpit():
-			player.board(sb)
-			hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
-		else:
+		if not sb.ship.has_cockpit():
 			hud.message("This ship has no cockpit.")
+		elif sb.pilot_peer != 0:
+			hud.message("Someone else is flying this ship.")
+		else:
+			do_op({"op": "board", "sid": sb.sid})
 		return
 	if hit != null:
 		var key := base.key_of((hit as Dictionary).collider)
@@ -1957,6 +2126,13 @@ func _pose_for_shot(shot: String) -> void:
 				for i in 5:
 					var pk := "fac:%d:%d" % [c.x + i * 2, c.y + 3]
 					base.place(pk, "solar_panel", base.level_for(pk, _cell_ground(pk)), {"dir": 0})
+				# A fast stone line in front that turns a corner: chest, down, round, along, into a chest.
+				var fast: Array = [[Vector2i(2, -5), "chest", 2], [Vector2i(2, -4), "fast_belt", 2], [Vector2i(2, -3), "fast_belt", 1], [Vector2i(3, -3), "fast_belt", 1], [Vector2i(4, -3), "fast_belt", 1], [Vector2i(5, -3), "fast_belt", 1], [Vector2i(6, -3), "chest", 1]]
+				for f: Array in fast:
+					var fk := "fac:%d:%d" % [c.x + f[0].x, c.y + f[0].y]
+					base.place(fk, f[1], base.level_for(fk, _cell_ground(fk)), {"dir": f[2]})
+					_factory_add(fk, base.pieces[fk])
+				factory.machines[c + Vector2i(2, -5)].output = {"stone": 200}
 				var wk := "fac:%d:%d" % [c.x + 11, c.y + 2]
 				base.place(wk, "wind_turbine", base.level_for(wk, _cell_ground(wk)), {"dir": 0})
 				var at := Vector3((c.x + 5) * Build.CELL, 0, (c.y - 6) * Build.CELL)
@@ -2047,6 +2223,46 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = atan2(-look.x, -look.z) + 0.25
 			player.view_pitch = -0.2
 			sky.time = SkyCycle.DAY_SECONDS * 0.7
+		"lake":
+			planet = {"heat": 32000.0, "pressure": 32000.0, "oxygen": 16000.0}
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			# Stand on a shore: the first ground just above the water, looking out over it.
+			var level := float(Terraform.atmosphere(planet).water_level)
+			var best := Vector3.ZERO
+			for r in range(40, 1400, 20):
+				for i in 24:
+					var a := TAU * i / 24.0
+					var x := cos(a) * r
+					var z := sin(a) * r
+					var h := terrain_gen.height(x, z)
+					var inner := terrain_gen.height(x * 0.9, z * 0.9)
+					if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
+						var out := terrain_gen.height(x * 1.06, z * 1.06)
+						if out < level - 1.0:
+							best = Vector3(x, h, z)
+			if best != Vector3.ZERO:
+				player.global_position = best + Vector3(0, 0.3, 0)
+				player.view_yaw = atan2(best.x, best.z) + PI
+				player.view_pitch = -0.25
+		"rover":
+			sky.time = SkyCycle.DAY_SECONDS * 0.42
+			if ships.is_empty():
+				var at := player.global_position + Vector3(-25, 0, 25)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 2.5, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), "armor")
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				for c: Vector3i in [Vector3i(-2, 0, -1), Vector3i(2, 0, -1), Vector3i(-2, 0, 1), Vector3i(2, 0, 1)]:
+					sb.ship.add(c, "wheel")
+				_add_ship(sb)
+				player.board(sb)
+				sb.piloted = true
+				player.view_pitch = -0.3
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

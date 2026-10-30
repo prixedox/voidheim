@@ -9,6 +9,8 @@ const STEP := 0.05
 ## Belt speed in cells per second, and the gap kept between items (cells): 1 item per second per belt.
 const BELT_SPEED := 0.5
 const BELT_GAP := 0.5
+## Belt tiers: kind -> speed (cells per second); the gap stays, so a fast belt carries twice as much.
+const BELT_SPEEDS := {"belt": BELT_SPEED, "fast_belt": BELT_SPEED * 2.0}
 ## Directions a piece can face: north (-z), east (+x), south (+z), west (-x).
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## A machine holds at most this many of an item waiting to go out.
@@ -29,6 +31,10 @@ const MACHINES := {
 }
 ## Routers hold this many items in passing.
 const ROUTER_CAP := 2
+## Catching up runs the real factory this long, then goes by its measured rate (seconds); at most a
+## day is caught up.
+const CATCH_UP_SETTLE := 600.0
+const CATCH_UP_MAX := 86400.0
 ## One battery stores this much energy (kJ, i.e. kW·s): a small base through a night.
 const BATTERY_KJ := 3000.0
 
@@ -52,7 +58,7 @@ static func supply(sources: Dictionary, daylight: float, wind: float) -> float:
 static func power_share(supplied: float, demanded: float) -> float:
 	return 1.0 if demanded <= 0.0 else clampf(supplied / demanded, 0.0, 1.0)
 
-## Cell -> {dir, items: [{id, pos}]}
+## Cell -> {dir, speed, items: [{id, pos}]}
 var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
 var machines := {}
@@ -61,8 +67,8 @@ var _carry := 0.0
 var produced := {}
 
 
-func add_belt(cell: Vector2i, dir: int) -> void:
-	belts[cell] = {"dir": dir, "items": []}
+func add_belt(cell: Vector2i, dir: int, speed: float = BELT_SPEED) -> void:
+	belts[cell] = {"dir": dir, "speed": speed, "items": []}
 
 
 ## A machine facing `dir`: it takes from the cell behind and puts out to the cell in front. `ore` is what
@@ -185,7 +191,7 @@ func _move(cell: Vector2i, belt: Dictionary, dt: float) -> void:
 	var handed := -1
 	for i in items.size():
 		var item: Dictionary = items[i]
-		item.pos = minf(float(item.pos) + BELT_SPEED * dt, limit)
+		item.pos = minf(float(item.pos) + float(belt.speed) * dt, limit)
 		if i == 0 and float(item.pos) >= 1.0 and _hand_off(cell + DIRS[belt.dir], belt.dir, item.id):
 			handed = i
 			continue
@@ -239,6 +245,38 @@ static func batteries(charge: float, capacity: float, supplied: float, demanded:
 	var drawn := minf(charge, need)
 	var met := supplied + drawn / dt if dt > 0.0 else supplied
 	return {"charge": charge - drawn, "share": power_share(met, demanded)}
+
+
+## Catch up after `seconds` away: run the real thing long enough to settle, measure what lands in chests
+## and pads at the steady rate, and add that rate for the rest of the time (up to a day).
+func catch_up(seconds: float, power: float = 1.0) -> void:
+	var settle := minf(seconds, CATCH_UP_SETTLE)
+	run(settle * 0.5, power)
+	if seconds <= settle:
+		run(settle * 0.5, power)
+		return
+	var before := _stored()
+	run(settle * 0.5, power)
+	var after := _stored()
+	var rest := minf(seconds, CATCH_UP_MAX) - settle
+	var scale := rest / (settle * 0.5)
+	for cell: Vector2i in after:
+		var m: Dictionary = machines[cell]
+		var gained := {}
+		for id: String in after[cell]:
+			var d := int(after[cell][id]) - int((before.get(cell, {}) as Dictionary).get(id, 0))
+			if d > 0:
+				gained[id] = int(d * scale)
+		m.input = Inventory.merge(m.input, gained)
+
+
+## What chests and pads hold: {cell: {item: n}}.
+func _stored() -> Dictionary:
+	var out := {}
+	for cell: Vector2i in machines:
+		if machines[cell].kind in ["chest", "landing_pad"]:
+			out[cell] = (machines[cell].input as Dictionary).duplicate()
+	return out
 
 
 ## Every item anywhere in the factory (for tests: nothing appears or vanishes).

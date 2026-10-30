@@ -24,7 +24,14 @@ const BLOCKS := {
 	"cargo": {"name": "Cargo Container", "mass": 700.0, "cost": {"plate": 10}, "cargo": 400},
 	"hydrogen_tank": {"name": "Hydrogen Tank", "mass": 900.0, "cost": {"plate": 8, "steel": 2}, "store_h2": 4000.0},
 	"landing_gear": {"name": "Landing Gear", "mass": 300.0, "cost": {"plate": 4, "iron_ingot": 4}},
+	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
+
+## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
+## force and steering torque per wheel.
+const WHEEL_REACH := 2.8
+const WHEEL_DRIVE := 6000.0
+const WHEEL_STEER := 9000.0
 
 ## Cell -> {kind, dir}; dir (0 … 5, an index into AXES) is which way a thruster's nozzle points.
 var blocks := {}
@@ -120,6 +127,15 @@ func power_balance(firing: bool) -> float:
 			continue
 		p += float(def.get("power", 0.0))
 	return p
+
+
+## The cells holding wheels.
+func wheels() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for c: Vector3i in blocks:
+		if BLOCKS[blocks[c].kind].get("wheel", false):
+			out.append(c)
+	return out
 
 
 func has_cockpit() -> bool:

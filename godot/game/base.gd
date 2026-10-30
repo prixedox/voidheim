@@ -7,14 +7,16 @@ extends Node3D
 var pieces := {}
 ## key -> Node3D
 var _nodes := {}
+## Belt key -> the side it's fed from (see belt_turn), for the ones that turn a corner.
+var _turns := {}
 var rooms: Array[Dictionary] = []
 var _mats := {}
 
 
 func _ready() -> void:
-	_mats.panel = _mat(Color(0.78, 0.79, 0.8), 0.55, 0.15)
+	_mats.panel = Hull.material(Color(0.78, 0.79, 0.8), 1.0, 0.15, 0.55)
 	_mats.trim = _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
-	_mats.dark = _mat(Color(0.2, 0.21, 0.24), 0.5, 0.5)
+	_mats.dark = Hull.material(Color(0.22, 0.23, 0.26), 0.5, 0.5, 0.5, 0.2)
 	var glass := _mat(Color(0.6, 0.85, 1.0, 0.3), 0.05, 0.0)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats.glass = glass
@@ -33,13 +35,58 @@ func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 	add_child(node)
 	_nodes[key] = node
 	_refresh_rooms()
+	_refresh_belts_around(key)
 
 
 func remove(key: String) -> void:
 	pieces.erase(key)
+	_turns.erase(key)
 	(_nodes[key] as Node).queue_free()
 	_nodes.erase(key)
 	_refresh_rooms()
+	_refresh_belts_around(key)
+
+
+## Which side a belt at `key` is fed from, in its own frame: 0 from behind (or not fed, or fed from
+## both sides), -1 from its -x side, 1 from its +x side (its own frame, built facing +z). A piece feeds
+## a cell when it faces it.
+static func belt_turn(pieces: Dictionary, key: String) -> int:
+	if not pieces.has(key) or not pieces[key].has("dir"):
+		return 0
+	var cell := Build._cell_from(key)
+	var dir := int(pieces[key].dir)
+	var feeds := func(side: int) -> bool:
+		var n := cell + Factory.DIRS[side]
+		var nk := "fac:%d:%d" % [n.x, n.y]
+		return pieces.has(nk) and int(pieces[nk].get("dir", -1)) == (side + 2) % 4
+	if feeds.call((dir + 2) % 4):
+		return 0
+	var left: bool = feeds.call((dir + 1) % 4)
+	var right: bool = feeds.call((dir + 3) % 4)
+	if left == right:
+		return 0
+	return -1 if left else 1
+
+
+## A belt beside a piece that came or went may now turn a corner, or no longer: rebuild its look.
+func _refresh_belts_around(key: String) -> void:
+	if not key.begins_with("fac:"):
+		return
+	var cell := Build._cell_from(key)
+	for d: Vector2i in [Vector2i.ZERO] + Factory.DIRS:
+		var n := cell + d
+		var nk := "fac:%d:%d" % [n.x, n.y]
+		if not pieces.has(nk) or not Factory.BELT_SPEEDS.has(pieces[nk].kind):
+			continue
+		var p: Dictionary = pieces[nk]
+		var turn := belt_turn(pieces, nk)
+		if int(_turns.get(nk, 0)) == turn:
+			continue
+		_turns[nk] = turn
+		(_nodes[nk] as Node).queue_free()
+		var node := make_piece(nk, p.kind, float(p.y), false, int(p.dir))
+		add_child(node)
+		_nodes[nk] = node
 
 
 func breathable(p: Vector3) -> bool:
@@ -89,7 +136,7 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 		"fac":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			body.rotation.y = [PI, PI / 2, 0.0, -PI / 2][dir]
-			_factory_piece(body, kind, ghost)
+			_factory_piece(body, kind, ghost, 0 if ghost else int(_turns.get(key, 0)))
 		"device":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			if kind != "o2_generator":
@@ -196,16 +243,34 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 ## Factory pieces, built facing +z (their output side): a belt with sliding chevrons; machines as
 ## housings with a coloured band and an orange output hatch; a miner with a drill head down; panels and
 ## a turbine for power.
-func _factory_piece(body: Node3D, kind: String, ghost: bool) -> void:
+func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 	var c := Build.CELL
 	match kind:
-		"belt":
-			_box(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), _mats.dark, ghost, true)
-			var top := PlaneMesh.new()
-			top.size = Vector2(c * 0.7, c)
+		"belt", "fast_belt":
 			var m := ShaderMaterial.new()
 			m.shader = preload("res://game/belt.gdshader")
-			_mesh(body, top, Vector3(0, 0.26, 0), m, ghost)
+			m.set_shader_parameter("speed", Factory.BELT_SPEEDS[kind])
+			if kind == "fast_belt":
+				m.set_shader_parameter("stripe", Color(0.3, 0.7, 1.0))
+			if turn == 0:
+				_box(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), _mats.dark, ghost, true)
+				var top := PlaneMesh.new()
+				top.size = Vector2(c * 0.7, c)
+				_mesh(body, top, Vector3(0, 0.26, 0), m, ghost)
+			else:
+				# A corner: open at the side it's fed from and at the front, chevrons running round it.
+				_box(body, Vector3(c * 0.95, 0.25, c * 0.95), Vector3(turn * c * 0.025, 0.125, c * 0.025), _mats.dark, ghost, true)
+				var front := PlaneMesh.new()
+				front.size = Vector2(c * 0.7, c * 0.5)
+				_mesh(body, front, Vector3(0, 0.26, c * 0.25), m, ghost)
+				var side := PlaneMesh.new()
+				side.size = Vector2(c * 0.7, c * 0.5)
+				var arm := MeshInstance3D.new()
+				arm.mesh = side
+				arm.material_override = m
+				arm.position = Vector3(turn * c * 0.25, 0.26, 0)
+				arm.rotation.y = -turn * PI / 2
+				body.add_child(arm)
 		"splitter", "merger":
 			_box(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), _mats.dark, ghost, true)
 			var arrow := _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)

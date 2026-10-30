@@ -14,6 +14,12 @@ const DAMPING := 3.0
 const COCKPIT_TORQUE := 120000.0
 
 var ship := Ship.new()
+## Its number in this world, the same for every player (given by the host).
+var sid := 0
+## A guest's copy: the host flies it; this one only goes where the host says.
+var remote := false
+## Who flies it (peer id), 0 for nobody.
+var pilot_peer := 0
 ## The pilot's asks this frame: move (-1 … 1 on x right, y up, z back) and turn (pitch, yaw rates).
 var move_input := Vector3.ZERO
 var turn_input := Vector2.ZERO
@@ -41,6 +47,9 @@ func _ready() -> void:
 	can_sleep = true
 	contact_monitor = true
 	max_contacts_reported = 8
+	if remote:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
 	linear_damp = 0.0
 	angular_damp = 0.4
 	_rebuild()
@@ -65,6 +74,56 @@ func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 	return Vector3i((local / Ship.BLOCK).round())
 
 
+## Wheels: each casts down for the ground and, where it touches, holds the ship up on a spring, grips
+## sideways, and drives along the ship's forward axis; on the ground, left and right steer.
+func _drive(_delta: float, basis_now: Basis) -> void:
+	var wheels := ship.wheels()
+	if wheels.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	var down := -basis_now.y
+	var share := mass / wheels.size()
+	var grounded := 0
+	for cell in wheels:
+		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + down * Ship.WHEEL_REACH)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		grounded += 1
+		var at: Vector3 = hit.position
+		var offset := at - global_position
+		var compression := Ship.WHEEL_REACH - origin.distance_to(at)
+		var v := linear_velocity + angular_velocity.cross(offset)
+		# Spring holding a share of the weight at half compression, damped against bouncing.
+		var spring := compression * share * gravity * 2.0 / (Ship.WHEEL_REACH * 0.5) - v.dot(-down) * share * 3.0
+		apply_force(-down * maxf(0.0, spring), offset)
+	_grip = float(grounded) / wheels.size()
+	if grounded > 0:
+		# Tyres drive forward, applied at the centre: uneven grip under one wheel mustn't twist the rover.
+		apply_central_force(-basis_now.z * -move_input.z * Ship.WHEEL_DRIVE * grounded)
+		apply_torque(basis_now.y * -move_input.x * Ship.WHEEL_STEER * grounded)
+
+
+
+## A guest's copy: rebuild from the host's block list.
+func set_blocks(blocks: Array) -> void:
+	ship.blocks.clear()
+	wear.clear()
+	for b: Array in blocks:
+		ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+	_rebuild()
+
+
+## The blocks as the save and the network carry them: [[x, y, z, kind, dir]].
+func block_list() -> Array:
+	var out := []
+	for c: Vector3i in ship.blocks:
+		out.append([c.x, c.y, c.z, ship.blocks[c].kind, ship.blocks[c].dir])
+	return out
+
+
 ## Wear a block down; at zero it's gone. Returns true if it broke.
 func damage(cell: Vector3i, amount: float) -> bool:
 	if not ship.blocks.has(cell):
@@ -80,8 +139,20 @@ func damage(cell: Vector3i, amount: float) -> bool:
 	return true
 
 
-## Hard contacts break the block nearest where they hit, more the harder the hit.
+## Share of wheels on the ground this step (0 with none, or no wheels).
+var _grip := 0.0
+
+
+## Hard contacts break the block nearest where they hit, more the harder the hit. On the ground, tyres
+## take out sideways slide and hold the heading unless you steer: done on the velocity itself, which stays
+## stable where stiff grip forces fought each other and the drive.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if _grip > 0.0 and not remote:
+		var b := state.transform.basis.orthonormalized()
+		var k := minf(1.0, state.step * 10.0) * _grip
+		state.linear_velocity -= b.x * state.linear_velocity.dot(b.x) * k
+		if absf(move_input.x) < 0.05:
+			state.angular_velocity -= b.y * state.angular_velocity.dot(b.y) * k
 	for i in state.get_contact_count():
 		var dv := state.get_contact_impulse(i).length() / maxf(mass, 1.0)
 		if dv < CRASH_SPEED:
@@ -105,16 +176,18 @@ func _rebuild() -> void:
 	_flames.clear()
 	for cell: Vector3i in ship.blocks:
 		var b: Dictionary = ship.blocks[cell]
-		var shape := BoxShape3D.new()
-		shape.size = Vector3.ONE * Ship.BLOCK
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		col.position = Vector3(cell) * Ship.BLOCK
-		add_child(col)
+		# Wheels have no box: the ship rides on their suspension, not on them.
+		if not Ship.BLOCKS[b.kind].get("wheel", false):
+			var shape := BoxShape3D.new()
+			shape.size = Vector3.ONE * Ship.BLOCK
+			var col := CollisionShape3D.new()
+			col.shape = shape
+			col.position = Vector3(cell) * Ship.BLOCK
+			add_child(col)
+			_parts.append(col)
 		var look := ShipLook.block(b.kind, int(b.dir))
-		look.position = col.position
+		look.position = Vector3(cell) * Ship.BLOCK
 		add_child(look)
-		_parts.append(col)
 		_parts.append(look)
 		var flame := look.get_node_or_null("Flame") as Node3D
 		if flame:
@@ -127,7 +200,7 @@ func _rebuild() -> void:
 func _physics_process(delta: float) -> void:
 	for f in _flames:
 		f.visible = false
-	if not piloted or ship.blocks.is_empty():
+	if remote or not piloted or ship.blocks.is_empty():
 		return
 	var g := Vector3(0, -gravity, 0)
 	var basis_now := global_basis.orthonormalized()
@@ -168,11 +241,14 @@ func _physics_process(delta: float) -> void:
 	var w_local := basis_now.inverse() * angular_velocity
 	var up_local := basis_now.inverse() * Vector3.UP
 	var pitch := turn_input.x * TURN_RATE if absf(turn_input.x) > 0.05 else up_local.z * 1.5
-	var target := Vector3(pitch, turn_input.y * TURN_RATE, -up_local.x * 1.5)
+	# On wheels, steering asks the gyros for the turn too, rather than having them hold the heading.
+	var yaw := turn_input.y * TURN_RATE + (-move_input.x * 0.9 if _grip > 0.0 else 0.0)
+	var target := Vector3(pitch, yaw, -up_local.x * 1.5)
 	var torque_max := ship.torque() + (COCKPIT_TORQUE if ship.has_cockpit() else 0.0)
 	var t := (target - w_local) * mass * 6.0
 	t = t.limit_length(torque_max)
 	apply_torque(basis_now * t)
+	_drive(delta, basis_now)
 	for f in _flames:
 		# A nozzle pointing along axis d fires when the ship is pushed the other way.
 		var push := Ship.AXES.find(-Ship.AXES[int(f.get_meta("dir"))])
