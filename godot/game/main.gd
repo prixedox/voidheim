@@ -311,6 +311,7 @@ func _update_goal(delta: float) -> void:
 	var next := Goals.advance(save.goal, _goal_state())
 	if next != save.goal:
 		hud.message("Goal done: %s" % Goals.LIST[next - 1][1])
+		audio.play("chime", player.global_position + Vector3(0, 1.6, 0), -4.0)
 		save.goal = next
 		if next == Goals.LIST.size():
 			log_panel.show_ending(save.logs, _ending())
@@ -340,7 +341,8 @@ func _goal_state() -> Dictionary:
 		"inventory": player.inventory,
 		"stations": stations.map(func(st: Station) -> String: return st.kind),
 		"built": base.count_of(Build.PIECES),
-		"planet": planet,
+		# Terraforming goals are about Outhold, wherever you are now.
+		"planet": planet if save.body == "outhold" else (save.worlds.outhold as SaveData).planet if save.worlds.has("outhold") else {},
 		"defeated": defeated.keys(),
 		"ships": ships.filter(func(sb: ShipBody) -> bool: return is_instance_valid(sb)).map(func(sb: ShipBody) -> Array: return sb.ship.blocks.values().map(func(b: Dictionary) -> String: return b.kind)),
 		"body": save.body,
@@ -638,6 +640,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ate := player.eat()
 		if ate != "":
 			hud.message("You eat the %s." % Items.display_name(ate))
+			audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
 		elif player.meals.size() >= Food.MAX_MEALS:
 			hud.message("You're full.")
 		else:
@@ -1070,6 +1073,7 @@ func apply_op(op: Dictionary) -> void:
 			if h2 > 0.0:
 				other.h2 -= h2
 				sb.h2 += h2
+			audio.play("clunk", joint.global_position, 2.0)
 			if mine:
 				hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
 		"loot_wreck":
@@ -1890,6 +1894,7 @@ func interact() -> void:
 	if player.global_position.y < player.water_level and fauna.catch_near(player.global_position + Vector3(0, 0.8, 0), CATCH_REACH):
 		player.inventory = Inventory.add(player.inventory, "fish", 1)
 		hud.message("Caught a lake fish.")
+		audio.play("splash", player.global_position + Vector3(0, 1.0, 0))
 		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node

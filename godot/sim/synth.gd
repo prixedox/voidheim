@@ -27,6 +27,17 @@ static func make(name: String) -> PackedFloat32Array:
 			return _render(0.12, func(t: float, n: float) -> float: return n * _env(t, 0.004, 0.1) * 0.5, rng, 0.2)
 		"click":
 			return _render(0.05, func(t: float, n: float) -> float: return sin(TAU * 1200.0 * t) * _env(t, 0.001, 0.04) * 0.4, rng, 0.0)
+		"chime":
+			# Two rising bell notes: a goal reached.
+			return _render(1.2, func(t: float, _n: float) -> float: return (sin(TAU * 660.0 * t) * _env(t, 0.005, 0.6) + sin(TAU * 990.0 * t) * _env(maxf(0.0, t - 0.18), 0.005, 0.9) * (1.0 if t > 0.18 else 0.0)) * 0.35, rng, 0.0)
+		"clunk":
+			# A heavy latch closing: a low thud with a short metal ring.
+			return _render(0.5, func(t: float, n: float) -> float: return (sin(TAU * 70.0 * t) * 0.8 + sin(TAU * 420.0 * t) * 0.25 + n * 0.3) * _env(t, 0.002, 0.4), rng, 0.3)
+		"splash":
+			return _render(0.6, func(t: float, n: float) -> float: return n * _env(t, 0.01, 0.5) * (0.7 + 0.3 * sin(t * 40.0)), rng, 0.55)
+		"eat":
+			# Three quick bites.
+			return _render(0.5, func(t: float, n: float) -> float: return n * _env(fmod(t, 0.16), 0.004, 0.08) * 0.6 * (1.0 if t < 0.44 else 0.0), rng, 0.35)
 		"launch":
 			return _render(3.0, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 55.0 * t) * 0.3) * _env(t, 0.4, 2.6), rng, 0.8)
 		"thruster":
