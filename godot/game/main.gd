@@ -2602,6 +2602,9 @@ func _pose_for_shot(shot: String) -> void:
 				sb.piloted = true
 			player.piloting.move_input = Vector3(0, 1, -1)
 			player.view_pitch = -0.25
+		"base_night":
+			_pose_for_shot("base")
+			sky.time = floorf(sky.time / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.9
 		"night":
 			# Facing east, where Cinder rides high before dawn.
 			sky.time = SkyCycle.DAY_SECONDS * 0.02
