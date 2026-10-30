@@ -2302,6 +2302,8 @@ func _pose_for_shot(shot: String) -> void:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = 2.4
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+					# Caught mid-stride.
+					c.call("_animate", 0.3, 4.0)
 		"boss":
 			sky.time = SkyCycle.DAY_SECONDS * 0.62
 			if boss == null:
