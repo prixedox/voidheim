@@ -28,6 +28,11 @@ func _ready() -> void:
 	glow.emission = Color(0.3, 1.0, 0.8)
 	glow.emission_energy_multiplier = 2.0
 	_mats.glow = glow
+	var lamp := _mat(Color(1.0, 0.85, 0.6), 0.3, 0.0)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.78, 0.5)
+	lamp.emission_energy_multiplier = 3.0
+	_mats.lamp = lamp
 
 
 ## `extra` holds what a factory piece needs: dir, and recipe or ore.
@@ -147,6 +152,15 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			body.position = Vector3((x + 0.5) * c, y + Build.WALL_HEIGHT, (z + 0.5) * c)
 			_box(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), _mats.panel, ghost, true)
 			_box(body, Vector3(c + 0.12, 0.05, 0.12), Vector3(0, 0.17, 0), _mats.trim, ghost, false)
+			# A warm ceiling lamp over every other cell: a base reads as shelter at night.
+			if not ghost and (x + z) % 2 == 0:
+				_box(body, Vector3(0.5, 0.05, 0.5), Vector3(0, -0.02, 0), _mats.lamp, false, false)
+				var lamp := OmniLight3D.new()
+				lamp.light_color = Color(1.0, 0.78, 0.5)
+				lamp.light_energy = 1.4
+				lamp.omni_range = 4.5
+				lamp.position = Vector3(0, -0.4, 0)
+				body.add_child(lamp)
 		"fac":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			body.rotation.y = [PI, PI / 2, 0.0, -PI / 2][dir]
