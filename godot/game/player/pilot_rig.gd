@@ -1,4 +1,4 @@
-## The pilot: the suited astronaut modelled, rigged and animated in Blender (tools/blender/pilot.py, exported
+## The pilot: the aviator modelled, rigged and animated in Blender (tools/blender/pilot.py, exported
 ## to art/pilot.glb), played from its clips — idle, walk, run, jump, block and a one-shot swing — blended
 ## as the player moves. The model faces +z; the player turns the rig's root to face where it goes.
 class_name PilotRig
@@ -18,8 +18,8 @@ var blocking := false
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
 
-## The shell's colour shows the suit worn.
-const SUIT_COLORS := {"": Color(0.86, 0.87, 0.88), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
+## The jacket (the "Shell" material) takes the colour of the suit worn.
+const SUIT_COLORS := {"": Color(0.3, 0.17, 0.09), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
 ## The swing clip's length; while it plays the locomotion waits.
 const SWING_SECONDS := 0.55
 ## Crossfade between clips (seconds).

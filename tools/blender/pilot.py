@@ -1,9 +1,13 @@
-# Builds the pilot: a smooth body grown from a stick skeleton (skin + subdivision), hard-suit parts on
-# top, a named rig with automatic weights for the body and rigid weights for the parts, then exports
-# godot/art/pilot.glb. Run: blender -b -P tools/blender/pilot.py -- [--preview out.png]
+# Builds the pilot — an aviator: a muscular body grown from an anatomical skeleton, a sculpted head,
+# a leather flight jacket with a fur collar, an olive flight suit, tall boots, gloves and a leather
+# flying cap with brass goggles — rigs it with named bones (automatic weights for everything that bends,
+# rigid weights for hard parts), animates it, and exports godot/art/pilot.glb.
+# Run: blender -b -P tools/blender/pilot.py -- [--preview out_dir] [--pose Action:frame]
 import math
+import random
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -13,10 +17,10 @@ args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+random.seed(3)
 
 
-# Materials. "Shell" is the hard suit, recoloured in game by the suit worn.
-def material(name, color, rough, metal=0.0, emit=None):
+def material(name, color, rough, metal=0.0, emit=None, strength=1.5):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -25,40 +29,23 @@ def material(name, color, rough, metal=0.0, emit=None):
     b.inputs["Metallic"].default_value = metal
     if emit:
         b.inputs["Emission Color"].default_value = (*emit, 1.0)
-        b.inputs["Emission Strength"].default_value = 1.5
+        b.inputs["Emission Strength"].default_value = strength
     return m
 
 
-SUIT = material("Suit", (0.16, 0.18, 0.22), 0.8)
-SHELL = material("Shell", (0.86, 0.87, 0.88), 0.4, 0.15)
-DARK = material("Dark", (0.06, 0.065, 0.075), 0.55, 0.4)
-ACCENT = material("Accent", (0.95, 0.45, 0.08), 0.5)
-VISOR = material("Visor", (0.02, 0.08, 0.1), 0.05, 0.6, emit=(0.15, 0.7, 0.6))
-
-# The skeleton the body grows from: joint -> (position, skin radius x, y). Facing -Y, Z up, metres.
-J = {
-    "hips": ((0, 0, 0.97), 0.15, 0.11),
-    "spine": ((0, 0.01, 1.13), 0.135, 0.1),
-    "chest": ((0, 0.0, 1.31), 0.17, 0.115),
-    "neck": ((0, 0.01, 1.49), 0.06, 0.06),
-    "head": ((0, 0.0, 1.6), 0.07, 0.07),
-}
-for s, x in (("L", 1), ("R", -1)):
-    J.update({
-        "shoulder." + s: ((0.2 * x, 0.01, 1.43), 0.07, 0.07),
-        "elbow." + s: ((0.31 * x, 0.03, 1.17), 0.055, 0.055),
-        "wrist." + s: ((0.37 * x, 0.0, 0.94), 0.042, 0.042),
-        "hand." + s: ((0.39 * x, -0.01, 0.86), 0.045, 0.035),
-        "thigh." + s: ((0.1 * x, 0.0, 0.92), 0.1, 0.1),
-        "knee." + s: ((0.11 * x, -0.01, 0.52), 0.07, 0.072),
-        "ankle." + s: ((0.11 * x, 0.02, 0.11), 0.058, 0.058),
-        "toe." + s: ((0.11 * x, -0.1, 0.05), 0.045, 0.03),
-    })
-EDGES = [("hips", "spine"), ("spine", "chest"), ("chest", "neck"), ("neck", "head")]
-for s in ("L", "R"):
-    EDGES += [("chest", "shoulder." + s), ("shoulder." + s, "elbow." + s), ("elbow." + s, "wrist." + s),
-              ("wrist." + s, "hand." + s), ("hips", "thigh." + s), ("thigh." + s, "knee." + s),
-              ("knee." + s, "ankle." + s), ("ankle." + s, "toe." + s)]
+# "Shell" is the jacket: the game recolours it by the suit worn.
+SKIN = material("Skin", (0.76, 0.54, 0.42), 0.55)
+SHELL = material("Shell", (0.3, 0.17, 0.09), 0.5)
+FUR = material("Fur", (0.78, 0.71, 0.58), 1.0)
+SUIT = material("Suit", (0.3, 0.33, 0.22), 0.85)
+LEATHER = material("Leather", (0.17, 0.1, 0.06), 0.5)
+DARK = material("Dark", (0.06, 0.055, 0.05), 0.6)
+BRASS = material("Brass", (0.78, 0.56, 0.26), 0.3, 1.0)
+GLASS = material("Glass", (0.1, 0.2, 0.24), 0.04, 0.6, emit=(0.08, 0.25, 0.3), strength=0.6)
+EYE = material("Eye", (0.03, 0.025, 0.02), 0.1)
+EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
+LIP = material("Lip", (0.58, 0.33, 0.28), 0.5)
+HAIR = material("Hair", (0.14, 0.09, 0.05), 0.8)
 
 
 def link(obj):
@@ -73,31 +60,331 @@ def select_only(obj):
     bpy.context.view_layer.objects.active = obj
 
 
-# The body: skin modifier over the skeleton, smoothed, applied.
-names = list(J)
+def apply_modifiers(o):
+    select_only(o)
+    for m in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+SIDES = ((1, "L"), (-1, "R"))
+
+# The skeleton the body grows from: name -> (position, girth across, girth front to back). Facing -y,
+# z up, metres; a broad-shouldered, muscular build about 1.8 m tall.
+POINTS = {
+    "pelvis": ((0, 0.0, 0.93), 0.17, 0.125), "lower": ((0, 0.0, 1.0), 0.152, 0.112),
+    "waist": ((0, 0.0, 1.07), 0.142, 0.106), "abs": ((0, -0.006, 1.14), 0.152, 0.114),
+    "ribs": ((0, -0.01, 1.22), 0.178, 0.128), "chest": ((0, -0.016, 1.31), 0.2, 0.138),
+    "upper": ((0, -0.004, 1.39), 0.19, 0.122), "trap": ((0, 0.008, 1.45), 0.125, 0.092),
+    "neck": ((0, 0.008, 1.5), 0.063, 0.064), "neck_top": ((0, 0.004, 1.56), 0.054, 0.056),
+}
+LINKS = [("pelvis", "lower"), ("lower", "waist"), ("waist", "abs"), ("abs", "ribs"), ("ribs", "chest"),
+         ("chest", "upper"), ("upper", "trap"), ("trap", "neck"), ("neck", "neck_top")]
+for x, s in SIDES:
+    POINTS.update({
+        "delt." + s: ((0.215 * x, 0.0, 1.415), 0.076, 0.076), "delt2." + s: ((0.245 * x, 0.004, 1.35), 0.07, 0.07),
+        "bicep." + s: ((0.268 * x, 0.012, 1.27), 0.063, 0.063), "lowbi." + s: ((0.284 * x, 0.016, 1.21), 0.05, 0.05),
+        "elbow." + s: ((0.298 * x, 0.02, 1.16), 0.043, 0.043), "fore." + s: ((0.314 * x, 0.012, 1.1), 0.053, 0.053),
+        "fore2." + s: ((0.334 * x, 0.005, 1.03), 0.043, 0.043), "wrist." + s: ((0.355 * x, 0.0, 0.96), 0.032, 0.032),
+        "glute." + s: ((0.075 * x, 0.055, 0.9), 0.085, 0.085),
+        "hip." + s: ((0.1 * x, 0.0, 0.9), 0.1, 0.1), "quad." + s: ((0.105 * x, -0.014, 0.78), 0.093, 0.093),
+        "quad2." + s: ((0.108 * x, -0.01, 0.65), 0.073, 0.073), "knee." + s: ((0.108 * x, -0.01, 0.53), 0.056, 0.056),
+        "calf." + s: ((0.11 * x, 0.022, 0.42), 0.066, 0.066), "calf2." + s: ((0.112 * x, 0.016, 0.32), 0.052, 0.052),
+        "shin." + s: ((0.113 * x, 0.01, 0.22), 0.04, 0.04), "ankle." + s: ((0.115 * x, 0.015, 0.09), 0.035, 0.035),
+        "ball." + s: ((0.115 * x, -0.085, 0.035), 0.04, 0.034), "toe." + s: ((0.115 * x, -0.135, 0.03), 0.031, 0.026),
+    })
+    LINKS += [("upper", "delt." + s), ("delt." + s, "delt2." + s), ("delt2." + s, "bicep." + s),
+              ("bicep." + s, "lowbi." + s), ("lowbi." + s, "elbow." + s), ("elbow." + s, "fore." + s),
+              ("fore." + s, "fore2." + s), ("fore2." + s, "wrist." + s), ("pelvis", "glute." + s),
+              ("pelvis", "hip." + s), ("hip." + s, "quad." + s), ("quad." + s, "quad2." + s),
+              ("quad2." + s, "knee." + s), ("knee." + s, "calf." + s), ("calf." + s, "calf2." + s),
+              ("calf2." + s, "shin." + s), ("shin." + s, "ankle." + s), ("ankle." + s, "ball." + s),
+              ("ball." + s, "toe." + s)]
+
+# The body: a skin modifier over the skeleton, subdivided smooth, applied.
+names = list(POINTS)
 mesh = bpy.data.meshes.new("Body")
-mesh.from_pydata([J[n][0] for n in names], [(names.index(a), names.index(b)) for a, b in EDGES], [])
+mesh.from_pydata([POINTS[n][0] for n in names], [(names.index(a), names.index(b)) for a, b in LINKS], [])
 body = link(bpy.data.objects.new("Pilot", mesh))
-skin = body.modifiers.new("Skin", "SKIN")
-skin.use_smooth_shade = True
+body.modifiers.new("Skin", "SKIN")
 for i, n in enumerate(names):
-    v = mesh.skin_vertices[0].data[i]
-    v.radius = (J[n][1], J[n][2])
-    v.use_root = n == "hips"
+    mesh.skin_vertices[0].data[i].radius = (POINTS[n][1], POINTS[n][2])
+    mesh.skin_vertices[0].data[i].use_root = n == "pelvis"
 body.modifiers.new("Smooth", "SUBSURF").levels = 2
 select_only(body)
 bpy.ops.object.convert(target="MESH")
-body.data.materials.append(SUIT)
+# The skin modifier can wind faces inward; turn them all out, so clothes cut from it push outward.
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.normals_make_consistent(inside=False)
+bpy.ops.object.mode_set(mode="OBJECT")
 bpy.ops.object.shade_smooth()
+body.data.materials.append(SKIN)
 
-# The rig: named bones from joint to joint.
+
+SEGMENTS = [(Vector(POINTS[a][0]), Vector(POINTS[b][0])) for a, b in LINKS]
+
+
+def outward(co):
+    """Which way is out from the body at `co`: away from the nearest stretch of skeleton. (The skin
+    modifier's own normals can't be trusted to all point out.)"""
+    best, out = None, Vector((0, 0, 1))
+    for a, b in SEGMENTS:
+        ab = b - a
+        t = max(0.0, min(1.0, (co - a).dot(ab) / ab.length_squared))
+        d = co - (a + ab * t)
+        if best is None or d.length < best:
+            best, out = d.length, d
+    return out.normalized()
+
+
+def garment(name, keep, offset, mat, wrinkle=0.0, thickness=0.006):
+    """Clothing cut from the body's own surface: the part `keep` (a test on each vertex) accepts, pushed
+    out along its normals by `offset`, creased by noise, given a little thickness."""
+    o = body.copy()
+    o.data = body.data.copy()
+    o.name = name
+    link(o)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep(v.co)], context="VERTS")
+    for v in bm.verts:
+        crease = wrinkle * math.sin(v.co.z * 70.0 + 5.0 * math.sin(v.co.x * 25.0 + v.co.y * 20.0))
+        v.co += outward(v.co) * (offset + crease)
+    bm.to_mesh(o.data)
+    bm.free()
+    sol = o.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = thickness
+    sol.offset = -1.0
+    apply_modifiers(o)
+    bpy.ops.object.shade_smooth()
+    o.data.materials.clear()
+    o.data.materials.append(mat)
+    return o
+
+
+def on_arm(c):
+    return abs(c.x) > 0.2
+
+
+garments = [
+    # The flight jacket: chest to hip, and down the arms to just short of the wrists.
+    garment("Jacket", lambda c: 0.9 < c.z < 1.47 and not (on_arm(c) and c.z < 0.99), 0.018, SHELL, 0.003),
+    # The flight suit's trousers, bloused into the boots.
+    garment("Trousers", lambda c: 0.33 < c.z < 0.99 and not on_arm(c), 0.014, SUIT, 0.004),
+    # Tall boots to below the knee.
+    garment("Boots", lambda c: c.z < 0.42 and not on_arm(c), 0.024, LEATHER, 0.0, 0.008),
+]
+# Under the clothes and gloves the skin never shows: keep only the neck, so nothing can poke through.
+bm = bmesh.new()
+bm.from_mesh(body.data)
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 1.44], context="VERTS")
+bm.to_mesh(body.data)
+bm.free()
+
+
+def rig_part(o, mat, bone, smooth_angle=40):
+    """A hard part riding one bone rigidly."""
+    select_only(o)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth_angle))
+    o.data.materials.clear()
+    o.data.materials.append(mat)
+    g = o.vertex_groups.new(name=bone)
+    g.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+    return o
+
+
+def bevel(o, width, segments=3):
+    bv = o.modifiers.new("Bevel", "BEVEL")
+    bv.width = width
+    bv.segments = segments
+    bv.limit_method = "ANGLE"
+    apply_modifiers(o)
+
+
+def plate(loc, size, mat, bone, round_=0.01, rot=(0, 0, 0), taper=0.0):
+    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    o = bpy.context.active_object
+    select_only(o)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.subdivide(number_cuts=2)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for v in o.data.vertices:
+        v.co.x *= size[0] * (1.0 + taper * v.co.z)
+        v.co.y *= size[1]
+        v.co.z *= size[2]
+    bevel(o, round_, 3)
+    o.rotation_euler = rot
+    o.location = loc
+    return rig_part(o, mat, bone)
+
+
+def ball(loc, radii, mat, bone, rot=(0, 0, 0), segments=24):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=segments // 2, radius=1.0)
+    o = bpy.context.active_object
+    o.scale = radii
+    o.rotation_euler = rot
+    o.location = loc
+    return rig_part(o, mat, bone, 80)
+
+
+def rod(a, b, radius, mat, bone, verts=16, top=None):
+    a, b = Vector(a), Vector(b)
+    if top is None:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=(b - a).length)
+    else:
+        bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=radius, radius2=top, depth=(b - a).length)
+    o = bpy.context.active_object
+    o.rotation_euler = (b - a).to_track_quat("Z", "Y").to_euler()
+    o.location = (a + b) / 2
+    return rig_part(o, mat, bone)
+
+
+def ring(loc, rot, major, minor, mat, bone, scale=(1, 1, 1), segments=40):
+    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=segments, minor_segments=10)
+    o = bpy.context.active_object
+    o.scale = scale
+    o.rotation_euler = rot
+    o.location = loc
+    return rig_part(o, mat, bone, 60)
+
+
+def shell(loc, radii, mat, bone, keep, thickness=0.01, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=1.0)
+    o = bpy.context.active_object
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep(v.co)], context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+    for v in o.data.vertices:
+        v.co.x *= radii[0]
+        v.co.y *= radii[1]
+        v.co.z *= radii[2]
+    sol = o.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = thickness
+    sol.offset = -1.0
+    apply_modifiers(o)
+    bevel(o, thickness * 0.4, 2)
+    o.rotation_euler = rot
+    o.location = loc
+    return rig_part(o, mat, bone, 60)
+
+
+parts = []
+HEAD = Vector((0, -0.004, 1.665))
+
+# The head: a skull wider than the strong jaw, a squared chin, cheekbones, a brow ridge, a straight nose
+# and sunk eye sockets.
+bpy.ops.mesh.primitive_uv_sphere_add(segments=56, ring_count=40, radius=1.0)
+head = bpy.context.active_object
+for v in head.data.vertices:
+    x, y, z = v.co.x, v.co.y, v.co.z
+    front = max(0.0, -y)
+    if z < 0.0:
+        x *= 1.0 - 0.2 * (-z) ** 1.6
+        y *= 1.0 - 0.1 * (-z)
+        z *= 1.0 + 0.06 * front
+    if y > 0.0:
+        y *= 1.1
+        z += 0.05 * y
+
+    def g(cx, cz, wx, wz):
+        return math.exp(-(((x - cx) / wx) ** 2 + ((z - cz) / wz) ** 2))
+
+    y -= front * (0.26 * g(0, -0.1, 0.12, 0.24) + 0.1 * g(0, -0.74, 0.34, 0.16) + 0.08 * g(0, 0.3, 0.6, 0.09))
+    y -= front * 0.06 * (g(0.5, -0.02, 0.18, 0.13) + g(-0.5, -0.02, 0.18, 0.13))
+    y += front * 0.12 * (g(0.33, 0.13, 0.14, 0.1) + g(-0.33, 0.13, 0.14, 0.1))
+    y -= front * 0.03 * g(0, -0.42, 0.18, 0.06)
+    v.co = (x * 0.084, y * 0.1, z * 0.118)
+head.location = HEAD
+parts.append(rig_part(head, SKIN, "Head", 180))
+for x, s in SIDES:
+    e = HEAD + Vector((x * 0.031, -0.081, 0.015))
+    parts.append(ball(e, (0.0135, 0.008, 0.0095), EYE_WHITE, "Head"))
+    parts.append(ball(e + Vector((0, -0.007, 0)), (0.0068, 0.003, 0.0068), EYE, "Head"))
+    parts.append(rod(e + Vector((-x * 0.016, -0.007, 0.02)), e + Vector((x * 0.015, -0.004, 0.024)), 0.0042, HAIR, "Head", 8))
+    parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
+parts.append(ball(HEAD + Vector((0, -0.09, -0.05)), (0.022, 0.008, 0.0065), LIP, "Head"))
+
+# The flying cap: leather over the crown and the back of the head, ear flaps with a strap under the
+# chin, a seam down the middle; goggles pushed up on the brow, brass rims round tinted lenses.
+parts.append(shell(HEAD + Vector((0, 0.004, 0.006)), (0.091, 0.108, 0.124), LEATHER, "Head",
+                   lambda c: c.z > -0.15 + 0.6 * max(0.0, -c.y - 0.2) and not (c.y < -0.6 and c.z < 0.45), 0.012))
+for x, s in SIDES:
+    parts.append(shell(HEAD + Vector((x * 0.078, 0.004, -0.035)), (0.026, 0.052, 0.062), LEATHER, "Head",
+                       lambda c: True, 0.01))
+    parts.append(rod(HEAD + Vector((x * 0.075, -0.012, -0.088)), HEAD + Vector((x * 0.03, -0.058, -0.124)), 0.005, LEATHER, "Head", 8))
+    lens = HEAD + Vector((x * 0.033, -0.093, 0.075))
+    parts.append(rod(lens + Vector((0, 0.012, 0.0)), lens + Vector((0, -0.012, 0.004)), 0.024, BRASS, "Head", 24))
+    parts.append(rod(lens + Vector((0, -0.011, 0.004)), lens + Vector((0, -0.014, 0.005)), 0.019, GLASS, "Head", 24))
+    parts.append(ring(lens + Vector((0, -0.013, 0.004)), (math.radians(80), 0, 0), 0.021, 0.004, BRASS, "Head"))
+parts.append(rod(HEAD + Vector((-0.012, -0.096, 0.077)), HEAD + Vector((0.012, -0.096, 0.077)), 0.006, BRASS, "Head", 8))
+for x, s in SIDES:
+    parts.append(ball(HEAD + Vector((x * 0.07, -0.05, -0.005)), (0.012, 0.018, 0.03), HAIR, "Head"))
+
+# The fur collar, clumped, turned up round the neck; the jacket's zip, chest pockets with flaps,
+# shoulder straps, a belt with a brass buckle, cuffs at the wrists.
+bpy.ops.mesh.primitive_torus_add(major_radius=0.105, minor_radius=0.05, major_segments=48, minor_segments=16)
+collar = bpy.context.active_object
+for v in collar.data.vertices:
+    v.co *= 1.0 + 0.12 * (math.sin(v.co.x * 120.0) * math.sin(v.co.y * 110.0 + v.co.z * 90.0))
+collar.scale = (1.4, 1.18, 0.95)
+collar.rotation_euler = (math.radians(-8), 0, 0)
+collar.location = (0, 0.012, 1.47)
+parts.append(rig_part(collar, FUR, "Chest", 180))
+for x, s in SIDES:
+    parts.append(plate((x * 0.09, -0.168, 1.29), (0.085, 0.016, 0.08), SHELL, "Chest", 0.008, rot=(math.radians(-6), 0, 0)))
+    parts.append(plate((x * 0.09, -0.178, 1.32), (0.088, 0.012, 0.03), LEATHER, "Chest", 0.006, rot=(math.radians(-6), 0, 0)))
+    parts.append(ball((x * 0.09, -0.186, 1.315), (0.006, 0.004, 0.006), BRASS, "Chest"))
+    parts.append(plate((x * 0.2, 0.0, 1.455), (0.1, 0.035, 0.012), SHELL, "Chest", 0.005, rot=(0, math.radians(-14 * x), 0)))
+    parts.append(ball((x * 0.155, -0.012, 1.465), (0.007, 0.007, 0.006), BRASS, "Chest"))
+parts.append(ring((0, 0.0, 0.965), (0, 0, 0), 0.155, 0.022, LEATHER, "Hips", (1.12, 0.88, 1.0)))
+parts.append(plate((0, -0.153, 0.965), (0.055, 0.012, 0.04), BRASS, "Hips", 0.006))
+parts.append(plate((0, -0.16, 0.965), (0.03, 0.006, 0.022), LEATHER, "Hips", 0.003))
+for x, s in SIDES:
+    parts.append(plate((x * 0.16, -0.02, 0.92), (0.05, 0.08, 0.09), LEATHER, "Hips", 0.012, rot=(0, 0, math.radians(-15 * x))))
+    wr = Vector(POINTS["wrist." + s][0])
+    parts.append(ring(wr + Vector((0, 0, 0.045)), (0, math.radians(-12 * x), 0), 0.05, 0.016, SHELL, "LowerArm." + s))
+    # Thigh map pocket on the flight suit.
+    parts.append(plate((x * 0.165, -0.04, 0.7), (0.025, 0.1, 0.12), SUIT, "UpperLeg." + s, 0.012))
+    parts.append(plate((x * 0.168, -0.04, 0.765), (0.028, 0.104, 0.03), SUIT, "UpperLeg." + s, 0.008))
+    # Boot soles, heels, straps and buckles.
+    parts.append(plate((x * 0.115, -0.03, 0.012), (0.1, 0.23, 0.026), DARK, "Foot." + s, 0.008))
+    parts.append(plate((x * 0.115, 0.055, 0.03), (0.09, 0.06, 0.04), DARK, "Foot." + s, 0.008))
+    parts.append(ring((x * 0.113, 0.012, 0.36), (0, 0, 0), 0.075, 0.009, LEATHER, "LowerLeg." + s, (1.0, 1.05, 1.0)))
+    parts.append(ring((x * 0.115, 0.0, 0.14), (math.radians(10), 0, 0), 0.06, 0.008, LEATHER, "LowerLeg." + s, (1.0, 1.15, 1.0)))
+    parts.append(plate((x * 0.165, 0.0, 0.14), (0.012, 0.02, 0.018), BRASS, "LowerLeg." + s, 0.003))
+
+# Gloves: a gauntlet cuff, a palm, four curled fingers and a thumb.
+for x, s in SIDES:
+    wr = Vector(POINTS["wrist." + s][0])
+    parts.append(rod(wr + Vector((0, 0, 0.03)), wr + Vector((0.005 * x, -0.002, -0.025)), 0.042, LEATHER, "Hand." + s, 20, top=0.034))
+    palm = wr + Vector((0.012 * x, -0.004, -0.06))
+    parts.append(plate(palm, (0.03, 0.075, 0.075), LEATHER, "Hand." + s, 0.013, rot=(0, math.radians(-10 * x), 0)))
+    for f in range(4):
+        base = palm + Vector((0.002 * x, -0.028 + f * 0.018, -0.036))
+        mid = base + Vector((-0.002 * x, -0.006, -0.034 + abs(f - 1.5) * 0.004))
+        tip = mid + Vector((-0.003 * x, -0.014, -0.022))
+        parts.append(rod(base, mid, 0.0095, LEATHER, "Hand." + s, 10))
+        parts.append(rod(mid, tip, 0.0085, LEATHER, "Hand." + s, 10, top=0.0075))
+    th = palm + Vector((-0.014 * x, -0.032, 0.006))
+    parts.append(rod(th, th + Vector((-0.012 * x, -0.032, -0.035)), 0.0105, LEATHER, "Hand." + s, 10))
+
+# The rig: bones from joint to joint, named as the game's animations expect.
+J = {"hips": (0, 0, 0.97), "spine": (0, 0, 1.14), "chest": (0, 0, 1.31), "neck": (0, 0.008, 1.49), "head": (0, 0.0, 1.6),
+     "head_top": (0, 0.0, 1.78)}
+for x, s in SIDES:
+    J.update({"shoulder." + s: (0.19 * x, 0.0, 1.42), "elbow." + s: (0.298 * x, 0.02, 1.16), "wrist." + s: (0.355 * x, 0.0, 0.96),
+              "hand." + s: (0.375 * x, -0.005, 0.86), "thigh." + s: (0.1 * x, 0.0, 0.9), "knee." + s: (0.108 * x, -0.01, 0.53),
+              "ankle." + s: (0.115 * x, 0.015, 0.09), "toe." + s: (0.115 * x, -0.12, 0.03)})
 arm_data = bpy.data.armatures.new("Rig")
 rig = link(bpy.data.objects.new("Rig", arm_data))
 select_only(rig)
 bpy.ops.object.mode_set(mode="EDIT")
 BONES = {"Hips": ("hips", "spine", None), "Spine": ("spine", "chest", "Hips"), "Chest": ("chest", "neck", "Spine"),
-         "Neck": ("neck", "head", "Chest")}
-for s in ("L", "R"):
+         "Neck": ("neck", "head", "Chest"), "Head": ("head", "head_top", "Neck")}
+for _x, s in SIDES:
     BONES.update({
         "UpperArm." + s: ("shoulder." + s, "elbow." + s, "Chest"),
         "LowerArm." + s: ("elbow." + s, "wrist." + s, "UpperArm." + s),
@@ -108,76 +395,30 @@ for s in ("L", "R"):
     })
 for name, (a, b, parent) in BONES.items():
     e = arm_data.edit_bones.new(name)
-    e.head = J[a][0]
-    e.tail = J[b][0]
+    e.head = J[a]
+    e.tail = J[b]
     if parent:
         e.parent = arm_data.edit_bones[parent]
-        e.use_connect = name.startswith(("Lower", "Hand", "Foot", "Spine", "Chest", "Neck"))
-head_bone = arm_data.edit_bones.new("Head")
-head_bone.head = J["head"][0]
-head_bone.tail = (0, 0, 1.78)
-head_bone.parent = arm_data.edit_bones["Neck"]
-head_bone.use_connect = True
-# Roll the limbs so each bends about its own X: knees and elbows fold the natural way.
+        e.use_connect = name.startswith(("Lower", "Hand", "Foot", "Spine", "Chest", "Neck", "Head"))
 bpy.ops.armature.select_all(action="SELECT")
 bpy.ops.armature.calculate_roll(type="GLOBAL_POS_Y")
 bpy.ops.object.mode_set(mode="OBJECT")
 
-# Body weights from the bones' heat.
+# Everything that bends — body and clothes — gets weights from the bones' heat, as one mesh so the
+# clothes bend exactly with the skin under them.
+for o in bpy.context.scene.objects:
+    o.select_set(False)
+for g in garments:
+    g.select_set(True)
+body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
 select_only(body)
 rig.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.parent_set(type="ARMATURE_AUTO")
 
-
-# Hard-suit parts, each riding one bone rigidly.
-def part(prim, mat, bone, loc, scale=(1, 1, 1), rot=(0, 0, 0), bevel=0.0, **kw):
-    getattr(bpy.ops.mesh, "primitive_" + prim + "_add")(location=loc, rotation=rot, **kw)
-    o = bpy.context.active_object
-    o.scale = scale
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    if bevel:
-        bv = o.modifiers.new("Bevel", "BEVEL")
-        bv.width = bevel
-        bv.segments = 3
-        bpy.ops.object.modifier_apply(modifier="Bevel")
-    bpy.ops.object.shade_smooth()
-    o.data.materials.append(mat)
-    g = o.vertex_groups.new(name=bone)
-    g.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
-    return o
-
-
-parts = [
-    # Helmet, visor, and a ring where it seals onto the suit.
-    part("uv_sphere", SHELL, "Head", (0, 0.005, 1.66), (1.0, 1.04, 1.08), segments=32, ring_count=16, radius=0.165),
-    part("uv_sphere", VISOR, "Head", (0, -0.1, 1.665), (0.8, 0.5, 0.5), segments=32, ring_count=16, radius=0.165),
-    part("torus", DARK, "Head", (0, -0.115, 1.665), (1.08, 1.0, 1.0), rot=(math.pi / 2, 0, 0), major_radius=0.128, minor_radius=0.016),
-    part("torus", DARK, "Neck", (0, 0.005, 1.5), (1.0, 1.0, 1.0), major_radius=0.1, minor_radius=0.03),
-    part("cylinder", DARK, "Head", (0.12, 0.06, 1.8), (1, 1, 1), radius=0.008, depth=0.18),
-    # Chest plate and the life-support pack with its tanks.
-    part("cube", SHELL, "Chest", (0, -0.105, 1.31), (0.18, 0.045, 0.14), bevel=0.03),
-    part("cube", SHELL, "Spine", (0, -0.1, 1.13), (0.13, 0.03, 0.06), bevel=0.02),
-    part("cube", ACCENT, "Chest", (0, -0.137, 1.34), (0.06, 0.01, 0.025), bevel=0.005),
-    part("cube", DARK, "Chest", (0, 0.17, 1.3), (0.16, 0.08, 0.2), bevel=0.03),
-    part("cylinder", SHELL, "Chest", (0.075, 0.25, 1.3), (1, 1, 1), radius=0.055, depth=0.36),
-    part("cylinder", SHELL, "Chest", (-0.075, 0.25, 1.3), (1, 1, 1), radius=0.055, depth=0.36),
-    # A belt.
-    part("torus", DARK, "Hips", (0, 0.0, 1.02), (1.08, 0.82, 1.0), major_radius=0.145, minor_radius=0.03),
-]
-for s, x in (("L", 1), ("R", -1)):
-    parts += [
-        part("uv_sphere", SHELL, "UpperArm." + s, (0.215 * x, 0.01, 1.46), (1.25, 1.1, 0.8), radius=0.085),
-        part("cylinder", SHELL, "LowerArm." + s, (0.345 * x, 0.015, 1.04), (1, 1, 1), rot=(0, -0.25 * x, 0), radius=0.055, depth=0.16),
-        part("uv_sphere", DARK, "Hand." + s, (0.39 * x, -0.01, 0.87), (0.9, 0.75, 1.15), radius=0.055),
-        part("cube", SHELL, "UpperLeg." + s, (0.105 * x, -0.07, 0.74), (0.07, 0.03, 0.12), bevel=0.02),
-        part("uv_sphere", SHELL, "LowerLeg." + s, (0.11 * x, -0.07, 0.52), (1, 0.6, 1.1), radius=0.065),
-        part("cube", SHELL, "LowerLeg." + s, (0.11 * x, -0.06, 0.3), (0.06, 0.025, 0.13), bevel=0.02),
-        part("torus", ACCENT, "UpperArm." + s, (0.26 * x, 0.02, 1.3), (1, 1, 1), rot=(0, 0.4 * x, 0), major_radius=0.06, minor_radius=0.012),
-        part("cube", DARK, "Foot." + s, (0.11 * x, -0.04, 0.07), (0.07, 0.14, 0.07), bevel=0.03),
-        part("cube", ACCENT, "Foot." + s, (0.11 * x, -0.17, 0.08), (0.06, 0.02, 0.03), bevel=0.01),
-    ]
-# One skinned mesh: the parts join the body, keeping their bone groups.
+# One skinned mesh: the hard parts join the body, keeping their bone groups.
 for o in bpy.context.scene.objects:
     o.select_set(False)
 for p in parts:
@@ -286,33 +527,45 @@ action("Block", [
               Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
 ])
 # Previews show a named action at a frame: --pose Walk:1
-POSE = args[args.index("--pose") + 1] if "--pose" in args else None
-if POSE:
-    rig.animation_data.action = bpy.data.actions[POSE.split(":")[0]]
-    bpy.context.scene.frame_set(int(POSE.split(":")[1]))
+POSE = args[args.index("--pose") + 1] if "--pose" in args else "Idle:1"
+rig.animation_data.action = bpy.data.actions[POSE.split(":")[0]]
+bpy.context.scene.frame_set(int(POSE.split(":")[1]))
 
 if PREVIEW:
+    # A turntable sheet: front, three-quarter, side and back views on a grey floor, key and rim lit.
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 48
-    scene.render.resolution_x = 720
-    scene.render.resolution_y = 720
+    scene.cycles.samples = 40
+    scene.render.resolution_x = 540
+    scene.render.resolution_y = 760
+    scene.view_settings.view_transform = "AgX"
     world = bpy.data.worlds.new("Sky")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.55, 0.42, 0.33, 1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.42, 0.36, 0.32, 1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.5
     scene.world = world
+    bpy.ops.mesh.primitive_plane_add(size=8)
+    floor = bpy.context.active_object
+    floor.data.materials.append(material("Floor", (0.35, 0.33, 0.32), 0.9))
     sun = link(bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN")))
-    sun.data.energy = 3.0
-    sun.rotation_euler = (math.radians(50), 0, math.radians(30))
+    sun.data.energy = 3.5
+    sun.data.angle = math.radians(8)
+    sun.rotation_euler = (math.radians(45), 0, math.radians(-35))
+    rim = link(bpy.data.objects.new("Rim", bpy.data.lights.new("Rim", "AREA")))
+    rim.data.energy = 120
+    rim.data.size = 2.0
+    rim.location = (-1.5, 2.5, 2.4)
+    rim.rotation_euler = (Vector((0, 0, 1.0)) - rim.location).to_track_quat("-Z", "Y").to_euler()
     cam = link(bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")))
-    cam.location = (1.6, -2.6, 1.45)
-    look = Vector((0, 0, 0.95)) - cam.location
-    cam.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens = 55
+    cam.data.lens = 60
     scene.camera = cam
-    scene.render.filepath = PREVIEW
-    bpy.ops.render.render(write_still=True)
+    for view, at in (("front", (0.0, -3.6, 1.15)), ("three_quarter", (2.4, -2.7, 1.25)), ("side", (3.6, 0.0, 1.15)),
+                     ("back", (-0.6, 3.6, 1.2)), ("closeup", (0.7, -1.35, 1.6))):
+        cam.location = at
+        target = Vector((0, 0, 1.55 if view == "closeup" else 0.92))
+        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = "%s/%s.png" % (PREVIEW, view)
+        bpy.ops.render.render(write_still=True)
 
 select_only(rig)
 body.select_set(True)
