@@ -258,6 +258,14 @@ func leave_ship() -> void:
 
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
+	# The right stick looks about (or steers the ship you fly), like the mouse.
+	var stick := Gamepad.look(delta) * sensitivity
+	if stick != Vector2.ZERO:
+		if piloting != null:
+			piloting.turn_input = (piloting.turn_input + Vector2(-stick.y, -stick.x) * 2.0).limit_length(1.0)
+		else:
+			view_yaw -= stick.x
+			view_pitch = clampf(view_pitch - stick.y, -1.2, 0.6)
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()

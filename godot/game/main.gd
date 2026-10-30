@@ -453,7 +453,7 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+	if event.is_action_pressed("pause"):
 		pause.toggle()
 	elif event.is_action_pressed("inventory"):
 		craft.toggle()
