@@ -18,6 +18,7 @@ const DEFS := {
 	"fuel_rod": {"station": "fabricator", "in": {"uranium_ore": 3, "steel": 1}, "out": {"fuel_rod": 1}},
 	"steel": {"station": "smelter", "in": {"iron_ingot": 2, "meteor_iron": 1}, "out": {"steel": 1}},
 	"ration": {"station": "fabricator", "in": {"crawler_meat": 2, "ice": 1}, "out": {"ration": 1}},
+	"fish_ration": {"station": "fabricator", "in": {"fish": 2}, "out": {"ration": 1}},
 	"hydrogen_cell": {"station": "fabricator", "in": {"ice": 4, "wire": 1}, "out": {"hydrogen_cell": 1}},
 	"plate": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"plate": 2}},
 	"wire": {"station": "fabricator", "in": {"copper_ingot": 1}, "out": {"wire": 3}},
