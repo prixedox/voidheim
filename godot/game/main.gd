@@ -128,6 +128,7 @@ func _ready() -> void:
 	terrain = TerrainField.new(terrain_gen, ground)
 	add_child(terrain)
 	add_child(sky)
+	sky.set_body(save.body)
 	add_child(player)
 	add_child(hud)
 	add_child(craft)
@@ -2552,6 +2553,11 @@ func _pose_for_shot(shot: String) -> void:
 			var sb: ShipBody = ships[0]
 			for c: Vector3i in [Vector3i(1, 0, 1), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 1)]:
 				sb.damage(c, Ship.block_hp(sb.ship.blocks[c].kind) * (0.3 + 0.2 * c.x + 0.2 * c.y))
+		"night":
+			# Facing east, where Cinder rides high before dawn.
+			sky.time = SkyCycle.DAY_SECONDS * 0.02
+			player.view_yaw = -1.35
+			player.view_pitch = 0.5
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
