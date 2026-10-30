@@ -274,6 +274,7 @@ func _process(delta: float) -> void:
 	_update_ships()
 	_update_planet(delta)
 	_draw_items()
+	_mark_working()
 	nodes.update_focus(player.global_position)
 	_update_creatures(delta)
 	_update_boss(delta)
@@ -1818,6 +1819,24 @@ func _item_multimesh() -> MultiMesh:
 	box.material = m
 	mm.mesh = box
 	return mm
+
+
+var _last_progress := {}
+
+
+## Which machines worked this frame (their progress moved), for Base to animate; an idle smelter's
+## glow dies down.
+func _mark_working() -> void:
+	var now := {}
+	for cell: Vector2i in factory.machines:
+		var p := float(factory.machines[cell].progress)
+		if _last_progress.has(cell) and p != float(_last_progress[cell]):
+			now["fac:%d:%d" % [cell.x, cell.y]] = true
+		_last_progress[cell] = p
+	for key: String in base.working:
+		if not now.has(key) and base.has_node_for(key):
+			base.cool(key)
+	base.working = now
 
 
 func _draw_items() -> void:
