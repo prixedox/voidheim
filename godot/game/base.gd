@@ -320,9 +320,8 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 				am.rotation.y = [0.0, PI / 2, -PI / 2][i]
 				body.add_child(am)
 		"landing_pad":
-			_box(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), _mats.dark, ghost, true)
-			_box(body, Vector3(c * 0.96, 0.04, 0.12), Vector3(0, 0.32, 0), _mats.trim, ghost, false)
-			_box(body, Vector3(0.12, 0.04, c * 0.96), Vector3(0, 0.32, 0), _mats.trim, ghost, false)
+			body.add_child(_machine_part("landing_pad", _power_paint(), ghost))
+			_shape(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), ghost)
 			if not ghost:
 				body.add_child(rocket())
 		"battery", "solar_panel":
@@ -415,29 +414,16 @@ func _machine_part(mesh_name: String, paint: Dictionary, ghost: bool) -> MeshIns
 	return m
 
 
-## A cargo rocket: a slim white body, a red nose, three fins. Stands on its pad; flies off on launch.
+## A cargo rocket (modelled in tools/blender/machines.py): a slim white body, a red nose, three fins.
+## Stands on its pad; flies off on launch.
 func rocket() -> Node3D:
 	var r := Node3D.new()
 	r.name = "Rocket"
-	var body := CylinderMesh.new()
-	body.top_radius = 0.3
-	body.bottom_radius = 0.35
-	body.height = 2.6
-	_mesh(r, body, Vector3(0, 1.6, 0), _mats.panel, false)
-	var nose := CylinderMesh.new()
-	nose.top_radius = 0.0
-	nose.bottom_radius = 0.3
-	nose.height = 0.7
-	_mesh(r, nose, Vector3(0, 3.25, 0), _mat(Color(0.8, 0.2, 0.15), 0.5, 0.0), false)
-	for i in 3:
-		var fin := BoxMesh.new()
-		fin.size = Vector3(0.05, 0.6, 0.45)
-		var f := MeshInstance3D.new()
-		f.mesh = fin
-		f.material_override = _mats.dark
-		f.position = Vector3(0, 0.6, 0.35).rotated(Vector3.UP, TAU * i / 3.0)
-		f.rotation.y = TAU * i / 3.0
-		r.add_child(f)
+	var paint := _power_paint()
+	paint.Band = _mat(Color(0.8, 0.2, 0.15), 0.5, 0.0)
+	var model := _machine_part("rocket", paint, false)
+	model.position.y = 0.3
+	r.add_child(model)
 	return r
 
 
