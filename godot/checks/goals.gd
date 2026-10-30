@@ -20,4 +20,11 @@ func run(main: Node) -> String:
 		return "mining the ore didn't move on to the next goal (goal %d, shown %s)" % [save.goal, label.text]
 	if (SaveData.parse(save.to_json()).data as SaveData).goal != 1:
 		return "the goal reached wasn't saved"
+	# The last goal met: the epilogue opens.
+	save.goal = Goals.LIST.size() - 1
+	main.set("planet", {"heat": 400000.0, "pressure": 400000.0, "oxygen": 300000.0, "biomass": 200000.0})
+	await tree.create_timer(1.5).timeout
+	var logs: LogPanel = main.get("log_panel")
+	if save.goal != Goals.LIST.size() or not logs.visible or not (logs.get("_text") as RichTextLabel).text.contains(HolderLogs.EPILOGUE):
+		return "breathable air didn't end the game (goal %d, panel shown %s)" % [save.goal, logs.visible]
 	return ""

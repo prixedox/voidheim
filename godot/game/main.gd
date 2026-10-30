@@ -312,10 +312,26 @@ func _update_goal(delta: float) -> void:
 	if next != save.goal:
 		hud.message("Goal done: %s" % Goals.LIST[next - 1][1])
 		save.goal = next
+		if next == Goals.LIST.size():
+			log_panel.show_ending(save.logs, _ending())
 	if save.goal >= Goals.LIST.size():
 		hud.show_goal("")
 	else:
 		hud.show_goal("GOAL  %s\n%s" % [Goals.LIST[save.goal][1], Goals.LIST[save.goal][2]])
+
+
+## The epilogue and what it took, once every goal is done; "" before.
+func _ending() -> String:
+	if save.goal < Goals.LIST.size():
+		return ""
+	var bosses := defeated.size()
+	for w: SaveData in save.worlds.values():
+		bosses += w.defeated.size()
+	var days := int(sky.time / SkyCycle.DAY_SECONDS) + 1
+	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n" % [
+		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
+		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
+		bosses, save.logs.size(), HolderLogs.LOGS.size()]
 
 
 ## What the goals look at (see Goals.met).
@@ -612,7 +628,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			system_map.open(save.body, player.piloting.h2)
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
-		log_panel.toggle(save.logs)
+		log_panel.toggle(save.logs, _ending())
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
@@ -2342,6 +2358,14 @@ func _pose_for_shot(shot: String) -> void:
 			for cell: Vector2i in factory.machines:
 				if factory.machines[cell].kind == "smelter_m":
 					_use_factory("fac:%d:%d" % [cell.x, cell.y])
+		"ending":
+			if save.goal < Goals.LIST.size():
+				save.goal = Goals.LIST.size() - 1
+				save.logs = PackedStringArray(["h01", "h02", "h03", "h09"])
+				planet = {"heat": 400000.0, "pressure": 400000.0, "oxygen": 300000.0, "biomass": 200000.0}
+				_update_planet(0.0)
+				sky.snap_atmosphere()
+				sky.time = SkyCycle.DAY_SECONDS * 41.5
 		"suit":
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
 			player.inventory = Inventory.add(player.inventory, "cobalt_suit", 1)
