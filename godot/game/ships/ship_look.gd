@@ -181,10 +181,10 @@ static func _mat(name: String) -> Material:
 			m.emission_energy_multiplier = 2.0
 		_:
 			# Flames: blue for ion, orange for the others.
-			var c := Color(0.4, 0.7, 1.0) if name == "flame_ion_thruster" else Color(1.0, 0.55, 0.2)
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.albedo_color = Color(c.r, c.g, c.b, 0.6)
-			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			var flame := ShaderMaterial.new()
+			flame.shader = preload("res://game/ships/flame.gdshader")
+			flame.set_shader_parameter("tint", Color(0.4, 0.7, 1.0) if name == "flame_ion_thruster" else Color(1.0, 0.55, 0.2))
+			_mats[name] = flame
+			return flame
 	_mats[name] = m
 	return m
