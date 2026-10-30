@@ -56,7 +56,11 @@ func run(main: Node) -> String:
 		return "a 60 m fall did no damage (speed at the end %s)" % faller.linear_velocity
 	# What's left of a worn ship keeps its damage in the save.
 	var worn: ShipBody = ships[0]
-	worn.damage(worn.ship.blocks.keys()[0], 5.0)
+	var cell: Vector3i = worn.ship.blocks.keys()[0]
+	worn.damage(cell, 5.0)
+	var meshes := ((worn.get("_looks") as Dictionary)[cell] as Node).find_children("*", "MeshInstance3D", true, false)
+	if meshes.is_empty() or (meshes[0] as MeshInstance3D).material_overlay == null:
+		return "a worn block shows no scorch"
 	main.call("_gather_save")
 	var back: SaveData = SaveData.parse((main.get("save") as SaveData).to_json()).data
 	var kept := back.ships.any(func(sh: Dictionary) -> bool: return not (sh.wear as Array).is_empty())

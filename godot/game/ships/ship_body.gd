@@ -39,6 +39,11 @@ signal block_destroyed(ship_body: ShipBody, cell: Vector3i)
 var air := 0.0
 var _parts: Array[Node] = []
 var _flames: Array[Node3D] = []
+## Cell -> its look, to scorch as it wears.
+var _looks := {}
+## Scorch overlays by step of wear (1 … SCORCH_STEPS), shared by every ship.
+static var _scorch: Array[Material] = []
+const SCORCH_STEPS := 4
 
 
 func _ready() -> void:
@@ -146,6 +151,7 @@ func damage(cell: Vector3i, amount: float) -> bool:
 	var left := Ship.block_hp(ship.blocks[cell].kind) - float(wear.get(cell, 0.0)) - amount
 	if left > 0.0:
 		wear[cell] = float(wear.get(cell, 0.0)) + amount
+		_show_wear(cell)
 		return false
 	wear.erase(cell)
 	ship.blocks.erase(cell)
@@ -184,11 +190,33 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		damage.call_deferred(nearest, (dv - CRASH_SPEED) * 40.0)
 
 
+## Scorch a block's look the more it's worn: soot spreading over it in a few steps.
+func _show_wear(cell: Vector3i) -> void:
+	if not _looks.has(cell):
+		return
+	var share := float(wear.get(cell, 0.0)) / Ship.block_hp(ship.blocks[cell].kind)
+	var step := clampi(ceili(share * SCORCH_STEPS), 0, SCORCH_STEPS)
+	var overlay: Material = null if step == 0 else _scorch_material(step)
+	for m: Node in (_looks[cell] as Node).find_children("*", "MeshInstance3D", true, false):
+		if not (m as Node3D).get_parent().name == "Flame":
+			(m as MeshInstance3D).material_overlay = overlay
+
+
+static func _scorch_material(step: int) -> Material:
+	while _scorch.size() < SCORCH_STEPS:
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://game/ships/scorch.gdshader")
+		m.set_shader_parameter("amount", 0.15 + 0.6 * float(_scorch.size() + 1) / SCORCH_STEPS)
+		_scorch.append(m)
+	return _scorch[step - 1]
+
+
 func _rebuild() -> void:
 	for n in _parts:
 		n.queue_free()
 	_parts.clear()
 	_flames.clear()
+	_looks.clear()
 	for cell: Vector3i in ship.blocks:
 		var b: Dictionary = ship.blocks[cell]
 		# Wheels have no box: the ship rides on their suspension, not on them.
@@ -204,6 +232,8 @@ func _rebuild() -> void:
 		look.position = Vector3(cell) * Ship.BLOCK
 		add_child(look)
 		_parts.append(look)
+		_looks[cell] = look
+		_show_wear(cell)
 		var flame := look.get_node_or_null("Flame") as Node3D
 		if flame:
 			flame.set_meta("dir", int(b.dir))

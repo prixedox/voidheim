@@ -2343,6 +2343,11 @@ func _pose_for_shot(shot: String) -> void:
 				player.board(sb)
 				sb.piloted = true
 				player.view_pitch = -0.3
+		"worn":
+			_pose_for_shot("rover")
+			var sb: ShipBody = ships[0]
+			for c: Vector3i in [Vector3i(1, 0, 1), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 1)]:
+				sb.damage(c, Ship.block_hp(sb.ship.blocks[c].kind) * (0.3 + 0.2 * c.x + 0.2 * c.y))
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2
