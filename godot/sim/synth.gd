@@ -1,0 +1,66 @@
+## Sound, made from nothing: every effect is synthesised from noise, tones and envelopes, so the game's
+## sound is its own. Returns mono samples in -1 … 1 at RATE. Pure (seeded noise, so the same every run).
+class_name Synth
+extends RefCounted
+
+const RATE := 22050
+
+
+## Each effect by name: [seconds, function(t, i, rng) -> sample].
+static func make(name: String) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(name)
+	match name:
+		"swing":
+			return _render(0.28, func(t: float, n: float) -> float: return n * _env(t, 0.03, 0.25) * 0.5 * (0.4 + 0.6 * sin(t * 18.0)), rng, 0.6)
+		"hit_rock":
+			return _render(0.22, func(t: float, n: float) -> float: return (n * 0.7 + sin(TAU * 160.0 * t) * 0.5) * _env(t, 0.002, 0.2), rng, 0.0)
+		"break_rock":
+			return _render(0.6, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * (90.0 - t * 60.0) * t) * 0.5) * _env(t, 0.005, 0.55), rng, 0.3)
+		"hit_flesh":
+			return _render(0.2, func(t: float, n: float) -> float: return (sin(TAU * (120.0 - t * 200.0) * t) * 0.8 + n * 0.3) * _env(t, 0.003, 0.18), rng, 0.5)
+		"hurt":
+			return _render(0.35, func(t: float, n: float) -> float: return (sin(TAU * (220.0 - t * 180.0) * t) * 0.6 + n * 0.2) * _env(t, 0.01, 0.3), rng, 0.4)
+		"hiss":
+			return _render(0.5, func(t: float, n: float) -> float: return n * _env(t, 0.08, 0.4) * 0.6, rng, -0.4)
+		"step":
+			return _render(0.12, func(t: float, n: float) -> float: return n * _env(t, 0.004, 0.1) * 0.5, rng, 0.2)
+		"click":
+			return _render(0.05, func(t: float, n: float) -> float: return sin(TAU * 1200.0 * t) * _env(t, 0.001, 0.04) * 0.4, rng, 0.0)
+		"launch":
+			return _render(3.0, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 55.0 * t) * 0.3) * _env(t, 0.4, 2.6), rng, 0.8)
+		"thruster":
+			return _render(1.0, func(_t: float, n: float) -> float: return n * 0.5, rng, 0.85)
+		"wind":
+			return _render(4.0, func(t: float, n: float) -> float: return n * (0.6 + 0.4 * sin(TAU * t / 4.0)), rng, 0.97)
+		"rain":
+			return _render(2.0, func(_t: float, n: float) -> float: return n * 0.45, rng, 0.2)
+	push_error("No sound called %s" % name)
+	return PackedFloat32Array()
+
+
+## Sounds that loop seamlessly (the others play once).
+const LOOPS := ["thruster", "wind", "rain"]
+
+
+## Rise over `attack` seconds, then fall away by `length`.
+static func _env(t: float, attack: float, length: float) -> float:
+	if t < attack:
+		return t / attack
+	return clampf(1.0 - (t - attack) / maxf(length - attack, 0.001), 0.0, 1.0) ** 2
+
+
+## Samples of `fn(t, noise)` for `seconds`, the noise low-passed by `smooth` (0 white … 0.99 a rumble).
+static func _render(seconds: float, fn: Callable, rng: RandomNumberGenerator, smooth: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := int(seconds * RATE)
+	out.resize(count)
+	var lp := 0.0
+	var k := clampf(smooth, -0.95, 0.99)
+	for i in count:
+		var white := rng.randf_range(-1.0, 1.0)
+		# Negative smoothing tilts toward hiss: white minus its own low-pass.
+		lp = lp * absf(k) + white * (1.0 - absf(k))
+		var noise := (white - lp) if k < 0.0 else lp * (1.0 + absf(k) * 3.0)
+		out[i] = clampf(float(fn.call(float(i) / RATE, noise)), -1.0, 1.0)
+	return out

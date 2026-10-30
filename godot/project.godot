@@ -4,8 +4,8 @@ config_version=5
 [application]
 
 config/name="Outhold"
-config/version="8.0.0-i"
-run/main_scene="res://game/main.tscn"
+config/version="8.1.0"
+run/main_scene="res://game/menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 
 [autoload]
@@ -13,6 +13,7 @@ config/features=PackedStringArray("4.7", "Mobile")
 Capture="*res://tools/capture.gd"
 Checks="*res://tools/checks.gd"
 Net="*res://tools/net.gd"
+Gamepad="*res://tools/gamepad.gd"
 
 [debug]
 

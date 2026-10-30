@@ -14,11 +14,3 @@ const PRESETS := {
 
 static func next(current: String) -> String:
 	return ORDER[(ORDER.find(current) + 1) % ORDER.size()]
-
-
-## A preset name read from the settings file: anything unknown is an error, reported, not guessed.
-static func parse(text: String) -> Dictionary:
-	var name := text.strip_edges()
-	if PRESETS.has(name):
-		return {"quality": name, "error": ""}
-	return {"quality": "medium", "error": "unknown graphics quality '%s' in settings; using medium" % name}

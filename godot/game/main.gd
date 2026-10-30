@@ -1,5 +1,9 @@
 ## The game scene: the moon's ground, sky and the player, put together in code.
+class_name Main
 extends Node3D
+
+## The seed a new world gets (the title screen rolls one; checks keep the fixed default).
+static var new_world_seed := NEW_WORLD_SEED
 
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
@@ -83,8 +87,15 @@ const SHIP_FREEZE_DISTANCE := 90.0
 const FACTORY_CATCH_UP := 600.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
-const SETTINGS_PATH := "user://settings.cfg"
 var _fps_label := Label.new()
+var pause := PauseMenu.new()
+var world_map := WorldMap.new()
+var log_panel := LogPanel.new()
+var wrecks := {}
+var _raid_day := -1
+var explored := Explore.blank()
+var audio := Audio.new()
+var _step_timer := 0.0
 var rain := Rain.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -131,6 +142,31 @@ func _ready() -> void:
 	vegetation = Vegetation.new(terrain_gen)
 	add_child(vegetation)
 	_load_quality()
+	add_child(pause)
+	add_child(world_map)
+	add_child(log_panel)
+	for w: Dictionary in Wrecks.of(terrain_gen):
+		var wr := Wreck.new(w.id)
+		wr.position = Vector3(w.x, terrain_gen.height(w.x, w.z) - 0.6, w.z)
+		wr.rotation.y = w.yaw
+		add_child(wr)
+		wrecks[w.id] = {"node": wr, "log": w.log}
+		if save.looted.has(w.id):
+			wr.searched()
+	explored = Explore.decode(save.explored)
+	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
+	add_child(audio)
+	pause.resume.connect(pause.toggle)
+	pause.to_title.connect(func() -> void:
+		write_save()
+		Net.leave()
+		_travelling = true
+		get_tree().change_scene_to_file("res://game/menu.tscn"))
+	pause.quit_game.connect(func() -> void:
+		write_save()
+		_travelling = true
+		get_tree().quit())
+	pause.settings.changed.connect(_apply_settings)
 	for sd: Dictionary in save.ships:
 		var sb := ShipBody.new()
 		sb.transform = sd.transform
@@ -170,6 +206,7 @@ func _ready() -> void:
 	add_child(nodes)
 	nodes.broken.connect(_on_node_broken)
 	player.swung.connect(_on_swung)
+	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	for id in save.defeated:
 		defeated[id] = true
@@ -212,6 +249,8 @@ func _process(delta: float) -> void:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_net(delta)
+	_update_sound(delta)
+	Explore.reveal(explored, player.global_position.x, player.global_position.z, Explore.SIGHT)
 	_update_power(delta)
 	_update_logistics(delta)
 	_update_ships()
@@ -260,6 +299,7 @@ func _gather_save() -> void:
 	save.defeated = PackedStringArray(defeated.keys())
 	save.pieces = base.pieces.duplicate(true)
 	save.planet = planet.duplicate()
+	save.explored = Explore.encode(explored)
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
 	save.ships = []
@@ -309,7 +349,7 @@ func _load_save() -> SaveData:
 		DirAccess.rename_absolute(SAVE_PATH, aside)
 		push_error("The save could not be read (%s); it was moved to %s and a new world started." % [result.error, aside])
 	var fresh := SaveData.new()
-	fresh.world_seed = NEW_WORLD_SEED
+	fresh.world_seed = new_world_seed
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
 	return fresh
@@ -373,6 +413,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 			if Net.role == Net.Role.HOST:
 				c.last_hit_by = multiplayer.get_unique_id()
 			c.take_hit(damage)
+			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			landed = true
 	if landed:
@@ -395,6 +436,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		Effects.burst(self, at, Color(0.6, 0.6, 0.6), 4)
 		return
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
+	audio.play("hit_rock", at)
 	nodes.hit(body, float(Gear.DEFS[drill].damage))
 
 
@@ -407,10 +449,13 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 		parts.append("+%d %s" % [got[item], Items.display_name(item)])
 	hud.message(", ".join(parts))
 	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
+	audio.play("break_rock", at, 2.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("inventory"):
+	if event.is_action_pressed("pause"):
+		pause.toggle()
+	elif event.is_action_pressed("inventory"):
 		craft.toggle()
 		_refresh_craft()
 	elif event.is_action_pressed("build"):
@@ -466,6 +511,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("Graphics: %s" % quality.capitalize())
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
+	elif event.is_action_pressed("system_map") and world_map.visible:
+		world_map.close()
+	elif event.is_action_pressed("system_map") and (player.piloting == null or _altitude(player.piloting) < SolarSystem.ESCAPE_ALTITUDE) and not system_map.visible:
+		world_map.open(explored, _map_markers())
 	elif event.is_action_pressed("system_map"):
 		if Net.is_guest():
 			hud.message("Only the host can take the group to another world.")
@@ -477,6 +526,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.message("Climb above %d m to leave %s (now %d m)." % [int(SolarSystem.ESCAPE_ALTITUDE), SolarSystem.BODIES[save.body].name, int(_altitude(player.piloting))])
 		else:
 			system_map.open(save.body, player.piloting.h2)
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
+		log_panel.toggle(save.logs)
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
@@ -526,22 +577,27 @@ func _update_planet(delta: float) -> void:
 
 
 func _load_quality() -> void:
-	if FileAccess.file_exists(SETTINGS_PATH):
-		var r := Quality.parse(FileAccess.get_file_as_string(SETTINGS_PATH))
-		if r.error != "":
-			push_error(r.error)
-		quality = r.quality
+	_apply_settings(SettingsPanel.load_settings())
+
+
+func _apply_settings(s: Dictionary) -> void:
+	quality = s.quality
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(s.volume))))
+	player.sensitivity = float(s.sensitivity)
 	_apply_quality()
 
 
+## F2 cycles quality straight away, saved like the settings panel saves it.
 func _save_quality() -> void:
+	var s := SettingsPanel.load_settings()
+	s.quality = quality
 	if Capture.active():
 		return
-	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(SettingsPanel.PATH, FileAccess.WRITE)
 	if f == null:
-		push_error("Could not save settings to %s: %s" % [SETTINGS_PATH, error_string(FileAccess.get_open_error())])
+		push_error("Could not save settings to %s: %s" % [SettingsPanel.PATH, error_string(FileAccess.get_open_error())])
 		return
-	f.store_string(quality)
+	f.store_string(Settings.format(s))
 
 
 func _apply_quality() -> void:
@@ -668,6 +724,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
 				return "implausible damage"
+		"loot_wreck":
+			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
+				return "no such wreck, or already searched"
+			if (wrecks[op.id].node as Node3D).global_position.distance_to(near) > Wrecks.REACH + 6.0:
+				return "out of reach"
 		"summon":
 			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != save.body or defeated.has(op.boss) or boss != null:
 				return "can't summon that now"
@@ -767,6 +828,19 @@ func apply_op(op: Dictionary) -> void:
 		"loot":
 			if mine:
 				_loot(op.kind)
+		"loot_wreck":
+			if save.looted.has(op.id):
+				return
+			save.looted.append(op.id)
+			(wrecks[op.id].node as Wreck).searched()
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, Wrecks.salvage(op.id))
+				var log_id: String = wrecks[op.id].log
+				if log_id != "" and not save.logs.has(log_id):
+					save.logs.append(log_id)
+					hud.message("Salvage, and a log: \"%s\" (L to read)." % HolderLogs.LOGS[log_id][1])
+				else:
+					hud.message("Salvaged the wreck.")
 		"defeated":
 			defeated[op.boss] = true
 			if altars.has(op.boss):
@@ -789,6 +863,50 @@ func apply_world_tick(state: Dictionary) -> void:
 	for cell: Vector2i in factory.belts:
 		factory.belts[cell].items = []
 	_restore_factory_contents(state.factory)
+
+
+## What the world map marks: you, other players here, the pod, bases, stations, pads, caches, and the
+## altars you've found.
+func _map_markers() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var flat := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
+	out.append({"at": flat.call(pod.global_position), "color": Color(0.3, 1.0, 0.8), "label": "Pod"})
+	for st in stations:
+		out.append({"at": flat.call(st.global_position), "color": Color(0.95, 0.75, 0.35), "label": st.kind.capitalize(), "size": 4.0})
+	for key: String in base.pieces:
+		var kind: String = base.pieces[key].kind
+		if kind == "landing_pad":
+			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.9, 0.9, 0.95), "label": "Pad"})
+		elif kind == "o2_generator":
+			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.5, 0.8, 1.0), "label": "Base"})
+	for c in caches:
+		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
+	for b: String in altars:
+		var a: Altar = altars[b]
+		if Explore.seen(explored, a.global_position.x, a.global_position.z):
+			out.append({"at": flat.call(a.global_position), "color": Color(0.9, 0.3, 0.2), "label": Bosses.DEFS[b].name + (" (beaten)" if defeated.has(b) else "")})
+	for id: int in _puppets:
+		if (_puppets[id] as Node3D).visible:
+			out.append({"at": flat.call((_puppets[id] as Node3D).global_position), "color": Color(0.6, 0.9, 1.0), "label": "Player %d" % id})
+	out.append({"at": flat.call(player.global_position), "color": Color(1, 1, 1), "label": "You", "size": 6.0})
+	return out
+
+
+## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
+func _update_sound(delta: float) -> void:
+	var moving := player.piloting == null and player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 1.0
+	_step_timer -= delta
+	if moving and _step_timer <= 0.0:
+		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
+		audio.play("step", player.global_position, -10.0)
+	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
+	var wet := Weather.rain(save.world_seed, sky.time, planet)
+	audio.loop_level("wind", 0.05 + 0.6 * air + 0.3 * wet)
+	audio.loop_level("rain", wet)
+	var firing := 0.0
+	if player.piloting != null:
+		firing = 0.15 + 0.85 * clampf(player.piloting.move_input.length(), 0.0, 1.0)
+	audio.loop_level("thruster", firing)
 
 
 ## The world as it is now, as JSON, for a guest who has just joined (host only).
@@ -870,6 +988,7 @@ func _update_logistics(delta: float) -> void:
 			save.shipments.append(shipment)
 			_pad_wait.erase(cell)
 			base.launch_from(key)
+			audio.play("launch", Vector3(Build.cell_centre(cell).x, base.pieces[key].y, Build.cell_centre(cell).y), 4.0)
 			hud.message("Cargo rocket away to %s." % SolarSystem.BODIES[dest].name)
 	for sh: Dictionary in save.shipments.duplicate():
 		if float(sh.arrive_at) > sky.time:
@@ -1384,12 +1503,20 @@ func _restore_factory_contents(held: Dictionary) -> void:
 				(factory.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
 
 
-## E: leave the ship you fly; or whatever is within reach that can be used — a ship's cockpit, a factory
-## machine you aim at, a boss altar.
+## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,
+## a factory machine you aim at, a boss altar.
 func interact() -> void:
 	if player.piloting != null:
 		player.leave_ship()
 		return
+	for id: String in wrecks:
+		var w: Wreck = wrecks[id].node
+		if w.global_position.distance_to(player.global_position) < Wrecks.REACH + 4.0:
+			if save.looted.has(id):
+				hud.message("The wreck has been stripped.")
+			else:
+				do_op({"op": "loot_wreck", "id": id})
+			return
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
@@ -1520,6 +1647,7 @@ func _update_creatures(delta: float) -> void:
 		elif retarget:
 			c.target = _nearest_player(c.global_position)
 	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
+	_check_raid()
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
@@ -1538,6 +1666,30 @@ func _update_creatures(delta: float) -> void:
 	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
 
 
+## As night falls, a raid may come for a base with air in it — while someone is there to face it.
+func _check_raid() -> void:
+	var day := floori(sky.time / SkyCycle.DAY_SECONDS)
+	if not _night() or day == _raid_day:
+		return
+	var target := Vector3.INF
+	for key: String in base.pieces:
+		if base.pieces[key].kind == "o2_generator":
+			var c := Build.cell_centre(Build._cell_from(key))
+			target = Vector3(c.x, base.pieces[key].y, c.y)
+			break
+	if target == Vector3.INF or _nearest_player(target).global_position.distance_to(target) > Raids.HOME:
+		return
+	_raid_day = day
+	var swarm := Raids.for_night(save.world_seed, day, save.body, defeated.size())
+	if swarm.is_empty():
+		return
+	hud.message("A swarm is coming for your base!")
+	for i in swarm.size():
+		var a := TAU * i / swarm.size()
+		var c := spawn_creature(swarm[i], target + Vector3(cos(a), 0, sin(a)) * Raids.DISTANCE)
+		c.state = Creature.State.CHASE
+
+
 func spawn_creature(kind: String, at: Vector3) -> Creature:
 	var c := Creature.new(kind, terrain_gen, player)
 	c.cid = _next_cid
@@ -1545,6 +1697,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
+	c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
 	c.died.connect(_on_creature_died.bind(c))
 	creatures.append(c)
 	return c
@@ -1581,6 +1734,7 @@ func on_struck(cid: int, damage: float) -> void:
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
+	audio.play("hurt" if outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
 	if outcome == Combat.Outcome.PARRIED:
 		do_op({"op": "stun", "cid": cid})
 		hud.message("Parried!")
@@ -1727,7 +1881,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = 0.0
 			player.view_pitch = -0.2
 			if creatures.is_empty():
-				for spec: Array in [["crawler", Vector3(-2.5, 0, -5)], ["stalker", Vector3(2, 0, -7)], ["night_crawler", Vector3(0, 0, -9)]]:
+				for spec: Array in [["crawler", Vector3(-2.2, 0, -3.5)], ["stalker", Vector3(2.4, 0, -5)], ["night_crawler", Vector3(-0.5, 0, -7.5)], ["grazer", Vector3(5.5, 0, -9)]]:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
 					c.process_mode = Node.PROCESS_MODE_DISABLED
@@ -1873,6 +2027,26 @@ func _pose_for_shot(shot: String) -> void:
 		"trade":
 			player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
 			trade.open(player.inventory)
+		"paused":
+			if not pause.visible:
+				pause.toggle()
+		"map":
+			# A walk out to the canyons and back, as if explored.
+			for i in 60:
+				var t := i / 60.0
+				Explore.reveal(explored, lerpf(0.0, 520.0, t), lerpf(0.0, 380.0, t) + sin(t * 9.0) * 60.0, Explore.SIGHT)
+			for b: String in altars:
+				var a: Altar = altars[b]
+				Explore.reveal(explored, a.global_position.x, a.global_position.z, 150.0)
+			world_map.open(explored, _map_markers())
+		"wreck":
+			var w: Wreck = wrecks[wrecks.keys()[0]].node
+			var at := w.global_position + Vector3(14, 0, 10)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := w.global_position - at
+			player.view_yaw = atan2(-look.x, -look.z) + 0.25
+			player.view_pitch = -0.2
+			sky.time = SkyCycle.DAY_SECONDS * 0.7
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

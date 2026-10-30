@@ -23,6 +23,8 @@ const BLOCK_POWER := 12.0
 var rig := PilotRig.new()
 ## This body's gravity relative to Outhold's.
 var gravity_scale := 1.0
+## Mouse sensitivity from settings (1 = the default feel).
+var sensitivity := 1.0
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
@@ -33,6 +35,7 @@ var _swing_cooldown := 0.0
 ## A swing lands on something: the world decides what (set by Main).
 signal swung(from: Vector3, direction: Vector3)
 signal died
+signal swing_started
 
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
@@ -94,16 +97,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_guard_up = 0.0
 	elif event.is_action_released("block"):
 		_guard_up = -1.0
-	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and piloting != null:
 		# Flying, the mouse steers the ship: pitch and yaw rates, eased back to zero each frame.
 		var m := event as InputEventMouseMotion
 		piloting.turn_input = (piloting.turn_input + Vector2(-m.relative.y, -m.relative.x) * 0.02).limit_length(1.0)
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
-		view_yaw -= motion.relative.x * MOUSE_SENSITIVITY
-		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY, -1.2, 0.6)
+		view_yaw -= motion.relative.x * MOUSE_SENSITIVITY * sensitivity
+		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity, -1.2, 0.6)
 
 
 func _physics_process(delta: float) -> void:
@@ -187,6 +188,7 @@ func _try_swing() -> void:
 	# Face where the camera looks, so the blow goes where you aim.
 	_facing = view_yaw + PI
 	rig.swing()
+	swing_started.emit()
 	await get_tree().create_timer(SWING_IMPACT).timeout
 	swung.emit(camera.global_position, -camera.global_basis.z)
 
@@ -256,6 +258,14 @@ func leave_ship() -> void:
 
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
+	# The right stick looks about (or steers the ship you fly), like the mouse.
+	var stick := Gamepad.look(delta) * sensitivity
+	if stick != Vector2.ZERO:
+		if piloting != null:
+			piloting.turn_input = (piloting.turn_input + Vector2(-stick.y, -stick.x) * 2.0).limit_length(1.0)
+		else:
+			view_yaw -= stick.x
+			view_pitch = clampf(view_pitch - stick.y, -1.2, 0.6)
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
