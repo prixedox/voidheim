@@ -145,3 +145,33 @@ func test_catch_up_after_an_hour_matches_the_rate() -> void:
 	var g := _line()
 	g.catch_up(200.0)
 	check(Inventory.count(g.machines[Vector2i(7, 0)].input, "iron_ingot") <= 50, "a short absence was extrapolated")
+
+
+func test_fast_belt_carries_twice_as_much() -> void:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "chest", 1)
+	f.machines[Vector2i(0, 0)].output = {"stone": 300}
+	for x in range(1, 6):
+		f.add_belt(Vector2i(x, 0), 1, Factory.BELT_SPEEDS.fast_belt)
+	f.add_machine(Vector2i(6, 0), "chest", 1)
+	f.run(70.0)
+	var got := Inventory.count(f.machines[Vector2i(6, 0)].input, "stone")
+	check(got >= 115 and got <= 130, "fast belt moved %d stone in 70 s" % got)
+
+
+func test_a_belt_fed_from_the_side_turns_a_corner() -> void:
+	# A belt at (1, 0) running east (+x).
+	var pieces := {"fac:1:0": {"kind": "belt", "y": 0.0, "dir": 1}}
+	check(Base.belt_turn(pieces, "fac:1:0") == 0, "nothing feeding it: straight")
+	# Fed from the north (a belt there facing south): +x in its own frame (built facing +z, turned east).
+	pieces["fac:1:-1"] = {"kind": "belt", "y": 0.0, "dir": 2}
+	check(Base.belt_turn(pieces, "fac:1:0") == 1, "fed from the north: %d" % Base.belt_turn(pieces, "fac:1:0"))
+	# A belt behind it feeding straight in wins.
+	pieces["fac:0:0"] = {"kind": "belt", "y": 0.0, "dir": 1}
+	check(Base.belt_turn(pieces, "fac:1:0") == 0, "fed from behind too: straight")
+	pieces.erase("fac:0:0")
+	pieces.erase("fac:1:-1")
+	# From the south it's -x; a belt beside it facing away doesn't feed it.
+	pieces["fac:1:1"] = {"kind": "belt", "y": 0.0, "dir": 0}
+	pieces["fac:1:-1"] = {"kind": "belt", "y": 0.0, "dir": 0}
+	check(Base.belt_turn(pieces, "fac:1:0") == -1, "fed from the south: %d" % Base.belt_turn(pieces, "fac:1:0"))

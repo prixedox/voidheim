@@ -59,7 +59,7 @@ var defeated := {}
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -1489,8 +1489,8 @@ func _ore_near(at: Vector2) -> String:
 func _factory_add(key: String, piece: Dictionary) -> void:
 	var cell := Build._cell_from(key)
 	var kind: String = piece.kind
-	if kind == "belt":
-		factory.add_belt(cell, int(piece.dir))
+	if Factory.BELT_SPEEDS.has(kind):
+		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]))
 	elif Factory.MACHINES.has(kind):
 		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")))
 
@@ -1584,7 +1584,8 @@ func _use_factory(key: String) -> bool:
 	return true
 
 
-## Items on belts, drawn as small coloured blocks.
+## Items on belts, drawn as small coloured blocks: round a corner belt's bend, and rising or falling
+## across the edge to a belt at another height.
 func _item_multimesh() -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1605,10 +1606,22 @@ func _draw_items() -> void:
 		var key := "fac:%d:%d" % [cell.x, cell.y]
 		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
 		var c := Build.cell_centre(cell)
-		var d: Vector2i = Factory.DIRS[belt.dir]
+		var dir := int(belt.dir)
+		var fwd := Vector2(Factory.DIRS[dir])
+		var right := Vector2(fwd.y, -fwd.x)
+		var turn := Base.belt_turn(base.pieces, key)
+		# Where items come in from: behind, or the side a corner is fed from (in the belt's own frame).
+		var entry := Vector2(turn * 0.5, 0.0) if turn != 0 else Vector2(0.0, -0.5)
+		var from_side := (dir + 2) % 4 if turn == 0 else (dir + 1) % 4 if turn < 0 else (dir + 3) % 4
+		var y_in := (y + _belt_level(cell + Factory.DIRS[from_side], y)) * 0.5
+		var y_out := (y + _belt_level(cell + Factory.DIRS[dir], y)) * 0.5
 		for item: Dictionary in belt.items:
-			var along := (float(item.pos) - 0.5) * Build.CELL
-			placed.append([Vector3(c.x + d.x * along, y + 0.42, c.y + d.y * along), _item_color(item.id)])
+			var t := float(item.pos)
+			# A bend is a quadratic curve through the centre; straight belts are its special case.
+			var local := entry * (1.0 - t) * (1.0 - t) + Vector2(0.0, 0.5) * t * t
+			var at := c + (right * local.x + fwd * local.y) * Build.CELL
+			var h := lerpf(y_in, y, t * 2.0) if t < 0.5 else lerpf(y, y_out, t * 2.0 - 1.0)
+			placed.append([Vector3(at.x, h + 0.42, at.y), _item_color(item.id)])
 	var mm := _items_view.multimesh
 	if mm.instance_count < placed.size():
 		mm.instance_count = placed.size() + 64
@@ -1616,6 +1629,14 @@ func _draw_items() -> void:
 	for i in placed.size():
 		mm.set_instance_transform(i, Transform3D(Basis(), placed[i][0]))
 		mm.set_instance_color(i, placed[i][1])
+
+
+## The level of the belt at `cell`, or `fallback` where there's none (items keep their height).
+func _belt_level(cell: Vector2i, fallback: float) -> float:
+	var key := "fac:%d:%d" % [cell.x, cell.y]
+	if base.pieces.has(key) and Factory.BELT_SPEEDS.has(base.pieces[key].kind):
+		return float(base.pieces[key].y)
+	return fallback
 
 
 static func _item_color(id: String) -> Color:
@@ -2105,6 +2126,13 @@ func _pose_for_shot(shot: String) -> void:
 				for i in 5:
 					var pk := "fac:%d:%d" % [c.x + i * 2, c.y + 3]
 					base.place(pk, "solar_panel", base.level_for(pk, _cell_ground(pk)), {"dir": 0})
+				# A fast stone line in front that turns a corner: chest, down, round, along, into a chest.
+				var fast: Array = [[Vector2i(2, -5), "chest", 2], [Vector2i(2, -4), "fast_belt", 2], [Vector2i(2, -3), "fast_belt", 1], [Vector2i(3, -3), "fast_belt", 1], [Vector2i(4, -3), "fast_belt", 1], [Vector2i(5, -3), "fast_belt", 1], [Vector2i(6, -3), "chest", 1]]
+				for f: Array in fast:
+					var fk := "fac:%d:%d" % [c.x + f[0].x, c.y + f[0].y]
+					base.place(fk, f[1], base.level_for(fk, _cell_ground(fk)), {"dir": f[2]})
+					_factory_add(fk, base.pieces[fk])
+				factory.machines[c + Vector2i(2, -5)].output = {"stone": 200}
 				var wk := "fac:%d:%d" % [c.x + 11, c.y + 2]
 				base.place(wk, "wind_turbine", base.level_for(wk, _cell_ground(wk)), {"dir": 0})
 				var at := Vector3((c.x + 5) * Build.CELL, 0, (c.y - 6) * Build.CELL)

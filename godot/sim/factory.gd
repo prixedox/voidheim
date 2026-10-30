@@ -9,6 +9,8 @@ const STEP := 0.05
 ## Belt speed in cells per second, and the gap kept between items (cells): 1 item per second per belt.
 const BELT_SPEED := 0.5
 const BELT_GAP := 0.5
+## Belt tiers: kind -> speed (cells per second); the gap stays, so a fast belt carries twice as much.
+const BELT_SPEEDS := {"belt": BELT_SPEED, "fast_belt": BELT_SPEED * 2.0}
 ## Directions a piece can face: north (-z), east (+x), south (+z), west (-x).
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## A machine holds at most this many of an item waiting to go out.
@@ -56,7 +58,7 @@ static func supply(sources: Dictionary, daylight: float, wind: float) -> float:
 static func power_share(supplied: float, demanded: float) -> float:
 	return 1.0 if demanded <= 0.0 else clampf(supplied / demanded, 0.0, 1.0)
 
-## Cell -> {dir, items: [{id, pos}]}
+## Cell -> {dir, speed, items: [{id, pos}]}
 var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
 var machines := {}
@@ -65,8 +67,8 @@ var _carry := 0.0
 var produced := {}
 
 
-func add_belt(cell: Vector2i, dir: int) -> void:
-	belts[cell] = {"dir": dir, "items": []}
+func add_belt(cell: Vector2i, dir: int, speed: float = BELT_SPEED) -> void:
+	belts[cell] = {"dir": dir, "speed": speed, "items": []}
 
 
 ## A machine facing `dir`: it takes from the cell behind and puts out to the cell in front. `ore` is what
@@ -189,7 +191,7 @@ func _move(cell: Vector2i, belt: Dictionary, dt: float) -> void:
 	var handed := -1
 	for i in items.size():
 		var item: Dictionary = items[i]
-		item.pos = minf(float(item.pos) + BELT_SPEED * dt, limit)
+		item.pos = minf(float(item.pos) + float(belt.speed) * dt, limit)
 		if i == 0 and float(item.pos) >= 1.0 and _hand_off(cell + DIRS[belt.dir], belt.dir, item.id):
 			handed = i
 			continue

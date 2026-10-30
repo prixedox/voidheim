@@ -26,6 +26,7 @@ const PIECES := {
 	"tree_spreader": {"name": "Tree Spreader", "place": "device", "cost": {"glass": 6, "plate": 4, "circuit": 2, "ice": 10}, "stage": "trees"},
 	# Factory: placed on a cell, facing a direction (R turns it).
 	"belt": {"name": "Conveyor Belt", "place": "factory", "cost": {"plate": 1, "iron_ingot": 1}},
+	"fast_belt": {"name": "Fast Belt", "place": "factory", "cost": {"steel": 1, "plate": 1, "wire": 1}},
 	"miner": {"name": "Miner", "place": "factory", "cost": {"iron_ingot": 6, "plate": 4, "circuit": 1}},
 	"smelter_m": {"name": "Smelter", "place": "factory", "cost": {"stone": 10, "iron_ingot": 4, "wire": 4}},
 	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
