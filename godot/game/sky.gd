@@ -38,10 +38,37 @@ func _ready() -> void:
 	environment.fog_light_color = Color(0.72, 0.6, 0.5)
 	environment.fog_density = 0.0016
 	environment.fog_sky_affect = 0.4
-	environment.ssao_enabled = false
+	# Haze pools in the low ground: basins and canyons fade before the ridges do.
+	environment.fog_height = 8.0
+	environment.fog_height_density = 0.02
+	environment.ssao_radius = 1.6
+	environment.ssao_intensity = 1.8
+	environment.ssao_power = 1.4
+	environment.ssao_light_affect = 0.15
+	environment.ssil_radius = 4.0
+	environment.ssil_intensity = 0.8
+	environment.glow_intensity = 0.7
+	environment.glow_strength = 0.9
+	environment.glow_bloom = 0.04
+	environment.glow_hdr_threshold = 1.1
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# A touch more contrast and colour than the tonemapper leaves.
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.12
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
+
+
+## Screen effects by the graphics preset (see Quality).
+func set_effects(ssao: bool, glow: bool, ssil: bool, soft_shadows: bool) -> void:
+	environment.ssao_enabled = ssao
+	environment.glow_enabled = glow
+	environment.ssil_enabled = ssil
+	# A sun half a degree across: shadows sharp at the foot, softer further from what casts them.
+	sun.light_angular_distance = 0.5 if soft_shadows else 0.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if soft_shadows else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
 ## The planet's air as terraforming has made it (see Terraform.atmosphere): colours and haze ease toward

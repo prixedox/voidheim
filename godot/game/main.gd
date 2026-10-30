@@ -716,6 +716,7 @@ func _apply_quality() -> void:
 	get_viewport().scaling_3d_scale = q.scale
 	sky.sun.shadow_enabled = q.shadows
 	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
+	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
