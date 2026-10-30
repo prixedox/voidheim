@@ -18,6 +18,9 @@ var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
 var system_map := SystemMap.new()
 var trade := TradePanel.new()
+var recipes := RecipePanel.new()
+## The machine the recipe picker is open on.
+var _recipe_key := ""
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -56,6 +59,8 @@ var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 ## Bosses beaten, by id.
 var defeated := {}
+## How far under the ground the player may be before they're put back on top (metres).
+const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
@@ -126,6 +131,8 @@ func _ready() -> void:
 	add_child(production)
 	add_child(system_map)
 	add_child(trade)
+	add_child(recipes)
+	recipes.picked.connect(_on_recipe_picked)
 	trade.sell_requested.connect(func(id: String, n: int) -> void: _trade(Trade.sell(player.inventory, id, n)))
 	trade.buy_requested.connect(func(id: String, n: int) -> void: _trade(Trade.buy(player.inventory, id, n)))
 	trade.closed.connect(func() -> void:
@@ -267,6 +274,12 @@ func _process(delta: float) -> void:
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
 	player.process_mode = Node.PROCESS_MODE_INHERIT if ground_ready else Node.PROCESS_MODE_DISABLED
+	# Anyone who slipped under the ground (a glitch through a seam, a bad teleport) is put back on top
+	# rather than left to fall, or to float on the water table buried far below.
+	var ground := terrain_gen.height(player.global_position.x, player.global_position.z)
+	if player.piloting == null and player.global_position.y < ground - UNDERGROUND:
+		player.global_position.y = ground + 0.3
+		player.velocity = Vector3.ZERO
 	_since_save += delta
 	if _since_save >= AUTOSAVE_SECONDS:
 		write_save()
@@ -1549,7 +1562,7 @@ func per_minute() -> Dictionary:
 	return out
 
 
-## E on a factory machine: a crafter switches to its next recipe; a chest hands you what it holds.
+## E on a factory machine: a crafter opens its recipe picker; a chest hands you what it holds.
 func _use_factory(key: String) -> bool:
 	var cell := Build._cell_from(key)
 	if not factory.machines.has(cell):
@@ -1578,10 +1591,18 @@ func _use_factory(key: String) -> bool:
 	if options.is_empty():
 		hud.message("Miner digging %s." % Items.display_name(m.ore))
 		return true
-	var next: String = options[(options.find(m.recipe) + 1) % options.size()]
-	do_op({"op": "recipe", "key": key, "recipe": next})
-	hud.message("%s now makes %s." % [Build.PIECES[m.kind].name, Items.display_name(Recipes.DEFS[next].out.keys()[0])])
+	_recipe_key = key
+	recipes.open(m.kind, m.recipe)
 	return true
+
+
+## The recipe picker chose for the machine it was opened on.
+func _on_recipe_picked(recipe: String) -> void:
+	if not base.pieces.has(_recipe_key):
+		hud.message("That machine is gone.")
+		return
+	do_op({"op": "recipe", "key": _recipe_key, "recipe": recipe})
+	hud.message("%s now makes %s." % [Build.PIECES[base.pieces[_recipe_key].kind].name, Items.display_name(Recipes.DEFS[recipe].out.keys()[0])])
 
 
 ## Items on belts, drawn as small coloured blocks: round a corner belt's bend, and rising or falling
@@ -2139,6 +2160,9 @@ func _pose_for_shot(shot: String) -> void:
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				player.view_yaw = PI + 0.25
 				player.view_pitch = -0.4
+		"recipes":
+			_pose_for_shot("factory")
+			recipes.open("smelter_m", "iron_ingot")
 		"life_moss", "life_grass", "life_trees":
 			var ti: float = {"life_moss": 120000.0, "life_grass": 300000.0, "life_trees": 800000.0}[shot]
 			planet = {"heat": ti * 0.35, "pressure": ti * 0.35, "oxygen": ti * 0.2, "biomass": ti * 0.1}

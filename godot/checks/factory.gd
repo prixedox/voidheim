@@ -55,6 +55,17 @@ func run(main: Node) -> String:
 	var rates: Dictionary = main.call("per_minute")
 	if float(rates.get("iron_ingot", 0.0)) <= 0.0:
 		return "production panel shows no ingots per minute: %s" % [rates]
+	# E on the smelter opens its recipe picker; picking switches what it makes.
+	var sk := "fac:%d:%d" % [c.x + 3, c.y]
+	main.call("_use_factory", sk)
+	var picker: RecipePanel = main.get("recipes")
+	if not picker.visible:
+		return "using the smelter did not open its recipe picker"
+	picker.picked.emit("copper_ingot")
+	picker.close()
+	await tree.create_timer(0.2).timeout
+	if factory.machines[Vector2i(c.x + 3, c.y)].recipe != "copper_ingot" or base.pieces[sk].recipe != "copper_ingot":
+		return "picking copper left the smelter on %s" % factory.machines[Vector2i(c.x + 3, c.y)].recipe
 	# A battery charged by day keeps the line running at night.
 	var bk := "fac:%d:%d" % [c.x, c.y + 4]
 	base.place(bk, "battery", base.level_for(bk, main.call("_cell_ground", bk)), {"dir": 0})
