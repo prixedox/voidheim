@@ -67,7 +67,10 @@ func _ready() -> void:
 
 
 func _build(size: float) -> void:
-	var tone: Color = TONES[kind]
+	# Each one its own shade of its kind: a few steps darker or paler, a touch warmer or cooler.
+	var step := posmod(hash(cid), 5) - 2
+	var tone: Color = (TONES[kind] as Color).lightened(0.07 * step) if step > 0 else (TONES[kind] as Color).darkened(-0.09 * step)
+	tone.h = fposmod(tone.h + step * 0.012, 1.0)
 	var shell := _shell(tone, 0.4)
 	var under := _shell(tone.darkened(0.45), 0.7)
 	_flash = Surface.make(_pattern(), tone.lightened(0.15), 0.4, 0.1)
