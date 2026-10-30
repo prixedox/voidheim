@@ -22,7 +22,7 @@ const LIST := [
 ]
 
 
-## Whether goal `i` is met in `state`: {inventory, stations: [kind], built: {kind: n}, planet,
+## Whether goal `i` is met in `state`: {inventory, stations: [kind], built: {kind: n}, planet (Outhold's),
 ## defeated: [boss], ships: [[block kind]], body, shipping: bool}.
 static func met(i: int, state: Dictionary) -> bool:
 	var inv: Dictionary = state.inventory

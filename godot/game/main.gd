@@ -340,7 +340,8 @@ func _goal_state() -> Dictionary:
 		"inventory": player.inventory,
 		"stations": stations.map(func(st: Station) -> String: return st.kind),
 		"built": base.count_of(Build.PIECES),
-		"planet": planet,
+		# Terraforming goals are about Outhold, wherever you are now.
+		"planet": planet if save.body == "outhold" else (save.worlds.outhold as SaveData).planet if save.worlds.has("outhold") else {},
 		"defeated": defeated.keys(),
 		"ships": ships.filter(func(sb: ShipBody) -> bool: return is_instance_valid(sb)).map(func(sb: ShipBody) -> Array: return sb.ship.blocks.values().map(func(b: Dictionary) -> String: return b.kind)),
 		"body": save.body,
