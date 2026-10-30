@@ -2370,6 +2370,28 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_pitch = -0.05
 			player.set("_facing", player.view_yaw)
 			(player.get("_arm") as SpringArm3D).spring_length = 2.4
+		"ship":
+			# A small lander of every kind of block, parked beside you.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = atan2(6.0, 12.0) + 0.15
+			player.view_pitch = -0.12
+			if ships.is_empty():
+				var at := player.global_position + Vector3(-6, 0, -12)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 3.4, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), ["armor", "cargo", "armor", "battery", "reactor", "hydrogen_tank", "armor", "connector", "armor"][(x + 1) * 3 + z + 1])
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(1, 1, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 1, 0), "ion_thruster", 2)
+				for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, 1)]:
+					sb.ship.add(c, "landing_gear")
+				for c: Vector3i in [Vector3i(1, -1, -1), Vector3i(-1, -1, 1)]:
+					sb.ship.add(c, "atmo_thruster", 3)
+				sb.ship.add(Vector3i(2, 0, 0), "wheel")
+				_add_ship(sb)
+				sb.freeze = true
 		"variants":
 			# Every world's crawlers and stalkers side by side, close.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
