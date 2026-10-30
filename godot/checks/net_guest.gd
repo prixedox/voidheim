@@ -36,7 +36,7 @@ func run(main: Node) -> String:
 		return "the host's planet values didn't arrive: %s" % [world.get("planet")]
 	# Build a floor beside us: the host checks it and sends it back to everyone, us included.
 	var me: Player = world.get("player")
-	me.global_position = Vector3(81, me.global_position.y, 81)
+	me.global_position = Vector3(81, (world.get("terrain_gen") as TerrainGen).height(81, 81) + 0.3, 81)
 	await tree.create_timer(0.5).timeout
 	world.call("do_op", {"op": "place", "key": "cell:40:40", "kind": "floor", "y": 1.0, "extra": {}})
 	var back := false
@@ -58,8 +58,11 @@ func run(main: Node) -> String:
 	for i in 200:
 		await tree.create_timer(0.05).timeout
 		var remote: Dictionary = world.get("remote_creatures")
-		if not remote.is_empty():
-			c = remote.values()[0]
+		# Wild creatures can roam in too; the host's crawler is the one beside us.
+		for r: Creature in remote.values():
+			if r.global_position.distance_to(me.global_position) < 6.0:
+				c = r
+		if c != null:
 			break
 	if c == null:
 		return "the host's crawler never showed up here"
