@@ -1323,8 +1323,11 @@ func _update_ships() -> void:
 		# A guest's copy is the host's to move; it stays frozen and follows.
 		if sb.remote:
 			continue
+		# Landing gear locks a ship left standing on something, so it doesn't slide or roll away.
+		var locked := sb.freeze or sb.linear_velocity.length() < Ship.GEAR_LOCK_SPEED
+		var parked := not sb.piloted and locked and sb.gear_on_ground()
 		# Only on a change: setting it again every frame resets the body and it never moves.
-		var hold := not sb.piloted and (far or no_ground)
+		var hold := not sb.piloted and (far or no_ground or parked)
 		if sb.freeze != hold:
 			sb.freeze = hold
 

@@ -76,6 +76,21 @@ func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 
 ## Wheels: each casts down for the ground and, where it touches, holds the ship up on a spring, grips
 ## sideways, and drives along the ship's forward axis; on the ground, left and right steer.
+## Whether a landing gear stands on something below it (ground, a floor, another ship): the ship can
+## lock there.
+func gear_on_ground() -> bool:
+	var space := get_world_3d().direct_space_state
+	for cell: Vector3i in ship.blocks:
+		if ship.blocks[cell].kind != "landing_gear":
+			continue
+		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
+		var q := PhysicsRayQueryParameters3D.create(origin, origin - global_transform.basis.y * Ship.GEAR_REACH)
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			return true
+	return false
+
+
 func _drive(_delta: float, basis_now: Basis) -> void:
 	var wheels := ship.wheels()
 	if wheels.is_empty():
