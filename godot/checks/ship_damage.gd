@@ -54,4 +54,12 @@ func run(main: Node) -> String:
 	await tree.create_timer(8.0).timeout
 	if is_instance_valid(faller) and faller.ship.blocks.size() == 3 and faller.wear.is_empty():
 		return "a 60 m fall did no damage (speed at the end %s)" % faller.linear_velocity
+	# What's left of a worn ship keeps its damage in the save.
+	var worn: ShipBody = ships[0]
+	worn.damage(worn.ship.blocks.keys()[0], 5.0)
+	main.call("_gather_save")
+	var back: SaveData = SaveData.parse((main.get("save") as SaveData).to_json()).data
+	var kept := back.ships.any(func(sh: Dictionary) -> bool: return not (sh.wear as Array).is_empty())
+	if not kept:
+		return "block damage was not saved: %s" % [worn.wear]
 	return ""

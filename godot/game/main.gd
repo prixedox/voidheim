@@ -181,6 +181,9 @@ func _ready() -> void:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
 		sb.sid = int(sd.get("sid", 0))
+		for w: Array in sd.get("wear", []):
+			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
+				sb.wear[Vector3i(w[0], w[1], w[2])] = float(w[3])
 		sb.remote = Net.is_guest()
 		_add_ship(sb)
 	# Arriving from another body: you're in the ship you came in, high over the landing site.
@@ -323,7 +326,10 @@ func _gather_save() -> void:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
 			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid})
+		var wear := []
+		for c: Vector3i in sb.wear:
+			wear.append([c.x, c.y, c.z, sb.wear[c]])
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
