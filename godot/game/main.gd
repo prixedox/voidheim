@@ -519,6 +519,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
 			do_op({"op": "hit", "cid": c.cid, "damage": damage})
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 			landed = true
 	for c in creatures:
 		if c.state == Creature.State.DEAD:
@@ -532,6 +533,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 			player.shake(0.25)
 			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 			landed = true
 	if landed:
 		return
@@ -553,6 +555,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		Effects.burst(self, at, Color(0.6, 0.6, 0.6), 4)
 		return
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
+	Effects.dust(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 0.7)
 	audio.play("hit_rock", at)
 	nodes.hit(body, float(Gear.DEFS[drill].damage))
 
@@ -566,6 +569,7 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 		parts.append("+%d %s" % [got[item], Items.display_name(item)])
 	hud.message(", ".join(parts))
 	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
+	Effects.dust(self, at + Vector3(0, 0.3, 0), (NodeLook.COLORS[kind] as Color).lightened(0.3), 2.2)
 	audio.play("break_rock", at, 2.0)
 
 
@@ -1451,6 +1455,7 @@ func on_ship_input(peer: int, sid: int, move: Vector3, turn: Vector2) -> void:
 ## cockpit, or else the biggest, stays this ship).
 func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
 	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
+	Effects.flash(self, sb.global_position, Color(1.0, 0.7, 0.4))
 	if sb.ship.blocks.is_empty():
 		_announce_ship(sb)
 		_drop_ship(sb)
@@ -2169,6 +2174,7 @@ func _take_blow(cid: int, damage: float) -> void:
 		hud.message("Parried!")
 		if c != null:
 			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
+			Effects.flash(self, c.global_position + Vector3(0, 0.7, 0), Color(1.0, 1.0, 0.75))
 	elif outcome == Combat.Outcome.BLOCKED:
 		Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
 	elif outcome == Combat.Outcome.GUARD_BREAK:
@@ -2327,6 +2333,9 @@ func _pose_for_shot(shot: String) -> void:
 				c.state = Creature.State.RECOVER
 				c.set("_state_time", 0.15)
 				c.set("_flinch", 0.6)
+			for c: Creature in creatures:
+				Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
+				Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 		"stations":
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
 			if stations.is_empty():

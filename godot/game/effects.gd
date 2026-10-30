@@ -46,6 +46,28 @@ static func dust(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	p.finished.connect(p.queue_free)
 
 
+## A blink of light where a blow lands: a bright ball that swells and fades in a fifth of a second.
+static func flash(parent: Node, at: Vector3, color: Color) -> void:
+	var ball := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.25
+	s.height = 0.5
+	ball.mesh = s
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = color
+	ball.material_override = m
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ball)
+	ball.global_position = at
+	var t := ball.create_tween().set_parallel()
+	t.tween_property(ball, "scale", Vector3.ONE * 2.2, 0.2).from(Vector3.ONE * 0.4)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.2).from(0.9)
+	t.chain().tween_callback(ball.queue_free)
+
+
 static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -58,12 +80,18 @@ static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	p.initial_velocity_min = 1.5
 	p.initial_velocity_max = 4.0
 	p.gravity = Vector3(0, -9.0, 0)
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.2
+	# Chips of all sizes, tumbling as they fly.
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.7
+	p.particle_flag_rotate_y = true
+	p.angular_velocity_min = -720.0
+	p.angular_velocity_max = 720.0
+	p.angle_max = 360.0
 	var chip := BoxMesh.new()
-	chip.size = Vector3.ONE * 0.07
+	chip.size = Vector3(0.08, 0.05, 0.06)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.roughness = 0.8
 	chip.material = mat
 	p.mesh = chip
 	parent.add_child(p)
