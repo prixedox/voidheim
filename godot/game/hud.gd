@@ -8,6 +8,7 @@ var _bars := {}
 var _message := Label.new()
 var _hint := Label.new()
 var _planet := Label.new()
+var _goal := Label.new()
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -76,6 +77,10 @@ func _ready() -> void:
 	_planet.add_theme_color_override("font_outline_color", Color.BLACK)
 	_planet.add_theme_constant_override("outline_size", 5)
 	add_child(_planet)
+	_goal.position = Vector2(24, 20)
+	_goal.add_theme_color_override("font_outline_color", Color.BLACK)
+	_goal.add_theme_constant_override("outline_size", 5)
+	add_child(_goal)
 	_message.anchor_left = 0.5
 	_message.anchor_right = 0.5
 	_message.anchor_top = 0.72
@@ -121,6 +126,11 @@ static func _short(v: float) -> String:
 	if v >= 1000.0:
 		return "%.1fk" % (v / 1000.0)
 	return "%d" % int(v)
+
+
+## The goal you're on, with how to reach it, top left; "" when they're all done.
+func show_goal(text: String) -> void:
+	_goal.text = text
 
 
 ## A standing hint in the corner (build mode's controls), or "" for none.
