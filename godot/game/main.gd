@@ -2274,6 +2274,15 @@ func _pose_for_shot(shot: String) -> void:
 					var c := spawn_creature(spec[0], player.global_position + spec[1])
 					c.rotation.y = PI
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"closeup":
+			sky.time = SkyCycle.DAY_SECONDS * 0.36
+			player.view_yaw = 0.6
+			player.view_pitch = -0.12
+			if creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-1.2, 0, -1.6)], ["stalker", Vector3(1.6, 0, -2.8)], ["grazer", Vector3(-3.5, 0, -4.5)]]:
+					var c := spawn_creature(spec[0], player.global_position + spec[1])
+					c.rotation.y = 2.4
+					c.process_mode = Node.PROCESS_MODE_DISABLED
 		"boss":
 			sky.time = SkyCycle.DAY_SECONDS * 0.62
 			if boss == null:
