@@ -56,6 +56,8 @@ var _spawn_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 ## Bosses beaten, by id.
 var defeated := {}
+## How far under the ground the player may be before they're put back on top (metres).
+const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
@@ -267,6 +269,12 @@ func _process(delta: float) -> void:
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
 	player.process_mode = Node.PROCESS_MODE_INHERIT if ground_ready else Node.PROCESS_MODE_DISABLED
+	# Anyone who slipped under the ground (a glitch through a seam, a bad teleport) is put back on top
+	# rather than left to fall, or to float on the water table buried far below.
+	var ground := terrain_gen.height(player.global_position.x, player.global_position.z)
+	if player.piloting == null and player.global_position.y < ground - UNDERGROUND:
+		player.global_position.y = ground + 0.3
+		player.velocity = Vector3.ZERO
 	_since_save += delta
 	if _since_save >= AUTOSAVE_SECONDS:
 		write_save()
