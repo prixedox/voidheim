@@ -363,37 +363,24 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62)}[kind]
 			var h := 1.0 if kind == "chest" else 1.8
-			_box(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), _mats.panel, ghost, true)
-			_box(body, Vector3(c * 0.87, 0.18, c * 0.87), Vector3(0, h * 0.7, 0), _mat(band, 0.5, 0.0), ghost, false)
-			_box(body, Vector3(0.7, 0.5, 0.05), Vector3(0, 0.45, c * 0.43), _mats.trim, ghost, false)
+			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
+			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mat(band, 0.5, 0.0)}
+			body.add_child(_machine_part(kind, paint, ghost))
+			_shape(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), ghost)
 			if ghost:
 				return
 			# Working parts, named so _process can move them while the machine runs.
 			match kind:
 				"miner":
-					# A drill head on a shaft through the housing's top: it spins and bobs as it bites.
+					# An auger turning in the derrick over the housing: it spins and bobs as it bites.
 					var spin := Node3D.new()
 					spin.name = "Spin"
 					body.add_child(spin)
-					var bit := CylinderMesh.new()
-					bit.top_radius = 0.28
-					bit.bottom_radius = 0.0
-					bit.height = 0.8
-					_mesh(spin, bit, Vector3(0, -0.1, 0), _mats.dark, false)
-					for i in 3:
-						_box(spin, Vector3(0.08, 0.5, 0.3), Vector3(0, 0.0, 0).rotated(Vector3.UP, TAU * i / 3.0) + Vector3(0.18, 0.05, 0).rotated(Vector3.UP, TAU * i / 3.0), _mats.trim, false, false)
-					var shaft := CylinderMesh.new()
-					shaft.top_radius = 0.12
-					shaft.bottom_radius = 0.12
-					shaft.height = 0.9
-					_mesh(body, shaft, Vector3(0, 2.1, 0), _mats.dark, false)
+					var auger := _machine_part("miner_drill", paint, false)
+					auger.position.y = h + 0.4
+					spin.add_child(auger)
 				"smelter_m":
-					# A chimney, and a furnace mouth that glows and flickers while it smelts.
-					var stack := CylinderMesh.new()
-					stack.top_radius = 0.2
-					stack.bottom_radius = 0.28
-					stack.height = 1.4
-					_mesh(body, stack, Vector3(0.35, 2.4, -0.35), _mats.dark, false)
+					# A furnace mouth under the hood that glows and flickers while it smelts.
 					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
 					glow.emission_enabled = true
 					glow.emission = Color(1.0, 0.45, 0.12)
@@ -407,22 +394,41 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					mouth.position = Vector3(0, 1.0, c * 0.43)
 					body.add_child(mouth)
 				"constructor":
-					# A press that stamps down onto the work.
-					var arm := Node3D.new()
-					arm.name = "Press"
-					arm.position = Vector3(0, 2.0, 0)
-					body.add_child(arm)
-					_box(arm, Vector3(0.5, 0.5, 0.5), Vector3.ZERO, _mats.dark, false, false)
-					_box(arm, Vector3(0.15, 0.6, 0.15), Vector3(0, 0.5, 0), _mats.trim, false, false)
+					# A press head in the gantry that stamps down onto the work.
+					var press := _machine_part("constructor_press", paint, false)
+					press.name = "Press"
+					press.position = Vector3(0, PRESS_TOP, 0)
+					body.add_child(press)
 				"assembler":
 					# Two arms turning over the top, placing parts.
-					var spin := Node3D.new()
+					var spin := _machine_part("assembler_arms", paint, false)
 					spin.name = "Spin"
 					spin.position = Vector3(0, 1.95, 0)
 					body.add_child(spin)
-					for s: float in [-1.0, 1.0]:
-						_box(spin, Vector3(0.9, 0.1, 0.12), Vector3(s * 0.45, 0.1, 0), _mats.dark, false, false)
-						_box(spin, Vector3(0.1, 0.3, 0.1), Vector3(s * 0.85, -0.05, 0), _mats.trim, false, false)
+
+
+## The constructor's press head at rest, before it stamps down.
+const PRESS_TOP := 2.3
+## The machine meshes from art/machines.glb by name, loaded once.
+static var _machine_meshes := {}
+
+
+## An instance of machine part `mesh_name`, painted by material slot from `paint`, or all ghost.
+func _machine_part(mesh_name: String, paint: Dictionary, ghost: bool) -> MeshInstance3D:
+	if _machine_meshes.is_empty():
+		var scene := (preload("res://art/machines.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_machine_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_machine_meshes.has(mesh_name), "machines.glb has no %s (has %s)" % [mesh_name, _machine_meshes.keys()])
+	var m := MeshInstance3D.new()
+	m.mesh = _machine_meshes[mesh_name]
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh_name])
+		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return m
 
 
 ## A cargo rocket: a slim white body, a red nose, three fins. Stands on its pad; flies off on launch.
@@ -517,7 +523,7 @@ func _process(delta: float) -> void:
 				spin.position.y = -0.08 * absf(sin(_clock * 6.0))
 		var press := n.get_node_or_null("Press") as Node3D
 		if press:
-			press.position.y = 2.0 - 0.45 * pow(absf(sin(_clock * 2.5)), 6.0)
+			press.position.y = PRESS_TOP - 0.45 * pow(absf(sin(_clock * 2.5)), 6.0)
 		var glow := n.get_node_or_null("Glow") as MeshInstance3D
 		if glow:
 			(glow.material_override as StandardMaterial3D).emission_energy_multiplier = 2.2 + 0.6 * sin(_clock * 13.0) * sin(_clock * 7.0)
