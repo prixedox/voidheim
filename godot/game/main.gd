@@ -82,9 +82,6 @@ var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
-## A factory left behind runs at most this long when you come back (seconds); shortcut: a factory away
-## for hours still only catches up ten minutes, until it gets a rate-based catch-up.
-const FACTORY_CATCH_UP := 600.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
@@ -961,8 +958,8 @@ func _catch_up() -> void:
 	if save.left_at <= 0.0 or away <= 0.0:
 		return
 	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), away, 1.0)
-	# The factory runs for the time away too, up to a cap: stepping it costs real time on load.
-	factory.run(minf(away, FACTORY_CATCH_UP))
+	# The factory runs on for the time away: really for ten minutes, then at the rate it settled at.
+	factory.catch_up(away)
 	save.left_at = 0.0
 
 

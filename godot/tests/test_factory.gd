@@ -134,3 +134,14 @@ func test_production_is_counted() -> void:
 	var f := _line()
 	f.run(30.0)
 	check(Inventory.count(f.produced, "iron_ore") >= 14 and Inventory.count(f.produced, "iron_ingot") >= 5, "produced %s" % [f.produced])
+
+
+func test_catch_up_after_an_hour_matches_the_rate() -> void:
+	var f := _line()
+	f.catch_up(3600.0)
+	var ingots := Inventory.count(f.machines[Vector2i(7, 0)].input, "iron_ingot")
+	# 15 ingots a minute, less the minute or so the line takes to fill.
+	check(ingots >= 830 and ingots <= 905, "an hour away made %d ingots" % ingots)
+	var g := _line()
+	g.catch_up(200.0)
+	check(Inventory.count(g.machines[Vector2i(7, 0)].input, "iron_ingot") <= 50, "a short absence was extrapolated")
