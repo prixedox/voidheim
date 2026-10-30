@@ -90,6 +90,9 @@ const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
 var pause := PauseMenu.new()
 var world_map := WorldMap.new()
+var log_panel := LogPanel.new()
+var wrecks := {}
+var _raid_day := -1
 var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
@@ -141,6 +144,15 @@ func _ready() -> void:
 	_load_quality()
 	add_child(pause)
 	add_child(world_map)
+	add_child(log_panel)
+	for w: Dictionary in Wrecks.of(terrain_gen):
+		var wr := Wreck.new(w.id)
+		wr.position = Vector3(w.x, terrain_gen.height(w.x, w.z) - 0.6, w.z)
+		wr.rotation.y = w.yaw
+		add_child(wr)
+		wrecks[w.id] = {"node": wr, "log": w.log}
+		if save.looted.has(w.id):
+			wr.searched()
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	add_child(audio)
@@ -514,6 +526,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.message("Climb above %d m to leave %s (now %d m)." % [int(SolarSystem.ESCAPE_ALTITUDE), SolarSystem.BODIES[save.body].name, int(_altitude(player.piloting))])
 		else:
 			system_map.open(save.body, player.piloting.h2)
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
+		log_panel.toggle(save.logs)
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
@@ -710,6 +724,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
 				return "implausible damage"
+		"loot_wreck":
+			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
+				return "no such wreck, or already searched"
+			if (wrecks[op.id].node as Node3D).global_position.distance_to(near) > Wrecks.REACH + 6.0:
+				return "out of reach"
 		"summon":
 			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != save.body or defeated.has(op.boss) or boss != null:
 				return "can't summon that now"
@@ -809,6 +828,19 @@ func apply_op(op: Dictionary) -> void:
 		"loot":
 			if mine:
 				_loot(op.kind)
+		"loot_wreck":
+			if save.looted.has(op.id):
+				return
+			save.looted.append(op.id)
+			(wrecks[op.id].node as Wreck).searched()
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, Wrecks.salvage(op.id))
+				var log_id: String = wrecks[op.id].log
+				if log_id != "" and not save.logs.has(log_id):
+					save.logs.append(log_id)
+					hud.message("Salvage, and a log: \"%s\" (L to read)." % HolderLogs.LOGS[log_id][1])
+				else:
+					hud.message("Salvaged the wreck.")
 		"defeated":
 			defeated[op.boss] = true
 			if altars.has(op.boss):
@@ -1471,12 +1503,20 @@ func _restore_factory_contents(held: Dictionary) -> void:
 				(factory.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
 
 
-## E: leave the ship you fly; or whatever is within reach that can be used — a ship's cockpit, a factory
-## machine you aim at, a boss altar.
+## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,
+## a factory machine you aim at, a boss altar.
 func interact() -> void:
 	if player.piloting != null:
 		player.leave_ship()
 		return
+	for id: String in wrecks:
+		var w: Wreck = wrecks[id].node
+		if w.global_position.distance_to(player.global_position) < Wrecks.REACH + 4.0:
+			if save.looted.has(id):
+				hud.message("The wreck has been stripped.")
+			else:
+				do_op({"op": "loot_wreck", "id": id})
+			return
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
@@ -1607,6 +1647,7 @@ func _update_creatures(delta: float) -> void:
 		elif retarget:
 			c.target = _nearest_player(c.global_position)
 	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
+	_check_raid()
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
@@ -1623,6 +1664,30 @@ func _update_creatures(delta: float) -> void:
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
 	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
+
+
+## As night falls, a raid may come for a base with air in it — while someone is there to face it.
+func _check_raid() -> void:
+	var day := floori(sky.time / SkyCycle.DAY_SECONDS)
+	if not _night() or day == _raid_day:
+		return
+	var target := Vector3.INF
+	for key: String in base.pieces:
+		if base.pieces[key].kind == "o2_generator":
+			var c := Build.cell_centre(Build._cell_from(key))
+			target = Vector3(c.x, base.pieces[key].y, c.y)
+			break
+	if target == Vector3.INF or _nearest_player(target).global_position.distance_to(target) > Raids.HOME:
+		return
+	_raid_day = day
+	var swarm := Raids.for_night(save.world_seed, day, save.body, defeated.size())
+	if swarm.is_empty():
+		return
+	hud.message("A swarm is coming for your base!")
+	for i in swarm.size():
+		var a := TAU * i / swarm.size()
+		var c := spawn_creature(swarm[i], target + Vector3(cos(a), 0, sin(a)) * Raids.DISTANCE)
+		c.state = Creature.State.CHASE
 
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:
@@ -1974,6 +2039,14 @@ func _pose_for_shot(shot: String) -> void:
 				var a: Altar = altars[b]
 				Explore.reveal(explored, a.global_position.x, a.global_position.z, 150.0)
 			world_map.open(explored, _map_markers())
+		"wreck":
+			var w: Wreck = wrecks[wrecks.keys()[0]].node
+			var at := w.global_position + Vector3(14, 0, 10)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := w.global_position - at
+			player.view_yaw = atan2(-look.x, -look.z) + 0.25
+			player.view_pitch = -0.2
+			sky.time = SkyCycle.DAY_SECONDS * 0.7
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

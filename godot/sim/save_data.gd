@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at", "explored"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at", "explored", "looted"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -40,6 +40,10 @@ var ships: Array[Dictionary] = []
 ## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
 var body := "outhold"
 var worlds := {}
+## Wrecks of this world already searched.
+var looted := PackedStringArray()
+## The Holders' logs you've found (yours, not a world's).
+var logs := PackedStringArray()
 ## What of this world you've seen, packed (see Explore).
 var explored := Explore.encode(Explore.blank())
 ## Cargo in flight between worlds: [{from, to, items, arrive_at}]. Yours, not a world's.
@@ -66,6 +70,8 @@ func to_dict() -> Dictionary:
 		"aboard": aboard,
 		"shipments": shipments,
 		"explored": explored,
+		"looted": looted,
+		"logs": logs,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -305,6 +311,13 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ex) != TYPE_STRING or Explore.decode(ex) == null:
 		return {"data": null, "error": "save explored map is damaged"}
 	s.explored = str(ex)
+	for field: String in ["looted", "logs"]:
+		var list: Variant = d.get(field, [])
+		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
+			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
+		s.set(field, PackedStringArray(list as Array))
+	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x)):
+		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}
