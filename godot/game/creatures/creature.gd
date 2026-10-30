@@ -248,7 +248,15 @@ func _physics_process(delta: float) -> void:
 			if _state_time >= _stagger_time:
 				_enter(State.CHASE)
 		State.DEAD:
+			# It rolls over, its legs curl in, and in the last second and a half it sinks out of sight.
 			_body_pivot.rotation.z = minf(PI * 0.9, _body_pivot.rotation.z + delta * 5.0)
+			var curl := minf(1.0, _state_time * 1.5)
+			for i in _legs.size():
+				var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
+				_legs[i].rotation = _legs[i].rotation.lerp(Vector3(-0.4, 0.0, -side * 0.9), curl * delta * 4.0)
+				if kind != "grazer":
+					_knees[i].rotation.z = lerpf(_knees[i].rotation.z, -side * 1.2, curl * delta * 4.0)
+			_body_pivot.position.y = -maxf(0.0, _state_time - 2.5) * 0.8 * float(def.size)
 			if _state_time > 4.0:
 				queue_free()
 			return
