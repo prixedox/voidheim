@@ -151,6 +151,7 @@ func _ready() -> void:
 	add_child(water)
 	add_child(clouds)
 	vegetation = Vegetation.new(terrain_gen)
+	vegetation.stone_color = Color(0.42, 0.4, 0.4) * (SolarSystem.BODIES[save.body].palette as Color)
 	add_child(vegetation)
 	fauna = Fauna.new(terrain_gen)
 	add_child(fauna)

@@ -63,7 +63,10 @@ void fragment() {
 	}
 	life *= moss_open * (1.0 - slope * 0.8);
 	float patch = smoothstep(0.35, 0.65, mid + life * 0.6 - 0.3);
-	vec3 moss = vec3(0.11, 0.2, 0.08) * (0.8 + 0.4 * near);
+	// Moss grows in cushions: dark in the hollows, with pale lichen rosettes dotted over it.
+	vec3 moss = vec3(0.1, 0.18, 0.07) * (0.55 + 0.8 * smoothstep(0.3, 0.8, near));
+	float lichen = smoothstep(0.78, 0.86, texture(grain, world_pos.xz / 1.3 + 0.41).r);
+	moss = mix(moss, vec3(0.42, 0.45, 0.22), lichen * 0.6);
 	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);

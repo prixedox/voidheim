@@ -22,6 +22,11 @@ var _grass_mesh: Mesh
 var _shrub_mesh: Mesh
 var _tree_mesh: Mesh
 var _broad_mesh: Mesh
+var _pebble_mesh: Mesh
+## Loose stones near you, on every ground living or dead: candidates per patch side.
+const PEBBLE_GRID := 12
+## The ground's cast on this world, for the stones lying on it.
+var stone_color := Color(0.42, 0.4, 0.4)
 var _sources: Array = []
 ## Patches waiting to be built: [[patch, near, signature]], nearest first.
 var _queue: Array[Array] = []
@@ -34,6 +39,7 @@ func _init(terrain: TerrainGen) -> void:
 	_shrub_mesh = _shrub()
 	_tree_mesh = _tree()
 	_broad_mesh = _broadleaf()
+	_pebble_mesh = _pebble()
 
 
 ## Work out which patches are wanted around `focus` and which need building (once a second is enough);
@@ -90,6 +96,8 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	add_child(holder)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([gen.world_seed, p.x, p.y])
+	if near:
+		holder.add_child(_pebbles(p, rng))
 	if near and Flora.layer_open("grass", _values):
 		holder.add_child(_scatter(p, roundi(GRASS_GRID * sqrt(grass_share)), _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
 	if near and Flora.layer_open("shrubs", _values):
@@ -114,6 +122,56 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 				body.add_child(col)
 		holder.add_child(body)
 	return holder
+
+
+## Stones strewn over the patch: most small, a few fist-sized, half sunk, at any turn; not on steep slopes.
+func _pebbles(p: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
+	var spots: Array[Transform3D] = []
+	var cell := PATCH / PEBBLE_GRID
+	for i in PEBBLE_GRID:
+		for j in PEBBLE_GRID:
+			if rng.randf() < 0.25:
+				continue
+			var x := (p.x * PATCH) + (i + rng.randf()) * cell
+			var z := (p.y * PATCH) + (j + rng.randf()) * cell
+			if gen.normal(x, z).y < 0.8:
+				continue
+			var size := 0.1 + pow(rng.randf(), 2.5) * 0.55
+			var b := Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)))
+			b = b.scaled(Vector3(size * rng.randf_range(0.8, 1.4), size * rng.randf_range(0.5, 0.9), size))
+			spots.append(Transform3D(b, Vector3(x, gen.height(x, z) - size * 0.25, z)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _pebble_mesh
+	mm.instance_count = spots.size()
+	for k in spots.size():
+		mm.set_instance_transform(k, spots[k])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.material_override = Surface.material(Surface.Pattern.ROCK, stone_color, 0.9, 0.0, 4.0)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+
+## A unit pebble: a sphere knocked out of round, flat-shaded.
+static func _pebble() -> Mesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	sphere.radial_segments = 7
+	sphere.rings = 4
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.frequency = 2.0
+	var arrays := sphere.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for idx: int in arrays[Mesh.ARRAY_INDEX]:
+		var v := verts[idx]
+		st.add_vertex(v * (1.0 + noise.get_noise_3dv(v) * 0.35))
+	st.generate_normals()
+	return st.commit()
 
 
 ## Plants on a jittered grid over the patch, kept where life (plus a little noise) clears `threshold`,
