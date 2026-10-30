@@ -51,6 +51,7 @@ const DEFS := {
 	"hide": ["Crawler Hide", 1.0],
 	"chitin": ["Chitin", 0.5],
 	"crawler_meat": ["Crawler Meat", 0.5],
+	"fish": ["Lake Fish", 0.4],
 	"trophy_crawler": ["Crawler Specimen", 1.0],
 	"queen_gland": ["Rift Queen Gland", 3.0],
 }

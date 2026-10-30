@@ -82,6 +82,9 @@ var planet := {}
 var water: MeshInstance3D
 var clouds := Clouds.new()
 var vegetation: Vegetation
+var fauna: Fauna
+## How close a swimmer must be to a fish to catch it (metres).
+const CATCH_REACH := 2.5
 var quality := "medium"
 var ships: Array[ShipBody] = []
 var ship_build := false
@@ -148,6 +151,8 @@ func _ready() -> void:
 	add_child(clouds)
 	vegetation = Vegetation.new(terrain_gen)
 	add_child(vegetation)
+	fauna = Fauna.new(terrain_gen)
+	add_child(fauna)
 	_load_quality()
 	add_child(pause)
 	add_child(world_map)
@@ -1343,6 +1348,7 @@ var _sources_cache: Array = []
 func _update_life() -> void:
 	# Plants get a couple of patches built every frame; where life is, is worked out once a second.
 	vegetation.build_some()
+	fauna.step(get_process_delta_time(), player.global_position, player.water_level, _sources_cache, planet)
 	_life_timer -= get_process_delta_time()
 	if _life_timer > 0.0:
 		return
@@ -1732,6 +1738,10 @@ func _restore_factory_contents(held: Dictionary) -> void:
 func interact() -> void:
 	if player.piloting != null:
 		do_op({"op": "unboard", "sid": player.piloting.sid})
+		return
+	if player.global_position.y < player.water_level and fauna.catch_near(player.global_position + Vector3(0, 0.8, 0), CATCH_REACH):
+		player.inventory = Inventory.add(player.inventory, "fish", 1)
+		hud.message("Caught a lake fish.")
 		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node
