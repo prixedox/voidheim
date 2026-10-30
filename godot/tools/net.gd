@@ -176,6 +176,46 @@ func _creatures(list: Array) -> void:
 		main.call("apply_creatures", list)
 
 
+var _ship_timer := 0.0
+
+
+## Host, twenty times a second: where every ship is.
+func send_ships(delta: float, list: Array) -> void:
+	if role != Role.HOST or others.is_empty():
+		return
+	_ship_timer -= delta
+	if _ship_timer > 0.0:
+		return
+	_ship_timer = 1.0 / SEND_RATE
+	_ships.rpc(list)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _ships(list: Array) -> void:
+	var main := get_tree().current_scene
+	if main != null and main.has_method("apply_ships") and joined:
+		main.call("apply_ships", list)
+
+
+var _input_timer := 0.0
+
+
+## Guest flying: send the stick and keys to the host, who flies the ship.
+func send_ship_input(delta: float, sid: int, move: Vector3, turn: Vector2) -> void:
+	_input_timer -= delta
+	if _input_timer > 0.0:
+		return
+	_input_timer = 1.0 / SEND_RATE
+	_ship_input.rpc_id(1, sid, move, turn)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _ship_input(sid: int, move: Vector3, turn: Vector2) -> void:
+	var main := get_tree().current_scene
+	if role == Role.HOST and main != null and main.has_method("on_ship_input"):
+		main.call("on_ship_input", multiplayer.get_remote_sender_id(), sid, move, turn)
+
+
 ## Host: the world changed under everyone (a trip): send it to every guest again.
 func send_world_to_all() -> void:
 	var main := get_tree().current_scene

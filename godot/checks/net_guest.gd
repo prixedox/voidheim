@@ -75,8 +75,39 @@ func run(main: Node) -> String:
 			break
 		world.call("do_op", {"op": "hit", "cid": c.cid, "damage": 30.0})
 		await tree.create_timer(0.3).timeout
+	var looted := false
 	for i in 60:
 		await tree.create_timer(0.05).timeout
 		if Inventory.count(me.inventory, "hide") > hides:
-			return ""
-	return "killed the crawler but no loot came to me: %s" % [me.inventory]
+			looted = true
+			break
+	if not looted:
+		return "killed the crawler but no loot came to me: %s" % [me.inventory]
+	# Build a little ship beside us through the host, board it and climb.
+	var gen: TerrainGen = world.get("terrain_gen")
+	var at := Vector3(me.global_position.x + 6, gen.height(me.global_position.x + 6, me.global_position.z) + 4.0, me.global_position.z)
+	world.call("do_op", {"op": "ship_place", "sid": 0, "cell": [0, 0, 0], "kind": "cockpit", "dir": 0, "at": at, "yaw": 0.0})
+	var sb: ShipBody = null
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		var ships: Array = world.get("ships")
+		if not ships.is_empty():
+			sb = ships[0]
+			break
+	if sb == null:
+		return "my new ship never came back from the host"
+	world.call("do_op", {"op": "ship_place", "sid": sb.sid, "cell": [0, -1, 0], "kind": "ion_thruster", "dir": 3})
+	await tree.create_timer(1.0).timeout
+	if sb.ship.blocks.size() != 2:
+		return "the thruster didn't join my ship: %s" % [sb.ship.blocks]
+	world.call("do_op", {"op": "board", "sid": sb.sid})
+	await tree.create_timer(1.0).timeout
+	if me.piloting != sb:
+		return "boarding through the host didn't put me in the cockpit"
+	var y0 := sb.global_position.y
+	Input.action_press("jump")
+	await tree.create_timer(3.0).timeout
+	Input.action_release("jump")
+	if sb.global_position.y < y0 + 3.0:
+		return "flying through the host, my ship rose only %.2f m" % (sb.global_position.y - y0)
+	return ""

@@ -47,6 +47,9 @@ var creatures: Array[Creature] = []
 ## A guest's copies of the host's creatures, by number.
 var remote_creatures := {}
 var _next_cid := 1
+var _next_sid := 1
+## Who is grinding right now (peer id), so a split's news goes out with the right owner.
+var _grinder := 0
 var _target_timer := 0.0
 var caches: Array[Cache] = []
 var _spawn_timer := 0.0
@@ -170,6 +173,8 @@ func _ready() -> void:
 		for b: Array in sd.blocks:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
+		sb.sid = int(sd.get("sid", 0))
+		sb.remote = Net.is_guest()
 		_add_ship(sb)
 	# Arriving from another body: you're in the ship you came in, high over the landing site.
 	if save.aboard >= 0 and save.aboard < ships.size():
@@ -305,7 +310,7 @@ func _gather_save() -> void:
 		var blocks := []
 		for c: Vector3i in sb.ship.blocks:
 			blocks.append([c.x, c.y, c.z, sb.ship.blocks[c].kind, sb.ship.blocks[c].dir])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid})
 	save.fed = player.fed
 	save.caches = []
 	for c in caches:
@@ -390,9 +395,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		if sb.ship.blocks.has(cell):
 			var kind: String = sb.ship.blocks[cell].kind
 			Effects.burst(self, on.position, Color(1.0, 0.75, 0.3), 10)
-			if sb.damage(cell, 40.0):
-				player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[kind].cost)
-				hud.message("Ground down the %s." % Ship.BLOCKS[kind].name)
+			do_op({"op": "ship_hit", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z], "damage": 40.0, "kind": kind})
 			return
 	for c: Creature in remote_creatures.values():
 		var to_c := c.global_position - player.global_position
@@ -721,6 +724,33 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
 				return "implausible damage"
+		"ship_place", "ship_unplace", "ship_hit":
+			var cell: Variant = op.get("cell")
+			if typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return (typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT) or absf(float(v)) > 100.0):
+				return "malformed ship cell"
+			var sid := int(op.get("sid", -1))
+			var sb := _ship(sid)
+			if kind == "ship_place":
+				if not Ship.BLOCKS.has(op.get("kind")) or int(op.get("dir", -1)) < 0 or int(op.get("dir", -1)) > 5:
+					return "unknown block"
+				if sid == 0:
+					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
+						return "new ship out of reach"
+					return ""
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > BUILD_REACH + 20.0:
+				return "out of reach"
+			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
+				return "implausible damage"
+		"board", "unboard":
+			var sb := _ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if kind == "board" and (sb.pilot_peer != 0 or not sb.ship.has_cockpit() or sb.global_position.distance_to(near) > BUILD_REACH + 8.0):
+				return "can't board"
+			if kind == "unboard" and sb.pilot_peer != peer:
+				return "not your ship"
 		"loot_wreck":
 			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
 				return "no such wreck, or already searched"
@@ -760,6 +790,9 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 			for item: Dictionary in factory.belts[cell].items:
 				held = Inventory.add(held, item.id, 1)
 		op["items"] = held
+	elif op.op == "ship_place" and int(op.sid) == 0:
+		op["sid"] = _next_sid
+		_next_sid += 1
 	elif op.op == "take":
 		var cell := Build._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
@@ -825,6 +858,76 @@ func apply_op(op: Dictionary) -> void:
 		"loot":
 			if mine:
 				_loot(op.kind)
+		"ship_place":
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			var sb := _ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.position = op.at
+				sb.rotation.y = float(op.yaw)
+				sb.ship.add(cell, op.kind, int(op.dir))
+				_add_ship(sb)
+			elif not sb.ship.blocks.has(cell):
+				sb.add_block(cell, op.kind, int(op.dir))
+		"ship_unplace":
+			var sb := _ship(int(op.sid))
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			if sb != null and sb.ship.blocks.has(cell):
+				sb.remove_block(cell)
+				if sb.ship.blocks.is_empty():
+					_drop_ship(sb)
+		"ship_hit":
+			# Only the world's authority wears blocks down; a guest's copy hears the outcome as ship_set.
+			var sb := _ship(int(op.sid))
+			if sb != null and not sb.remote:
+				var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+				_grinder = int(op.by)
+				if sb.damage(cell, float(op.damage)):
+					var refund := {"op": "refund", "items": Ship.BLOCKS[op.get("kind", "armor")].cost, "by": int(op.by), "kind": op.get("kind", "armor")}
+					apply_op(refund)
+					Net.broadcast_op(refund)
+				_grinder = 0
+		"refund":
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				hud.message("Ground down the %s." % Ship.BLOCKS.get(op.kind, {"name": "block"}).name)
+		"ship_set":
+			var sb := _ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.transform = op.transform
+				for b: Array in op.blocks:
+					sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+				_add_ship(sb)
+			elif sb.remote:
+				sb.set_blocks(op.blocks)
+		"ship_gone":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				_drop_ship(sb)
+		"board":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = int(op.by)
+				if not sb.remote:
+					sb.piloted = true
+				if mine:
+					player.board(sb)
+					hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
+		"unboard":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = 0
+				if not sb.remote:
+					sb.piloted = false
+					sb.move_input = Vector3.ZERO
+					sb.turn_input = Vector2.ZERO
+				if mine and player.piloting == sb:
+					player.leave_ship()
 		"loot_wreck":
 			if save.looted.has(op.id):
 				return
@@ -1065,14 +1168,11 @@ func place_ship_block() -> bool:
 		if target.ship.blocks.has(cell):
 			return false
 		player.inventory = paid
-		target.add_block(cell, _ship_kind, _ship_dir)
+		do_op({"op": "ship_place", "sid": target.sid, "cell": [cell.x, cell.y, cell.z], "kind": _ship_kind, "dir": _ship_dir})
 	else:
 		player.inventory = paid
-		var sb := ShipBody.new()
-		sb.position = (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
-		sb.rotation.y = player.view_yaw
-		sb.ship.add(Vector3i.ZERO, _ship_kind, _ship_dir)
-		_add_ship(sb)
+		var at := (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
+		do_op({"op": "ship_place", "sid": 0, "cell": [0, 0, 0], "kind": _ship_kind, "dir": _ship_dir, "at": at, "yaw": player.view_yaw})
 	return true
 
 
@@ -1086,18 +1186,62 @@ func remove_ship_block() -> bool:
 	var cell := sb.cell_at(h.position, h.normal, Ship.BLOCK * 0.5)
 	if not sb.ship.blocks.has(cell):
 		return false
-	player.inventory = Inventory.merge(player.inventory, sb.remove_block(cell))
-	if sb.ship.blocks.is_empty():
-		ships.erase(sb)
-		sb.queue_free()
+	player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[sb.ship.blocks[cell].kind].cost)
+	do_op({"op": "ship_unplace", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z]})
 	return true
 
 
 func _add_ship(sb: ShipBody) -> void:
+	if sb.sid == 0:
+		sb.sid = _next_sid
+	_next_sid = maxi(_next_sid, sb.sid + 1)
 	sb.gravity = float(SolarSystem.BODIES[save.body].gravity)
 	add_child(sb)
 	ships.append(sb)
 	sb.block_destroyed.connect(_on_block_destroyed)
+
+
+func _ship(sid: int) -> ShipBody:
+	for sb in ships:
+		if is_instance_valid(sb) and sb.sid == sid:
+			return sb
+	return null
+
+
+func _drop_ship(sb: ShipBody) -> void:
+	if player.piloting == sb:
+		player.leave_ship()
+	ships.erase(sb)
+	sb.queue_free()
+
+
+## Host: tell every guest what a ship is now made of (after something broke or split).
+func _announce_ship(sb: ShipBody) -> void:
+	if Net.role != Net.Role.HOST:
+		return
+	if sb.ship.blocks.is_empty():
+		Net.broadcast_op({"op": "ship_gone", "sid": sb.sid})
+	else:
+		Net.broadcast_op({"op": "ship_set", "sid": sb.sid, "transform": sb.transform, "blocks": sb.block_list()})
+
+
+## Guest: where the host says each ship is.
+func apply_ships(list: Array) -> void:
+	for row: Array in list:
+		var sb := _ship(int(row[0]))
+		if sb == null or not sb.remote:
+			continue
+		var t: Transform3D = row[1]
+		sb.global_transform = t if sb.global_position.distance_to(t.origin) > 20.0 else sb.global_transform.interpolate_with(t, 0.5)
+
+
+## Host: a guest's stick and keys for the ship they fly.
+func on_ship_input(peer: int, sid: int, move: Vector3, turn: Vector2) -> void:
+	var sb := _ship(sid)
+	if sb == null or sb.pilot_peer != peer or not move.is_finite() or not turn.is_finite():
+		return
+	sb.move_input = move.limit_length(1.8)
+	sb.turn_input = turn.limit_length(1.0)
 
 
 ## A block broke: whatever no longer joins the rest flies off as a wreck of its own (the part with the
@@ -1105,13 +1249,12 @@ func _add_ship(sb: ShipBody) -> void:
 func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
 	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
 	if sb.ship.blocks.is_empty():
-		if player.piloting == sb:
-			player.leave_ship()
-		ships.erase(sb)
-		sb.queue_free()
+		_announce_ship(sb)
+		_drop_ship(sb)
 		return
 	var parts := sb.ship.pieces()
 	if parts.size() < 2:
+		_announce_ship(sb)
 		return
 	var keep := 0
 	for i in parts.size():
@@ -1129,16 +1272,25 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
 		_add_ship(wreck)
 		wreck.linear_velocity = sb.linear_velocity
 		wreck.angular_velocity = sb.angular_velocity
+		_announce_ship(wreck)
 	sb.call("_rebuild")
+	_announce_ship(sb)
 
 
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
+	if Net.role == Net.Role.HOST:
+		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform]))
+	elif Net.is_guest() and player.piloting != null:
+		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
 		var no_ground := not terrain.has_collision_at(sb.global_position.x, sb.global_position.z)
+		# A guest's copy is the host's to move; it stays frozen and follows.
+		if sb.remote:
+			continue
 		# Only on a change: setting it again every frame resets the body and it never moves.
 		var hold := not sb.piloted and (far or no_ground)
 		if sb.freeze != hold:
@@ -1504,7 +1656,7 @@ func _restore_factory_contents(held: Dictionary) -> void:
 ## a factory machine you aim at, a boss altar.
 func interact() -> void:
 	if player.piloting != null:
-		player.leave_ship()
+		do_op({"op": "unboard", "sid": player.piloting.sid})
 		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node
@@ -1517,11 +1669,12 @@ func interact() -> void:
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
-		if sb.ship.has_cockpit():
-			player.board(sb)
-			hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
-		else:
+		if not sb.ship.has_cockpit():
 			hud.message("This ship has no cockpit.")
+		elif sb.pilot_peer != 0:
+			hud.message("Someone else is flying this ship.")
+		else:
+			do_op({"op": "board", "sid": sb.sid})
 		return
 	if hit != null:
 		var key := base.key_of((hit as Dictionary).collider)

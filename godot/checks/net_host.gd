@@ -34,7 +34,22 @@ func run(main: Node) -> String:
 	for i in 600:
 		await tree.create_timer(0.05).timeout
 		if not is_instance_valid(c) or c.state == Creature.State.DEAD:
+			break
+	if is_instance_valid(c) and c.state != Creature.State.DEAD:
+		return "the guest never killed the crawler (hp %s, last hit by %s)" % [c.hp, c.last_hit_by]
+	# The guest builds a ship, boards it and climbs: here, the ship it flies must rise.
+	var ships: Array = main.get("ships")
+	var start_y := 0.0
+	for i in 600:
+		await tree.create_timer(0.05).timeout
+		var flown := ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s) and s.pilot_peer != 0)
+		if flown.is_empty():
+			continue
+		var sb: ShipBody = flown[0]
+		if start_y == 0.0:
+			start_y = sb.global_position.y
+		elif sb.global_position.y > start_y + 3.0:
 			# Stay up a little so the guest can finish its own checks.
 			await tree.create_timer(4.0).timeout
 			return ""
-	return "the guest never killed the crawler (hp %s, last hit by %s)" % [c.hp, c.last_hit_by]
+	return "the guest's ship never climbed here (ships %d, start %s)" % [ships.size(), start_y]

@@ -14,6 +14,12 @@ const DAMPING := 3.0
 const COCKPIT_TORQUE := 120000.0
 
 var ship := Ship.new()
+## Its number in this world, the same for every player (given by the host).
+var sid := 0
+## A guest's copy: the host flies it; this one only goes where the host says.
+var remote := false
+## Who flies it (peer id), 0 for nobody.
+var pilot_peer := 0
 ## The pilot's asks this frame: move (-1 … 1 on x right, y up, z back) and turn (pitch, yaw rates).
 var move_input := Vector3.ZERO
 var turn_input := Vector2.ZERO
@@ -41,6 +47,9 @@ func _ready() -> void:
 	can_sleep = true
 	contact_monitor = true
 	max_contacts_reported = 8
+	if remote:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
 	linear_damp = 0.0
 	angular_damp = 0.4
 	_rebuild()
@@ -63,6 +72,23 @@ func remove_block(cell: Vector3i) -> Dictionary:
 func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 	var local := to_local(point - normal * inward)
 	return Vector3i((local / Ship.BLOCK).round())
+
+
+## A guest's copy: rebuild from the host's block list.
+func set_blocks(blocks: Array) -> void:
+	ship.blocks.clear()
+	wear.clear()
+	for b: Array in blocks:
+		ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+	_rebuild()
+
+
+## The blocks as the save and the network carry them: [[x, y, z, kind, dir]].
+func block_list() -> Array:
+	var out := []
+	for c: Vector3i in ship.blocks:
+		out.append([c.x, c.y, c.z, ship.blocks[c].kind, ship.blocks[c].dir])
+	return out
 
 
 ## Wear a block down; at zero it's gone. Returns true if it broke.
@@ -127,7 +153,7 @@ func _rebuild() -> void:
 func _physics_process(delta: float) -> void:
 	for f in _flames:
 		f.visible = false
-	if not piloted or ship.blocks.is_empty():
+	if remote or not piloted or ship.blocks.is_empty():
 		return
 	var g := Vector3(0, -gravity, 0)
 	var basis_now := global_basis.orthonormalized()

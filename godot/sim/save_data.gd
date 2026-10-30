@@ -89,7 +89,7 @@ func to_dict() -> Dictionary:
 		"battery": battery,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0)}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "sid": sh.get("sid", 0)}),
 	}
 
 
@@ -294,7 +294,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var h2: Variant = (sh as Dictionary).get("h2", 0.0)
 		if typeof(h2) != TYPE_FLOAT or not is_finite(float(h2)) or float(h2) < 0.0:
 			return {"data": null, "error": "save ship hydrogen must be 0 or more, got %s" % [h2]}
-		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2)})
+		var ship_id: Variant = (sh as Dictionary).get("sid", 0.0)
+		if typeof(ship_id) != TYPE_FLOAT or float(ship_id) != floorf(float(ship_id)) or float(ship_id) < 0.0:
+			return {"data": null, "error": "save ship number must be a whole number, got %s" % [ship_id]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "sid": int(ship_id)})
 	var bd: Variant = d.get("body", "outhold")
 	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
 		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}
