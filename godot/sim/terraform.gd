@@ -30,6 +30,10 @@ const MACHINES := {
 	"algae_generator": {"oxygen": 0.8, "biomass": 0.2},
 	"vegetube": {"biomass": 1.5, "oxygen": 0.4},
 	"tree_spreader": {"biomass": 5.0, "oxygen": 3.0},
+	# Later tiers: ten times the first, then a fusion heater for the long climb to breathable air.
+	"heater_2": {"heat": 6.0},
+	"vent_2": {"pressure": 8.0},
+	"fusion_heater": {"heat": 45.0, "pressure": 10.0},
 }
 
 

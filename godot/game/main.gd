@@ -64,7 +64,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -2310,6 +2310,17 @@ func _pose_for_shot(shot: String) -> void:
 			for cell: Vector2i in factory.machines:
 				if factory.machines[cell].kind == "smelter_m":
 					_use_factory("fac:%d:%d" % [cell.x, cell.y])
+		"tiers":
+			sky.time = SkyCycle.DAY_SECONDS * 0.8
+			var kinds := ["heater", "heater_2", "fusion_heater", "vent", "vent_2"]
+			for i in kinds.size():
+				var k := "device:%d:%d" % [i * 2 - 4, -4]
+				if not base.pieces.has(k):
+					base.place(k, kinds[i], base.level_for(k, _cell_ground(k)))
+			var c := Build.cell_centre(Vector2i(0, 4))
+			player.global_position = Vector3(c.x, terrain_gen.height(c.x, c.y) + 0.3, c.y)
+			player.view_yaw = 0.0
+			player.view_pitch = -0.15
 		"pad":
 			var pk := "fac:3:3"
 			if not base.pieces.has(pk):

@@ -46,3 +46,19 @@ func test_quality_presets() -> void:
 	check(Quality.next("low") == "medium" and Quality.next("high") == "low", "preset cycle")
 	for name: String in Quality.ORDER:
 		check(Quality.PRESETS.has(name), "no preset %s" % name)
+
+
+func test_every_terraformer_can_be_built_and_draws_power() -> void:
+	for kind: String in Terraform.MACHINES:
+		check(Build.PIECES.has(kind) and Build.PIECES[kind].place == "device", "%s can't be built" % kind)
+		check(Factory.TERRAFORM_POWER.has(kind), "%s draws no power" % kind)
+
+
+func test_later_tiers_open_later_and_work_harder() -> void:
+	var order := Terraform.STAGES.map(func(s: Array) -> String: return s[0])
+	for pair: Array in [["heater", "heater_2"], ["vent", "vent_2"], ["heater_2", "fusion_heater"]]:
+		var a: Dictionary = Build.PIECES[pair[0]]
+		var b: Dictionary = Build.PIECES[pair[1]]
+		check(order.find(b.get("stage", "dead")) > order.find(a.get("stage", "dead")), "%s opens no later than %s" % [pair[1], pair[0]])
+		var rate := func(kind: String) -> float: return (Terraform.MACHINES[kind] as Dictionary).values().reduce(func(x: float, y: float) -> float: return x + y, 0.0)
+		check(rate.call(pair[1]) >= rate.call(pair[0]) * 5.0, "%s isn't much stronger than %s" % [pair[1], pair[0]])
