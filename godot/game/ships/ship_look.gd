@@ -90,6 +90,20 @@ static func block(kind: String, dir: int) -> Node3D:
 			h.rotation.z = PI / 2
 			h.position = t.position
 			root.add_child(h)
+		"connector":
+			_box(root, Vector3(b * 0.9, b * 0.9, b * 0.9), Vector3.ZERO, _mat("dark"))
+			var ring := TorusMesh.new()
+			ring.inner_radius = b * 0.28
+			ring.outer_radius = b * 0.4
+			for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+				for s: float in [-1.0, 1.0]:
+					var r := MeshInstance3D.new()
+					r.mesh = ring
+					r.material_override = _mat("trim")
+					r.position = axis * s * b * 0.46
+					# A torus lies flat in xz; stand it up to face along its axis.
+					r.basis = Basis(Quaternion(Vector3.UP, axis)) if axis != Vector3.UP else Basis()
+					root.add_child(r)
 		"landing_gear":
 			_box(root, Vector3(b * 0.9, b * 0.2, b * 0.9), Vector3(0, b * 0.35, 0), _mat("dark"))
 			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
