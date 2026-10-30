@@ -80,7 +80,7 @@ var vegetation: Vegetation
 var quality := "medium"
 var ships: Array[ShipBody] = []
 var ship_build := false
-const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear"]
+const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel"]
 var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
@@ -2218,6 +2218,23 @@ func _pose_for_shot(shot: String) -> void:
 				player.global_position = best + Vector3(0, 0.3, 0)
 				player.view_yaw = atan2(best.x, best.z) + PI
 				player.view_pitch = -0.25
+		"rover":
+			sky.time = SkyCycle.DAY_SECONDS * 0.42
+			if ships.is_empty():
+				var at := player.global_position + Vector3(-25, 0, 25)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 2.5, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), "armor")
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				for c: Vector3i in [Vector3i(-2, 0, -1), Vector3i(2, 0, -1), Vector3i(-2, 0, 1), Vector3i(2, 0, 1)]:
+					sb.ship.add(c, "wheel")
+				_add_ship(sb)
+				player.board(sb)
+				sb.piloted = true
+				player.view_pitch = -0.3
 		"dusk":
 			sky.time = SkyCycle.DAY_SECONDS * 0.72
 			player.view_yaw = -1.2

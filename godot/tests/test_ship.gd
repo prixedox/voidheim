@@ -72,3 +72,12 @@ func test_destroying_the_bridge_leaves_two_wrecks() -> void:
 	s.blocks.erase(Vector3i(1, 0, 0))
 	var parts := s.pieces()
 	check(parts.size() == 2, "pieces after losing the bridge: %d" % parts.size())
+
+
+func test_wheels_are_found_and_cost_items() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, -1), Vector3i(-1, -1, 1), Vector3i(1, -1, 1)]:
+		s.add(c, "wheel")
+	check(s.wheels().size() == 4, "wheels: %s" % [s.wheels()])
+	check(s.thrust(0.0)[2] == 0.0, "wheels give thrust")
