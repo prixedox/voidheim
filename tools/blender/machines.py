@@ -1,6 +1,7 @@
 # Builds the factory machines' housings — miner, smelter, constructor, assembler and storage chest — and
 # their moving parts (the miner's auger, the constructor's press head, the assembler's arms), and the
-# power pieces (battery bank, solar panel, wind turbine tower and its rotor) into
+# power pieces (battery bank, solar panel, wind turbine tower and its rotor), the landing pad and the
+# cargo rocket that stands on it, into
 # godot/art/machines.glb. Each sits on one 2 m build cell in its own frame (y up, z out of its front);
 # the game moves the moving parts and paints everything by material slot: "Panel", "Dark", "Trim" and
 # "Band" (the colour that tells the machines apart), "Glow" (charge lights) and "Cell" (solar cells).
@@ -13,7 +14,7 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
-from kit import box, cyl, export, join, material, preview  # noqa: E402
+from kit import box, cyl, export, join, lathe, material, preview  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 OUT = ROOT + "/godot/art/machines.glb"
@@ -196,6 +197,54 @@ def wind_turbine():
     return rotor
 
 
+def landing_pad():
+    """An octagonal deck on a dark base, a painted ring and cross, edge lights and four clamp posts."""
+    p = [cyl((0, 0, 0), (0, 0.22, 0), 0.98 * 1.08, DARK, 8, bevel=0.02),
+         cyl((0, 0.22, 0), (0, 0.3, 0), 0.92 * 1.08, PANEL, 8, bevel=0.01)]
+    for o in p:
+        o.rotation_euler = (0, 0, math.pi / 8)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.62, minor_radius=0.03, major_segments=40, minor_segments=4,
+                                     location=(0, 0, 0.3))
+    ring = bpy.context.active_object
+    ring.scale = (1, 1, 0.3)
+    ring.data.materials.append(TRIM)
+    p.append(ring)
+    p += [box((0, 0.305, 0), (0.9, 0.012, 0.1), TRIM, bevel=0.0), box((0, 0.305, 0), (0.1, 0.012, 0.9), TRIM, bevel=0.0)]
+    for i in range(8):
+        a = i * math.tau / 8
+        p.append(box((math.sin(a) * 0.9, 0.31, math.cos(a) * 0.9), (0.07, 0.04, 0.07), GLOW, bevel=0.01))
+    for i in range(4):
+        a = i * math.tau / 4 + math.pi / 4
+        p.append(box((math.sin(a) * 0.55, 0.42, math.cos(a) * 0.55), (0.08, 0.24, 0.08), DARK, bevel=0.015))
+    pad = join("landing_pad", p)
+    bpy.context.view_layer.objects.active = pad
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+
+def rocket():
+    """A slim cargo rocket on its tail: a turned body with a red nose, stripes, a porthole, three swept
+    fins and an engine bell."""
+    p = [lathe([(0.0, 0.25), (0.22, 0.25), (0.3, 0.35), (0.34, 0.6), (0.33, 2.6), (0.3, 2.95), (0.0, 2.95)], PANEL),
+         lathe([(0.3, 2.9), (0.27, 3.2), (0.18, 3.5), (0.07, 3.75), (0.0, 3.82)], BAND),
+         lathe([(0.12, 0.3), (0.16, 0.15), (0.24, 0.0), (0.2, 0.0), (0.12, 0.12), (0.0, 0.25)], DARK)]
+    for y in (1.0, 2.3):
+        p.append(cyl((0, y - 0.04, 0), (0, y + 0.04, 0), 0.345, TRIM, 32))
+    p.append(cyl((0, 2.0, 0.3), (0, 2.0, 0.36), 0.09, DARK, 16))
+    p.append(cyl((0, 2.0, 0.355), (0, 2.0, 0.365), 0.065, GLOW, 16))
+    for i in range(3):
+        a = i * math.tau / 3
+        fin = box((0, 0.65, 0.5), (0.05, 0.75, 0.38), DARK, bevel=0.01)
+        for v in fin.data.vertices:
+            # Swept: the outer edge lower than the root.
+            if v.co.y < -0.45:
+                v.co.z -= 0.25
+        fin.rotation_euler = (0, 0, a)
+        p.append(fin)
+    r = join("rocket", p)
+    bpy.context.view_layer.objects.active = r
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+
 miner()
 smelter()
 constructor()
@@ -204,9 +253,11 @@ chest()
 battery()
 solar_panel()
 wind_turbine()
+landing_pad()
+rocket()
 
 if PREVIEW:
-    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "battery", "solar_panel"]
+    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "battery", "solar_panel", "landing_pad", "rocket"]
     objs = [bpy.data.objects[n] for n in names]
-    preview(PREVIEW, objs, 2.3, camera=(2.5, -10.0, 4.5), target=(0, 0, 1.2), lens=35)
+    preview(PREVIEW, objs, 2.3, camera=(3.0, -17.0, 6.5), target=(0, 0, 1.2), lens=32)
 export(OUT)

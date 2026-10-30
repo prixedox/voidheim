@@ -2473,6 +2473,12 @@ func _pose_for_shot(shot: String) -> void:
 				factory.machines[c + Vector2i(2, -5)].output = {"stone": 200}
 				var wk := "fac:%d:%d" % [c.x + 11, c.y + 2]
 				base.place(wk, "wind_turbine", base.level_for(wk, _cell_ground(wk)), {"dir": 0})
+				# A cargo rocket standing on its pad, and a battery bank beside it, in the foreground.
+				var lk := "fac:%d:%d" % [c.x + 8, c.y - 4]
+				base.place(lk, "landing_pad", base.level_for(lk, _cell_ground(lk)), {"dir": 0})
+				_factory_add(lk, base.pieces[lk])
+				var bk := "fac:%d:%d" % [c.x + 8, c.y - 2]
+				base.place(bk, "battery", base.level_for(bk, _cell_ground(bk)), {"dir": 0})
 				var at := Vector3((c.x + 5) * Build.CELL, 0, (c.y - 6) * Build.CELL)
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				player.view_yaw = PI + 0.25
