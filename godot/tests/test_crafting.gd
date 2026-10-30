@@ -24,6 +24,14 @@ func test_station_and_inputs_are_needed() -> void:
 	check(Recipes.make("iron_ingot", {"iron_ore": 1}, ["smelter"]) == null, "smelted with too little ore")
 
 
+func test_a_better_suit_takes_more_off_a_blow() -> void:
+	check(Gear.armor({}) == 0.0, "armour with no suit")
+	var bare := Combat.apply_armor(24.0, Gear.armor({}))
+	var hide := Combat.apply_armor(24.0, Gear.armor({"hide_suit": 1}))
+	var plated := Combat.apply_armor(24.0, Gear.armor({"hide_suit": 1, "plated_suit": 1}))
+	check(bare > hide and hide > plated, "a stalker's 24 through no suit, hide, plated: %s %s %s" % [bare, hide, plated])
+
+
 func test_best_gear_by_tier() -> void:
 	check(Gear.best({"hand_drill": 1, "plasma_drill": 1, "stone": 5}, "drill") == "plasma_drill", "best drill")
 	check(Gear.best({"stone": 5}, "weapon") == "", "weapon from nothing")
@@ -45,3 +53,9 @@ func test_tier_two_drill_is_reachable_from_raw_moon() -> void:
 			return
 		inv = next
 	check(Inventory.count(inv, "plasma_drill") == 1, "no plasma drill at the end")
+
+
+func test_every_suit_shows_on_the_pilot() -> void:
+	for id: String in Gear.DEFS:
+		if Gear.DEFS[id].slot == "suit":
+			check(PilotRig.SUIT_COLORS.has(id), "suit %s has no look" % id)

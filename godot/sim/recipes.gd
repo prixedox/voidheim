@@ -27,6 +27,9 @@ const DEFS := {
 	"plasma_drill": {"station": "fabricator", "in": {"iron_ingot": 6, "copper_ingot": 3, "circuit": 1, "queen_gland": 1}, "out": {"plasma_drill": 1}},
 	"copper_mace": {"station": "fabricator", "in": {"copper_ingot": 6, "iron_ingot": 2}, "out": {"copper_mace": 1}},
 	"cobalt_drill": {"station": "fabricator", "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2, "aluminium_ingot": 4}, "out": {"cobalt_drill": 1}},
+	"hide_suit": {"station": "fabricator", "in": {"hide": 6, "chitin": 3}, "out": {"hide_suit": 1}},
+	"plated_suit": {"station": "fabricator", "in": {"plate": 10, "steel": 2, "hide": 4}, "out": {"plated_suit": 1}},
+	"cobalt_suit": {"station": "fabricator", "in": {"cobalt_ore": 8, "steel": 6, "aluminium_ingot": 4, "circuit": 2}, "out": {"cobalt_suit": 1}},
 	"cobalt_blade": {"station": "fabricator", "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
 }
 

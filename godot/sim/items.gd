@@ -44,6 +44,9 @@ const DEFS := {
 	"iron_blade": ["Iron Blade", 2.0],
 	"copper_mace": ["Copper Mace", 3.0],
 	"cobalt_blade": ["Cobalt Blade", 2.0],
+	"hide_suit": ["Hide Suit", 4.0],
+	"plated_suit": ["Plated Suit", 8.0],
+	"cobalt_suit": ["Cobalt Suit", 10.0],
 	"credits": ["Credits", 0.0],
 	# Life.
 	"ration": ["Crawler Ration", 0.3],
