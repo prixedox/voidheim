@@ -25,8 +25,8 @@ var stations: Array[Dictionary] = []
 var caches: Array[Dictionary] = []
 ## Boss ids beaten.
 var defeated := PackedStringArray()
-## Seconds of a meal left.
-var fed := 0.0
+## The meals you're on: {food id: seconds left}.
+var meals := {}
 ## Built pieces: {key: {kind, y}}
 var pieces := {}
 ## Terraforming values: {heat, pressure, oxygen, biomass}
@@ -85,7 +85,7 @@ func to_dict() -> Dictionary:
 		"stations": stations,
 		"caches": caches,
 		"defeated": defeated,
-		"fed": fed,
+		"meals": meals,
 		"pieces": pieces,
 		"planet": planet,
 		"factory_items": factory_items,
@@ -206,10 +206,18 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(df) != TYPE_ARRAY or (df as Array).any(func(x: Variant) -> bool: return not Bosses.DEFS.has(x)):
 		return {"data": null, "error": "save defeated must list known bosses, got %s" % [df]}
 	s.defeated = PackedStringArray(df as Array)
+	# Saves from before mixed meals hold one ration's time as "fed".
 	var fd: Variant = d.get("fed", 0.0)
 	if typeof(fd) != TYPE_FLOAT or float(fd) < 0.0 or float(fd) > 3600.0:
 		return {"data": null, "error": "save fed must be 0 to 3600 seconds, got %s" % [fd]}
-	s.fed = float(fd)
+	var ml: Variant = d.get("meals", {"ration": float(fd)} if float(fd) > 0.0 else {})
+	if typeof(ml) != TYPE_DICTIONARY or (ml as Dictionary).size() > Food.MAX_MEALS:
+		return {"data": null, "error": "save meals must be at most %d foods, got %s" % [Food.MAX_MEALS, ml]}
+	for id: Variant in (ml as Dictionary):
+		var left: Variant = ml[id]
+		if not Food.DEFS.has(id) or typeof(left) != TYPE_FLOAT or float(left) <= 0.0 or float(left) > float(Food.DEFS[id].seconds):
+			return {"data": null, "error": "save meal %s has %s seconds left" % [id, left]}
+		s.meals[str(id)] = float(left)
 	var ps: Variant = d.get("pieces", {})
 	if typeof(ps) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save pieces must be an object, got %s" % [ps]}

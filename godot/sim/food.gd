@@ -1,0 +1,59 @@
+## Food, Valheim-style: up to three different meals at once, each raising max health and stamina and
+## healing over time until it wears off. A meal can't be eaten again while it lasts, so mixing foods is
+## what makes you strong. Pure.
+class_name Food
+extends RefCounted
+
+const MAX_MEALS := 3
+## id -> {health and stamina added to the max, regen (health per second), seconds it lasts}
+const DEFS := {
+	"ration": {"health": 40.0, "stamina": 20.0, "regen": 1.0, "seconds": 600.0},
+	"fish_fillet": {"health": 20.0, "stamina": 45.0, "regen": 0.5, "seconds": 600.0},
+	"ember_skewer": {"health": 60.0, "stamina": 15.0, "regen": 1.5, "seconds": 900.0},
+	"frost_broth": {"health": 35.0, "stamina": 35.0, "regen": 2.5, "seconds": 900.0},
+}
+
+
+## The food worth eating next from `inv` given what's in `meals` ({id: seconds left}): the one carried,
+## not being eaten, adding the most health and stamina; "" if none, or no room for another meal.
+static func pick(inv: Dictionary, meals: Dictionary) -> String:
+	if meals.size() >= MAX_MEALS:
+		return ""
+	var best := ""
+	for id: String in DEFS:
+		if Inventory.count(inv, id) <= 0 or meals.has(id):
+			continue
+		if best == "" or _worth(id) > _worth(best):
+			best = id
+	return best
+
+
+static func _worth(id: String) -> float:
+	return float(DEFS[id].health) + float(DEFS[id].stamina)
+
+
+## `meals` after eating `id`: a fresh meal added.
+static func eat(meals: Dictionary, id: String) -> Dictionary:
+	assert(DEFS.has(id) and not meals.has(id) and meals.size() < MAX_MEALS, "can't eat %s with %s" % [id, meals])
+	var out := meals.duplicate()
+	out[id] = float(DEFS[id].seconds)
+	return out
+
+
+## `meals` after `dt` seconds: each wears down, and the finished ones are gone.
+static func step(meals: Dictionary, dt: float) -> Dictionary:
+	var out := {}
+	for id: String in meals:
+		var left := float(meals[id]) - dt
+		if left > 0.0:
+			out[id] = left
+	return out
+
+
+## What the meals add together: {health, stamina, regen}.
+static func bonus(meals: Dictionary) -> Dictionary:
+	var b := {"health": 0.0, "stamina": 0.0, "regen": 0.0}
+	for id: String in meals:
+		for k: String in b:
+			b[k] += float(DEFS[id][k])
+	return b
