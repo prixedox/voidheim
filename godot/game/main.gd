@@ -195,7 +195,7 @@ func _ready() -> void:
 	if save.aboard >= 0 and save.aboard < ships.size():
 		player.board.call_deferred(ships[save.aboard])
 		hud.message("Arrived at %s." % SolarSystem.BODIES[save.body].name)
-	_fps_label.position = Vector2(24, 24)
+	_fps_label.position = Vector2(24, 84)
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
 	add_child(rain)
@@ -277,6 +277,7 @@ func _process(delta: float) -> void:
 	_update_creatures(delta)
 	_update_boss(delta)
 	_collect_caches()
+	_update_goal(delta)
 	hud.show_vitals(player.vitals)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
@@ -295,6 +296,39 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	write_save()
+
+
+var _goal_timer := 0.0
+
+
+## Once a second: has the goal you're on been met? Then on to the next, and say so.
+func _update_goal(delta: float) -> void:
+	_goal_timer -= delta
+	if _goal_timer > 0.0:
+		return
+	_goal_timer = 1.0
+	var next := Goals.advance(save.goal, _goal_state())
+	if next != save.goal:
+		hud.message("Goal done: %s" % Goals.LIST[next - 1][1])
+		save.goal = next
+	if save.goal >= Goals.LIST.size():
+		hud.show_goal("")
+	else:
+		hud.show_goal("GOAL  %s\n%s" % [Goals.LIST[save.goal][1], Goals.LIST[save.goal][2]])
+
+
+## What the goals look at (see Goals.met).
+func _goal_state() -> Dictionary:
+	return {
+		"inventory": player.inventory,
+		"stations": stations.map(func(st: Station) -> String: return st.kind),
+		"built": base.count_of(Build.PIECES),
+		"planet": planet,
+		"defeated": defeated.keys(),
+		"ships": ships.filter(func(sb: ShipBody) -> bool: return is_instance_valid(sb)).map(func(sb: ShipBody) -> Array: return sb.ship.blocks.values().map(func(b: Dictionary) -> String: return b.kind)),
+		"body": save.body,
+		"shipping": not save.shipments.is_empty(),
+	}
 
 
 func write_save() -> void:

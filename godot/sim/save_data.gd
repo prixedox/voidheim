@@ -44,6 +44,8 @@ var worlds := {}
 var looted := PackedStringArray()
 ## The Holders' logs you've found (yours, not a world's).
 var logs := PackedStringArray()
+## The goal you're on (an index into Goals.LIST; its size once all are done).
+var goal := 0
 ## What of this world you've seen, packed (see Explore).
 var explored := Explore.encode(Explore.blank())
 ## Cargo in flight between worlds: [{from, to, items, arrive_at}]. Yours, not a world's.
@@ -72,6 +74,7 @@ func to_dict() -> Dictionary:
 		"explored": explored,
 		"looted": looted,
 		"logs": logs,
+		"goal": goal,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -336,6 +339,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		s.set(field, PackedStringArray(list as Array))
 	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x)):
 		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
+	var gl: Variant = d.get("goal", 0.0)
+	if typeof(gl) != TYPE_FLOAT or float(gl) != floorf(float(gl)) or float(gl) < 0.0 or float(gl) > Goals.LIST.size():
+		return {"data": null, "error": "save goal must be a whole number 0–%d, got %s" % [Goals.LIST.size(), gl]}
+	s.goal = int(gl)
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}
