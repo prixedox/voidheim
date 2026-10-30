@@ -1,5 +1,5 @@
 ## A placed crafting station: the fabricator (a bench with a lit screen and an arm) or the smelter (a
-## squat furnace glowing at its mouth). Built from primitives in code.
+## squat furnace glowing at its mouth), modelled in Blender (tools/blender/stations.py).
 class_name Station
 extends StaticBody3D
 
@@ -23,45 +23,13 @@ func _ready() -> void:
 	screen.emission_enabled = true
 	screen.emission = Color(0.2, 0.9, 0.8)
 	screen.emission_energy_multiplier = 1.5
+	var paint := {"Metal": metal, "Dark": dark, "Screen": screen, "Hot": hot, "Accent": _mat(Color(0.85, 0.3, 0.15), 0.6, 0.2),
+		"Copper": _mat(Color(0.9, 0.55, 0.2), 0.4, 0.6)}
+	add_child(_dressed(kind, paint))
 	match kind:
 		"fabricator":
-			_box(Vector3(1.8, 0.12, 0.9), metal, Vector3(0, 0.9, 0))
-			for x: float in [-0.8, 0.8]:
-				for z: float in [-0.35, 0.35]:
-					_box(Vector3(0.08, 0.9, 0.08), dark, Vector3(x, 0.45, z))
-			_box(Vector3(0.7, 0.45, 0.05), screen, Vector3(-0.4, 1.25, -0.38))
-			# Readout lines across the screen, a toolbox and a coil of wire on the bench.
-			for i in 4:
-				_box(Vector3(0.5 - i * 0.08, 0.025, 0.01), dark, Vector3(-0.45 + i * 0.03, 1.38 - i * 0.08, -0.35))
-			_box(Vector3(0.45, 0.2, 0.25), _mat(Color(0.85, 0.3, 0.15), 0.6, 0.2), Vector3(0.45, 1.06, 0.15))
-			var coil := TorusMesh.new()
-			coil.inner_radius = 0.07
-			coil.outer_radius = 0.13
-			_mesh(coil, _mat(Color(0.9, 0.55, 0.2), 0.4, 0.6), Vector3(-0.2, 0.98, 0.2))
-			_box(Vector3(0.1, 0.6, 0.1), dark, Vector3(0.6, 1.25, -0.2))
-			_box(Vector3(0.5, 0.08, 0.08), dark, Vector3(0.4, 1.55, -0.2))
 			_shape(Vector3(1.8, 1.0, 0.9), Vector3(0, 0.5, 0))
 		"smelter":
-			var body := CylinderMesh.new()
-			body.top_radius = 0.65
-			body.bottom_radius = 0.9
-			body.height = 1.6
-			_mesh(body, dark, Vector3(0, 0.8, 0))
-			# Iron bands round the furnace.
-			for y: float in [0.35, 1.1]:
-				# Just proud of the body, which narrows from 0.9 at the foot to 0.65 at the top.
-				var r := 0.9 - y / 1.6 * 0.25 + 0.03
-				var band := CylinderMesh.new()
-				band.top_radius = r
-				band.bottom_radius = r
-				band.height = 0.1
-				_mesh(band, metal, Vector3(0, y, 0))
-			var stack := CylinderMesh.new()
-			stack.top_radius = 0.18
-			stack.bottom_radius = 0.22
-			stack.height = 1.2
-			_mesh(stack, metal, Vector3(0, 2.2, 0))
-			_box(Vector3(0.6, 0.45, 0.3), hot, Vector3(0, 0.55, 0.72))
 			var glow := OmniLight3D.new()
 			glow.light_color = Color(1.0, 0.5, 0.2)
 			glow.light_energy = 1.5
@@ -73,7 +41,7 @@ func _ready() -> void:
 			var smoke := CPUParticles3D.new()
 			smoke.amount = 14
 			smoke.lifetime = 4.0
-			smoke.position = Vector3(0, 2.85, 0)
+			smoke.position = Vector3(0, 2.9, 0)
 			smoke.direction = Vector3.UP
 			smoke.spread = 10.0
 			smoke.initial_velocity_min = 0.6
@@ -118,18 +86,19 @@ func _process(delta: float) -> void:
 	glow.light_energy = 1.5 + 0.35 * sin(_time * 11.0) * sin(_time * 7.3 + 1.1)
 
 
-func _box(size: Vector3, material: Material, at: Vector3) -> void:
-	var b := BoxMesh.new()
-	b.size = size
-	_mesh(b, material, at)
-
-
-func _mesh(mesh: Mesh, material: Material, at: Vector3) -> void:
+## The station's model from art/stations.glb, each material slot painted from `paint`.
+func _dressed(mesh_name: String, paint: Dictionary) -> MeshInstance3D:
+	var scene := (preload("res://art/stations.glb") as PackedScene).instantiate()
+	var found := scene.find_child(mesh_name, true, false) as MeshInstance3D
+	assert(found != null, "stations.glb has no %s" % mesh_name)
 	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.material_override = material
-	m.position = at
-	add_child(m)
+	m.mesh = found.mesh
+	scene.free()
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh_name])
+		m.set_surface_override_material(i, paint[slot])
+	return m
 
 
 func _shape(size: Vector3, at: Vector3) -> void:
