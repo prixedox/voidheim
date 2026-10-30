@@ -179,6 +179,19 @@ def bug_head():
     return join("bug_head", parts)
 
 
+def boss_crown():
+    """A boss's crest, about the head's centre: horns sweeping back off the brow and tall spines down the
+    back of the long body (placed at the body's origin, so both share one part)."""
+    parts = []
+    for side in (-1, 1):
+        parts.append(tube([((side * 0.1, 0.12, 0.08), 0.05), ((side * 0.2, 0.32, -0.02), 0.04),
+                           ((side * 0.26, 0.48, -0.24), 0.025), ((side * 0.24, 0.52, -0.42), 0.006)], UNDER, levels=1))
+        parts.append(tube([((side * 0.17, 0.05, 0.02), 0.035), ((side * 0.32, 0.14, -0.08), 0.025),
+                           ((side * 0.4, 0.2, -0.24), 0.005)], UNDER, levels=1))
+    parts.append(tube([((0, 0.15, 0.1), 0.045), ((0, 0.34, 0.0), 0.03), ((0, 0.42, -0.18), 0.006)], SHELL, levels=1))
+    return join("boss_crown", parts)
+
+
 def limb(name, points, mat, extras=(), base=1.0):
     """A limb up the game's y from 0 to 1, rescaled so its base radius is 1 (the game sets the real one)."""
     o = tube([((0, z, 0), r) for z, r in points], mat, levels=1)
@@ -223,6 +236,7 @@ def grazer():
 bug_body("bug_body", 1.0)
 bug_body("bug_body_long", 1.5)
 bug_head()
+boss_crown()
 bug_legs()
 grazer()
 for o in bpy.context.scene.objects:
