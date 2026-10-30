@@ -2313,6 +2313,13 @@ func _pose_for_shot(shot: String) -> void:
 				c.state = Creature.State.RECOVER
 				c.set("_state_time", 0.15)
 				c.set("_flinch", 0.6)
+		"pilot":
+			# The pilot turned to face the camera, close.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.3
+			player.view_pitch = -0.05
+			player.set("_facing", player.view_yaw + PI)
+			(player.get("_arm") as SpringArm3D).spring_length = 2.4
 		"closeup":
 			sky.time = SkyCycle.DAY_SECONDS * 0.36
 			player.view_yaw = 0.6

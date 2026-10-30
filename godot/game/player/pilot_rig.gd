@@ -80,13 +80,19 @@ func _ready() -> void:
 
 	var body := _joint("Body", self, Vector3(0, HIP_HEIGHT, 0))
 	_add(body, _sphere(0.15, Vector3(1.15, 0.8, 0.9)), under, Vector3(0, 0.02, 0))
+	# A utility belt with a buckle.
+	_add(body, _cylinder(0.165, 0.165, 0.06), dark, Vector3(0, 0.1, 0))
+	_add(body, _box(Vector3(0.08, 0.06, 0.03)), accent, Vector3(0, 0.1, 0.16))
 	for side: String in ["L", "R"]:
 		var s := 1.0 if side == "L" else -1.0
 		var thigh := _joint("UpperLeg" + side, body, Vector3(s * 0.1, -0.02, 0))
 		_limb(thigh, under, THIGH, 0.075)
+		# Plates over the thigh and a guard on the knee.
+		_add(thigh, _cylinder(0.088, 0.08, THIGH * 0.55), shell, Vector3(0, -THIGH * 0.4, 0.005))
 		_add(thigh, _sphere(0.07), shell, Vector3(0, -THIGH, 0.03))
 		var shin := _joint("LowerLeg" + side, thigh, Vector3(0, -THIGH, 0))
 		_limb(shin, under, SHIN, 0.065)
+		_add(shin, _box(Vector3(0.1, SHIN * 0.55, 0.05)), shell, Vector3(0, -SHIN * 0.42, 0.05))
 		# Armoured boot, toe forward.
 		_add(shin, _box(Vector3(0.13, 0.11, 0.26)), dark, Vector3(0, -SHIN - 0.02, 0.05))
 		_add(shin, _box(Vector3(0.12, 0.05, 0.08)), accent, Vector3(0, -SHIN + 0.07, 0.09))
@@ -100,6 +106,8 @@ func _ready() -> void:
 	for x: float in [-0.09, 0.09]:
 		_add(chest, _cylinder(0.05, 0.05, 0.34), shell, Vector3(x, 0.16, -0.3))
 	_add(chest, _box(Vector3(0.22, 0.03, 0.02)), lights, Vector3(0, 0.3, -0.29))
+	# The helmet's seal ring at the neck.
+	_add(chest, _cylinder(0.12, 0.13, 0.05), dark, Vector3(0, 0.34, 0))
 	var head := _joint("Head", chest, Vector3(0, 0.36, 0))
 	_add(head, _sphere(0.15), shell, Vector3(0, 0.06, 0))
 	_add(head, _sphere(0.135, Vector3(1.0, 0.75, 1.0)), visor, Vector3(0, 0.05, 0.035))
@@ -107,11 +115,13 @@ func _ready() -> void:
 	for side: String in ["L", "R"]:
 		var s := 1.0 if side == "L" else -1.0
 		var shoulder := _joint("Shoulder" + side, chest, Vector3(s * 0.25, 0.26, 0))
-		_add(shoulder, _sphere(0.085), shell, Vector3.ZERO)
+		_add(shoulder, _sphere(0.1, Vector3(1.25, 0.8, 1.1)), shell, Vector3(s * 0.02, 0.02, 0))
 		_limb(shoulder, shell, UPPER_ARM, 0.055)
 		var elbow := _joint("Elbow" + side, shoulder, Vector3(0, -UPPER_ARM, 0))
 		_limb(elbow, under, FOREARM, 0.05)
-		_add(elbow, _sphere(0.055), dark, Vector3(0, -FOREARM - 0.03, 0))
+		# A guard on the forearm, and a gloved hand.
+		_add(elbow, _cylinder(0.062, 0.056, FOREARM * 0.55), shell, Vector3(0, -FOREARM * 0.45, 0))
+		_add(elbow, _box(Vector3(0.08, 0.1, 0.07)), dark, Vector3(0, -FOREARM - 0.04, 0))
 		if side == "R":
 			# The socket turns what is held from pointing down the arm to pointing ahead, slightly raised.
 			tool_socket.position = Vector3(0, -FOREARM - 0.04, 0)
