@@ -2222,6 +2222,8 @@ func apply_creatures(list: Array) -> void:
 
 
 func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
+	# It goes down in a puff of the ground's dust.
+	Effects.dust(self, at + Vector3(0, 0.2, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.6 * float(Creatures.DEFS[kind].size))
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
