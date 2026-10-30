@@ -2327,7 +2327,7 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.38
 			player.view_yaw = 0.9
 			player.view_pitch = -0.1
-			player.rig.set("_swing", 0.5)
+			player.rig.swing()
 			Effects.dust(self, player.global_position + Vector3(0.3, 0.1, 0.2), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0)
 			if creatures.is_empty():
 				var c := spawn_creature("stalker", player.global_position + Vector3(-1.8, 0, -2.2))
