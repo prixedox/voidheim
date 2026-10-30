@@ -33,6 +33,8 @@ var _stagger := 0.0
 var _wander_to := Vector3.ZERO
 var _phase := 0.0
 var _legs: Array[Node3D] = []
+## Each leg's knee, where the lower leg hangs and folds as the foot lifts.
+var _knees: Array[Node3D] = []
 ## 1 just hit, easing to 0: the body squashes and springs back.
 var _flinch := 0.0
 var _body_pivot := Node3D.new()
@@ -109,8 +111,8 @@ func _build(size: float) -> void:
 			var knee := Vector3(side * 0.42 * size, 0.28 * size, 0.05 * size * (1 - i))
 			var foot := Vector3(side * 0.62 * size, -y, 0.12 * size * (1 - i))
 			_segment(hip, Vector3.ZERO, knee, 0.055 * size, shell)
-			_segment(hip, knee, foot, 0.04 * size, under)
 			_legs.append(hip)
+			_knees.append(_knee(hip, knee, foot, 0.04 * size, under))
 
 
 ## A grazer: a deep rounded body, a long neck rising to a small head, four long legs.
@@ -129,8 +131,17 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material) 
 			var knee := Vector3(0, -0.45 * size, 0.06 * size)
 			var foot := Vector3(0, -(y - 0.1 * size), 0)
 			_segment(hip, Vector3.ZERO, knee, 0.07 * size, hide)
-			_segment(hip, knee, foot, 0.05 * size, under)
 			_legs.append(hip)
+			_knees.append(_knee(hip, knee, foot, 0.05 * size, under))
+
+
+## A knee joint at `knee` on `hip`, with the lower leg down to `foot` hanging from it.
+func _knee(hip: Node3D, knee: Vector3, foot: Vector3, radius: float, material: Material) -> Node3D:
+	var joint := Node3D.new()
+	joint.position = knee
+	hip.add_child(joint)
+	_segment(joint, Vector3.ZERO, foot - knee, radius, material)
+	return joint
 
 
 ## A tapered limb between two points.
@@ -273,6 +284,12 @@ func _animate(delta: float, speed: float) -> void:
 		var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
 		# Forward and back about the hip, and lifted (knee up) while swinging forward.
 		_legs[i].rotation = Vector3(-maxf(0.0, swing) * 0.35 * stride, swing * 0.4 * stride, side * maxf(0.0, swing) * 0.25 * stride)
+		# The knee folds while the foot is in the air, and straightens as it plants.
+		var lift := maxf(0.0, swing) * stride
+		if kind == "grazer":
+			_knees[i].rotation.x = lift * 0.9
+		else:
+			_knees[i].rotation.z = side * lift * 0.7
 	_body_pivot.rotation.z = sin(_phase * TAU * 0.5) * 0.04 * stride
 	var rear := 0.0
 	if state == State.WINDUP:
