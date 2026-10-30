@@ -105,6 +105,7 @@ var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
 var rain := Rain.new()
+var motes := Motes.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
 var _build_kind := "floor"
@@ -204,6 +205,8 @@ func _ready() -> void:
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
 	add_child(rain)
+	add_child(motes)
+	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	for key: String in save.pieces:
 		var piece: Dictionary = save.pieces[key]
 		base.place(key, piece.kind, piece.y, piece)
@@ -695,6 +698,7 @@ func _update_planet(delta: float) -> void:
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
+	motes.follow(player.camera.global_position)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
