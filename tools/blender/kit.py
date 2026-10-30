@@ -119,3 +119,28 @@ def export(path):
         o.select_set(o.type == "MESH")
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_animations=False)
     print("wrote", path)
+
+
+def lathe(profile, mat, steps=48, thickness=0.0):
+    """A shell turned about the game's y axis from `profile` [(radius, y)], faces turned outward and,
+    with `thickness`, given walls so open ends don't show through."""
+    mesh = bpy.data.meshes.new("Lathe")
+    mesh.from_pydata([(r, 0, y) for r, y in profile], [(i, i + 1) for i in range(len(profile) - 1)], [])
+    o = link(bpy.data.objects.new("Lathe", mesh))
+    screw = o.modifiers.new("Lathe", "SCREW")
+    screw.steps = screw.render_steps = steps
+    screw.use_merge_vertices = True
+    screw.use_smooth_shade = True
+    select_only(o)
+    bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if thickness:
+        solid = o.modifiers.new("Walls", "SOLIDIFY")
+        solid.thickness = thickness
+        bpy.ops.object.modifier_apply(modifier="Walls")
+    bpy.ops.object.shade_smooth()
+    o.data.materials.append(mat)
+    return o
