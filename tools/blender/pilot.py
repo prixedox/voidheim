@@ -44,7 +44,8 @@ BOOT = material("Boot", (0.3, 0.31, 0.32), 0.65)
 LEATHER = material("Leather", (0.3, 0.22, 0.14), 0.6)
 METAL = material("Metal", (0.62, 0.63, 0.64), 0.35, 0.9)
 DARK = material("Dark", (0.06, 0.06, 0.065), 0.5, 0.4)
-EYE = material("Eye", (0.04, 0.03, 0.02), 0.1)
+EYE = material("Eye", (0.16, 0.1, 0.05), 0.15)
+PUPIL = material("Pupil", (0.01, 0.01, 0.01), 0.1)
 EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
 HAIR = material("Hair", (0.05, 0.04, 0.035), 0.8)
 
@@ -271,8 +272,8 @@ garments = []
 # sternum, the arm holes cut clear; orange piping all round.
 garments += panel("ChestPlate", lambda c: not on_arm(c) and c.z > 1.1,
                   [plane((0, 0, 1.19), (-0.32, 0, 1)), plane((0, 0, 1.19), (0.32, 0, 1)),
-                   plane((0.185, 0, 0), (-1, 0, 0)), plane((-0.185, 0, 0), (1, 0, 0)), plane((0, 0, 1.465), (0, 0, -1))],
-                  0.026, SHELL, 0.016, PIPE)
+                   plane((0.185, 0, 0), (-1, 0, 0)), plane((-0.185, 0, 0), (1, 0, 0)), plane((0, 0, 1.445), (0, 0, -1))],
+                  0.032, SHELL, 0.018, PIPE)
 # The abdomen: an off-white plate down the front with the abs showing through.
 garments += panel("Abs", lambda c: not on_arm(c) and c.y < 0 and 0.95 < c.z < 1.25,
                   [plane((0.105, 0, 0), (-1, 0, 0)), plane((-0.105, 0, 0), (1, 0, 0)), plane((0, 0, 1.24), (0, 0, -1)),
@@ -441,6 +442,8 @@ def shell(loc, radii, mat, bone, keep, thickness=0.01, rot=(0, 0, 0)):
 
 parts = []
 HEAD = Vector((0, -0.004, 1.665))
+NECK_BASE = Vector((0, 0.004, 1.54))
+HEAD_SCALE = 1.07
 
 # The head: a skull wider than the strong jaw, a squared chin, cheekbones, a brow ridge, a straight nose
 # and sunk eye sockets.
@@ -450,7 +453,7 @@ for v in head.data.vertices:
     x, y, z = v.co.x, v.co.y, v.co.z
     front = max(0.0, -y)
     if z < 0.0:
-        x *= 1.0 - 0.2 * (-z) ** 1.6
+        x *= 1.0 - 0.12 * (-z) ** 1.6
         y *= 1.0 - 0.1 * (-z)
         z *= 1.0 + 0.06 * front
     if y > 0.0:
@@ -492,38 +495,59 @@ def scalp(name, planes, mat, lift, thickness):
     return rig_part(o, mat, "Head", 35)
 
 
-HAIRLINE = plane((0, 0, 0.03), (0, 0.4, 1))
+# The hairline curves up at the temples; the sides and nape are cropped short.
+HAIRLINE = [plane((0, 0, 0.03), (0.22, 0.4, 1)), plane((0, 0, 0.03), (-0.22, 0.4, 1)), plane((0, 0, 0.045), (0, 0, 1))]
 
 
 def hair_lift(co):
     """Cropped close at the sides, longer and tufted on top."""
     top = max(0.0, min(1.0, (co.z - 0.02) / 0.08))
     # Thinning to nothing at the hairline, so it doesn't end in a helmet's edge.
-    edge = max(0.0, min(1.0, min(HAIRLINE[1].dot(co - HAIRLINE[0]), co.z - 0.045) / 0.02))
-    return edge * (0.0035 + 0.006 * top + max(0.0, noise.noise(co * 90.0)) * 0.012 * top)
+    edge = max(0.0, min(1.0, min(no.dot(co - at) for at, no in HAIRLINE) / 0.02))
+    return edge * (0.0035 + 0.009 * top + max(0.0, noise.noise(co * 150.0)) * 0.006 * top)
 
 
 # The hairline runs from high on the forehead down to the nape. (Stubble, the faded sides and the lips
 # are painted into the wear texture.)
 # Faded short at the sides and back, fuller on top.
-# Fuller on top; the sides and nape are cropped short (painted).
-parts.append(scalp("Hair", [HAIRLINE, plane((0, 0, 0.045), (0, 0, 1))], HAIR, hair_lift, 0.006))
+parts.append(scalp("Hair", HAIRLINE, HAIR, hair_lift, 0.006))
 parts.append(rig_part(head, SKIN, "Head", 180))
 for x, s in SIDES:
     e = HEAD + Vector((x * 0.031, -0.077, 0.014))
-    parts.append(ball(e, (0.012, 0.008, 0.0075), EYE_WHITE, "Head"))
-    parts.append(ball(e + Vector((0, -0.0065, 0)), (0.0058, 0.003, 0.0058), EYE, "Head"))
+    parts.append(ball(e + Vector((0, -0.002, 0)), (0.0128, 0.0085, 0.0078), EYE_WHITE, "Head"))
+    parts.append(ball(e + Vector((0, -0.0092, 0)), (0.0056, 0.0025, 0.0056), EYE, "Head"))
+    parts.append(ball(e + Vector((0, -0.0108, 0)), (0.0025, 0.001, 0.0025), PUPIL, "Head"))
     parts.append(ball(e + Vector((0, -0.006, 0.017)), (0.019, 0.007, 0.0042), HAIR, "Head", rot=(0, -0.2 * x, 0)))
     parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
 
-# The helmet collar: a tall charcoal neck ring, higher at the back, an orange lip underneath.
-bpy.ops.mesh.primitive_torus_add(major_radius=0.108, minor_radius=0.026, major_segments=48, minor_segments=12)
+# The head is sculpted at true size, then scaled up a little about the neck, the way the sheet pushes
+# heads for readability.
+for o in parts:
+    for v in o.data.vertices:
+        v.co = NECK_BASE + (v.co - NECK_BASE) * HEAD_SCALE
+
+# The helmet collar: a tall charcoal neck ring, higher at the back, with a grey metal rim on top, two
+# teal status lights at the front and an orange lip underneath.
+bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.112, depth=0.07, end_fill_type="NOTHING")
 collar = bpy.context.active_object
 for v in collar.data.vertices:
-    v.co.z += 0.03 * max(0.0, v.co.y / 0.105) + (0.012 if v.co.z > 0 else 0.0)
-collar.scale = (1.18, 1.1, 1.15)
-collar.location = (0, 0.012, 1.478)
+    if v.co.z > 0:
+        v.co.z += 0.025 * max(0.0, v.co.y / 0.112)
+collar.scale = (1.16, 1.08, 1.0)
+collar.location = (0, 0.012, 1.485)
+select_only(collar)
+solid(collar, 0.024)
+bevel(collar, 0.006, 2)
 parts.append(rig_part(collar, UNDER, "Chest", 40))
+bpy.ops.mesh.primitive_torus_add(major_radius=0.1, minor_radius=0.011, major_segments=48, minor_segments=10)
+rim = bpy.context.active_object
+for v in rim.data.vertices:
+    v.co.z += 0.025 * max(0.0, v.co.y / 0.1)
+rim.scale = (1.16, 1.08, 1.0)
+rim.location = (0, 0.012, 1.52)
+parts.append(rig_part(rim, METAL, "Chest", 60))
+for x, s in SIDES:
+    parts.append(ball((x * 0.08, -0.113, 1.49), (0.008, 0.005, 0.008), TEAL, "Chest"))
 parts.append(ring((0, 0.012, 1.46), (0, 0, 0), 0.128, 0.012, ORANGE, "Chest", (1.15, 1.08, 1.0)))
 
 # Chest unit: a dark box with a teal screen, two dials and a status light.
@@ -536,9 +560,9 @@ parts.append(ball((0.11, -0.19, 1.37), (0.009, 0.006, 0.009), TEAL, "Chest"))
 # the flanks and at the elbows.
 for x, s in SIDES:
     tilt = (0, math.radians(-22 * x), 0)
-    parts += dome((0.228 * x, 0.0, 1.405), (0.098, 0.108, 0.088), [plane((0, 0, -0.035), (0, 0, 1))], SHELL,
+    parts += dome((0.232 * x, 0.0, 1.405), (0.106, 0.116, 0.094), [plane((0, 0, -0.035), (0, 0, 1))], SHELL,
                   "UpperArm." + s, 0.014, tilt, PIPE)
-    parts += dome((0.228 * x, 0.0, 1.405), (0.1, 0.11, 0.09),
+    parts += dome((0.232 * x, 0.0, 1.405), (0.108, 0.118, 0.096),
                   [plane((0, 0, -0.03), (0, 0, 1)), plane((x * 0.035, 0, 0), (x, 0, 0)), plane((x * 0.062, 0, 0), (-x, 0, 0))],
                   ORANGE, "UpperArm." + s, 0.004, tilt)
     for k in range(4):
@@ -581,18 +605,21 @@ for x, s in SIDES:
 parts.append(plate((-0.16, -0.03, 0.82), (0.04, 0.08, 0.15), LEATHER, "UpperLeg.R", 0.014))
 parts.append(ring((-0.106, -0.012, 0.79), (0, 0, 0), 0.1, 0.008, LEATHER, "UpperLeg.R", (1.0, 1.04, 1.0)))
 
-# The life-support pack: a frame, two silver tanks, hoses looping up to the collar.
-parts.append(plate((0, 0.185, 1.3), (0.24, 0.04, 0.26), UNDER, "Chest", 0.015))
+# The life-support pack: a dark frame, two tall silver tanks strapped to it with valves on top, hoses
+# looping up to the collar.
+parts.append(plate((0, 0.19, 1.29), (0.27, 0.045, 0.31), UNDER, "Chest", 0.018))
 for x, s in SIDES:
-    parts.append(rod((x * 0.065, 0.25, 1.17), (x * 0.065, 0.25, 1.43), 0.055, METAL, "Chest", 24))
-    parts.append(ball((x * 0.065, 0.25, 1.43), (0.055, 0.055, 0.03), METAL, "Chest"))
-    parts.append(ball((x * 0.065, 0.25, 1.17), (0.055, 0.055, 0.03), METAL, "Chest"))
-    parts.append(ring((x * 0.065, 0.25, 1.3), (0, 0, 0), 0.057, 0.008, DARK, "Chest"))
-    parts.append(rod((x * 0.065, 0.25, 1.46), (x * 0.065, 0.25, 1.5), 0.012, DARK, "Chest", 10))
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.06, minor_radius=0.011, major_segments=24, minor_segments=8)
+    parts.append(rod((x * 0.072, 0.265, 1.14), (x * 0.072, 0.265, 1.44), 0.064, METAL, "Chest", 28))
+    parts.append(ball((x * 0.072, 0.265, 1.44), (0.064, 0.064, 0.036), METAL, "Chest"))
+    parts.append(ball((x * 0.072, 0.265, 1.14), (0.064, 0.064, 0.036), METAL, "Chest"))
+    for z in (1.2, 1.38):
+        parts.append(ring((x * 0.072, 0.265, z), (0, 0, 0), 0.066, 0.009, DARK, "Chest"))
+    parts.append(rod((x * 0.072, 0.265, 1.47), (x * 0.072, 0.265, 1.5), 0.016, DARK, "Chest", 12))
+    parts.append(rod((x * 0.072, 0.265, 1.5), (x * 0.072, 0.265, 1.515), 0.024, METAL, "Chest", 12))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.068, minor_radius=0.012, major_segments=24, minor_segments=8)
     loop = bpy.context.active_object
     loop.rotation_euler = (0, math.pi / 2, 0)
-    loop.location = (x * 0.065, 0.2, 1.52)
+    loop.location = (x * 0.072, 0.205, 1.53)
     parts.append(rig_part(loop, DARK, "Chest", 60))
 
 # Gloves: big fingerless charcoal gloves with a padded back, bare fingertips; a little oversized, like
@@ -850,10 +877,19 @@ def face_paint(nt, color):
     and back, tinted at the lips — all with soft edges, in the head's frame."""
     n = nt.nodes
     coord = n.new("ShaderNodeTexCoord")
+    # Back into the frame the head was sculpted in, before it was scaled about the neck.
+    from_neck = n.new("ShaderNodeVectorMath")
+    from_neck.operation = "SUBTRACT"
+    nt.links.new(coord.outputs["Object"], from_neck.inputs[0])
+    from_neck.inputs[1].default_value = NECK_BASE
+    unscale = n.new("ShaderNodeVectorMath")
+    unscale.operation = "SCALE"
+    nt.links.new(from_neck.outputs["Vector"], unscale.inputs[0])
+    unscale.inputs["Scale"].default_value = 1.0 / HEAD_SCALE
     local = n.new("ShaderNodeVectorMath")
-    local.operation = "SUBTRACT"
-    nt.links.new(coord.outputs["Object"], local.inputs[0])
-    local.inputs[1].default_value = HEAD
+    local.operation = "ADD"
+    nt.links.new(unscale.outputs["Vector"], local.inputs[0])
+    local.inputs[1].default_value = NECK_BASE - HEAD
     xyz = n.new("ShaderNodeSeparateXYZ")
     nt.links.new(local.outputs["Vector"], xyz.inputs["Vector"])
     lx, ly, lz = xyz.outputs["X"], xyz.outputs["Y"], xyz.outputs["Z"]
