@@ -46,9 +46,7 @@ METAL = material("Metal", (0.62, 0.63, 0.64), 0.35, 0.9)
 DARK = material("Dark", (0.06, 0.06, 0.065), 0.5, 0.4)
 EYE = material("Eye", (0.04, 0.03, 0.02), 0.1)
 EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
-LIP = material("Lip", (0.55, 0.33, 0.27), 0.5)
 HAIR = material("Hair", (0.05, 0.04, 0.035), 0.8)
-STUBBLE = material("Stubble", (0.53, 0.39, 0.31), 0.85)
 
 
 def link(obj):
@@ -285,6 +283,11 @@ garments += panel("Abs", lambda c: not on_arm(c) and c.y < 0 and 0.95 < c.z < 1.
                   0.01, SHELL, 0.008,
                   relief=lambda c: -0.006 * (math.exp(-(c.x / 0.006) ** 2)
                                              + max(math.exp(-((c.z - z) / 0.006) ** 2) for z in (1.06, 1.12, 1.18))))
+# A back plate over the small of the back, piped like the chest plate.
+garments += panel("Back", lambda c: not on_arm(c) and c.y > 0 and 0.95 < c.z < 1.3,
+                  [plane((0.12, 0, 0), (-1, 0, 0)), plane((-0.12, 0, 0), (1, 0, 0)), plane((0, 0, 1.25), (0, 0, -1)),
+                   plane((0, 0, 1.0), (0, 0, 1)), plane((0, 0.02, 0), (0, 1, 0))],
+                  0.014, SHELL, 0.01, PIPE)
 # Trunks over the hips, cut high on the thigh.
 garments += panel("Trunks", lambda c: not on_arm(c) and 0.7 < c.z < 1.06,
                   [plane((0, 0, 1.03), (0, 0, -1)), plane((0.1, 0, 0.84), (-0.3, 0, 0.95)), plane((-0.1, 0, 0.84), (0.3, 0, 0.95))],
@@ -293,21 +296,21 @@ for x, s in SIDES:
     # Upper arm and forearm plates, cut square across the limb.
     garments += panel("UpperArm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
                       [arm_cut("delt2." + s, "elbow." + s, 1.205, True), arm_cut("delt2." + s, "elbow." + s, 1.34, False)],
-                      0.013, SHELL, 0.01)
+                      0.02, SHELL, 0.012)
     garments += panel("Forearm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
                       [arm_cut("elbow." + s, "wrist." + s, 0.99, True), arm_cut("elbow." + s, "wrist." + s, 1.125, False)],
-                      0.012, SHELL, 0.01)
+                      0.018, SHELL, 0.012)
     # The thigh plate, its top following the trunks' leg line, an orange stripe slanting across it.
     garments += panel("Thigh" + s, lambda c, x=x: leg(c) and c.x * x > 0,
                       [plane((0, 0, 0.62), (0, 0, 1)), plane((x * 0.1, 0, 0.86), (x * 0.3, 0, -0.95))],
-                      0.016, SHELL, 0.01, (0.006, UNDER))
+                      0.026, SHELL, 0.012, (0.006, UNDER))
     garments += panel("ThighStripe" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.y < 0.03,
                       [plane((0, 0, 0.74), (x * 0.5, 0, 1)), plane((0, 0, 0.775), (-x * 0.5, 0, -1)),
                        plane((x * 0.06, 0, 0), (x, 0, 0))],
-                      0.0215, ORANGE, 0.006)
+                      0.0315, ORANGE, 0.006)
     # Shin plate between knee pad and boot.
     garments += panel("Shin" + s, lambda c, x=x: leg(c) and c.x * x > 0,
-                      [plane((0, 0, 0.38), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.014, SHELL, 0.008)
+                      [plane((0, 0, 0.38), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.02, SHELL, 0.01)
     # Chunky grey boots, flat underneath where they meet the sole, a thick charcoal cuff closing the top, orange toe and heel caps.
     garments += panel("Boot" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
                       [plane((0, 0, 0.41), (0, 0, -1))], 0.03, BOOT, 0.012, relief=flat_sole)
@@ -433,7 +436,7 @@ HEAD = Vector((0, -0.004, 1.665))
 
 # The head: a skull wider than the strong jaw, a squared chin, cheekbones, a brow ridge, a straight nose
 # and sunk eye sockets.
-bpy.ops.mesh.primitive_uv_sphere_add(segments=56, ring_count=40, radius=1.0)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64, radius=1.0)
 head = bpy.context.active_object
 for v in head.data.vertices:
     x, y, z = v.co.x, v.co.y, v.co.z
@@ -449,10 +452,19 @@ for v in head.data.vertices:
     def g(cx, cz, wx, wz):
         return math.exp(-(((x - cx) / wx) ** 2 + ((z - cz) / wz) ** 2))
 
-    y -= front * (0.26 * g(0, -0.1, 0.12, 0.24) + 0.1 * g(0, -0.74, 0.34, 0.16) + 0.08 * g(0, 0.3, 0.6, 0.09))
-    y -= front * 0.06 * (g(0.5, -0.02, 0.18, 0.13) + g(-0.5, -0.02, 0.18, 0.13))
-    y += front * 0.12 * (g(0.33, 0.13, 0.14, 0.1) + g(-0.33, 0.13, 0.14, 0.1))
-    y -= front * 0.03 * g(0, -0.42, 0.18, 0.06)
+    # Nose: a narrow bridge, a rounded tip, flared wings.
+    y -= front * (0.22 * g(0, -0.08, 0.1, 0.22) + 0.07 * g(0, -0.22, 0.09, 0.07))
+    y -= front * 0.035 * (g(0.11, -0.26, 0.06, 0.05) + g(-0.11, -0.26, 0.06, 0.05))
+    # A square chin, a heavy brow ridge, high cheekbones.
+    y -= front * (0.11 * g(0, -0.74, 0.32, 0.15) + 0.1 * g(0, 0.3, 0.55, 0.07))
+    y -= front * 0.065 * (g(0.48, -0.02, 0.16, 0.11) + g(-0.48, -0.02, 0.16, 0.11))
+    # Deep-set eyes under the brow.
+    y += front * 0.15 * (g(0.33, 0.14, 0.14, 0.09) + g(-0.33, 0.14, 0.14, 0.09))
+    # Lips with a line between them, folds from nose to mouth, a dip under the lower lip.
+    y -= front * 0.035 * g(0, -0.41, 0.2, 0.06)
+    y += front * 0.018 * g(0, -0.44, 0.19, 0.018)
+    y += front * 0.016 * (g(0.22, -0.32, 0.035, 0.12) + g(-0.22, -0.32, 0.035, 0.12))
+    y += front * 0.02 * g(0, -0.56, 0.14, 0.04)
     v.co = (x * 0.084, y * 0.1, z * 0.118)
 head.location = HEAD
 
@@ -472,30 +484,29 @@ def scalp(name, planes, mat, lift, thickness):
     return rig_part(o, mat, "Head", 35)
 
 
-HAIRLINE = plane((0, 0, 0.008), (0, 0.5, 1))
+HAIRLINE = plane((0, 0, 0.03), (0, 0.4, 1))
 
 
 def hair_lift(co):
     """Cropped close at the sides, longer and tufted on top."""
     top = max(0.0, min(1.0, (co.z - 0.02) / 0.08))
     # Thinning to nothing at the hairline, so it doesn't end in a helmet's edge.
-    edge = max(0.0, min(1.0, (HAIRLINE[1].dot(co - HAIRLINE[0])) / 0.02))
+    edge = max(0.0, min(1.0, min(HAIRLINE[1].dot(co - HAIRLINE[0]), co.z - 0.045) / 0.02))
     return edge * (0.0035 + 0.006 * top + max(0.0, noise.noise(co * 90.0)) * 0.012 * top)
 
 
-# The hairline runs from high on the forehead down to the nape; stubble covers the jaw, chin and upper
-# lip up to the sideburns.
-parts.append(scalp("Hair", [HAIRLINE], HAIR, hair_lift, 0.006))
-parts.append(scalp("Stubble", [plane((0, 0, -0.02), (0, 0.22, -1)), plane((0, 0.03, 0), (0, -1, 0))], STUBBLE,
-                   lambda co: 0.0009, 0.0006))
+# The hairline runs from high on the forehead down to the nape. (Stubble, the faded sides and the lips
+# are painted into the wear texture.)
+# Faded short at the sides and back, fuller on top.
+# Fuller on top; the sides and nape are cropped short (painted).
+parts.append(scalp("Hair", [HAIRLINE, plane((0, 0, 0.045), (0, 0, 1))], HAIR, hair_lift, 0.006))
 parts.append(rig_part(head, SKIN, "Head", 180))
 for x, s in SIDES:
     e = HEAD + Vector((x * 0.031, -0.077, 0.014))
     parts.append(ball(e, (0.012, 0.008, 0.0075), EYE_WHITE, "Head"))
     parts.append(ball(e + Vector((0, -0.0065, 0)), (0.0058, 0.003, 0.0058), EYE, "Head"))
-    parts.append(rod(e + Vector((-x * 0.017, -0.01, 0.014)), e + Vector((x * 0.017, -0.006, 0.02)), 0.0052, HAIR, "Head", 8))
+    parts.append(ball(e + Vector((0, -0.006, 0.017)), (0.019, 0.007, 0.0042), HAIR, "Head", rot=(0, -0.2 * x, 0)))
     parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
-parts.append(ball(HEAD + Vector((0, -0.09, -0.05)), (0.023, 0.006, 0.0045), LIP, "Head"))
 
 # The helmet collar: a tall charcoal neck ring, higher at the back, an orange lip underneath.
 bpy.ops.mesh.primitive_torus_add(major_radius=0.108, minor_radius=0.026, major_segments=48, minor_segments=12)
@@ -752,6 +763,148 @@ action("Block", [
     (11, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
               Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
 ])
+# Wear: one texture over the whole pilot, baked in the rest pose — grime in the seams and crevices,
+# dirty blotches, dust thickening toward the boots. It multiplies each material's own colour, so the
+# game can still recolour the suit.
+WEAR_SIZE = 2048
+GRIME = (0.38, 0.32, 0.26, 1.0)
+select_only(body)
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.002)
+bpy.ops.object.mode_set(mode="OBJECT")
+wear = bpy.data.images.new("PilotWear", WEAR_SIZE, WEAR_SIZE)
+
+
+def wear_nodes(nt):
+    """The wear multiplier as a colour socket: white where clean, toward GRIME where dirty."""
+    n = nt.nodes
+    ao = n.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 16
+    ao.inputs["Distance"].default_value = 0.06
+    coord = n.new("ShaderNodeTexCoord")
+    blotch = n.new("ShaderNodeTexNoise")
+    blotch.inputs["Scale"].default_value = 9.0
+    blotch.inputs["Detail"].default_value = 8.0
+    blotch.inputs["Roughness"].default_value = 0.65
+    nt.links.new(coord.outputs["Object"], blotch.inputs["Vector"])
+    xyz = n.new("ShaderNodeSeparateXYZ")
+    nt.links.new(coord.outputs["Object"], xyz.inputs["Vector"])
+
+    def remap(sock, a, b, lo, hi):
+        m = n.new("ShaderNodeMapRange")
+        m.clamp = True
+        m.inputs["From Min"].default_value, m.inputs["From Max"].default_value = a, b
+        m.inputs["To Min"].default_value, m.inputs["To Max"].default_value = lo, hi
+        nt.links.new(sock, m.inputs["Value"])
+        return m.outputs["Result"]
+
+    def times(a, b):
+        m = n.new("ShaderNodeMath")
+        m.operation = "MULTIPLY"
+        nt.links.new(a, m.inputs[0])
+        nt.links.new(b, m.inputs[1])
+        return m.outputs["Value"]
+
+    clean = times(times(remap(ao.outputs["AO"], 0.2, 1.0, 0.1, 1.0),
+                        remap(blotch.outputs["Fac"], 0.46, 0.64, 1.0, 0.5)),
+                  remap(xyz.outputs["Z"], 0.0, 0.75, 0.62, 1.0))
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    nt.links.new(clean, mix.inputs[0])
+    mix.inputs[6].default_value = GRIME
+    mix.inputs[7].default_value = (1.0, 1.0, 1.0, 1.0)
+    return mix.outputs[2]
+
+
+def face_paint(nt, color):
+    """`color` darkened by stubble along the jaw, chin and upper lip and by the cropped hair at the sides
+    and back, tinted at the lips — all with soft edges, in the head's frame."""
+    n = nt.nodes
+    coord = n.new("ShaderNodeTexCoord")
+    local = n.new("ShaderNodeVectorMath")
+    local.operation = "SUBTRACT"
+    nt.links.new(coord.outputs["Object"], local.inputs[0])
+    local.inputs[1].default_value = HEAD
+    xyz = n.new("ShaderNodeSeparateXYZ")
+    nt.links.new(local.outputs["Vector"], xyz.inputs["Vector"])
+    lx, ly, lz = xyz.outputs["X"], xyz.outputs["Y"], xyz.outputs["Z"]
+
+    def math_node(op, a, b):
+        m = n.new("ShaderNodeMath")
+        m.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, float):
+                m.inputs[i].default_value = v
+            else:
+                nt.links.new(v, m.inputs[i])
+        return m.outputs["Value"]
+
+    def step(sock, a, b):
+        m = n.new("ShaderNodeMapRange")
+        m.clamp = True
+        m.inputs["From Min"].default_value, m.inputs["From Max"].default_value = a, b
+        nt.links.new(sock, m.inputs["Value"])
+        return m.outputs["Result"]
+
+    def tint(col, fac, rgb):
+        mix = n.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        nt.links.new(fac, mix.inputs[0])
+        nt.links.new(col, mix.inputs[6])
+        mix.inputs[7].default_value = (*rgb, 1.0)
+        return mix.outputs[2]
+
+    on_head = step(lz, -0.125, -0.105)
+    stubble = math_node("MULTIPLY", math_node("MULTIPLY", step(math_node("SUBTRACT", math_node("MULTIPLY", ly, 0.22), lz), 0.01, 0.026),
+                                              step(ly, 0.04, 0.02)), on_head)
+    speckle = n.new("ShaderNodeTexNoise")
+    speckle.inputs["Scale"].default_value = 900.0
+    nt.links.new(coord.outputs["Object"], speckle.inputs["Vector"])
+    stubble = math_node("MULTIPLY", stubble, step(speckle.outputs["Fac"], 0.3, 0.6))
+    fade = math_node("MULTIPLY", step(math_node("ADD", lz, math_node("MULTIPLY", ly, 0.8)), -0.004, 0.012), on_head)
+    lip = math_node("MULTIPLY", math_node("MULTIPLY", step(math_node("ABSOLUTE", lx, 0.0), 0.024, 0.014),
+                                          step(math_node("ABSOLUTE", math_node("ADD", lz, 0.052), 0.0), 0.011, 0.004)),
+                    step(ly, -0.06, -0.075))
+    color = tint(color, stubble, (0.36, 0.34, 0.36))
+    color = tint(color, fade, (0.22, 0.19, 0.18))
+    return tint(color, lip, (1.0, 0.72, 0.68))
+
+
+baked = [m for m in body.data.materials if not m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value]
+for m in baked:
+    nt = m.node_tree
+    out = nt.nodes["Material Output"]
+    emit = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(face_paint(nt, wear_nodes(nt)) if m == SKIN else wear_nodes(nt), emit.inputs["Color"])
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    img = nt.nodes.new("ShaderNodeTexImage")
+    img.image = wear
+    nt.nodes.active = img
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 16
+rig.data.pose_position = "REST"
+select_only(body)
+bpy.ops.object.bake(type="EMIT", margin=4)
+rig.data.pose_position = "POSE"
+wear.pack()
+# Each material's colour now multiplies the wear texture (the glTF exporter writes this as a base-colour
+# texture with the colour as its factor).
+for m in baked:
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    img = nt.nodes.active
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs[0].default_value = 1.0
+    nt.links.new(img.outputs["Color"], mul.inputs[6])
+    mul.inputs[7].default_value = bsdf.inputs["Base Color"].default_value[:]
+    nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], nt.nodes["Material Output"].inputs["Surface"])
+
 # Previews show a named action at a frame: --pose Walk:1
 POSE = args[args.index("--pose") + 1] if "--pose" in args else "Idle:1"
 rig.animation_data.action = bpy.data.actions[POSE.split(":")[0]]
@@ -786,9 +939,9 @@ if PREVIEW:
     cam.data.lens = 60
     scene.camera = cam
     for view, at in (("front", (0.0, -3.6, 1.15)), ("three_quarter", (2.4, -2.7, 1.25)), ("side", (3.6, 0.0, 1.15)),
-                     ("back", (-0.6, 3.6, 1.2)), ("closeup", (0.7, -1.35, 1.6))):
+                     ("back", (-0.6, 3.6, 1.2)), ("closeup", (0.7, -1.35, 1.6)), ("face", (0.22, -0.62, 1.69))):
         cam.location = at
-        target = Vector((0, 0, 1.55 if view == "closeup" else 0.92))
+        target = Vector((0, 0, {"closeup": 1.55, "face": 1.66}.get(view, 0.92)))
         cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
         scene.render.filepath = "%s/%s.png" % (PREVIEW, view)
         bpy.ops.render.render(write_still=True)
@@ -796,5 +949,5 @@ if PREVIEW:
 select_only(rig)
 body.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, use_selection=True, export_apply=True, export_animations=True,
-                          export_animation_mode="ACTIONS")
+                          export_animation_mode="ACTIONS", export_image_format="JPEG")
 print("wrote", OUT)
