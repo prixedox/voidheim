@@ -1,6 +1,7 @@
-# Builds the pilot — an aviator: a muscular body grown from an anatomical skeleton, a sculpted head,
-# a leather flight jacket with a fur collar, an olive flight suit, tall boots, gloves and a leather
-# flying cap with brass goggles — rigs it with named bones (automatic weights for everything that bends,
+# Builds the pilot — a pioneer engineer modelled from art_refs/player.jpeg: a muscular body grown from
+# an anatomical skeleton, a sculpted head with short hair and stubble, an off-white panelled work suit
+# over a charcoal undersuit, an armoured yoke with orange trim, a tall helmet collar, a chest unit, a
+# teal wrist display, a life-support pack, belt and holster, knee pads and tall boots — rigs it with named bones (automatic weights for everything that bends,
 # rigid weights for hard parts), animates it, and exports godot/art/pilot.glb.
 # Run: blender -b -P tools/blender/pilot.py -- [--preview out_dir] [--pose Action:frame]
 import math
@@ -33,19 +34,21 @@ def material(name, color, rough, metal=0.0, emit=None, strength=1.5):
     return m
 
 
-# "Shell" is the jacket: the game recolours it by the suit worn.
-SKIN = material("Skin", (0.76, 0.54, 0.42), 0.55)
-SHELL = material("Shell", (0.3, 0.17, 0.09), 0.5)
-FUR = material("Fur", (0.78, 0.71, 0.58), 1.0)
-SUIT = material("Suit", (0.3, 0.33, 0.22), 0.85)
-LEATHER = material("Leather", (0.17, 0.1, 0.06), 0.5)
-DARK = material("Dark", (0.06, 0.055, 0.05), 0.6)
-BRASS = material("Brass", (0.78, 0.56, 0.26), 0.3, 1.0)
-GLASS = material("Glass", (0.1, 0.2, 0.24), 0.04, 0.6, emit=(0.08, 0.25, 0.3), strength=0.6)
-EYE = material("Eye", (0.03, 0.025, 0.02), 0.1)
+# "Shell" is the suit's off-white panelling: the game recolours it by the suit worn.
+SKIN = material("Skin", (0.7, 0.5, 0.38), 0.55)
+SHELL = material("Shell", (0.82, 0.8, 0.74), 0.6)
+UNDER = material("Under", (0.12, 0.125, 0.13), 0.7)
+ORANGE = material("Orange", (0.9, 0.38, 0.06), 0.55)
+TEAL = material("Teal", (0.25, 0.95, 0.85), 0.3, emit=(0.25, 0.95, 0.82), strength=3.0)
+BOOT = material("Boot", (0.3, 0.31, 0.32), 0.65)
+LEATHER = material("Leather", (0.3, 0.22, 0.14), 0.6)
+METAL = material("Metal", (0.62, 0.63, 0.64), 0.35, 0.9)
+DARK = material("Dark", (0.06, 0.06, 0.065), 0.5, 0.4)
+EYE = material("Eye", (0.04, 0.03, 0.02), 0.1)
 EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
-LIP = material("Lip", (0.58, 0.33, 0.28), 0.5)
-HAIR = material("Hair", (0.14, 0.09, 0.05), 0.8)
+LIP = material("Lip", (0.55, 0.33, 0.27), 0.5)
+HAIR = material("Hair", (0.05, 0.04, 0.035), 0.8)
+STUBBLE = material("Stubble", (0.32, 0.24, 0.2), 0.9)
 
 
 def link(obj):
@@ -85,7 +88,6 @@ for x, s in SIDES:
         "bicep." + s: ((0.268 * x, 0.012, 1.27), 0.063, 0.063), "lowbi." + s: ((0.284 * x, 0.016, 1.21), 0.05, 0.05),
         "elbow." + s: ((0.298 * x, 0.02, 1.16), 0.043, 0.043), "fore." + s: ((0.314 * x, 0.012, 1.1), 0.053, 0.053),
         "fore2." + s: ((0.334 * x, 0.005, 1.03), 0.043, 0.043), "wrist." + s: ((0.355 * x, 0.0, 0.96), 0.032, 0.032),
-        "glute." + s: ((0.075 * x, 0.055, 0.9), 0.085, 0.085),
         "hip." + s: ((0.1 * x, 0.0, 0.9), 0.1, 0.1), "quad." + s: ((0.105 * x, -0.014, 0.78), 0.093, 0.093),
         "quad2." + s: ((0.108 * x, -0.01, 0.65), 0.073, 0.073), "knee." + s: ((0.108 * x, -0.01, 0.53), 0.056, 0.056),
         "calf." + s: ((0.11 * x, 0.022, 0.42), 0.066, 0.066), "calf2." + s: ((0.112 * x, 0.016, 0.32), 0.052, 0.052),
@@ -94,7 +96,7 @@ for x, s in SIDES:
     })
     LINKS += [("upper", "delt." + s), ("delt." + s, "delt2." + s), ("delt2." + s, "bicep." + s),
               ("bicep." + s, "lowbi." + s), ("lowbi." + s, "elbow." + s), ("elbow." + s, "fore." + s),
-              ("fore." + s, "fore2." + s), ("fore2." + s, "wrist." + s), ("pelvis", "glute." + s),
+              ("fore." + s, "fore2." + s), ("fore2." + s, "wrist." + s),
               ("pelvis", "hip." + s), ("hip." + s, "quad." + s), ("quad." + s, "quad2." + s),
               ("quad2." + s, "knee." + s), ("knee." + s, "calf." + s), ("calf." + s, "calf2." + s),
               ("calf2." + s, "shin." + s), ("shin." + s, "ankle." + s), ("ankle." + s, "ball." + s),
@@ -166,20 +168,43 @@ def on_arm(c):
     return abs(c.x) > 0.2
 
 
+def arm_z(c):
+    return on_arm(c) and c.z > 0.985
+
+
+def leg(c):
+    return not on_arm(c) and c.z < 0.97
+
+
+def suit_paint(c):
+    """Which part of the suit the body's surface at `c` is: skin at the neck, off-white panels on the
+    torso front and back, upper arms, forearms, thighs and shins, charcoal undersuit at the flanks and
+    joints, grey boots."""
+    if c.z > 1.46:
+        return SKIN
+    if c.z < 0.41 and not on_arm(c):
+        return BOOT
+    if on_arm(c):
+        return SHELL if (1.215 < c.z < 1.43 or 0.985 < c.z < 1.135) else UNDER
+    if c.z < 0.97:
+        return SHELL if (0.6 < c.z < 0.95 or 0.42 < c.z < 0.5) else UNDER
+    return SHELL if (abs(c.x) < 0.11 or c.z < 1.0) else UNDER
+
+
+SLOTS = [SKIN, SHELL, UNDER, BOOT]
+body.data.materials.clear()
+for m in SLOTS:
+    body.data.materials.append(m)
+for f in body.data.polygons:
+    f.material_index = SLOTS.index(suit_paint(f.center))
+
 garments = [
-    # The flight jacket: chest to hip, and down the arms to just short of the wrists.
-    garment("Jacket", lambda c: 0.9 < c.z < 1.47 and not (on_arm(c) and c.z < 0.99), 0.018, SHELL, 0.003),
-    # The flight suit's trousers, bloused into the boots.
-    garment("Trousers", lambda c: 0.33 < c.z < 0.99 and not on_arm(c), 0.014, SUIT, 0.004),
-    # Tall boots to below the knee.
-    garment("Boots", lambda c: c.z < 0.42 and not on_arm(c), 0.024, LEATHER, 0.0, 0.008),
+    # The armoured yoke over chest, shoulders and upper back, with an orange edge showing under it.
+    garment("YokeEdge", lambda c: 1.205 < c.z < 1.25 and not on_arm(c), 0.028, ORANGE, 0.0, 0.008),
+    garment("Yoke", lambda c: 1.235 < c.z < 1.46 and not on_arm(c), 0.03, SHELL, 0.0, 0.01),
+    # Tall grey boots to just under the knee, bulkier than the leg.
+    garment("Boots", lambda c: c.z < 0.41 and not on_arm(c), 0.022, BOOT, 0.0, 0.008),
 ]
-# Under the clothes and gloves the skin never shows: keep only the neck, so nothing can poke through.
-bm = bmesh.new()
-bm.from_mesh(body.data)
-bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 1.44], context="VERTS")
-bm.to_mesh(body.data)
-bm.free()
 
 
 def rig_part(o, mat, bone, smooth_angle=40):
@@ -307,69 +332,99 @@ for x, s in SIDES:
     parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
 parts.append(ball(HEAD + Vector((0, -0.09, -0.05)), (0.022, 0.008, 0.0065), LIP, "Head"))
 
-# The flying cap: leather over the crown and the back of the head, ear flaps with a strap under the
-# chin, a seam down the middle; goggles pushed up on the brow, brass rims round tinted lenses.
-parts.append(shell(HEAD + Vector((0, 0.004, 0.006)), (0.091, 0.108, 0.124), LEATHER, "Head",
-                   lambda c: c.z > -0.15 + 0.6 * max(0.0, -c.y - 0.2) and not (c.y < -0.6 and c.z < 0.45), 0.012))
-for x, s in SIDES:
-    parts.append(shell(HEAD + Vector((x * 0.078, 0.004, -0.035)), (0.026, 0.052, 0.062), LEATHER, "Head",
-                       lambda c: True, 0.01))
-    parts.append(rod(HEAD + Vector((x * 0.075, -0.012, -0.088)), HEAD + Vector((x * 0.03, -0.058, -0.124)), 0.005, LEATHER, "Head", 8))
-    lens = HEAD + Vector((x * 0.033, -0.093, 0.075))
-    parts.append(rod(lens + Vector((0, 0.012, 0.0)), lens + Vector((0, -0.012, 0.004)), 0.024, BRASS, "Head", 24))
-    parts.append(rod(lens + Vector((0, -0.011, 0.004)), lens + Vector((0, -0.014, 0.005)), 0.019, GLASS, "Head", 24))
-    parts.append(ring(lens + Vector((0, -0.013, 0.004)), (math.radians(80), 0, 0), 0.021, 0.004, BRASS, "Head"))
-parts.append(rod(HEAD + Vector((-0.012, -0.096, 0.077)), HEAD + Vector((0.012, -0.096, 0.077)), 0.006, BRASS, "Head", 8))
-for x, s in SIDES:
-    parts.append(ball(HEAD + Vector((x * 0.07, -0.05, -0.005)), (0.012, 0.018, 0.03), HAIR, "Head"))
+# Hair: short and dark, cropped close at the sides; stubble along the jaw.
+parts.append(shell(HEAD + Vector((0, 0.006, 0.01)), (0.088, 0.104, 0.12), HAIR, "Head",
+                   lambda c: c.z > 0.1 + 0.9 * max(0.0, -c.y - 0.15) - 0.35 * max(0.0, c.y) and not (c.y < -0.5 and c.z < 0.55), 0.012))
+parts.append(shell(HEAD + Vector((0, -0.002, -0.002)), (0.0855, 0.1015, 0.1195), STUBBLE, "Head",
+                   lambda c: c.z < -0.3 and c.y < 0.2 and not (abs(c.x) < 0.3 and -0.5 < c.z < -0.3 and c.y < -0.6), 0.003))
 
-# The fur collar, clumped, turned up round the neck; the jacket's zip, chest pockets with flaps,
-# shoulder straps, a belt with a brass buckle, cuffs at the wrists.
-bpy.ops.mesh.primitive_torus_add(major_radius=0.105, minor_radius=0.05, major_segments=48, minor_segments=16)
+# The helmet collar: a tall charcoal neck ring, higher at the back, an orange lip underneath.
+bpy.ops.mesh.primitive_torus_add(major_radius=0.105, minor_radius=0.032, major_segments=48, minor_segments=12)
 collar = bpy.context.active_object
 for v in collar.data.vertices:
-    v.co *= 1.0 + 0.12 * (math.sin(v.co.x * 120.0) * math.sin(v.co.y * 110.0 + v.co.z * 90.0))
-collar.scale = (1.4, 1.18, 0.95)
-collar.rotation_euler = (math.radians(-8), 0, 0)
-collar.location = (0, 0.012, 1.47)
-parts.append(rig_part(collar, FUR, "Chest", 180))
-for x, s in SIDES:
-    parts.append(plate((x * 0.09, -0.168, 1.29), (0.085, 0.016, 0.08), SHELL, "Chest", 0.008, rot=(math.radians(-6), 0, 0)))
-    parts.append(plate((x * 0.09, -0.178, 1.32), (0.088, 0.012, 0.03), LEATHER, "Chest", 0.006, rot=(math.radians(-6), 0, 0)))
-    parts.append(ball((x * 0.09, -0.186, 1.315), (0.006, 0.004, 0.006), BRASS, "Chest"))
-    parts.append(plate((x * 0.2, 0.0, 1.455), (0.1, 0.035, 0.012), SHELL, "Chest", 0.005, rot=(0, math.radians(-14 * x), 0)))
-    parts.append(ball((x * 0.155, -0.012, 1.465), (0.007, 0.007, 0.006), BRASS, "Chest"))
-parts.append(ring((0, 0.0, 0.965), (0, 0, 0), 0.155, 0.022, LEATHER, "Hips", (1.12, 0.88, 1.0)))
-parts.append(plate((0, -0.153, 0.965), (0.055, 0.012, 0.04), BRASS, "Hips", 0.006))
-parts.append(plate((0, -0.16, 0.965), (0.03, 0.006, 0.022), LEATHER, "Hips", 0.003))
-for x, s in SIDES:
-    parts.append(plate((x * 0.16, -0.02, 0.92), (0.05, 0.08, 0.09), LEATHER, "Hips", 0.012, rot=(0, 0, math.radians(-15 * x))))
-    wr = Vector(POINTS["wrist." + s][0])
-    parts.append(ring(wr + Vector((0, 0, 0.045)), (0, math.radians(-12 * x), 0), 0.05, 0.016, SHELL, "LowerArm." + s))
-    # Thigh map pocket on the flight suit.
-    parts.append(plate((x * 0.165, -0.04, 0.7), (0.025, 0.1, 0.12), SUIT, "UpperLeg." + s, 0.012))
-    parts.append(plate((x * 0.168, -0.04, 0.765), (0.028, 0.104, 0.03), SUIT, "UpperLeg." + s, 0.008))
-    # Boot soles, heels, straps and buckles.
-    parts.append(plate((x * 0.115, -0.03, 0.012), (0.1, 0.23, 0.026), DARK, "Foot." + s, 0.008))
-    parts.append(plate((x * 0.115, 0.055, 0.03), (0.09, 0.06, 0.04), DARK, "Foot." + s, 0.008))
-    parts.append(ring((x * 0.113, 0.012, 0.36), (0, 0, 0), 0.075, 0.009, LEATHER, "LowerLeg." + s, (1.0, 1.05, 1.0)))
-    parts.append(ring((x * 0.115, 0.0, 0.14), (math.radians(10), 0, 0), 0.06, 0.008, LEATHER, "LowerLeg." + s, (1.0, 1.15, 1.0)))
-    parts.append(plate((x * 0.165, 0.0, 0.14), (0.012, 0.02, 0.018), BRASS, "LowerLeg." + s, 0.003))
+    v.co.z += 0.03 * max(0.0, v.co.y / 0.105) + (0.012 if v.co.z > 0 else 0.0)
+collar.scale = (1.18, 1.1, 1.3)
+collar.location = (0, 0.012, 1.495)
+parts.append(rig_part(collar, UNDER, "Chest", 40))
+parts.append(ring((0, 0.012, 1.46), (0, 0, 0), 0.128, 0.012, ORANGE, "Chest", (1.15, 1.08, 1.0)))
 
-# Gloves: a gauntlet cuff, a palm, four curled fingers and a thumb.
+# Chest unit: a dark box with a teal screen, two dials and a status light.
+parts.append(plate((0, -0.2, 1.33), (0.15, 0.03, 0.075), DARK, "Chest", 0.01, rot=(math.radians(-8), 0, 0)))
+parts.append(plate((-0.02, -0.217, 1.335), (0.07, 0.006, 0.04), TEAL, "Chest", 0.004, rot=(math.radians(-8), 0, 0)))
+parts.append(rod((0.045, -0.214, 1.335), (0.045, -0.222, 1.335), 0.014, METAL, "Chest", 16))
+parts.append(ball((0.11, -0.19, 1.37), (0.009, 0.006, 0.009), TEAL, "Chest"))
+
+# Pauldrons with an orange diagonal stripe; ribbed undersuit down the flanks and at the elbows.
+for x, s in SIDES:
+    parts.append(shell((0.225 * x, 0.0, 1.42), (0.09, 0.1, 0.075), SHELL, "UpperArm." + s, lambda c: c.z > -0.2,
+                       0.014, rot=(0, math.radians(-25 * x), 0)))
+    parts.append(shell((0.226 * x, 0.0, 1.421), (0.091, 0.101, 0.076), ORANGE, "UpperArm." + s,
+                       lambda c, x=x: abs(c.x * x * 0.7 + c.z * 0.7 - 0.55) < 0.12 and c.z > -0.2, 0.016, rot=(0, math.radians(-25 * x), 0)))
+    for k in range(4):
+        parts.append(plate((x * 0.15, -0.01, 1.08 + k * 0.05), (0.02, 0.17, 0.016), UNDER, "Spine", 0.006))
+    el = Vector(POINTS["elbow." + s][0])
+    for k in (-1, 0, 1):
+        parts.append(ring(el + Vector((0, 0, k * 0.024)), (0, math.radians(-15 * x), 0), 0.05, 0.01, UNDER, "UpperArm." + s))
+    # Knee pads with orange bands above and below; an orange stripe across the thigh.
+    kn = Vector(POINTS["knee." + s][0])
+    parts.append(shell(kn + Vector((0, -0.04, 0.0)), (0.075, 0.06, 0.08), UNDER, "LowerLeg." + s, lambda c: c.y < 0.35, 0.02))
+    parts.append(ring(kn + Vector((0, 0.0, 0.09)), (0, 0, 0), 0.078, 0.012, ORANGE, "UpperLeg." + s, (1.0, 1.05, 1.0)))
+    parts.append(ring(kn + Vector((0, 0.01, -0.075)), (0, 0, 0), 0.07, 0.011, ORANGE, "LowerLeg." + s, (1.0, 1.05, 1.0)))
+    parts.append(plate((x * 0.145, -0.07, 0.8), (0.07, 0.012, 0.022), ORANGE, "UpperLeg." + s, 0.005,
+                       rot=(0, math.radians(30 * x), math.radians(-25 * x))))
+    # Boots: orange toe and heel caps, a dark sole, straps with buckles.
+    parts.append(plate((x * 0.115, -0.03, 0.014), (0.11, 0.26, 0.028), DARK, "Foot." + s, 0.008))
+    parts.append(shell((x * 0.115, -0.11, 0.05), (0.06, 0.06, 0.045), ORANGE, "Foot." + s, lambda c: c.y < 0.1 and c.z > -0.3, 0.012))
+    parts.append(shell((x * 0.115, 0.04, 0.06), (0.055, 0.04, 0.05), ORANGE, "Foot." + s, lambda c: c.y > 0.2 and c.z > -0.3, 0.01))
+    parts.append(ring((x * 0.113, 0.012, 0.405), (0, 0, 0), 0.066, 0.012, DARK, "LowerLeg." + s, (1.0, 1.08, 1.0)))
+
+# Left forearm gauntlet: a chunky teal display wrapped round the forearm.
+fl = Vector(POINTS["fore.L"][0]).lerp(Vector(POINTS["wrist.L"][0]), 0.45)
+parts.append(rod(fl + Vector((-0.012, 0.004, 0.055)), fl + Vector((0.012, -0.004, -0.045)), 0.058, DARK, "LowerArm.L", 20))
+parts.append(plate(fl + Vector((0.044, -0.025, 0.0)), (0.016, 0.06, 0.08), TEAL, "LowerArm.L", 0.006, rot=(0, math.radians(-14), math.radians(-30))))
+parts.append(plate(fl + Vector((-0.01, -0.055, 0.0)), (0.05, 0.012, 0.07), TEAL, "LowerArm.L", 0.004, rot=(0, math.radians(-14), 0)))
 for x, s in SIDES:
     wr = Vector(POINTS["wrist." + s][0])
-    parts.append(rod(wr + Vector((0, 0, 0.03)), wr + Vector((0.005 * x, -0.002, -0.025)), 0.042, LEATHER, "Hand." + s, 20, top=0.034))
+    parts.append(ring(wr + Vector((0, 0, 0.035)), (0, math.radians(-12 * x), 0), 0.046, 0.012, UNDER, "LowerArm." + s))
+
+# Belt with pouches front and back, a thigh holster on the right.
+parts.append(ring((0, 0.0, 0.975), (0, 0, 0), 0.16, 0.022, LEATHER, "Hips", (1.12, 0.9, 1.0)))
+parts.append(plate((0, -0.162, 0.975), (0.05, 0.012, 0.04), METAL, "Hips", 0.006))
+for x, s in SIDES:
+    for k, (dx, dy) in enumerate(((0.09, -0.15), (0.16, -0.06), (0.12, 0.12))):
+        parts.append(plate((x * dx, dy, 0.955), (0.055, 0.035, 0.065), LEATHER, "Hips", 0.012, rot=(0, 0, math.atan2(dy, x * dx) + math.pi / 2)))
+parts.append(plate((-0.16, -0.03, 0.82), (0.04, 0.08, 0.15), LEATHER, "UpperLeg.R", 0.014))
+parts.append(ring((-0.106, -0.012, 0.79), (0, 0, 0), 0.1, 0.008, LEATHER, "UpperLeg.R", (1.0, 1.04, 1.0)))
+
+# The life-support pack: a frame, two silver tanks, hoses looping up to the collar.
+parts.append(plate((0, 0.185, 1.3), (0.24, 0.04, 0.26), UNDER, "Chest", 0.015))
+for x, s in SIDES:
+    parts.append(rod((x * 0.065, 0.25, 1.17), (x * 0.065, 0.25, 1.43), 0.055, METAL, "Chest", 24))
+    parts.append(ball((x * 0.065, 0.25, 1.43), (0.055, 0.055, 0.03), METAL, "Chest"))
+    parts.append(ball((x * 0.065, 0.25, 1.17), (0.055, 0.055, 0.03), METAL, "Chest"))
+    parts.append(ring((x * 0.065, 0.25, 1.3), (0, 0, 0), 0.057, 0.008, DARK, "Chest"))
+    parts.append(rod((x * 0.065, 0.25, 1.46), (x * 0.065, 0.25, 1.5), 0.012, DARK, "Chest", 10))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.06, minor_radius=0.011, major_segments=24, minor_segments=8)
+    loop = bpy.context.active_object
+    loop.rotation_euler = (0, math.pi / 2, 0)
+    loop.location = (x * 0.065, 0.2, 1.52)
+    parts.append(rig_part(loop, DARK, "Chest", 60))
+
+# Gloves: fingerless charcoal gloves, bare fingertips.
+for x, s in SIDES:
+    wr = Vector(POINTS["wrist." + s][0])
+    parts.append(rod(wr + Vector((0, 0, 0.025)), wr + Vector((0.005 * x, -0.002, -0.025)), 0.038, UNDER, "Hand." + s, 20, top=0.033))
     palm = wr + Vector((0.012 * x, -0.004, -0.06))
-    parts.append(plate(palm, (0.03, 0.075, 0.075), LEATHER, "Hand." + s, 0.013, rot=(0, math.radians(-10 * x), 0)))
+    parts.append(plate(palm, (0.032, 0.078, 0.078), UNDER, "Hand." + s, 0.014, rot=(0, math.radians(-10 * x), 0)))
     for f in range(4):
         base = palm + Vector((0.002 * x, -0.028 + f * 0.018, -0.036))
-        mid = base + Vector((-0.002 * x, -0.006, -0.034 + abs(f - 1.5) * 0.004))
-        tip = mid + Vector((-0.003 * x, -0.014, -0.022))
-        parts.append(rod(base, mid, 0.0095, LEATHER, "Hand." + s, 10))
-        parts.append(rod(mid, tip, 0.0085, LEATHER, "Hand." + s, 10, top=0.0075))
+        mid = base + Vector((-0.002 * x, -0.006, -0.03 + abs(f - 1.5) * 0.004))
+        tip = mid + Vector((-0.003 * x, -0.013, -0.022))
+        parts.append(rod(base, mid, 0.0098, UNDER, "Hand." + s, 10))
+        parts.append(rod(mid, tip, 0.0085, SKIN, "Hand." + s, 10, top=0.0075))
     th = palm + Vector((-0.014 * x, -0.032, 0.006))
-    parts.append(rod(th, th + Vector((-0.012 * x, -0.032, -0.035)), 0.0105, LEATHER, "Hand." + s, 10))
+    parts.append(rod(th, th + Vector((-0.012 * x, -0.02, -0.022)), 0.011, UNDER, "Hand." + s, 10))
+    parts.append(rod(th + Vector((-0.012 * x, -0.02, -0.022)), th + Vector((-0.016 * x, -0.03, -0.035)), 0.0095, SKIN, "Hand." + s, 10))
 
 # The rig: bones from joint to joint, named as the game's animations expect.
 J = {"hips": (0, 0, 0.97), "spine": (0, 0, 1.14), "chest": (0, 0, 1.31), "neck": (0, 0.008, 1.49), "head": (0, 0.0, 1.6),
