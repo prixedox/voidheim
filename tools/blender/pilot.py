@@ -1,6 +1,6 @@
 # Builds the pilot — a pioneer engineer modelled from art_refs/player.jpeg: a muscular body grown from
 # an anatomical skeleton, a sculpted head with short hair and stubble, an off-white panelled work suit
-# over a charcoal undersuit, an armoured yoke with orange trim, a tall helmet collar, a chest unit, a
+# over a charcoal undersuit, a chest plate, pauldrons and limb plates cut cleanly from the body and piped in orange, a tall helmet collar, a chest unit, a
 # teal wrist display, a life-support pack, belt and holster, knee pads and tall boots — rigs it with named bones (automatic weights for everything that bends,
 # rigid weights for hard parts), animates it, and exports godot/art/pilot.glb.
 # Run: blender -b -P tools/blender/pilot.py -- [--preview out_dir] [--pose Action:frame]
@@ -10,7 +10,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 OUT = ROOT + "/godot/art/pilot.glb"
@@ -48,7 +48,7 @@ EYE = material("Eye", (0.04, 0.03, 0.02), 0.1)
 EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
 LIP = material("Lip", (0.55, 0.33, 0.27), 0.5)
 HAIR = material("Hair", (0.05, 0.04, 0.035), 0.8)
-STUBBLE = material("Stubble", (0.32, 0.24, 0.2), 0.9)
+STUBBLE = material("Stubble", (0.53, 0.39, 0.31), 0.85)
 
 
 def link(obj):
@@ -91,8 +91,8 @@ for x, s in SIDES:
         "hip." + s: ((0.1 * x, 0.0, 0.9), 0.1, 0.1), "quad." + s: ((0.105 * x, -0.014, 0.78), 0.093, 0.093),
         "quad2." + s: ((0.108 * x, -0.01, 0.65), 0.073, 0.073), "knee." + s: ((0.108 * x, -0.01, 0.53), 0.056, 0.056),
         "calf." + s: ((0.11 * x, 0.022, 0.42), 0.066, 0.066), "calf2." + s: ((0.112 * x, 0.016, 0.32), 0.052, 0.052),
-        "shin." + s: ((0.113 * x, 0.01, 0.22), 0.04, 0.04), "ankle." + s: ((0.115 * x, 0.015, 0.09), 0.035, 0.035),
-        "ball." + s: ((0.115 * x, -0.085, 0.035), 0.04, 0.034), "toe." + s: ((0.115 * x, -0.135, 0.03), 0.031, 0.026),
+        "shin." + s: ((0.113 * x, 0.01, 0.22), 0.04, 0.04), "ankle." + s: ((0.115 * x, 0.015, 0.09), 0.042, 0.042),
+        "ball." + s: ((0.115 * x, -0.085, 0.05), 0.05, 0.036), "toe." + s: ((0.115 * x, -0.14, 0.046), 0.042, 0.03),
     })
     LINKS += [("upper", "delt." + s), ("delt." + s, "delt2." + s), ("delt2." + s, "bicep." + s),
               ("bicep." + s, "lowbi." + s), ("lowbi." + s, "elbow." + s), ("elbow." + s, "fore." + s),
@@ -177,34 +177,147 @@ def leg(c):
 
 
 def suit_paint(c):
-    """Which part of the suit the body's surface at `c` is: skin at the neck, off-white panels on the
-    torso front and back, upper arms, forearms, thighs and shins, charcoal undersuit at the flanks and
-    joints, grey boots."""
-    if c.z > 1.46:
-        return SKIN
-    if c.z < 0.41 and not on_arm(c):
-        return BOOT
-    if on_arm(c):
-        return SHELL if (1.215 < c.z < 1.43 or 0.985 < c.z < 1.135) else UNDER
-    if c.z < 0.97:
-        return SHELL if (0.6 < c.z < 0.95 or 0.42 < c.z < 0.5) else UNDER
-    return SHELL if (abs(c.x) < 0.11 or c.z < 1.0) else UNDER
+    """Bare skin at the neck, charcoal undersuit everywhere the plates and boots don't cover."""
+    return SKIN if c.z > 1.46 else UNDER
 
 
-SLOTS = [SKIN, SHELL, UNDER, BOOT]
+SLOTS = [SKIN, UNDER]
 body.data.materials.clear()
 for m in SLOTS:
     body.data.materials.append(m)
 for f in body.data.polygons:
     f.material_index = SLOTS.index(suit_paint(f.center))
 
-garments = [
-    # The armoured yoke over chest, shoulders and upper back, with an orange edge showing under it.
-    garment("YokeEdge", lambda c: 1.205 < c.z < 1.25 and not on_arm(c), 0.028, ORANGE, 0.0, 0.008),
-    garment("Yoke", lambda c: 1.235 < c.z < 1.46 and not on_arm(c), 0.03, SHELL, 0.0, 0.01),
-    # Tall grey boots to just under the knee, bulkier than the leg.
-    garment("Boots", lambda c: c.z < 0.41 and not on_arm(c), 0.022, BOOT, 0.0, 0.008),
-]
+
+def plane(co, no):
+    """A cut that keeps what lies on the side `no` points to."""
+    return Vector(co), Vector(no).normalized()
+
+
+def cut(bm, planes):
+    """Clean straight-line cuts, so plate edges are smooth curves on the body rather than stair-steps
+    along its faces."""
+    for co, no in planes:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no,
+                               clear_inner=True)
+
+
+def mesh_object(name, bm, mat):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    o = link(bpy.data.objects.new(name, me))
+    o.data.materials.append(mat)
+    return o
+
+
+def solid(o, thickness):
+    sol = o.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = thickness
+    sol.offset = -1.0
+    sol.use_rim = True
+    apply_modifiers(o)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
+    return o
+
+
+def piping(name, bm, radius, mat):
+    """A rounded bead along every open edge of a plate, like the orange trim round the sheet's panels."""
+    edges = [e for e in bm.edges if e.is_boundary]
+    verts = list({v for e in edges for v in e.verts})
+    index = {v: i for i, v in enumerate(verts)}
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([v.co.copy() for v in verts], [(index[e.verts[0]], index[e.verts[1]]) for e in edges], [])
+    o = link(bpy.data.objects.new(name, me))
+    select_only(o)
+    bpy.ops.object.convert(target="CURVE")
+    o.data.bevel_depth = radius
+    o.data.bevel_resolution = 2
+    o.data.use_fill_caps = True
+    bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.shade_smooth()
+    o.data.materials.clear()
+    o.data.materials.append(mat)
+    return o
+
+
+def panel(name, region, planes, offset, mat, thickness=0.01, pipe=None, relief=None):
+    """A suit plate cut from the body's surface — the faces `region` accepts, trimmed by `planes` —
+    lifted off it by `offset` (plus `relief`, a bump map), given thickness and, with `pipe` (radius,
+    material), a bead along its edges. Returns the pieces; they bend with the body."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not region(f.calc_center_median())], context="FACES")
+    cut(bm, planes)
+    assert bm.faces, "plate %s: its region and cuts leave nothing of the body" % name
+    for v in bm.verts:
+        v.co += outward(v.co) * (offset + (relief(v.co) if relief else 0.0))
+    pieces = [solid(mesh_object(name, bm, mat), thickness)]
+    if pipe:
+        pieces.append(piping(name + "Pipe", bm, *pipe))
+    bm.free()
+    return pieces
+
+
+def arm_cut(a, b, z, keep_up):
+    """A cut square across the arm segment from skeleton point `a` to `b`, at height `z`."""
+    a, b = Vector(POINTS[a][0]), Vector(POINTS[b][0])
+    d = (b - a).normalized()
+    return plane(a + d * ((z - a.z) / d.z), -d if keep_up else d)
+
+
+PIPE = (0.0075, ORANGE)
+
+
+def flat_sole(c):
+    """Boots sit on their soles: almost no lift on the underside of the foot."""
+    return -0.026 * max(0.0, -outward(c).z) if c.z < 0.12 else 0.0
+garments = []
+# The chest plate: over chest, shoulders and upper back, its lower edge dipping to a V at the
+# sternum, the arm holes cut clear; orange piping all round.
+garments += panel("ChestPlate", lambda c: not on_arm(c) and c.z > 1.1,
+                  [plane((0, 0, 1.19), (-0.32, 0, 1)), plane((0, 0, 1.19), (0.32, 0, 1)),
+                   plane((0.185, 0, 0), (-1, 0, 0)), plane((-0.185, 0, 0), (1, 0, 0)), plane((0, 0, 1.465), (0, 0, -1))],
+                  0.026, SHELL, 0.016, PIPE)
+# The abdomen: an off-white plate down the front with the abs showing through.
+garments += panel("Abs", lambda c: not on_arm(c) and c.y < 0 and 0.95 < c.z < 1.25,
+                  [plane((0.105, 0, 0), (-1, 0, 0)), plane((-0.105, 0, 0), (1, 0, 0)), plane((0, 0, 1.24), (0, 0, -1)),
+                   plane((0, 0, 0.995), (0, 0, 1)), plane((0, -0.02, 0), (0, -1, 0))],
+                  0.01, SHELL, 0.008,
+                  relief=lambda c: -0.006 * (math.exp(-(c.x / 0.006) ** 2)
+                                             + max(math.exp(-((c.z - z) / 0.006) ** 2) for z in (1.06, 1.12, 1.18))))
+# Trunks over the hips, cut high on the thigh.
+garments += panel("Trunks", lambda c: not on_arm(c) and 0.7 < c.z < 1.06,
+                  [plane((0, 0, 1.03), (0, 0, -1)), plane((0.1, 0, 0.84), (-0.3, 0, 0.95)), plane((-0.1, 0, 0.84), (0.3, 0, 0.95))],
+                  0.012, SHELL, 0.008)
+for x, s in SIDES:
+    # Upper arm and forearm plates, cut square across the limb.
+    garments += panel("UpperArm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
+                      [arm_cut("delt2." + s, "elbow." + s, 1.205, True), arm_cut("delt2." + s, "elbow." + s, 1.34, False)],
+                      0.013, SHELL, 0.01)
+    garments += panel("Forearm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
+                      [arm_cut("elbow." + s, "wrist." + s, 0.99, True), arm_cut("elbow." + s, "wrist." + s, 1.125, False)],
+                      0.012, SHELL, 0.01)
+    # The thigh plate, its top following the trunks' leg line, an orange stripe slanting across it.
+    garments += panel("Thigh" + s, lambda c, x=x: leg(c) and c.x * x > 0,
+                      [plane((0, 0, 0.62), (0, 0, 1)), plane((x * 0.1, 0, 0.86), (x * 0.3, 0, -0.95))],
+                      0.016, SHELL, 0.01, (0.006, UNDER))
+    garments += panel("ThighStripe" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.y < 0.03,
+                      [plane((0, 0, 0.74), (x * 0.5, 0, 1)), plane((0, 0, 0.775), (-x * 0.5, 0, -1)),
+                       plane((x * 0.06, 0, 0), (x, 0, 0))],
+                      0.0215, ORANGE, 0.006)
+    # Shin plate between knee pad and boot.
+    garments += panel("Shin" + s, lambda c, x=x: leg(c) and c.x * x > 0,
+                      [plane((0, 0, 0.38), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.014, SHELL, 0.008)
+    # Chunky grey boots, flat underneath where they meet the sole, a thick charcoal cuff closing the top, orange toe and heel caps.
+    garments += panel("Boot" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
+                      [plane((0, 0, 0.41), (0, 0, -1))], 0.03, BOOT, 0.012, relief=flat_sole)
+    garments += panel("Cuff" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
+                      [plane((0, 0, 0.37), (0, 0, 1)), plane((0, 0, 0.425), (0, 0, -1))], 0.042, UNDER, 0.045,
+                      relief=lambda c: 0.004 * math.cos((c.z - 0.3975) / 0.0275 * math.pi / 2))
+    garments += panel("Toe" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.2,
+                      [plane((0, -0.075, 0.0), (0, -1, -0.45)), plane((0, 0, 0.11), (0, 0, -1))], 0.037, ORANGE, 0.012, relief=flat_sole)
+    garments += panel("Heel" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.2,
+                      [plane((0, 0.02, 0.0), (0, 1, 0)), plane((0, 0, 0.11), (0, 0, -1))], 0.037, ORANGE, 0.012, relief=flat_sole)
 
 
 def rig_part(o, mat, bone, smooth_angle=40):
@@ -274,6 +387,25 @@ def ring(loc, rot, major, minor, mat, bone, scale=(1, 1, 1), segments=40):
     return rig_part(o, mat, bone, 60)
 
 
+def dome(loc, radii, planes, mat, bone, thickness=0.012, rot=(0, 0, 0), pipe=None):
+    """A rigid plate cut from an ellipsoid at `loc`; `planes` are in the ellipsoid's own frame (metres,
+    before `rot`). With `pipe` (radius, material), a bead round its rim. Returns the pieces."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=32, radius=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * radii[0], v.co.y * radii[1], v.co.z * radii[2]))
+    cut(bm, planes)
+    pieces = [solid(mesh_object("Dome", bm, mat), thickness)]
+    if pipe:
+        pieces.append(piping("DomePipe", bm, *pipe))
+    bm.free()
+    for o in pieces:
+        o.rotation_euler = rot
+        o.location = loc
+        rig_part(o, o.data.materials[0], bone, 60)
+    return pieces
+
+
 def shell(loc, radii, mat, bone, keep, thickness=0.01, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=1.0)
     o = bpy.context.active_object
@@ -323,28 +455,55 @@ for v in head.data.vertices:
     y -= front * 0.03 * g(0, -0.42, 0.18, 0.06)
     v.co = (x * 0.084, y * 0.1, z * 0.118)
 head.location = HEAD
+
+
+def scalp(name, planes, mat, lift, thickness):
+    """A layer grown from the head's own surface (in the head's frame), cut clean by `planes` and lifted
+    off it by `lift(co)`."""
+    bm = bmesh.new()
+    bm.from_mesh(head.data)
+    cut(bm, planes)
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * lift(v.co)
+    o = solid(mesh_object(name, bm, mat), thickness)
+    bm.free()
+    o.location = HEAD
+    return rig_part(o, mat, "Head", 35)
+
+
+HAIRLINE = plane((0, 0, 0.008), (0, 0.5, 1))
+
+
+def hair_lift(co):
+    """Cropped close at the sides, longer and tufted on top."""
+    top = max(0.0, min(1.0, (co.z - 0.02) / 0.08))
+    # Thinning to nothing at the hairline, so it doesn't end in a helmet's edge.
+    edge = max(0.0, min(1.0, (HAIRLINE[1].dot(co - HAIRLINE[0])) / 0.02))
+    return edge * (0.0035 + 0.006 * top + max(0.0, noise.noise(co * 90.0)) * 0.012 * top)
+
+
+# The hairline runs from high on the forehead down to the nape; stubble covers the jaw, chin and upper
+# lip up to the sideburns.
+parts.append(scalp("Hair", [HAIRLINE], HAIR, hair_lift, 0.006))
+parts.append(scalp("Stubble", [plane((0, 0, -0.02), (0, 0.22, -1)), plane((0, 0.03, 0), (0, -1, 0))], STUBBLE,
+                   lambda co: 0.0009, 0.0006))
 parts.append(rig_part(head, SKIN, "Head", 180))
 for x, s in SIDES:
-    e = HEAD + Vector((x * 0.031, -0.081, 0.015))
-    parts.append(ball(e, (0.0135, 0.008, 0.0095), EYE_WHITE, "Head"))
-    parts.append(ball(e + Vector((0, -0.007, 0)), (0.0068, 0.003, 0.0068), EYE, "Head"))
-    parts.append(rod(e + Vector((-x * 0.016, -0.007, 0.02)), e + Vector((x * 0.015, -0.004, 0.024)), 0.0042, HAIR, "Head", 8))
+    e = HEAD + Vector((x * 0.031, -0.077, 0.014))
+    parts.append(ball(e, (0.012, 0.008, 0.0075), EYE_WHITE, "Head"))
+    parts.append(ball(e + Vector((0, -0.0065, 0)), (0.0058, 0.003, 0.0058), EYE, "Head"))
+    parts.append(rod(e + Vector((-x * 0.017, -0.01, 0.014)), e + Vector((x * 0.017, -0.006, 0.02)), 0.0052, HAIR, "Head", 8))
     parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
-parts.append(ball(HEAD + Vector((0, -0.09, -0.05)), (0.022, 0.008, 0.0065), LIP, "Head"))
-
-# Hair: short and dark, cropped close at the sides; stubble along the jaw.
-parts.append(shell(HEAD + Vector((0, 0.006, 0.01)), (0.088, 0.104, 0.12), HAIR, "Head",
-                   lambda c: c.z > 0.1 + 0.9 * max(0.0, -c.y - 0.15) - 0.35 * max(0.0, c.y) and not (c.y < -0.5 and c.z < 0.55), 0.012))
-parts.append(shell(HEAD + Vector((0, -0.002, -0.002)), (0.0855, 0.1015, 0.1195), STUBBLE, "Head",
-                   lambda c: c.z < -0.3 and c.y < 0.2 and not (abs(c.x) < 0.3 and -0.5 < c.z < -0.3 and c.y < -0.6), 0.003))
+parts.append(ball(HEAD + Vector((0, -0.09, -0.05)), (0.023, 0.006, 0.0045), LIP, "Head"))
 
 # The helmet collar: a tall charcoal neck ring, higher at the back, an orange lip underneath.
-bpy.ops.mesh.primitive_torus_add(major_radius=0.105, minor_radius=0.032, major_segments=48, minor_segments=12)
+bpy.ops.mesh.primitive_torus_add(major_radius=0.108, minor_radius=0.026, major_segments=48, minor_segments=12)
 collar = bpy.context.active_object
 for v in collar.data.vertices:
     v.co.z += 0.03 * max(0.0, v.co.y / 0.105) + (0.012 if v.co.z > 0 else 0.0)
-collar.scale = (1.18, 1.1, 1.3)
-collar.location = (0, 0.012, 1.495)
+collar.scale = (1.18, 1.1, 1.15)
+collar.location = (0, 0.012, 1.478)
 parts.append(rig_part(collar, UNDER, "Chest", 40))
 parts.append(ring((0, 0.012, 1.46), (0, 0, 0), 0.128, 0.012, ORANGE, "Chest", (1.15, 1.08, 1.0)))
 
@@ -354,29 +513,30 @@ parts.append(plate((-0.02, -0.217, 1.335), (0.07, 0.006, 0.04), TEAL, "Chest", 0
 parts.append(rod((0.045, -0.214, 1.335), (0.045, -0.222, 1.335), 0.014, METAL, "Chest", 16))
 parts.append(ball((0.11, -0.19, 1.37), (0.009, 0.006, 0.009), TEAL, "Chest"))
 
-# Pauldrons with an orange diagonal stripe; ribbed undersuit down the flanks and at the elbows.
+# Big rounded pauldrons, an orange band across each and piping round the rim; ribbed undersuit down
+# the flanks and at the elbows.
 for x, s in SIDES:
-    parts.append(shell((0.225 * x, 0.0, 1.42), (0.09, 0.1, 0.075), SHELL, "UpperArm." + s, lambda c: c.z > -0.2,
-                       0.014, rot=(0, math.radians(-25 * x), 0)))
-    parts.append(shell((0.226 * x, 0.0, 1.421), (0.091, 0.101, 0.076), ORANGE, "UpperArm." + s,
-                       lambda c, x=x: abs(c.x * x * 0.7 + c.z * 0.7 - 0.55) < 0.12 and c.z > -0.2, 0.016, rot=(0, math.radians(-25 * x), 0)))
+    tilt = (0, math.radians(-22 * x), 0)
+    parts += dome((0.228 * x, 0.0, 1.405), (0.098, 0.108, 0.088), [plane((0, 0, -0.035), (0, 0, 1))], SHELL,
+                  "UpperArm." + s, 0.014, tilt, PIPE)
+    parts += dome((0.228 * x, 0.0, 1.405), (0.1, 0.11, 0.09),
+                  [plane((0, 0, -0.03), (0, 0, 1)), plane((x * 0.035, 0, 0), (x, 0, 0)), plane((x * 0.062, 0, 0), (-x, 0, 0))],
+                  ORANGE, "UpperArm." + s, 0.004, tilt)
     for k in range(4):
-        parts.append(plate((x * 0.15, -0.01, 1.08 + k * 0.05), (0.02, 0.17, 0.016), UNDER, "Spine", 0.006))
+        garments += panel("Rib%s%d" % (s, k), lambda c, x=x: not on_arm(c) and c.x * x > 0,
+                          [plane((x * 0.125, 0, 0), (x, 0, 0)), plane((0, 0, 1.065 + k * 0.05), (0, 0, 1)),
+                           plane((0, 0, 1.09 + k * 0.05), (0, 0, -1))], 0.012, UNDER, 0.012)
     el = Vector(POINTS["elbow." + s][0])
-    for k in (-1, 0, 1):
-        parts.append(ring(el + Vector((0, 0, k * 0.024)), (0, math.radians(-15 * x), 0), 0.05, 0.01, UNDER, "UpperArm." + s))
-    # Knee pads with orange bands above and below; an orange stripe across the thigh.
+    for k in range(-2, 3):
+        parts.append(ring(el + Vector((x * k * -0.004, 0, k * 0.017)), (0, math.radians(-15 * x), 0), 0.05, 0.0075, UNDER, "UpperArm." + s))
+    # Knee pads: charcoal domes outlined in orange.
     kn = Vector(POINTS["knee." + s][0])
-    parts.append(shell(kn + Vector((0, -0.04, 0.0)), (0.075, 0.06, 0.08), UNDER, "LowerLeg." + s, lambda c: c.y < 0.35, 0.02))
-    parts.append(ring(kn + Vector((0, 0.0, 0.09)), (0, 0, 0), 0.078, 0.012, ORANGE, "UpperLeg." + s, (1.0, 1.05, 1.0)))
-    parts.append(ring(kn + Vector((0, 0.01, -0.075)), (0, 0, 0), 0.07, 0.011, ORANGE, "LowerLeg." + s, (1.0, 1.05, 1.0)))
-    parts.append(plate((x * 0.145, -0.07, 0.8), (0.07, 0.012, 0.022), ORANGE, "UpperLeg." + s, 0.005,
-                       rot=(0, math.radians(30 * x), math.radians(-25 * x))))
-    # Boots: orange toe and heel caps, a dark sole, straps with buckles.
-    parts.append(plate((x * 0.115, -0.03, 0.014), (0.11, 0.26, 0.028), DARK, "Foot." + s, 0.008))
-    parts.append(shell((x * 0.115, -0.11, 0.05), (0.06, 0.06, 0.045), ORANGE, "Foot." + s, lambda c: c.y < 0.1 and c.z > -0.3, 0.012))
-    parts.append(shell((x * 0.115, 0.04, 0.06), (0.055, 0.04, 0.05), ORANGE, "Foot." + s, lambda c: c.y > 0.2 and c.z > -0.3, 0.01))
-    parts.append(ring((x * 0.113, 0.012, 0.405), (0, 0, 0), 0.066, 0.012, DARK, "LowerLeg." + s, (1.0, 1.08, 1.0)))
+    parts += dome(kn + Vector((0, -0.035, 0.0)), (0.078, 0.062, 0.088), [plane((0, 0.012, 0), (0, -1, 0))], UNDER,
+                  "LowerLeg." + s, 0.02, pipe=PIPE)
+    # Thick dark soles, wider than the boot; they bend with the boot like the plates do.
+    sole = plate((x * 0.115, -0.04, 0.014), (0.115, 0.28, 0.03), DARK, "Foot." + s, 0.012)
+    sole.vertex_groups.clear()
+    garments.append(sole)
 
 # Left forearm gauntlet: a chunky teal display wrapped round the forearm.
 fl = Vector(POINTS["fore.L"][0]).lerp(Vector(POINTS["wrist.L"][0]), 0.45)
@@ -459,8 +619,23 @@ bpy.ops.armature.select_all(action="SELECT")
 bpy.ops.armature.calculate_roll(type="GLOBAL_POS_Y")
 bpy.ops.object.mode_set(mode="OBJECT")
 
-# Everything that bends — body and clothes — gets weights from the bones' heat, as one mesh so the
-# clothes bend exactly with the skin under them.
+# The body gets weights from the bones' heat; every plate copies the weights of the skin under it, so
+# it bends exactly with it (heat weighting on the plates themselves fails on their thin shells).
+select_only(body)
+rig.select_set(True)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+for g in garments:
+    select_only(g)
+    tr = g.modifiers.new("Weights", "DATA_TRANSFER")
+    tr.object = body
+    tr.use_vert_data = True
+    tr.data_types_verts = {"VGROUP_WEIGHTS"}
+    tr.vert_mapping = "POLYINTERP_NEAREST"
+    tr.layers_vgroup_select_src = "ALL"
+    tr.layers_vgroup_select_dst = "NAME"
+    bpy.ops.object.datalayout_transfer(modifier=tr.name)
+    bpy.ops.object.modifier_apply(modifier=tr.name)
 for o in bpy.context.scene.objects:
     o.select_set(False)
 for g in garments:
@@ -468,10 +643,6 @@ for g in garments:
 body.select_set(True)
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
-select_only(body)
-rig.select_set(True)
-bpy.context.view_layer.objects.active = rig
-bpy.ops.object.parent_set(type="ARMATURE_AUTO")
 
 # One skinned mesh: the hard parts join the body, keeping their bone groups.
 for o in bpy.context.scene.objects:
