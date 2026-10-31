@@ -266,9 +266,6 @@ def arm_cut(a, b, z, keep_up):
 PIPE = (0.0075, ORANGE)
 
 
-def flat_sole(c):
-    """Boots sit on their soles: almost no lift on the underside of the foot."""
-    return -0.026 * max(0.0, -outward(c).z) if c.z < 0.12 else 0.0
 garments = []
 # The chest plate: over chest, shoulders and upper back, its lower edge dipping to a V at the
 # sternum, the arm holes cut clear; orange piping all round.
@@ -313,14 +310,10 @@ for x, s in SIDES:
                       [plane((0, 0, 0.38), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.02, SHELL, 0.01)
     # Chunky grey boots, flat underneath where they meet the sole, a thick charcoal cuff closing the top, orange toe and heel caps.
     garments += panel("Boot" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
-                      [plane((0, 0, 0.41), (0, 0, -1))], 0.03, BOOT, 0.012, relief=flat_sole)
+                      [plane((0, 0, 0.41), (0, 0, -1)), plane((0, 0, 0.075), (0, 0, 1))], 0.036, BOOT, 0.014)
     garments += panel("Cuff" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
-                      [plane((0, 0, 0.37), (0, 0, 1)), plane((0, 0, 0.425), (0, 0, -1))], 0.042, UNDER, 0.045,
+                      [plane((0, 0, 0.37), (0, 0, 1)), plane((0, 0, 0.425), (0, 0, -1))], 0.044, UNDER, 0.046,
                       relief=lambda c: 0.004 * math.cos((c.z - 0.3975) / 0.0275 * math.pi / 2))
-    garments += panel("Toe" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.2,
-                      [plane((0, -0.075, 0.0), (0, -1, -0.45)), plane((0, 0, 0.11), (0, 0, -1))], 0.037, ORANGE, 0.012, relief=flat_sole)
-    garments += panel("Heel" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.2,
-                      [plane((0, 0.02, 0.0), (0, 1, 0)), plane((0, 0, 0.11), (0, 0, -1))], 0.037, ORANGE, 0.012, relief=flat_sole)
 
 
 def rig_part(o, mat, bone, smooth_angle=40):
@@ -407,6 +400,21 @@ def dome(loc, radii, planes, mat, bone, thickness=0.012, rot=(0, 0, 0), pipe=Non
         o.location = loc
         rig_part(o, o.data.materials[0], bone, 60)
     return pieces
+
+
+def cap(src, planes, mat, bone, grow=1.06, thickness=0.012):
+    """A cap over part of the rigid part `src`: its surface grown by `grow` about its centre and cut by
+    `planes` (world frame), like the toe cap over a boot."""
+    bm = bmesh.new()
+    bm.from_mesh(src.data)
+    centre = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+    for v in bm.verts:
+        v.co = centre + (v.co - centre) * grow
+    cut(bm, planes)
+    assert bm.faces, "cap over %s: the cuts leave nothing" % src.name
+    o = solid(mesh_object("Cap", bm, mat), thickness)
+    bm.free()
+    return rig_part(o, mat, bone, 60)
 
 
 def shell(loc, radii, mat, bone, keep, thickness=0.01, rot=(0, 0, 0)):
@@ -544,10 +552,13 @@ for x, s in SIDES:
     kn = Vector(POINTS["knee." + s][0])
     parts += dome(kn + Vector((0, -0.035, 0.0)), (0.078, 0.062, 0.088), [plane((0, 0.012, 0), (0, -1, 0))], UNDER,
                   "LowerLeg." + s, 0.02, pipe=PIPE)
-    # Thick dark soles, wider than the boot; they bend with the boot like the plates do.
-    sole = plate((x * 0.115, -0.04, 0.014), (0.115, 0.28, 0.03), DARK, "Foot." + s, 0.012)
-    sole.vertex_groups.clear()
-    garments.append(sole)
+    # The boot's foot is rigid, like a real work boot: a rounded grey shoe the shaft sinks into, orange
+    # toe and heel caps, a thick dark sole.
+    shoe = plate((x * 0.115, -0.068, 0.068), (0.15, 0.285, 0.105), BOOT, "Foot." + s, 0.045)
+    parts.append(shoe)
+    parts.append(cap(shoe, [plane((0, -0.15, 0), (0, -1, -0.5))], ORANGE, "Foot." + s))
+    parts.append(cap(shoe, [plane((0, 0.035, 0), (0, 1, -0.3))], ORANGE, "Foot." + s))
+    parts.append(plate((x * 0.115, -0.068, 0.016), (0.162, 0.3, 0.032), DARK, "Foot." + s, 0.012))
 
 # Left forearm gauntlet: a chunky teal display wrapped round the forearm.
 fl = Vector(POINTS["fore.L"][0]).lerp(Vector(POINTS["wrist.L"][0]), 0.45)
@@ -559,8 +570,11 @@ for x, s in SIDES:
     parts.append(ring(wr + Vector((0, 0, 0.035)), (0, math.radians(-12 * x), 0), 0.046, 0.012, UNDER, "LowerArm." + s))
 
 # Belt with pouches front and back, a thigh holster on the right.
-parts.append(ring((0, 0.0, 0.975), (0, 0, 0), 0.16, 0.022, LEATHER, "Hips", (1.12, 0.9, 1.0)))
-parts.append(plate((0, -0.162, 0.975), (0.05, 0.012, 0.04), METAL, "Hips", 0.006))
+garments += panel("Belt", lambda c: not on_arm(c) and 0.9 < c.z < 1.06,
+                  [plane((0, 0, 0.952), (0, 0, 1)), plane((0, 0, 0.998), (0, 0, -1))], 0.026, LEATHER, 0.018,
+                  relief=lambda c: 0.003 * math.cos((c.z - 0.975) / 0.023 * math.pi / 2))
+parts.append(plate((0, -0.168, 0.975), (0.06, 0.014, 0.05), METAL, "Hips", 0.006))
+parts.append(plate((0, -0.176, 0.975), (0.036, 0.006, 0.026), DARK, "Hips", 0.004))
 for x, s in SIDES:
     for k, (dx, dy) in enumerate(((0.09, -0.15), (0.16, -0.06), (0.12, 0.12))):
         parts.append(plate((x * dx, dy, 0.955), (0.055, 0.035, 0.065), LEATHER, "Hips", 0.012, rot=(0, 0, math.atan2(dy, x * dx) + math.pi / 2)))
@@ -581,21 +595,25 @@ for x, s in SIDES:
     loop.location = (x * 0.065, 0.2, 1.52)
     parts.append(rig_part(loop, DARK, "Chest", 60))
 
-# Gloves: fingerless charcoal gloves, bare fingertips.
+# Gloves: big fingerless charcoal gloves with a padded back, bare fingertips; a little oversized, like
+# the sheet's.
+H = 1.18
 for x, s in SIDES:
     wr = Vector(POINTS["wrist." + s][0])
-    parts.append(rod(wr + Vector((0, 0, 0.025)), wr + Vector((0.005 * x, -0.002, -0.025)), 0.038, UNDER, "Hand." + s, 20, top=0.033))
-    palm = wr + Vector((0.012 * x, -0.004, -0.06))
-    parts.append(plate(palm, (0.032, 0.078, 0.078), UNDER, "Hand." + s, 0.014, rot=(0, math.radians(-10 * x), 0)))
+    parts.append(rod(wr + Vector((0, 0, 0.025)), wr + Vector((0.005 * x, -0.002, -0.025)), 0.04, UNDER, "Hand." + s, 20, top=0.036))
+    palm = wr + Vector((0.012 * x, -0.004, -0.06)) + Vector((0, 0, -0.01))
+    parts.append(plate(palm, (0.034 * H, 0.078 * H, 0.078 * H), UNDER, "Hand." + s, 0.016, rot=(0, math.radians(-10 * x), 0)))
+    parts.append(plate(palm + Vector((x * 0.022, 0, 0.004)), (0.014, 0.07 * H, 0.06 * H), DARK, "Hand." + s, 0.006,
+                       rot=(0, math.radians(-10 * x), 0)))
     for f in range(4):
-        base = palm + Vector((0.002 * x, -0.028 + f * 0.018, -0.036))
-        mid = base + Vector((-0.002 * x, -0.006, -0.03 + abs(f - 1.5) * 0.004))
-        tip = mid + Vector((-0.003 * x, -0.013, -0.022))
-        parts.append(rod(base, mid, 0.0098, UNDER, "Hand." + s, 10))
-        parts.append(rod(mid, tip, 0.0085, SKIN, "Hand." + s, 10, top=0.0075))
-    th = palm + Vector((-0.014 * x, -0.032, 0.006))
-    parts.append(rod(th, th + Vector((-0.012 * x, -0.02, -0.022)), 0.011, UNDER, "Hand." + s, 10))
-    parts.append(rod(th + Vector((-0.012 * x, -0.02, -0.022)), th + Vector((-0.016 * x, -0.03, -0.035)), 0.0095, SKIN, "Hand." + s, 10))
+        base = palm + Vector((0.002 * x, (-0.028 + f * 0.018) * H, -0.036 * H))
+        mid = base + Vector((-0.002 * x, -0.006, -0.03 + abs(f - 1.5) * 0.004)) * H
+        tip = mid + Vector((-0.003 * x, -0.013, -0.022)) * H
+        parts.append(rod(base, mid, 0.0098 * H, UNDER, "Hand." + s, 10))
+        parts.append(rod(mid, tip, 0.0085 * H, SKIN, "Hand." + s, 10, top=0.0075 * H))
+    th = palm + Vector((-0.014 * x, -0.032, 0.006)) * H
+    parts.append(rod(th, th + Vector((-0.012 * x, -0.02, -0.022)) * H, 0.011 * H, UNDER, "Hand." + s, 10))
+    parts.append(rod(th + Vector((-0.012 * x, -0.02, -0.022)) * H, th + Vector((-0.016 * x, -0.03, -0.035)) * H, 0.0095 * H, SKIN, "Hand." + s, 10))
 
 # The rig: bones from joint to joint, named as the game's animations expect.
 J = {"hips": (0, 0, 0.97), "spine": (0, 0, 1.14), "chest": (0, 0, 1.31), "neck": (0, 0.008, 1.49), "head": (0, 0.0, 1.6),
@@ -647,6 +665,16 @@ for g in garments:
     tr.layers_vgroup_select_dst = "NAME"
     bpy.ops.object.datalayout_transfer(modifier=tr.name)
     bpy.ops.object.modifier_apply(modifier=tr.name)
+    # A plate on one leg or arm can sit nearer the other limb's skin (inside the thighs): it must not
+    # follow that limb's bones.
+    mean_x = sum(v.co.x for v in g.data.vertices) / len(g.data.vertices)
+    if abs(mean_x) > 0.04:
+        other = ".R" if mean_x > 0 else ".L"
+        for vg in [vg for vg in g.vertex_groups if vg.name.endswith(other)]:
+            g.vertex_groups.remove(vg)
+        bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+    unweighted = sum(1 for v in g.data.vertices if not any(e.weight > 0 for e in v.groups))
+    assert not unweighted, "plate %s: %d vertices got no bone weights (it reaches across to another limb)" % (g.name, unweighted)
 for o in bpy.context.scene.objects:
     o.select_set(False)
 for g in garments:
