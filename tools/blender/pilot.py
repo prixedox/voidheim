@@ -5,12 +5,16 @@
 # rigid weights for hard parts), animates it, and exports godot/art/pilot.glb.
 # Run: blender -b -P tools/blender/pilot.py -- [--preview out_dir] [--pose Action:frame]
 import math
+import os
 import random
 import sys
 
 import bmesh
 import bpy
 from mathutils import Vector, noise
+
+sys.path.insert(0, os.path.dirname(__file__))
+from pilot_anim import SIDES, add_actions, export, make_rig, preview, show_action  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 OUT = ROOT + "/godot/art/pilot.glb"
@@ -68,7 +72,6 @@ def apply_modifiers(o):
         bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-SIDES = ((1, "L"), (-1, "R"))
 
 # The skeleton the body grows from: name -> (position, girth across, girth front to back). Facing -y,
 # z up, metres; a broad-shouldered, muscular build about 1.8 m tall.
@@ -649,31 +652,7 @@ for x, s in SIDES:
     J.update({"shoulder." + s: (0.19 * x, 0.0, 1.42), "elbow." + s: (0.298 * x, 0.02, 1.16), "wrist." + s: (0.355 * x, 0.0, 0.96),
               "hand." + s: (0.375 * x, -0.005, 0.86), "thigh." + s: (0.1 * x, 0.0, 0.9), "knee." + s: (0.108 * x, -0.01, 0.53),
               "ankle." + s: (0.115 * x, 0.015, 0.09), "toe." + s: (0.115 * x, -0.12, 0.03)})
-arm_data = bpy.data.armatures.new("Rig")
-rig = link(bpy.data.objects.new("Rig", arm_data))
-select_only(rig)
-bpy.ops.object.mode_set(mode="EDIT")
-BONES = {"Hips": ("hips", "spine", None), "Spine": ("spine", "chest", "Hips"), "Chest": ("chest", "neck", "Spine"),
-         "Neck": ("neck", "head", "Chest"), "Head": ("head", "head_top", "Neck")}
-for _x, s in SIDES:
-    BONES.update({
-        "UpperArm." + s: ("shoulder." + s, "elbow." + s, "Chest"),
-        "LowerArm." + s: ("elbow." + s, "wrist." + s, "UpperArm." + s),
-        "Hand." + s: ("wrist." + s, "hand." + s, "LowerArm." + s),
-        "UpperLeg." + s: ("thigh." + s, "knee." + s, "Hips"),
-        "LowerLeg." + s: ("knee." + s, "ankle." + s, "UpperLeg." + s),
-        "Foot." + s: ("ankle." + s, "toe." + s, "LowerLeg." + s),
-    })
-for name, (a, b, parent) in BONES.items():
-    e = arm_data.edit_bones.new(name)
-    e.head = J[a]
-    e.tail = J[b]
-    if parent:
-        e.parent = arm_data.edit_bones[parent]
-        e.use_connect = name.startswith(("Lower", "Hand", "Foot", "Spine", "Chest", "Neck", "Head"))
-bpy.ops.armature.select_all(action="SELECT")
-bpy.ops.armature.calculate_roll(type="GLOBAL_POS_Y")
-bpy.ops.object.mode_set(mode="OBJECT")
+rig = make_rig(J)
 
 # The body gets weights from the bones' heat; every plate copies the weights of the skin under it, so
 # it bends exactly with it (heat weighting on the plates themselves fails on their thin shells).
@@ -719,105 +698,10 @@ body.select_set(True)
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
 
-# Animations, keyed on the bones at 30 fps. Bone X turns a limb: negative swings it forward (legs, arms,
-# a leaning spine), positive folds a knee back; Y twists along the bone. Degrees; "Hips.z" bobs the body.
-FPS = 30
-bpy.context.scene.render.fps = FPS
-for pb in rig.pose.bones:
-    pb.rotation_mode = "XYZ"
-
-
-def mirror(pose):
-    out = {}
-    for k, v in pose.items():
-        if k.endswith(".L"):
-            out[k[:-2] + ".R"] = v
-        elif k.endswith(".R"):
-            out[k[:-2] + ".L"] = v
-        else:
-            out[k] = v
-    return out
-
-
-def action(name, keys):
-    """keys: [(frame, {bone: (x, y, z) degrees | "Hips.z": metres})]; the last frame closes a loop."""
-    rig.animation_data_create()
-    act = bpy.data.actions.new(name)
-    act.use_fake_user = True
-    rig.animation_data.action = act
-    bones = set()
-    for _f, pose in keys:
-        bones |= set(pose)
-    for frame, pose in keys:
-        for b in bones:
-            if b == "Hips.z":
-                pb = rig.pose.bones["Hips"]
-                pb.location = (0, 0, 0)
-                # The hips bone points up its own Y: a bob is along Y.
-                pb.location.y = pose.get(b, 0.0)
-                pb.keyframe_insert("location", frame=frame)
-                continue
-            pb = rig.pose.bones[b]
-            x, y, z = pose.get(b, (0, 0, 0))
-            pb.rotation_euler = (math.radians(x), math.radians(y), math.radians(z))
-            pb.keyframe_insert("rotation_euler", frame=frame)
-    for fc in act.fcurves:
-        for kp in fc.keyframe_points:
-            kp.interpolation = "BEZIER"
-    rig.animation_data.action = None
-
-
 # The arms are modelled held out from the body: every pose brings them in to hang at the sides (the
 # clips' upper-arm angles are on top of this) and bends the elbows a little.
-REST = {"UpperArm.L": (0, 0, 14), "UpperArm.R": (0, 0, -14), "LowerArm.L": (-12, 0, 0), "LowerArm.R": (-12, 0, 0)}
+add_actions(rig, {"UpperArm.L": (0, 0, 14), "UpperArm.R": (0, 0, -14), "LowerArm.L": (-12, 0, 0), "LowerArm.R": (-12, 0, 0)})
 
-
-def pose(**kw):
-    p = dict(REST)
-    for k, v in kw.items():
-        bone = k.replace("_L", ".L").replace("_R", ".R")
-        p[bone] = tuple(a + b for a, b in zip(REST[bone], v)) if bone.startswith("UpperArm") else v
-    return p
-
-
-action("Idle", [
-    (1, pose()),
-    (30, pose(Chest=(-3, 0, 0), Neck=(2, 6, 0), UpperArm_L=(2, 0, -10), UpperArm_R=(2, 0, 10))),
-    (61, pose()),
-])
-contact = pose(UpperLeg_L=(-28, 0, 0), LowerLeg_L=(6, 0, 0), Foot_L=(18, 0, 0), UpperLeg_R=(22, 0, 0),
-               LowerLeg_R=(14, 0, 0), Foot_R=(-10, 0, 0), UpperArm_L=(20, 0, -8), UpperArm_R=(-22, 0, 8),
-               Spine=(0, 6, 0), **{"Hips.z": -0.025})
-passing = pose(UpperLeg_L=(-4, 0, 0), LowerLeg_L=(8, 0, 0), UpperLeg_R=(-6, 0, 0), LowerLeg_R=(48, 0, 0),
-               Foot_R=(-15, 0, 0), **{"Hips.z": 0.012})
-action("Walk", [(1, contact), (9, passing), (17, mirror(contact)), (25, mirror(passing)), (33, contact)])
-stride = pose(UpperLeg_L=(-48, 0, 0), LowerLeg_L=(18, 0, 0), Foot_L=(20, 0, 0), UpperLeg_R=(32, 0, 0),
-              LowerLeg_R=(70, 0, 0), UpperArm_L=(38, 0, -10), UpperArm_R=(-42, 0, 10), LowerArm_L=(-75, 0, 0),
-              LowerArm_R=(-80, 0, 0), Spine=(-12, 10, 0), **{"Hips.z": -0.04})
-float_ = pose(UpperLeg_L=(-10, 0, 0), LowerLeg_L=(30, 0, 0), UpperLeg_R=(-14, 0, 0), LowerLeg_R=(95, 0, 0),
-              LowerArm_L=(-75, 0, 0), LowerArm_R=(-80, 0, 0), Spine=(-12, 0, 0), **{"Hips.z": 0.03})
-action("Run", [(1, stride), (6, float_), (11, mirror(stride)), (16, mirror(float_)), (21, stride)])
-action("Swing", [
-    (1, pose()),
-    (6, pose(UpperArm_R=(-155, 0, -12), LowerArm_R=(-70, 0, 0), Chest=(0, 16, 0), Spine=(5, 6, 0),
-             UpperLeg_L=(-12, 0, 0), UpperArm_L=(-30, 0, -34))),
-    (10, pose(UpperArm_R=(-35, 0, 4), LowerArm_R=(-8, 0, 0), Chest=(-8, -12, 0), Spine=(-14, -5, 0),
-              UpperLeg_L=(-30, 0, 0), LowerLeg_L=(20, 0, 0), LowerLeg_R=(25, 0, 0), UpperArm_L=(20, 0, -29),
-              **{"Hips.z": -0.04})),
-    (17, pose()),
-])
-action("Jump", [
-    (1, pose(UpperLeg_L=(-50, 0, 0), LowerLeg_L=(70, 0, 0), UpperLeg_R=(-20, 0, 0), LowerLeg_R=(45, 0, 0),
-             UpperArm_L=(-40, 0, -49), UpperArm_R=(-40, 0, 49))),
-    (11, pose(UpperLeg_L=(-45, 0, 0), LowerLeg_L=(65, 0, 0), UpperLeg_R=(-25, 0, 0), LowerLeg_R=(50, 0, 0),
-              UpperArm_L=(-50, 0, -54), UpperArm_R=(-50, 0, 54))),
-])
-action("Block", [
-    (1, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
-             Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
-    (11, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
-              Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
-])
 # Wear: one texture over the whole pilot, baked in the rest pose — grime in the seams and crevices,
 # dirty blotches, dust thickening toward the boots. It multiplies each material's own colour, so the
 # game can still recolour the suit.
@@ -970,48 +854,7 @@ for m in baked:
     nt.links.new(bsdf.outputs["BSDF"], nt.nodes["Material Output"].inputs["Surface"])
 
 # Previews show a named action at a frame: --pose Walk:1
-POSE = args[args.index("--pose") + 1] if "--pose" in args else "Idle:1"
-rig.animation_data.action = bpy.data.actions[POSE.split(":")[0]]
-bpy.context.scene.frame_set(int(POSE.split(":")[1]))
-
+show_action(rig, args[args.index("--pose") + 1] if "--pose" in args else "Idle:1")
 if PREVIEW:
-    # A turntable sheet: front, three-quarter, side and back views on a grey floor, key and rim lit.
-    scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 40
-    scene.render.resolution_x = 540
-    scene.render.resolution_y = 760
-    scene.view_settings.view_transform = "AgX"
-    world = bpy.data.worlds.new("Sky")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.42, 0.36, 0.32, 1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.5
-    scene.world = world
-    bpy.ops.mesh.primitive_plane_add(size=8)
-    floor = bpy.context.active_object
-    floor.data.materials.append(material("Floor", (0.35, 0.33, 0.32), 0.9))
-    sun = link(bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN")))
-    sun.data.energy = 3.5
-    sun.data.angle = math.radians(8)
-    sun.rotation_euler = (math.radians(45), 0, math.radians(-35))
-    rim = link(bpy.data.objects.new("Rim", bpy.data.lights.new("Rim", "AREA")))
-    rim.data.energy = 120
-    rim.data.size = 2.0
-    rim.location = (-1.5, 2.5, 2.4)
-    rim.rotation_euler = (Vector((0, 0, 1.0)) - rim.location).to_track_quat("-Z", "Y").to_euler()
-    cam = link(bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")))
-    cam.data.lens = 60
-    scene.camera = cam
-    for view, at in (("front", (0.0, -3.6, 1.15)), ("three_quarter", (2.4, -2.7, 1.25)), ("side", (3.6, 0.0, 1.15)),
-                     ("back", (-0.6, 3.6, 1.2)), ("closeup", (0.7, -1.35, 1.6)), ("face", (0.22, -0.62, 1.69))):
-        cam.location = at
-        target = Vector((0, 0, {"closeup": 1.55, "face": 1.66}.get(view, 0.92)))
-        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = "%s/%s.png" % (PREVIEW, view)
-        bpy.ops.render.render(write_still=True)
-
-select_only(rig)
-body.select_set(True)
-bpy.ops.export_scene.gltf(filepath=OUT, use_selection=True, export_apply=True, export_animations=True,
-                          export_animation_mode="ACTIONS", export_image_format="JPEG")
-print("wrote", OUT)
+    preview(PREVIEW, material("Floor", (0.35, 0.33, 0.32), 0.9))
+export(rig, body, OUT)

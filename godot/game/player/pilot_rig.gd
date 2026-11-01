@@ -1,5 +1,5 @@
-## The pilot: the pioneer engineer modelled, rigged and animated in Blender (tools/blender/pilot.py, exported
-## to art/pilot.glb), played from its clips — idle, walk, run, jump, block and a one-shot swing — blended
+## The pilot: the pioneer engineer, a generated textured model rigged and animated in Blender
+## (tools/blender/pilot_scan.py, exported to art/pilot.glb), played from its clips — idle, walk, run, jump, block and a one-shot swing — blended
 ## as the player moves. The model faces +z; the player turns the rig's root to face where it goes.
 class_name PilotRig
 extends Node3D
@@ -18,8 +18,8 @@ var blocking := false
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
 
-## The suit's off-white panels (the "Shell" material) take the colour of the suit worn.
-const SUIT_COLORS := {"": Color(0.82, 0.8, 0.74), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
+## The suit's light panels (the "Shell" material) are tinted by the suit worn; no suit leaves the texture as painted.
+const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
 ## The swing clip's length; while it plays the locomotion waits.
 const SWING_SECONDS := 0.55
 ## Crossfade between clips (seconds).
