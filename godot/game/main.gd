@@ -2370,6 +2370,10 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_pitch = -0.05
 			player.set("_facing", player.view_yaw)
 			(player.get("_arm") as SpringArm3D).spring_length = 2.4
+		"hand_drill", "plasma_drill", "cobalt_drill":
+			# The pilot shot with that drill in hand (the best one carried is the one held).
+			_pose_for_shot("pilot")
+			player.inventory = {shot: 1}
 		"crawler":
 			# A crawler close up and three-quarters on, as on its concept render (art_refs/concepts/crawler.jpeg),
 			# with the pilot out of the way.

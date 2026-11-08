@@ -20,6 +20,10 @@ func _ready() -> void:
 	_mats.panel = Hull.material(Color(0.78, 0.79, 0.8), 1.0, 0.15, 0.55)
 	_mats.trim = _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
 	_mats.dark = Hull.material(Color(0.22, 0.23, 0.26), 0.5, 0.5, 0.5, 0.2)
+	# The modelled walls carry their own plates and seams, so they take the panel and frame colours plain:
+	# the hull's painted seams would run across the modelled ones.
+	_mats.plain_panel = _mat(Color(0.78, 0.79, 0.8), 0.55, 0.15)
+	_mats.plain_dark = _mat(Color(0.22, 0.23, 0.26), 0.5, 0.5)
 	var glass := _mat(Color(0.6, 0.85, 1.0, 0.3), 0.05, 0.0)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats.glass = glass
@@ -179,12 +183,13 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			var h := Build.WALL_HEIGHT
 			match kind:
 				"wall":
-					_box(body, Vector3(c, h, 0.2), Vector3(0, h / 2, 0), _mats.panel, ghost, true)
-					_box(body, Vector3(c, 0.08, 0.22), Vector3(0, 0.9, 0), _mats.trim, ghost, false)
+					body.add_child(_wall_part("wall", ghost))
+					_shape(body, Vector3(c, h, 0.2), Vector3(0, h / 2, 0), ghost)
 				"window":
-					_box(body, Vector3(c, 0.9, 0.2), Vector3(0, 0.45, 0), _mats.panel, ghost, true)
-					_box(body, Vector3(c, 0.4, 0.2), Vector3(0, h - 0.2, 0), _mats.panel, ghost, true)
-					_box(body, Vector3(c - 0.1, h - 1.3, 0.06), Vector3(0, 0.9 + (h - 1.3) / 2, 0), _mats.glass, ghost, true)
+					body.add_child(_wall_part("window", ghost))
+					_shape(body, Vector3(c, 0.9, 0.2), Vector3(0, 0.45, 0), ghost)
+					_shape(body, Vector3(c, 0.4, 0.2), Vector3(0, h - 0.2, 0), ghost)
+					_shape(body, Vector3(c - 0.1, h - 1.3, 0.06), Vector3(0, 0.9 + (h - 1.3) / 2, 0), ghost)
 				"airlock":
 					for s: float in [-1.0, 1.0]:
 						_box(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), _mats.dark, ghost, true)
@@ -380,6 +385,29 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					spin.name = "Spin"
 					spin.position = Vector3(0, 1.95, 0)
 					body.add_child(spin)
+
+
+## The modelled walls from art/base_pieces.glb (tools/blender/base_pieces.py), by piece kind, loaded once.
+static var _wall_meshes := {}
+
+
+## An instance of wall piece `mesh_name` ("wall" or "window"), painted by material slot, or all ghost.
+func _wall_part(mesh_name: String, ghost: bool) -> MeshInstance3D:
+	if _wall_meshes.is_empty():
+		var scene := (preload("res://art/base_pieces.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_wall_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_wall_meshes.has(mesh_name), "base_pieces.glb has no %s (has %s)" % [mesh_name, _wall_meshes.keys()])
+	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Glass": _mats.glass}
+	var m := MeshInstance3D.new()
+	m.mesh = _wall_meshes[mesh_name]
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, mesh_name])
+		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return m
 
 
 ## Paint for the power pieces' material slots.

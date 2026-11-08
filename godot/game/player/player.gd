@@ -36,6 +36,9 @@ var inventory := {}
 var breathable := false
 ## Seconds until the tool can swing again.
 var _swing_cooldown := 0.0
+## The drill in hand (the best one carried, or "") and its model.
+var _drill := ""
+var _drill_model: MeshInstance3D = null
 
 ## A swing lands on something: the world decides what (set by Main).
 signal swung(from: Vector3, direction: Vector3)
@@ -76,7 +79,6 @@ func _ready() -> void:
 	col.position.y = 0.9
 	add_child(col)
 	add_child(rig)
-	rig.tool_socket.add_child(_hand_drill())
 	# The view rig follows the body without inheriting its turns.
 	_yaw_pivot.top_level = true
 	add_child(_yaw_pivot)
@@ -163,6 +165,7 @@ func _physics_process(delta: float) -> void:
 	rig.speed = Vector2(velocity.x, velocity.z).length() / (SPRINT_SPEED if sprinting else WALK_SPEED)
 	rig.airborne = not is_on_floor()
 	rig.wear(Gear.best(inventory, "suit"))
+	_hold(Gear.best(inventory, "drill"))
 	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
@@ -219,33 +222,30 @@ func _try_swing() -> void:
 	swung.emit(camera.global_position, -camera.global_basis.z)
 
 
-## The hand drill: a stubby grip, a body and a bit, pointing ahead from the hand.
-func _hand_drill() -> Node3D:
-	var drill := Node3D.new()
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.2, 0.2, 0.23)
-	dark.metallic = 0.6
-	dark.roughness = 0.4
-	var orange := StandardMaterial3D.new()
-	orange.albedo_color = Color(0.95, 0.55, 0.15)
-	var body := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.1, 0.12, 0.3)
-	body.mesh = box
-	body.material_override = orange
-	body.position = Vector3(0, 0.02, 0.12)
-	drill.add_child(body)
-	var bit := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.04
-	cone.height = 0.22
-	bit.mesh = cone
-	bit.material_override = dark
-	bit.rotation.x = PI / 2
-	bit.position = Vector3(0, 0.02, 0.38)
-	drill.add_child(bit)
-	return drill
+## The drills modelled in Blender (tools/blender/drills.py, art/drills.glb) by item id, loaded once.
+static var _drill_meshes := {}
+
+
+## Show drill `id` in hand (none for ""), swapping models only when it changes. Each drill is modelled as
+## the hand holds it: its grip at the origin, its bit along +z and its top +y.
+func _hold(id: String) -> void:
+	if id == _drill:
+		return
+	_drill = id
+	if _drill_model != null:
+		_drill_model.queue_free()
+		_drill_model = null
+	if id == "":
+		return
+	if _drill_meshes.is_empty():
+		var scene := (preload("res://art/drills.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_drill_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_drill_meshes.has(id), "drills.glb has no %s (has %s)" % [id, _drill_meshes.keys()])
+	_drill_model = MeshInstance3D.new()
+	_drill_model.mesh = _drill_meshes[id]
+	rig.tool_socket.add_child(_drill_model)
 
 
 ## In the cockpit: keys ask the ship for thrust along its axes; you ride along, out of sight.

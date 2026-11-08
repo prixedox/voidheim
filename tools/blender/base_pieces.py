@@ -1,0 +1,338 @@
+# Builds the base's wall pieces after their concept renders into godot/art/base_pieces.glb: "wall"
+# (art_refs/concepts/wall_panel.jpeg) and "window" (wall_window.jpeg).
+# A wall is a prefab panel in a thick charcoal frame with chamfered corners, bolted all round, and a bar
+# across it low down: above the bar, off-white plates divided by seams (status lights on some, a big inset
+# plate in the middle) under an orange band, two tabs hanging from the top rail; below it, plates round a
+# keypad with a lit screen and a light strip. A window wall has the same frame and keypad, and a thick
+# framed window of nine panes where the plates and the band were. Both faces are the same, the plates sit
+# back in the frame with the light core showing at the ends between the two frames, and clamps stand off
+# each end.
+# A piece stands as base.gd places it on the edge between two 2 m cells: 2 m wide along x (centred), 2.6 m
+# tall from its foot at y = 0 and 0.2 m through along z (only bolts, clamps and the keypad stand out of
+# that). The game keeps its own collision boxes and paints it by material slot: "Panel", "Dark", "Trim"
+# (the orange band), "Glow" (lights) and "Glass".
+# Run: blender -b -P tools/blender/base_pieces.py -- [--preview out_dir]
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode = True
+from kit import box, export, g, join, link, material  # noqa: E402
+
+ROOT = __file__.rsplit("/tools/", 1)[0]
+OUT = ROOT + "/godot/art/base_pieces.glb"
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+PANEL = material("Panel", (0.58, 0.6, 0.62), 0.55, 0.15)
+DARK = material("Dark", (0.04, 0.045, 0.055), 0.5, 0.5)
+TRIM = material("Trim", (0.89, 0.27, 0.02), 0.5)
+GLOW = material("Glow", (0.07, 0.95, 0.6), 0.3, emit=(0.07, 0.95, 0.6))
+GLASS = material("Glass", (0.32, 0.69, 1.0), 0.05)
+# See-through in the previews too (the game paints its own glass).
+GLASS.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.3
+GLASS.surface_render_method = "BLENDED"
+
+W, H = 1.0, 2.6  # half the width, and the height
+FRAME = 0.14  # the frame's width round the edge
+BAR = (0.665, 0.765)  # the bar across, low down
+CORE = 0.062  # the light core's half depth: it shows at the ends between the frames
+BACK = 0.05  # the dark backing the plates stand on, which shows in their seams
+FACE = 0.078  # how far out the plates' faces stand
+RIM = 0.1  # how far out the frame stands: the piece's half depth
+
+
+def to_object(bm, mat):
+    mesh = bpy.data.meshes.new("Part")
+    bm.to_mesh(mesh)
+    bm.free()
+    o = link(bpy.data.objects.new("Part", mesh))
+    o.data.materials.append(mat)
+    return o
+
+
+def at(axis, p, q, s):
+    """A game point from outline coordinates (p, q) and `s` along `axis`: (x, y) on z, (z, y) on x."""
+    return (p, q, s) if axis == "z" else (s, q, p)
+
+
+def slab(outline, axis, a, b, mat, chamfer=0.006, holes=(), segments=1):
+    """A plate: `outline` [(p, q)] pushed along the game's `axis` from `a` to `b` (its face, its edges
+    bevelled `chamfer` in `segments`; nothing is left at `a`, which sits on something). `holes` are outlines
+    of as many points cut through it."""
+    bm = bmesh.new()
+    loops = [outline] + list(holes)
+    backs = [[bm.verts.new(g(*at(axis, p, q, a))) for p, q in loop] for loop in loops]
+    fronts = [[bm.verts.new(g(*at(axis, p, q, b))) for p, q in loop] for loop in loops]
+    for k, (back, front) in enumerate(zip(backs, fronts)):
+        n = len(back)
+        for i in range(n):
+            quad = (back[i], back[(i + 1) % n], front[(i + 1) % n], front[i])
+            bm.faces.new(quad if k == 0 else quad[::-1])
+    if holes:
+        # The face round each hole: quads between the outline and the hole (as many points each).
+        outer, inner = fronts
+        n = len(outer)
+        front = [bm.faces.new((outer[i], outer[(i + 1) % n], inner[(i + 1) % n], inner[i])) for i in range(n)]
+    else:
+        front = [bm.faces.new(fronts[0])]
+    bm.normal_update()
+    # Face the plate out along its axis toward b.
+    toward = Vector(g(*at(axis, 0, 0, b - a))).normalized()
+    if front[0].normal.dot(toward) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    if chamfer:
+        # The face's own rim: edges with the face on one side only.
+        faced = set(front)
+        edges = [e for e in bm.edges if sum(f in faced for f in e.link_faces) == 1]
+        bmesh.ops.bevel(bm, geom=edges, offset=chamfer, segments=segments, affect="EDGES", profile=0.5, clamp_overlap=True)
+    return to_object(bm, mat)
+
+
+def chamfered_rect(x0, y0, x1, y1, c):
+    """A rectangle's outline with its corners cut off `c` (counter-clockwise)."""
+    return [(x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c), (x0 + c, y0)]
+
+
+def rect(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def hexagon(x, y, r):
+    return [(x + r * math.cos(math.tau * i / 6 + 0.3), y + r * math.sin(math.tau * i / 6 + 0.3)) for i in range(6)]
+
+
+def plates(s, cells):
+    """Off-white plates on face `s`: cells [(x0, y0, x1, y1)], each a little in from its neighbours so the
+    seams show, or outlines already in from theirs."""
+    out = []
+    for c in cells:
+        outline = rect(c[0] + 0.007, c[1] + 0.007, c[2] - 0.007, c[3] - 0.007) if len(c) == 4 and not isinstance(c[0], tuple) else c
+        out.append(slab(outline, "z", s * BACK, s * FACE, PANEL, 0.012))
+    return out
+
+
+def bolts(s, points):
+    return [slab(hexagon(x, y, 0.026), "z", s * (RIM - 0.004), s * (RIM + 0.013), DARK, 0.0) for x, y in points]
+
+
+def light(s, x, y, w, h, colours=(GLOW,), on=FACE):
+    """A status light on face `s` of something standing out to `on`: a dark plate with lamps across it."""
+    parts = [slab(rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2), "z", s * (on - 0.004), s * (on + 0.006), DARK, 0.003)]
+    lw = (w - 0.02) / len(colours) - 0.01
+    for i, m in enumerate(colours):
+        lx = x - w / 2 + 0.015 + i * (lw + 0.01)
+        parts.append(slab(rect(lx, y - h / 2 + 0.012, lx + lw, y + h / 2 - 0.012), "z", s * (on + 0.004), s * (on + 0.009), m, 0.0))
+    return parts
+
+
+def frame(s, opening=None):
+    """The charcoal frame on face `s`: the chamfered rim round the edge, the bar across, and bolts (a window's
+    `opening`, a chamfered outline, is left out of the backing)."""
+    parts = [slab(chamfered_rect(-W, 0, W, H, 0.075), "z", s * 0.04, s * RIM, DARK, 0.016,
+                  holes=[chamfered_rect(-W + FRAME, FRAME, W - FRAME, H - FRAME, 0.035)], segments=2),
+             slab(rect(-W + FRAME - 0.01, BAR[0], W - FRAME + 0.01, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=2),
+             # Dark behind the plates, so the seams between them show.
+             slab(chamfered_rect(-W + FRAME - 0.01, FRAME - 0.01, W - FRAME + 0.01, H - FRAME + 0.01, 0.01), "z", s * (BACK - 0.008),
+                  s * (BACK + 0.002), DARK, 0.0, holes=[opening] if opening else ())]
+    rail = [(x, H - FRAME / 2) for x in (-0.76, -0.3, 0.2, 0.78)] + [(x, FRAME / 2) for x in (-0.76, -0.42, 0.62, 0.8)]
+    sides = [(side * (W - FRAME / 2), y) for side in (-1, 1) for y in (0.36, 0.95, 1.5, 2.05)]
+    bar = [(x, sum(BAR) / 2) for x in (-0.76, -0.44, 0.48, 0.78)]
+    parts += bolts(s, rail + sides + bar)
+    return parts
+
+
+def lower(s):
+    """Below the bar on face `s`: plates (the outer two cut off at the bottom corner) round a keypad, a light
+    strip over it, and two dark feet."""
+    y0, y1 = FRAME + 0.005, BAR[0] - 0.005
+    x0, x1, cut = -W + FRAME + 0.005, W - FRAME - 0.005, 0.075
+    parts = plates(s, [[(x0, y0 + cut), (x0 + cut, y0), (-0.67, y0), (-0.67, y1), (x0, y1)],
+                       (-0.66, FRAME, -0.36, BAR[0]), (-0.36, FRAME, 0.54, BAR[0]),
+                       [(0.545, y0), (x1 - cut, y0), (x1, y0 + cut), (x1, y1), (0.545, y1)]])
+    # The keypad: a housing standing proud over the bottom rail, its face set with keys and a lit screen.
+    kx, ky = 0.16, 0.31
+    parts.append(slab(chamfered_rect(kx - 0.21, ky - 0.23, kx + 0.21, ky + 0.2, 0.05), "z", s * (FACE - 0.01), s * (RIM + 0.012), DARK, 0.012))
+    parts.append(slab(chamfered_rect(kx - 0.165, ky - 0.18, kx + 0.165, ky + 0.12, 0.03), "z", s * RIM, s * (RIM + 0.016), DARK, 0.006))
+    for row in range(4):
+        for col in range(3):
+            x, y = kx - 0.135 + col * 0.05, ky + 0.075 - row * 0.06
+            parts.append(slab(rect(x - 0.019, y - 0.022, x + 0.019, y + 0.022), "z", s * (RIM + 0.014), s * (RIM + 0.022), PANEL, 0.0))
+    parts.append(slab(rect(kx + 0.03, ky - 0.01, kx + 0.14, ky + 0.1), "z", s * (RIM + 0.014), s * (RIM + 0.019), GLOW, 0.003))
+    parts += light(s, kx - 0.04, BAR[0] - 0.05, 0.17, 0.05)
+    parts.append(slab(rect(kx + 0.06, BAR[0] - 0.07, kx + 0.1, BAR[0] - 0.03), "z", s * FACE, s * (FACE + 0.008), DARK, 0.003))
+    for x0, x1, y in ((-0.56, -0.41, 0.18), (0.6, 0.73, 0.2)):
+        parts.append(slab(rect(x0, y - 0.05, x1, y + 0.05), "z", s * (FACE - 0.005), s * (FACE + 0.022), DARK, 0.008))
+    return parts
+
+
+def upper(s):
+    """Above the bar on face `s`: plates in three rows of columns, the big middle one inset, status lights,
+    the orange band, and two tabs hanging from the top rail."""
+    x0, x1 = -W + FRAME, W - FRAME
+    band = (1.81, 1.885)
+    top, mid = H - FRAME, (BAR[1], band[0])
+    cols = [x0, -0.675, -0.305, 0.495, 0.79, x1]
+    parts = plates(s, [(cols[i], band[1], cols[i + 1], top) for i in range(5)])
+    split = 1.085
+    parts += plates(s, [(x0, mid[0], -0.675, mid[1]), (-0.675, split, -0.365, mid[1]), (-0.675, mid[0], -0.365, split),
+                        (-0.365, split, 0.53, mid[1]), (-0.365, mid[0], 0.53, split), (0.53, split, 0.79, mid[1]),
+                        (0.53, mid[0], 0.79, split), (0.79, mid[0], x1, mid[1])])
+    # The big middle plate's inset panel.
+    parts.append(slab(chamfered_rect(-0.31, split + 0.06, 0.475, mid[1] - 0.06, 0.03), "z", s * (FACE - 0.004), s * (FACE + 0.006), PANEL, 0.006))
+    parts.append(slab(rect(x0 - 0.01, band[0], x1 + 0.01, band[1]), "z", s * (CORE - 0.005), s * (FACE + 0.006), TRIM, 0.004))
+    parts += light(s, -0.5, 1.99, 0.19, 0.05, (GLOW, TRIM))
+    parts += light(s, 0.665, 1.965, 0.17, 0.05, (GLOW, TRIM))
+    parts += light(s, -0.51, 1.72, 0.12, 0.045)
+    parts += light(s, 0.665, 1.72, 0.12, 0.045)
+    parts += tabs(s, top)
+    return parts
+
+
+def tabs(s, top):
+    """Two notched tabs hanging from the top rail on face `s`."""
+    out = []
+    for xa, xb in ((-0.58, -0.45), (0.6, 0.72)):
+        notch = [(xa, top + 0.02), (xa, top - 0.14), (xa + 0.035, top - 0.14), (xa + 0.035, top - 0.08), (xb - 0.035, top - 0.08),
+                 (xb - 0.035, top - 0.14), (xb, top - 0.14), (xb, top + 0.02)]
+        out.append(slab(notch, "z", s * (FACE - 0.006), s * (RIM - 0.008), DARK, 0.006))
+    return out
+
+
+def clamps():
+    """Clamp handles standing off each end: three on the left, two on the right between them, so that the
+    ends of two walls in a row tuck into each other's frames."""
+    out = []
+    for side, spans in ((-1, ((2.0, 2.36), (1.08, 1.44), (0.18, 0.54))), (1, ((1.5, 1.8), (0.66, 0.96)))):
+        for y0, y1 in spans:
+            out.append(slab(chamfered_rect(-0.078, y0, 0.078, y1, 0.025), "x", side * (W - 0.01), side * (W + 0.014), DARK, 0.007))
+            # A handle: two arms out from the end and a grip between them.
+            for y in (y0 + 0.04, y1 - 0.04):
+                out.append(box((side * (W + 0.03), y, 0), (0.04, 0.04, 0.11), DARK, bevel=0.0))
+            out.append(box((side * (W + 0.061), (y0 + y1) / 2, 0), (0.024, y1 - y0 - 0.04, 0.11), DARK, bevel=0.0))
+    return out
+
+
+def core(cells):
+    """The light core through the middle, as boxes [(x0, y0, x1, y1)] (it shows at the ends)."""
+    return [box(((x0 + x1) / 2, (y0 + y1) / 2, 0), (x1 - x0, y1 - y0, 2 * CORE), PANEL, bevel=0.0) for x0, y0, x1, y1 in cells]
+
+
+def finish(name, parts):
+    """The piece `name` from its parts, shaded flat across its hard edges."""
+    o = join(name, parts)
+    for q in bpy.context.scene.objects:
+        q.select_set(q == o)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(30))
+    return o
+
+
+def wall():
+    parts = core([(-W, 0, W, H)]) + clamps()
+    for s in (1, -1):
+        parts += frame(s) + lower(s) + upper(s)
+    return finish("wall", parts)
+
+
+# The window's frame (outside) and its opening, a little right of the middle as on the concept; the game's
+# glass collision box spans 0.9 to 2.2 m up.
+WINDOW = (-0.7, 0.79, 0.785, 2.37)
+OPENING = (-0.61, 0.88, 0.695, 2.28)
+
+
+def window_upper(s):
+    """Above the bar on face `s` of a window wall: plates down each side and over the window, the orange band
+    showing as a tab either side of it, the tabs from the top rail, and lights on the window frame."""
+    x0, x1, top = -W + FRAME, W - FRAME, H - FRAME
+    wx0, wy0, wx1, wy1 = WINDOW
+    parts = plates(s, [(x0, BAR[1], wx0 + 0.005, top), (wx1 - 0.005, BAR[1], x1, top), (wx0, wy1 - 0.005, wx1, top)])
+    for xa, xb in ((x0 - 0.01, wx0 + 0.01), (wx1 - 0.01, x1 + 0.01)):
+        parts.append(slab(rect(xa, 1.81, xb, 1.885), "z", s * (CORE - 0.005), s * (FACE + 0.006), TRIM, 0.004))
+    parts += tabs(s, top)
+    for x, y, w, colours in ((0.05, wy1 - 0.045, 0.1, (GLOW,)), (0.56, wy1 - 0.045, 0.11, (GLOW, TRIM)), (0.05, wy0 + 0.045, 0.1, (GLOW,)),
+                             (0.56, wy0 + 0.045, 0.11, (GLOW, TRIM))):
+        parts += light(s, x, y, w, 0.04, colours, on=0.092)
+    return parts
+
+
+def window_frame():
+    """The thick window frame through the wall, its corners cut, nine panes of glass in a grid of mullions
+    (the middle pane the biggest)."""
+    ox0, oy0, ox1, oy1 = OPENING
+    parts = []
+    for s in (1, -1):
+        parts.append(slab(chamfered_rect(*WINDOW, 0.09), "z", 0.0, s * 0.092, DARK, 0.016,
+                          holes=[chamfered_rect(*OPENING, 0.065)], segments=2))
+        for f in (0.3, 0.71):
+            x = ox0 + (ox1 - ox0) * f
+            parts.append(slab(rect(x - 0.025, oy0 - 0.01, x + 0.025, oy1 + 0.01), "z", 0.0, s * 0.04, DARK, 0.008))
+        for f in (0.27, 0.71):
+            y = oy0 + (oy1 - oy0) * f
+            parts.append(slab(rect(ox0 - 0.01, y - 0.025, ox1 + 0.01, y + 0.025), "z", 0.0, s * 0.04, DARK, 0.008))
+        parts.append(slab(rect(ox0 - 0.01, oy0 - 0.01, ox1 + 0.01, oy1 + 0.01), "z", 0.0, s * 0.008, GLASS, 0.0))
+    return parts
+
+
+def window():
+    wx0, wy0, wx1, wy1 = WINDOW
+    # The core goes round the window, not through it.
+    parts = core([(-W, 0, W, wy0 + 0.01), (-W, wy1 - 0.01, W, H), (-W, wy0, wx0 + 0.01, wy1), (wx1 - 0.01, wy0, W, wy1)])
+    parts += clamps() + window_frame()
+    for s in (1, -1):
+        parts += frame(s, chamfered_rect(*WINDOW, 0.09)) + lower(s) + window_upper(s)
+    return finish("window", parts)
+
+
+build = [wall(), window()]
+for o in build:
+    print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
+
+# The concepts' camera, fitted to their silhouettes: round from the piece's +x end toward its face and up
+# (degrees), its distance (m) from TARGET (a point in the piece's frame), and its lens (mm).
+CAMERA = (110.0, 4.0, 2.2, 24.0)
+TARGET = Vector((-0.093, 1.345, -0.121))
+
+
+def studio(out_dir, pieces):
+    """Each piece alone from the concepts' camera, in a light-grey studio under one sun, over nothing."""
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.view_settings.view_transform = "AgX"
+    scene.render.resolution_x = scene.render.resolution_y = 1024
+    scene.render.film_transparent = True
+    # Traced shadows and occlusion, so the seams between the plates read as they do on the concepts.
+    scene.eevee.use_raytracing = True
+    world = bpy.data.worlds.new("Studio")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.58, 0.58, 0.58, 1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.7
+    scene.world = world
+    sun = link(bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN")))
+    sun.data.energy = 4.0
+    sun.data.angle = math.radians(15)
+    sun.rotation_euler = Vector(g(-0.45, 0.75, 0.6)).to_track_quat("Z", "Y").to_euler()
+    cam = link(bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")))
+    cam.data.lens = CAMERA[3]
+    scene.camera = cam
+    az, el = math.radians(CAMERA[0]), math.radians(CAMERA[1])
+    target = Vector(g(*TARGET))
+    cam.location = target + Vector(g(math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az))) * CAMERA[2]
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    for o in pieces:
+        for q in pieces:
+            q.hide_render = q != o
+        scene.render.filepath = "%s/%s.png" % (out_dir, o.name)
+        bpy.ops.render.render(write_still=True)
+
+
+if PREVIEW:
+    studio(PREVIEW, build)
+export(OUT)

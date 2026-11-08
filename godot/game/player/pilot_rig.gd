@@ -57,7 +57,9 @@ func _ready() -> void:
 	hand.bone_name = "Hand.R"
 	(_model.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(hand)
 	tool_socket.position = Vector3(0, 0.08, 0)
-	tool_socket.rotation.x = PI / 2 - 0.25
+	# Held like a pistol: a tool's origin (a drill's grip) in the hand, its +z (the bit) pointing on out
+	# along the hand and its +y (its top) over the back of it.
+	tool_socket.rotation.x = -PI / 2 - 0.25
 	hand.add_child(tool_socket)
 
 
