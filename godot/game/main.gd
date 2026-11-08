@@ -2382,6 +2382,19 @@ func _pose_for_shot(shot: String) -> void:
 				var c := spawn_creature("crawler", player.global_position + Vector3(0, 0, -2.2))
 				c.rotation.y = -0.61
 				c.process_mode = Node.PROCESS_MODE_DISABLED
+		"titan", "wyrm":
+			# The Ember Titan or the Rime Wyrm close up, about as on its concept render
+			# (art_refs/concepts/boss_titan.jpeg, boss_wyrm.jpeg); capture it on its world with
+			# --capture-body=cinder or --capture-body=rime.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.0
+			player.view_pitch = -0.12 if shot == "titan" else -0.6
+			player.rig.visible = false
+			(player.get("_arm") as SpringArm3D).spring_length = 2.0 if shot == "titan" else 7.0
+			if creatures.is_empty():
+				var c := spawn_creature("ember_titan" if shot == "titan" else "rime_wyrm", player.global_position + Vector3(0, 0, -17 if shot == "titan" else -6))
+				c.rotation.y = -0.3 if shot == "titan" else 1.15
+				c.process_mode = Node.PROCESS_MODE_DISABLED
 		"ship":
 			# A small lander of every kind of block, parked beside you.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4

@@ -35,6 +35,18 @@ var _phase := 0.0
 var _legs: Array[Node3D] = []
 ## Each leg's knee, where the lower leg hangs and folds as the foot lifts.
 var _knees: Array[Node3D] = []
+## Scythes held up in front (a stalker's or the queen's): each one's shoulder, which swings the arm, and
+## its elbow, where the blade folds; and how they are held at rest (a right shoulder's turn, the left
+## mirroring it, and the elbow's).
+var _arms: Array[Node3D] = []
+var _elbows: Array[Node3D] = []
+var _arm_rest := Vector3.ZERO
+var _elbow_rest := 0.0
+## A legless body's parts (the wyrm's), head first and tail last, which _slither strings out along a wave;
+## the wave's phase, and how far its front is reared (0 down, 1 fully up).
+var _segments: Array[Node3D] = []
+var _wave := 0.0
+var _rise := 0.0
 ## 1 just hit, easing to 0: the body squashes and springs back.
 var _flinch := 0.0
 var _body_pivot := Node3D.new()
@@ -98,37 +110,26 @@ func _build(size: float) -> void:
 	eye.emission_enabled = true
 	eye.emission = eye.albedo_color
 	eye.emission_energy_multiplier = 2.5
+	# Glossy, so a grazer's dark eyes catch the light.
+	eye.roughness = 0.2
 	if def.get("boss", false):
 		_aura(size, EYES.get(kind, Color(1.0, 0.3, 0.2)))
 	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
 	var limbs := {"Shell": Surface.material(_pattern(), tone, rough, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
+	# Each kind is built after its concept render; variants of a kind wear its model.
 	if kind == "grazer":
 		_build_grazer(size, shell, under, eye, limbs)
-		return
-	if _is_crawler():
+	elif _is_crawler():
 		_build_crawler(size, shell, under, eye, limbs)
-		return
-	# Stalkers and bosses are long-bodied.
-	var long := 1.5
-	var y := 0.55 * size
-	var paint := {"Shell": shell, "Under": under, "Eye": eye}
-	# Thorax and banded abdomen under shell plates (with a stalker's scythes), and the head in front.
-	_part("bug_body_long", paint, Vector3.ZERO, size)
-	_part("bug_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
-	if def.get("boss", false):
-		_part("boss_crown", paint, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
-	# Legs: two segments each, up to a knee and down to a planted foot.
-	var pairs := 3 if def.get("boss", false) else 2
-	for i in pairs:
-		for side: float in [-1.0, 1.0]:
-			var hip := Node3D.new()
-			hip.position = Vector3(side * 0.28 * size, y, (0.15 - i * 0.32) * size * long)
-			_body_pivot.add_child(hip)
-			var knee := Vector3(side * 0.42 * size, 0.28 * size, 0.05 * size * (1 - i))
-			var foot := Vector3(side * 0.62 * size, -y, 0.12 * size * (1 - i))
-			_limb(hip, Vector3.ZERO, knee, 0.055 * size, "bug_leg_upper", limbs)
-			_legs.append(hip)
-			_knees.append(_knee(hip, knee, foot, 0.04 * size, "bug_leg_lower", limbs))
+	elif kind.ends_with("stalker"):
+		_build_stalker(size, tone, shell, under, eye, limbs)
+	elif kind == "queen":
+		_build_queen(size, shell, eye, limbs)
+	elif kind == "ember_titan":
+		_build_titan(size, tone, eye, limbs)
+	else:
+		assert(kind == "rime_wyrm", "no model for creature kind %s" % kind)
+		_build_wyrm(size, tone, eye)
 
 
 ## A crawler, after art_refs/concepts/crawler.jpeg: a low body under thick plates, a head of eyes over
@@ -136,16 +137,7 @@ func _build(size: float) -> void:
 func _build_crawler(size: float, shell: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
 	_part("crawler_body", {"Shell": shell, "Under": under, "Eye": eye}, Vector3.ZERO, size)
 	_part("crawler_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.43, 0.72) * size, size)
-	for leg: Array in CRAWLER_LEGS:
-		for side: float in [-1.0, 1.0]:
-			var mirror := Vector3(side, 1.0, 1.0)
-			var hip := Node3D.new()
-			hip.position = Vector3(side * 0.36, 0.36, leg[0]) * size
-			_body_pivot.add_child(hip)
-			var knee: Vector3 = leg[1] * mirror * size
-			_limb(hip, Vector3.ZERO, knee, 0.08 * size, "crawler_leg_upper", limbs)
-			_legs.append(hip)
-			_knees.append(_knee(hip, knee, leg[2] * mirror * size, 0.08 * size, "crawler_leg_lower", limbs))
+	_legs_from(CRAWLER_LEGS, Vector2(0.36, 0.36), "crawler_leg", 0.08, limbs, size)
 
 
 ## A crawler's front, middle and rear legs at size 1: the hip's place along the body, then the knee and
@@ -158,22 +150,214 @@ const CRAWLER_LEGS := [
 ]
 
 
-## A grazer: a deep rounded body, a long neck rising to a small head, four long legs.
-func _build_grazer(size: float, hide: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
-	var y := 0.95 * size
-	var paint := {"Shell": hide, "Under": under, "Eye": eye}
-	_part("grazer_body", paint, Vector3.ZERO, size)
-	_part("grazer_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.8 * size, 0.98 * size), size)
+## A stalker, after art_refs/concepts/stalker.jpeg: a long plated abdomen, a chest reared up into a neck
+## under a narrow head, two scythes held high, and four long legs rising to a knee.
+func _build_stalker(size: float, tone: Color, shell: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
+	# The blades are pale bone, a little of the body's colour in them.
+	var blade := _shell(tone.lerp(Color(0.86, 0.85, 0.8), 0.75), 0.35)
+	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Blade": blade}
+	_part("stalker_body", paint, Vector3.ZERO, size)
+	_part("stalker_head", {"Shell": _flash, "Under": under, "Eye": eye, "Blade": blade}, Vector3(0, 1.47, 0.38) * size, size)
+	# Arms leant forward and out, the blades turned back to hang straight down.
+	_arm_rest = Vector3(0.55, 0.0, -0.18)
+	_elbow_rest = -0.6
 	for side: float in [-1.0, 1.0]:
-		for z: float in [0.45, -0.45]:
+		_scythe(side, Vector3(0.13, 0.95, 0.27), 0.46, "stalker", paint, size)
+	_legs_from(STALKER_LEGS, Vector2(0.19, 0.58), "stalker_leg", 0.085, limbs, size)
+
+
+## A stalker's front and rear legs at size 1, as CRAWLER_LEGS: thighs and shins come out about as long as
+## they are modelled (STALKER_THIGH and STALKER_SHIN in tools/blender/creatures.py).
+const STALKER_LEGS := [
+	[0.1, Vector3(0.42, 0.06, 0.16), Vector3(0.62, -0.58, 0.44)],
+	[-0.08, Vector3(0.4, 0.06, -0.2), Vector3(0.6, -0.58, -0.5)],
+]
+
+
+## The Rift Queen, after art_refs/concepts/boss_queen.jpeg: a great banded abdomen under tall blunt spines
+## with magma-red light in its seams, an armoured thorax on six long legs with black joints, two massive
+## scythes, and a head crowned with a ribbed crest and horns over a cluster of glowing eyes.
+func _build_queen(size: float, shell: Material, eye: Material, limbs: Dictionary) -> void:
+	var under := _shell(Color(0.08, 0.06, 0.07), 0.6)
+	var seams := Surface.make(_pattern(), Color(0.45, 0.08, 0.04), 0.6)
+	seams.set_shader_parameter("glow_color", Color(1.0, 0.3, 0.12))
+	seams.set_shader_parameter("glow", 2.2)
+	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Glow": seams}
+	_part("queen_body", paint, Vector3.ZERO, size)
+	_part("queen_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.8, 0.58) * size, size)
+	# Arms reached forward and out, the great blades turned back to hang down in front.
+	_arm_rest = Vector3(1.0, 0.0, -0.3)
+	_elbow_rest = -1.05
+	for side: float in [-1.0, 1.0]:
+		_scythe(side, Vector3(0.26, 0.62, 0.5), 0.6, "queen", paint, size)
+	_legs_from(QUEEN_LEGS, Vector2(0.36, 0.52), "queen_leg", 0.08, {"Shell": limbs.Shell, "Under": under}, size)
+
+
+## The queen's legs at size 1, as CRAWLER_LEGS (QUEEN_THIGH and QUEEN_SHIN in tools/blender/creatures.py).
+const QUEEN_LEGS := [
+	[0.3, Vector3(0.48, 0.24, 0.32), Vector3(0.85, -0.52, 0.85)],
+	[0.06, Vector3(0.58, 0.26, 0.02), Vector3(1.12, -0.52, 0.08)],
+	[-0.18, Vector3(0.48, 0.24, -0.3), Vector3(0.88, -0.52, -0.85)],
+]
+
+
+## The Ember Titan, after art_refs/concepts/boss_titan.jpeg: a humped beast of black basalt plates with
+## lava glowing in the cracks between them, a heavy head slung low in front between two curling horns,
+## and six pillar legs on clawed feet.
+func _build_titan(size: float, tone: Color, eye: Material, limbs: Dictionary) -> void:
+	# Matte rock, and the lava under it bright enough to light the cracks.
+	var rock := _shell(tone, 0.75)
+	var lava := Surface.make(_pattern(), Color(0.6, 0.18, 0.04), 0.5)
+	lava.set_shader_parameter("glow_color", Color(1.0, 0.36, 0.06))
+	lava.set_shader_parameter("glow", 2.4)
+	_part("titan_body", {"Shell": rock, "Under": lava, "Eye": eye}, Vector3.ZERO, size)
+	_part("titan_head", {"Shell": _flash, "Under": lava, "Eye": eye}, Vector3(0, 0.98, 0.64) * size, size)
+	var legs := {"Shell": Surface.material(_pattern(), tone, 0.75, 0.1, 0.15), "Under": lava}
+	_legs_from(TITAN_LEGS, Vector2(0.55, 0.95), "titan_leg", 0.2, legs, size)
+
+
+## The titan's legs at size 1, as CRAWLER_LEGS (TITAN_THIGH and TITAN_SHIN in tools/blender/creatures.py).
+const TITAN_LEGS := [
+	[0.3, Vector3(0.32, -0.08, 0.2), Vector3(0.52, -0.95, 0.42)],
+	[-0.1, Vector3(0.38, -0.02, 0.0), Vector3(0.72, -0.95, 0.0)],
+	[-0.45, Vector3(0.32, -0.05, -0.18), Vector3(0.56, -0.95, -0.44)],
+]
+
+
+## The Rime Wyrm, after art_refs/concepts/boss_wyrm.jpeg: a long larva of ice blocks over a deep blue glow,
+## crystals up its back and short legs under it, behind a white helmet of a head over a jaw of ice fangs.
+## It doesn't step: _slither lays it along a wave that runs down its body as it goes.
+func _build_wyrm(size: float, tone: Color, eye: Material) -> void:
+	# Pale, frosted ice rather than the glassy plates of Rime's smaller kind.
+	var shell := _shell(tone, 0.3, 0.05)
+	var glow := Surface.make(_pattern(), Color(0.04, 0.18, 0.5), 0.3, 0.2)
+	glow.set_shader_parameter("glow_color", Color(0.08, 0.4, 1.0))
+	glow.set_shader_parameter("glow", 1.5)
+	var ice := _shell(Color(0.72, 0.9, 1.0), 0.08, 0.3)
+	var paint := {"Shell": shell, "Under": glow, "Eye": eye, "Ice": ice, "Cap": _shell(Color(0.9, 0.93, 0.96), 0.3)}
+	# Its white helmet is what flares frost-blue as it rears to strike.
+	_flash = Surface.make(_pattern(), Color(0.9, 0.93, 0.96), 0.3, 0.1)
+	_flash.set_shader_parameter("glow_color", Color(0.4, 0.8, 1.0))
+	for i in WYRM_SEGMENTS + 2:
+		var mesh := "wyrm_segment_%d" % ((i * 2) % 3)
+		if i == 0:
+			mesh = "wyrm_head"
+		elif i == WYRM_SEGMENTS + 1:
+			mesh = "wyrm_tail"
+		var part := Node3D.new()
+		_body_pivot.add_child(part)
+		var m := _dressed(mesh, paint.merged({"Cap": _flash}, true) if i == 0 else paint)
+		m.scale = Vector3.ONE * size
+		part.add_child(m)
+		_segments.append(part)
+	_slither(0.0, 0.0)
+
+
+## The wyrm's body segments between head and tail, and their spacing at size 1 (WYRM_STEP in
+## tools/blender/creatures.py).
+const WYRM_SEGMENTS := 10
+const WYRM_STEP := 0.2
+
+
+## Strings the wyrm out from its head, each part a step behind the last: curled up at rest, and on the move
+## bent by a wave that runs back down its body; through a wind-up its front rears up off the ground, and the
+## strike throws its head forward and down.
+func _slither(delta: float, speed: float) -> void:
+	var size := float(def.size)
+	_wave += delta * (0.15 + speed * 0.5)
+	# Each joint turns a little on the one ahead of it: at rest they all turn one way, curling it up to its
+	# right, and on the move a wave of turning runs back down it.
+	var moving := minf(1.0, speed / 2.0)
+	var curl := lerpf(-0.28, 0.0, moving)
+	var sway := lerpf(0.05, 0.2, moving)
+	var wavelength := lerpf(0.32, 0.6, moving)
+	var rise := 0.0
+	if state == State.WINDUP:
+		rise = ease(_state_time / float(def.windup), 0.5)
+	elif state == State.STAGGER:
+		rise = 0.2 * absf(sin(_state_time * 14.0))
+	_rise = lerpf(_rise, rise, minf(1.0, delta * 10.0))
+	var lunge := sin(_state_time / 0.35 * PI) if state == State.RECOVER and _state_time < 0.35 else 0.0
+	# Joints between the parts: the back of the head, the back of each segment, and behind the tail.
+	var joints: Array[Vector3] = []
+	var at := Vector3(0, 0, (0.55 + 0.5 * lunge) * size)
+	var heading := 0.0
+	for i in _segments.size():
+		var lift := (0.9 * _rise - 0.1 * lunge) * size * pow(maxf(0.0, 1.0 - i / 4.0), 2.0)
+		joints.append(Vector3(at.x, maxf(0.0, lift), at.z))
+		at -= Vector3(sin(heading), 0, cos(heading)) * WYRM_STEP * size
+		heading += curl + sway * sin(_wave * PI - i * wavelength)
+	var last := _segments.size() - 1
+	for i in _segments.size():
+		# The head and the tail sit on their joints, each segment between two, all facing the joint ahead.
+		var front: Vector3 = joints[maxi(0, i - 1)]
+		var back: Vector3 = joints[maxi(1, i)]
+		var along := front - back
+		_segments[i].position = front if i == 0 or i == last else (front + back) / 2.0
+		var pitch := -atan2(along.y, Vector2(along.x, along.z).length()) - (0.35 * _rise if i == 0 else 0.0)
+		_segments[i].rotation = Vector3(pitch, atan2(along.x, along.z), 0.0)
+
+
+## Legs laid out from `table` (as CRAWLER_LEGS), the hips `hip.x` out from the middle and `hip.y` up: a
+## `<limb>_upper` thigh and a `<limb>_lower` shin each, modelled `radius` thick.
+func _legs_from(table: Array, hip: Vector2, limb: String, radius: float, paint: Dictionary, size: float) -> void:
+	for leg: Array in table:
+		for side: float in [-1.0, 1.0]:
+			var mirror := Vector3(side, 1.0, 1.0)
+			var joint := Node3D.new()
+			joint.position = Vector3(side * hip.x, hip.y, leg[0]) * size
+			_body_pivot.add_child(joint)
+			var knee: Vector3 = leg[1] * mirror * size
+			_limb(joint, Vector3.ZERO, knee, radius * size, limb + "_upper", paint)
+			_legs.append(joint)
+			_knees.append(_knee(joint, knee, leg[2] * mirror * size, radius * size, limb + "_lower", paint))
+
+
+## A scythe on the `side` (1 right, -1 left): the `<model>_arm` up from its shoulder at `at` (the right
+## one's) to an elbow `reach` along it, and the `<model>_blade` hung from the elbow, held as _arm_rest and
+## _elbow_rest say.
+func _scythe(side: float, at: Vector3, reach: float, model: String, paint: Dictionary, size: float) -> void:
+	var shoulder := Node3D.new()
+	shoulder.position = at * Vector3(side, 1.0, 1.0) * size
+	shoulder.rotation = _arm_rest * Vector3(1.0, side, side)
+	_body_pivot.add_child(shoulder)
+	shoulder.add_child(_mirrored(model + "_arm", paint, side, size))
+	var elbow := Node3D.new()
+	elbow.position = Vector3(0, reach, 0) * size
+	elbow.rotation.x = _elbow_rest
+	shoulder.add_child(elbow)
+	elbow.add_child(_mirrored(model + "_blade", paint, side, size))
+	_arms.append(shoulder)
+	_elbows.append(elbow)
+
+
+## A part modelled for the right side, mirrored for the left (`side` -1).
+func _mirrored(mesh: String, paint: Dictionary, side: float, size: float) -> MeshInstance3D:
+	var m := _dressed(mesh, paint)
+	m.scale = Vector3(side, 1.0, 1.0) * size
+	return m
+
+
+## A grazer, after art_refs/concepts/grazer.jpeg: a deep round body of striped sandy hide paling to the
+## belly (its tone is the belly's; the hide's darker shade and stripes are in the model's wear colours),
+## a thick neck under a black mane, a round head with big dark eyes and horns swept back, and four thick
+## legs on cloven hooves.
+func _build_grazer(size: float, hide: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
+	var mane := _shell(Color(0.1, 0.09, 0.08), 0.9)
+	var horn := _shell(Color(0.68, 0.64, 0.58), 0.45)
+	_part("grazer_body", {"Shell": hide, "Mane": mane}, Vector3.ZERO, size)
+	var head := {"Shell": _flash, "Mane": mane, "Horn": horn, "Under": under, "Eye": eye}
+	_part("grazer_head", head, Vector3(0, 1.34, 0.58) * size, size)
+	var legs := {"Shell": limbs.Shell, "Hoof": _shell(Color(0.4, 0.37, 0.34), 0.55)}
+	for side: float in [-1.0, 1.0]:
+		for z: float in [0.32, -0.4]:
 			var hip := Node3D.new()
-			hip.position = Vector3(side * 0.25 * size, y - 0.1 * size, z * size)
+			hip.position = Vector3(side * 0.19, 0.62, z) * size
 			_body_pivot.add_child(hip)
-			var knee := Vector3(0, -0.45 * size, 0.06 * size)
-			var foot := Vector3(0, -(y - 0.1 * size), 0)
-			_limb(hip, Vector3.ZERO, knee, 0.1 * size, "grazer_leg_upper", limbs)
+			var knee := Vector3(0, -0.27, 0.0) * size
+			_limb(hip, Vector3.ZERO, knee, 0.12 * size, "grazer_leg_upper", legs)
 			_legs.append(hip)
-			_knees.append(_knee(hip, knee, foot, 0.065 * size, "grazer_leg_lower", limbs))
+			_knees.append(_knee(hip, knee, Vector3(0, -0.62, 0) * size, 0.12 * size, "grazer_leg_lower", legs))
 
 
 ## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
@@ -240,11 +424,9 @@ func _shell(color: Color, roughness: float, metal := 0.1) -> ShaderMaterial:
 	return Surface.material(_pattern(), color, roughness, metal)
 
 
-## Grazers are furred, crawlers wear the plates modelled on them, and stalkers and bosses banded chitin.
+## Grazers are furred; the bugs wear the plates modelled on them.
 func _pattern() -> Surface.Pattern:
-	if kind == "grazer":
-		return Surface.Pattern.HIDE
-	return Surface.Pattern.PLATE if _is_crawler() else Surface.Pattern.CHITIN
+	return Surface.Pattern.HIDE if kind == "grazer" else Surface.Pattern.PLATE
 
 
 ## Crawlers are the short bugs: everything but grazers, stalkers and bosses.
@@ -252,8 +434,8 @@ func _is_crawler() -> bool:
 	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false))
 
 
-const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}
-const EYES := {"crawler": Color(1.0, 0.55, 0.1), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "grazer": Color(0.1, 0.1, 0.1)}
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02)}
 
 
 ## The creature parts modelled in Blender (tools/blender/creatures.py), by name, loaded once.
@@ -373,7 +555,9 @@ func _face(dir: Vector3, rate: float) -> void:
 
 ## Legs step in alternating tripods; the body bobs, and rears up through a wind-up.
 func _animate(delta: float, speed: float) -> void:
-	_phase += delta * (2.0 + speed * 2.2)
+	var size := float(def.size)
+	# Big creatures step slower.
+	_phase += delta * (2.0 + speed * 2.2) / maxf(1.0, sqrt(size))
 	var stride := minf(1.0, speed / 3.0)
 	for i in _legs.size():
 		# Alternate tripods: legs 0, 3, 4 with each other, 1, 2, 5 the other half-step.
@@ -389,23 +573,41 @@ func _animate(delta: float, speed: float) -> void:
 		else:
 			_knees[i].rotation.z = side * lift * 0.7
 	_body_pivot.rotation.z = sin(_phase * TAU * 0.5) * 0.04 * stride
-	var rear := 0.0
-	if state == State.WINDUP:
-		rear = -0.5 * _state_time / float(def.windup)
-	elif state == State.RECOVER and _state_time < 0.2:
-		rear = 0.35
-	elif state == State.STAGGER:
-		rear = sin(_state_time * 20.0) * 0.15
-	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
 	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed)
-	# It draws back through the wind-up and throws its weight forward with the strike.
-	var size := float(def.size)
-	var reach := 0.0
+	if not _segments.is_empty():
+		# A legless body rears and strikes with its front, not its whole length.
+		_slither(delta, speed)
+	else:
+		var rear := 0.0
+		if state == State.WINDUP:
+			rear = -0.5 * _state_time / float(def.windup)
+		elif state == State.RECOVER and _state_time < 0.2:
+			rear = 0.35
+		elif state == State.STAGGER:
+			rear = sin(_state_time * 20.0) * 0.15
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
+		# It draws back through the wind-up and throws its weight forward with the strike.
+		var reach := 0.0
+		if state == State.WINDUP:
+			reach = -0.18 * size * ease(_state_time / float(def.windup), 0.5)
+		elif state == State.RECOVER and _state_time < 0.3:
+			reach = sin(_state_time / 0.3 * PI) * 0.35 * size
+		_body_pivot.position.z = lerpf(_body_pivot.position.z, reach, minf(1.0, delta * 18.0))
+	# Scythes rise and fold back through the wind-up, and slash down and out with the strike.
+	var lift := 0.0
+	var fold := 0.0
 	if state == State.WINDUP:
-		reach = -0.18 * size * ease(_state_time / float(def.windup), 0.5)
-	elif state == State.RECOVER and _state_time < 0.3:
-		reach = sin(_state_time / 0.3 * PI) * 0.35 * size
-	_body_pivot.position.z = lerpf(_body_pivot.position.z, reach, minf(1.0, delta * 18.0))
+		var t := ease(_state_time / float(def.windup), 0.5)
+		lift = -0.7 * t
+		fold = 0.4 * t
+	elif state == State.RECOVER and _state_time < 0.35:
+		var s := sin(_state_time / 0.35 * PI)
+		lift = 1.3 * s
+		fold = -1.1 * s
+	for i in _arms.size():
+		var side := signf(_arms[i].position.x)
+		_arms[i].rotation = _arms[i].rotation.lerp(_arm_rest * Vector3(1.0, side, side) + Vector3(lift, 0.0, 0.0), minf(1.0, delta * 14.0))
+		_elbows[i].rotation.x = lerpf(_elbows[i].rotation.x, _elbow_rest + fold, minf(1.0, delta * 14.0))
 	_flinch = maxf(0.0, _flinch - delta * 5.0)
 	var f := _flinch * _flinch
 	_body_pivot.scale = Vector3(1.0 + 0.14 * f, 1.0 - 0.18 * f, 1.0 + 0.1 * f)
