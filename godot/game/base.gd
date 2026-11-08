@@ -337,7 +337,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			body.add_child(rotor)
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62)}[kind]
-			var h := 1.0 if kind == "chest" else 1.8
+			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
 			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mat(band, 0.5, 0.0)}
 			body.add_child(_machine_part(kind, paint, ghost))
@@ -412,7 +412,7 @@ func _machine_part(mesh_name: String, paint: Dictionary, ghost: bool) -> MeshIns
 	return m
 
 
-## A cargo rocket (modelled in tools/blender/machines.py): a slim white body, a red nose, three fins.
+## A cargo rocket (modelled in tools/blender/machines.py): an egg-shaped white capsule, a red nose, four red legs.
 ## Stands on its pad; flies off on launch.
 func rocket() -> Node3D:
 	var r := Node3D.new()
