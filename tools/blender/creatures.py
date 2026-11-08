@@ -9,12 +9,15 @@
 # their own y with a base radius of 1, and the game stretches them between joints.
 # Run: blender -b -P tools/blender/creatures.py -- [--preview out.png]
 import math
+import os
 import sys
 
-import bmesh
 import bpy
-from mathutils import Matrix, Vector, noise
-from mathutils.bvhtree import BVHTree
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode = True
+from kit import RIDGED, arch, carved, horn, rounded, soft, surface, sweep, torus, wear  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 OUT = ROOT + "/godot/art/creatures.glb"
@@ -244,108 +247,6 @@ def grazer():
 # chunky legs of a thigh, a shin and a claw.
 
 
-def rounded(n, e=2.5):
-    """A loop of `n` points round a superellipse of radius 1: e=2 is a circle, higher is squarer."""
-    def f(c):
-        return math.copysign(abs(c) ** (2 / e), c)
-    return [(f(math.cos(2 * math.pi * i / n)), f(math.sin(2 * math.pi * i / n))) for i in range(n)]
-
-
-def arch(n, below, thick, e=2.2):
-    """A plate's cross-section: a band `thick` deep (a fraction of the radius) over the top of a
-    superellipse of radius 1, its ends `below` radians under the horizontal."""
-    def f(c):
-        return math.copysign(abs(c) ** (2 / e), c)
-    outer = [(f(math.cos(t)), f(math.sin(t))) for t in (-below + (math.pi + 2 * below) * i / (n - 1) for i in range(n))]
-    return outer + [(u * (1 - thick), v * (1 - thick)) for u, v in reversed(outer)]
-
-
-# A limb's cross-section: flat faces round a ridge down its outer side (+v).
-RIDGED = [(1.0, 0.0), (0.75, 0.72), (0.0, 1.12), (-0.75, 0.72), (-1.0, 0.0), (-0.75, -0.72), (0.0, -0.95), (0.75, -0.72)]
-
-
-def sweep(points, section, mat, up=(0, 1, 0)):
-    """A closed cage through game-frame `points` [(xyz, (su, sv))]: at each, the loop `section` [(u, v)]
-    (an even number of points) scaled by (su, sv), v toward `up` and u across. Each end is closed by
-    quads joining the loop's mirrored points. Finish it with soft() or carved()."""
-    at = [Vector(p) for p, _s in points]
-    up = Vector(up).normalized()
-    bm = bmesh.new()
-    rings = []
-    for i, (_p, (su, sv)) in enumerate(points):
-        t = (at[min(i + 1, len(at) - 1)] - at[max(i - 1, 0)]).normalized()
-        v = up - up.dot(t) * t
-        assert v.length > 0.01, "sweep runs along its up %s at %s: give another up" % (tuple(up), tuple(at[i]))
-        v.normalize()
-        u = v.cross(t)
-        rings.append([bm.verts.new(g(*(at[i] + u * a * su + v * b * sv))) for a, b in section])
-    n = len(section)
-    for r0, r1 in zip(rings, rings[1:]):
-        for k in range(n):
-            bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
-    for r in (rings[0], rings[-1]):
-        for k in range(n // 2 - 1):
-            bm.faces.new((r[k], r[k + 1], r[n - 2 - k], r[n - 1 - k]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("Sweep")
-    bm.to_mesh(mesh)
-    bm.free()
-    o = link(bpy.data.objects.new("Sweep", mesh))
-    o.data.materials.append(mat)
-    return o
-
-
-def soft(o, levels=2):
-    """Rounded all over."""
-    select_only(o)
-    o.modifiers.new("Smooth", "SUBSURF").levels = levels
-    bpy.ops.object.modifier_apply(modifier="Smooth")
-    bpy.ops.object.shade_smooth()
-    return o
-
-
-def carved(o, bevel=0.012):
-    """Flat facets meeting at softly bevelled edges; gentle curves stay smooth."""
-    select_only(o)
-    bv = o.modifiers.new("Bevel", "BEVEL")
-    bv.width = bevel
-    bv.segments = 3
-    bv.limit_method = "ANGLE"
-    bv.angle_limit = math.radians(24)
-    bpy.ops.object.modifier_apply(modifier="Bevel")
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(28))
-    return o
-
-
-def surface(o, origin, toward):
-    """Where a ray from game point `origin` along `toward` first meets `o`: game point and normal."""
-    bpy.context.view_layer.update()
-    hit, at, normal, _face = o.ray_cast(Vector(g(*origin)), Vector(g(*toward)).normalized())
-    assert hit, "no surface of %s from %s toward %s" % (o.name, origin, toward)
-    return Vector((at.x, at.z, -at.y)), Vector((normal.x, normal.z, -normal.y))
-
-
-def ring(center, axis, radius, thick, mat):
-    """A torus round game-frame `axis` at `center`."""
-    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=16, minor_segments=6,
-                                     location=g(*center), rotation=Vector(g(*axis)).to_track_quat("Z", "Y").to_euler())
-    o = bpy.context.active_object
-    bpy.ops.object.shade_smooth()
-    o.data.materials.append(mat)
-    return o
-
-
-def horn(base, bend, tip, r, mat, end=0.45):
-    """A thick curved horn from `base` through `bend` to a blunt `tip`, `end` times as thick as its base."""
-    a, b, c = Vector(base), Vector(bend), Vector(tip)
-    pts = [((1 - s) ** 2 * a + 2 * (1 - s) * s * b + s * s * c, r * (1.0 - (1.0 - end) * s)) for s in (0.0, 0.25, 0.5, 0.75, 1.0)]
-    cap = c + (c - b).normalized() * r * end * 0.6
-    # Square to the plane it bends in, so no part of it runs along its up.
-    up = (b - a).cross(c - b)
-    up = up if up.length > 1e-4 else (c - a).orthogonal()
-    return soft(sweep([(p, (k, k)) for p, k in pts] + [(cap, (r * end * 0.3, r * end * 0.3))], rounded(10, 2.0), mat, up=up), 1)
-
-
 # The crawler's outline along its length, at size 1: (z, centre height, half width, half height).
 THORAX = [(-0.17, 0.5, 0.41, 0.29), (0.0, 0.5, 0.43, 0.31), (0.34, 0.5, 0.43, 0.31), (0.5, 0.51, 0.4, 0.29),
           (0.63, 0.53, 0.32, 0.22), (0.71, 0.56, 0.22, 0.14)]
@@ -412,8 +313,8 @@ def crawler_head():
         for d, r in (((0.26, -0.08, 1.0), 0.06), ((0.45, 0.33, 0.88), 0.042), ((0.85, -0.02, 0.62), 0.048), ((0.68, 0.45, 0.5), 0.032)):
             at, n = surface(head, (side * d[0], d[1], d[2]), (-side * d[0], -d[1], -d[2]))
             parts.append(blob(at - n * r * 0.35, (r, r, r), EYE, 16, 10))
-            parts.append(ring(at - n * r * 0.15, n, r * 1.1, r * 0.32, SHELL))
-    parts.append(ring((0, -0.13, 0.13), (0, -0.6, 0.8), 0.11, 0.04, UNDER))
+            parts.append(torus(at - n * r * 0.15, n, r * 1.1, r * 0.32, SHELL))
+    parts.append(torus((0, -0.13, 0.13), (0, -0.6, 0.8), 0.11, 0.04, UNDER))
     for side in (-1, 1):
         # A mandible: forward and out from the mouth, down, then hooked back in, with a tooth inside.
         path = [(0.1, -0.12, 0.12), (0.19, -0.14, 0.27), (0.22, -0.21, 0.41), (0.19, -0.3, 0.47), (0.13, -0.35, 0.44), (0.07, -0.36, 0.36)]
@@ -452,65 +353,6 @@ def crawler_legs():
                                                           (-0.062, SHIN, 0.005))],
                       rounded(10, 2.2), SHELL, up=(1, 0, 0)), 1)
     limb_parts("crawler_leg_lower", [shin, claw], SHIN)
-
-
-# Directions spread evenly over a sphere, for the occlusion rays.
-RAYS = [Vector((math.sqrt(1 - z * z) * math.cos(2.39996 * i), math.sqrt(1 - z * z) * math.sin(2.39996 * i), z))
-        for i, z in ((i, 1 - (2 * i + 1) / 64) for i in range(64))]
-
-
-def smoothstep(a, b, x):
-    t = min(1.0, max(0.0, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
-
-
-def wear(o, reach=0.12):
-    """Paints grime and scuffs into `o`'s vertex colours, which the game's surface shader reads: red is
-    the light reaching a point (low in crevices and under overhangs within `reach`), green is 1 less how
-    scuffed it is (convex edges, in patches)."""
-    me = o.data
-    tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
-    light = []
-    for v in me.vertices:
-        seen = total = 0.0
-        for d in RAYS:
-            c = d.dot(v.normal)
-            if c > 0.1:
-                total += c
-                seen += c if tree.ray_cast(v.co + v.normal * 0.003, d, reach)[0] is None else 0.0
-        light.append(seen / total)
-    # How far a point's neighbours fall below its tangent plane: 0 where flat, more over an edge.
-    bend = [0.0] * len(me.vertices)
-    links = [0] * len(me.vertices)
-    for e in me.edges:
-        a, b = e.vertices
-        d = (me.vertices[b].co - me.vertices[a].co).normalized()
-        bend[a] -= me.vertices[a].normal.dot(d)
-        bend[b] += me.vertices[b].normal.dot(d)
-        links[a] += 1
-        links[b] += 1
-    bend = [k / max(1, n) for k, n in zip(bend, links)]
-    for _ in range(2):
-        light, bend = soften(light, me.edges), soften(bend, me.edges)
-    colors = me.color_attributes.new("Wear", "FLOAT_COLOR", "POINT")
-    for i, v in enumerate(me.vertices):
-        scuff = smoothstep(0.05, 0.16, bend[i]) * smoothstep(-0.15, 0.35, noise.noise(v.co * 5.0))
-        colors.data[i].color = (0.3 + 0.7 * light[i] ** 1.4, 1.0 - scuff, 1.0, 1.0)
-    me.color_attributes.active_color = colors
-    return o
-
-
-def soften(values, edges):
-    """Each value averaged with its neighbours'."""
-    total = list(values)
-    count = [1] * len(values)
-    for e in edges:
-        a, b = e.vertices
-        total[a] += values[b]
-        total[b] += values[a]
-        count[a] += 1
-        count[b] += 1
-    return [t / n for t, n in zip(total, count)]
 
 
 def limb_parts(name, parts, length):
