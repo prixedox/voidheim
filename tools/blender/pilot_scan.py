@@ -13,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 from pilot_anim import SIDES, add_actions, export, make_rig, preview, select_only, show_action  # noqa: E402
+from pilot_eyes import open_eyes  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 SOURCE = ROOT + "/art_refs/models/player.glb"
@@ -78,6 +79,14 @@ for f in body.data.polygons:
     r, g, b, _a = px[min(h - 1, int(v * h)) % h, min(w - 1, int(u * w)) % w]
     bright, sat = max(r, g, b), max(r, g, b) - min(r, g, b)
     f.material_index = 1 if bright > 0.5 and sat < 0.12 else 0
+
+# The texture paints the eyes half shut: open ones are laid over them and join the body, to be weighted
+# with the face.
+for o in open_eyes(body):
+    o.select_set(True)
+body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
 
 # Joints read off orthographic renders of the standing model: arms held out about 35 degrees and a
 # little forward, legs apart.
