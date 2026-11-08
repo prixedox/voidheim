@@ -13,8 +13,9 @@ func _init(station_kind: String) -> void:
 
 
 func _ready() -> void:
-	var metal := Hull.material(Color(0.55, 0.57, 0.6), 0.5, 0.6, 0.45)
-	var dark := Hull.material(Color(0.2, 0.2, 0.22), 0.4, 0.4, 0.6)
+	# Off-white shell plates and bumpers on gunmetal, as on the concepts (art_refs/concepts/fabricator.jpeg, smelter.jpeg).
+	var metal := Hull.material(Color(0.86, 0.84, 0.79), 0.5, 0.15, 0.5)
+	var dark := Hull.material(Color(0.34, 0.34, 0.36), 0.4, 0.4, 0.6)
 	var hot := _mat(Color(1.0, 0.45, 0.1), 0.5, 0.0)
 	hot.emission_enabled = true
 	hot.emission = Color(1.0, 0.45, 0.1)
@@ -41,7 +42,8 @@ func _ready() -> void:
 			var smoke := CPUParticles3D.new()
 			smoke.amount = 14
 			smoke.lifetime = 4.0
-			smoke.position = Vector3(0, 2.9, 0)
+			# The stack's mouth: STACK in tools/blender/stations.py.
+			smoke.position = Vector3(0.66, 2.3, -0.5)
 			smoke.direction = Vector3.UP
 			smoke.spread = 10.0
 			smoke.initial_velocity_min = 0.6

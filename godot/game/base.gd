@@ -199,7 +199,7 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 	return body
 
 
-## Terraforming machines, modelled in Blender: a heater's glowing coils, a vent's tall stack breathing a
+## Terraforming machines, modelled in Blender: a heater's glowing coils, a vent's stack breathing a
 ## plume, a plant growing in a vegetube, an algae generator's green-lit glass tank.
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 	match kind:
@@ -223,7 +223,7 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 			var model := _habitat_part("vent", ghost)
 			model.scale = Vector3.ONE * s
 			body.add_child(model)
-			_shape(body, Vector3(1.0, 4.0, 1.0) * s, Vector3(0, 2.0 * s, 0), ghost)
+			_shape(body, Vector3(1.36, 2.15, 1.36) * s, Vector3(0, 1.075 * s, 0), ghost)
 			if not ghost:
 				var plume := _plume()
 				plume.position.y *= s
@@ -445,7 +445,8 @@ func _plume() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = 24
 	p.lifetime = 5.0
-	p.position.y = 4.0
+	# The stack's mouth: VENT_TOP in tools/blender/habitat.py.
+	p.position.y = 2.1
 	p.direction = Vector3.UP
 	p.spread = 12.0
 	p.initial_velocity_min = 1.0
