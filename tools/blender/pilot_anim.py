@@ -4,7 +4,7 @@
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 SIDES = ((1, "L"), (-1, "R"))
 FPS = 30
@@ -52,101 +52,272 @@ def make_rig(J):
     return rig
 
 
+# How fast godot/game/player/player.gd moves the pilot (m/s): the gaits are timed so that at these
+# speeds a planted foot keeps pace with the ground instead of skating.
+WALK_SPEED = 5.0
+RUN_SPEED = 8.5
+
+
+def smooth(k):
+    k = min(1.0, max(0.0, k))
+    return k * k * (3 - 2 * k)
+
+
+def hermite(a, b, da, db, k):
+    """From `a` to `b` as `k` runs 0 to 1, leaving at rate `da` and arriving at rate `db`."""
+    return (2 * k ** 3 - 3 * k ** 2 + 1) * a + (k ** 3 - 2 * k ** 2 + k) * da + (-2 * k ** 3 + 3 * k ** 2) * b + (k ** 3 - k ** 2) * db
+
+
+def beats(keys, f):
+    """The value at frame `f` of [(frame, value)] keys, eased between them."""
+    f = min(keys[-1][0], max(keys[0][0], f))
+    for (fa, a), (fb, b) in zip(keys, keys[1:]):
+        if fa <= f <= fb:
+            return a + (b - a) * smooth((f - fa) / (fb - fa))
+    raise ValueError("frame %s is off the keys" % f)
+
+
 def add_actions(rig, rest):
-    """The game's clips — Idle, Walk, Run, Swing, Jump, Block — on `rig`. `rest` is the pose every clip
-    starts from (bone -> degrees): it brings the modelled arms in to hang at the sides."""
-    # Animations, keyed on the bones at 30 fps. Bone X turns a limb: negative swings it forward (legs, arms,
-    # a leaning spine), positive folds a knee back; Y twists along the bone. Degrees; "Hips.z" bobs the body.
+    """The game's clips — Idle, Walk, Run, Swing, Jump, Block — on `rig`. `rest` (bone -> degrees) is
+    the pose every clip starts from: it brings the modelled arms in to hang at the sides, and the clips'
+    arm angles are added to it. Each clip is posed frame by frame — the body and arms directly, each
+    leg by IK reaching for where its foot should be, so planted feet stay put — then baked to plain
+    bone keys at 30 fps. Bones turn about their own axes: X tips them (negative swings a limb forward,
+    leans the spine forward), Y twists, Z tilts sideways."""
     bpy.context.scene.render.fps = FPS
     for pb in rig.pose.bones:
         pb.rotation_mode = "XYZ"
+    bones = rig.data.bones
+    feet, legs, helpers = {}, {}, []
+    for _x, s in SIDES:
+        hip, knee = bones["UpperLeg." + s].head_local, bones["LowerLeg." + s].head_local
+        ankle, toe = bones["Foot." + s].head_local, bones["Foot." + s].tail_local
+        legs[s] = {"hip": hip.copy(), "ankle": ankle.copy(), "toe": toe.copy(),
+                   "reach": 0.985 * ((knee - hip).length + (ankle - knee).length)}
+        # The foot's target: where the ankle goes (IK on the shin, the knee kept pointing forward) and
+        # how the foot turns (copied).
+        target = link(bpy.data.objects.new("FootTarget." + s, None))
+        target.rotation_mode = "QUATERNION"
+        pole = link(bpy.data.objects.new("KneePole." + s, None))
+        pole.location = knee + Vector((0, -1.0, 0))
+        ik = rig.pose.bones["LowerLeg." + s].constraints.new("IK")
+        ik.target, ik.pole_target, ik.pole_angle, ik.chain_count = target, pole, math.radians(-90), 2
+        rig.pose.bones["Foot." + s].constraints.new("COPY_ROTATION").target = target
+        feet[s] = target
+        helpers += [target, pole]
 
-    def mirror(pose):
-        out = {}
-        for k, v in pose.items():
-            if k.endswith(".L"):
-                out[k[:-2] + ".R"] = v
-            elif k.endswith(".R"):
-                out[k[:-2] + ".L"] = v
-            else:
-                out[k] = v
-        return out
+    def foot(s, at, heel=0.0):
+        """The ankle at `at`, the heel raised `heel` degrees (negative raises the toe)."""
+        return at, Matrix.Rotation(math.radians(heel), 3, "X") @ bones["Foot." + s].matrix_local.to_3x3()
 
-    def action(name, keys):
-        """keys: [(frame, {bone: (x, y, z) degrees | "Hips.z": metres})]; the last frame closes a loop."""
+    def rolled(s, heel):
+        """The ankle from the toe tip with the foot rolled up `heel` degrees about it."""
+        return Matrix.Rotation(math.radians(heel), 3, "X") @ (legs[s]["ankle"] - legs[s]["toe"])
+
+    def stand(s, forward=0.0, lift=0.0):
+        """A foot flat where it stands at rest, moved `forward` and raised `lift`."""
+        return foot(s, legs[s]["ankle"] + Vector((0, -forward, lift)))
+
+    def key(frame, pose):
+        """Pose the rig and the foot targets as `pose` says and key them at `frame`: local rotations
+        (degrees) by bone, the arms' on top of `rest`; "lift" moves the hips (metres, armature axes);
+        "feet" places each foot (ankle point and turn)."""
+        hips = rig.pose.bones["Hips"]
+        hips.location = hips.bone.matrix_local.to_3x3().inverted() @ Vector(pose.get("lift", (0, 0, 0)))
+        hips.keyframe_insert("location", frame=frame)
+        for pb in rig.pose.bones:
+            x, y, z = (a + b for a, b in zip(rest.get(pb.name, (0, 0, 0)), pose.get(pb.name, (0, 0, 0))))
+            pb.rotation_euler = (math.radians(x), math.radians(y), math.radians(z))
+            pb.keyframe_insert("rotation_euler", frame=frame)
+        for _x, s in SIDES:
+            at, turn = pose["feet"][s]
+            feet[s].location = at
+            feet[s].rotation_quaternion = turn.to_quaternion()
+            feet[s].keyframe_insert("location", frame=frame)
+            feet[s].keyframe_insert("rotation_quaternion", frame=frame)
+
+    def clip(name, frames, at):
+        """Bake `at(t)` (t runs 0 to 1 over `frames` frames; a loop's t=1 is its t=0) as action `name`."""
+        keys = bpy.data.actions.new(name + "Keys")
         rig.animation_data_create()
-        act = bpy.data.actions.new(name)
+        rig.animation_data.action = keys
+        for t in feet.values():
+            t.animation_data_create()
+            t.animation_data.action = bpy.data.actions.new(name + t.name)
+        for f in range(frames + 1):
+            key(1 + f, at(f / frames))
+        select_only(rig)
+        bpy.ops.object.mode_set(mode="POSE")
+        bpy.ops.nla.bake(frame_start=1, frame_end=frames + 1, only_selected=False, visual_keying=True,
+                         clear_constraints=False, use_current_action=False, bake_types={"POSE"})
+        bpy.ops.object.mode_set(mode="OBJECT")
+        act = rig.animation_data.action
+        act.name = name
         act.use_fake_user = True
-        rig.animation_data.action = act
-        bones = set()
-        for _f, pose in keys:
-            bones |= set(pose)
-        for frame, pose in keys:
-            for b in bones:
-                if b == "Hips.z":
-                    pb = rig.pose.bones["Hips"]
-                    pb.location = (0, 0, 0)
-                    # The hips bone points up its own Y: a bob is along Y.
-                    pb.location.y = pose.get(b, 0.0)
-                    pb.keyframe_insert("location", frame=frame)
-                    continue
-                pb = rig.pose.bones[b]
-                x, y, z = pose.get(b, (0, 0, 0))
-                pb.rotation_euler = (math.radians(x), math.radians(y), math.radians(z))
-                pb.keyframe_insert("rotation_euler", frame=frame)
-        for fc in act.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation = "BEZIER"
         rig.animation_data.action = None
+        bpy.data.actions.remove(keys)
+        for t in feet.values():
+            bpy.data.actions.remove(t.animation_data.action)
+
+    def gait(speed, frames, drop, bob, kick, lean, arms, elbows, twist):
+        """A running gait at `speed`, a stride (two steps) every `frames`: the hips run `drop` lower than
+        standing and bob `bob`, lowest as a foot passes under them; a planted foot rides back at the
+        ground's speed and rolls off its toe, a free one kicks up `kick` behind and reaches forward to
+        land. The body leans `lean` degrees, the arms swing `arms` degrees with the elbows bent
+        `elbows`, the hips twist `twist` degrees and the shoulders counter them."""
+        period = frames / FPS
+        roll = 40.0
+        lo = legs["L"]
+        hips = lo["hip"].z - drop
+        # The ankle's reach from the lowered hips: in front, landing flat; behind, rolled onto the toe.
+        land = 0.96 * math.sqrt(lo["reach"] ** 2 - (hips - lo["ankle"].z) ** 2)
+        lifted = rolled("L", roll)
+        push = 0.96 * math.sqrt(lo["reach"] ** 2 - (hips - lo["toe"].z - lifted.z) ** 2)
+        # The toe tip's track while planted, forward of the hips (it leads the ankle by the foot's length).
+        toe_land = land + (lo["ankle"].y - lo["toe"].y)
+        toe_off = -push + lifted.y
+        stance = (toe_land - toe_off) / (speed * period)
+        assert 0.1 < stance < 0.5, "%.1f m/s over %d frames keeps a foot down %.2f of the stride" % (speed, frames, stance)
+
+        def at(t):
+            pose = {"feet": {}}
+            for x, s, phase in ((1, "L", 0.0), (-1, "R", 0.5)):
+                u = (t - phase) % 1.0
+                track = legs[s]["toe"].x * 0.7
+                if u < stance:
+                    k = u / stance
+                    toe = Vector((track, -(toe_land - (toe_land - toe_off) * k), legs[s]["toe"].z))
+                    heel = roll * smooth((k - 0.45) / 0.55)
+                    pose["feet"][s] = foot(s, toe + rolled(s, heel), heel)
+                else:
+                    # Off the toe it carries on back a little, kicks up, swings through, and pulls back
+                    # to meet the ground at near its speed, so it lands without skidding.
+                    k = (u - stance) / (1 - stance)
+                    start = Vector((track, -toe_off, legs[s]["toe"].z)) + rolled(s, roll)
+                    end = Vector((track + legs[s]["ankle"].x - legs[s]["toe"].x, -land, legs[s]["ankle"].z))
+                    ground = speed * period * (1 - stance)
+                    ankle = start.lerp(end, smooth(k))
+                    ankle.y = -hermite(-start.y, -end.y, -0.5 * ground, -0.6 * ground, k)
+                    ankle.z += kick * math.sin(math.pi * k ** 0.7) ** 1.3
+                    heel = roll * (1 - smooth(k / 0.35)) - 12 * math.sin(math.pi * smooth((k - 0.2) / 0.8))
+                    pose["feet"][s] = foot(s, ankle, heel)
+            # The hips are lowest as a foot passes under them and highest in flight, swayed over the
+            # planted foot; they turn the free leg's side forward, and the arms swing against the legs.
+            low = math.cos(4 * math.pi * (t - stance / 2))
+            over = math.cos(2 * math.pi * (t - stance / 2))
+            swing = math.cos(2 * math.pi * t)
+            pose["lift"] = (0.012 * over, 0, -drop - bob * low)
+            pose["Hips"] = (-lean * 0.3, -twist * swing, -2.5 * over)
+            pose["Spine"] = (-lean * 0.4, 0.9 * twist * swing, 1.5 * over)
+            pose["Chest"] = (-lean * 0.3, 0.9 * twist * swing, 1.0 * over)
+            # The head holds steady, taking back the lean and the shoulders' turn.
+            pose["Neck"] = (lean * 0.5, -0.5 * twist * swing, 0)
+            pose["Head"] = (lean * 0.5, -0.3 * twist * swing, 0)
+            for x, s in SIDES:
+                ahead = -x * swing
+                pose["UpperArm." + s] = (-arms * ahead - 6, 0, 0)
+                pose["LowerArm." + s] = (-elbows - 10 * ahead, 0, 0)
+            return pose
+        return at
+
+    clip("Walk", 20, gait(WALK_SPEED, 20, drop=0.06, bob=0.022, kick=0.3, lean=7, arms=30, elbows=80, twist=8))
+    clip("Run", 16, gait(RUN_SPEED, 16, drop=0.08, bob=0.025, kick=0.42, lean=14, arms=50, elbows=92, twist=11))
+
+    def slip(name, speed):
+        """The fastest a toe tip down on the ground slides (m/s) in clip `name`, the body moving at `speed`,
+        and how many frames a toe stays down."""
+        act = bpy.data.actions[name]
+        rig.animation_data.action = act
+        first, last = (int(f) for f in act.frame_range)
+        worst, held, before = 0.0, 0, {}
+        for f in range(first, last + 1):
+            bpy.context.scene.frame_set(f)
+            for _x, s in SIDES:
+                toe = rig.pose.bones["Foot." + s].tail + Vector((0, -speed * (f - first) / FPS, 0))
+                down = toe.z < legs[s]["toe"].z + 0.005
+                if down and before.get(s):
+                    worst = max(worst, (toe - before[s]).xy.length * FPS)
+                    held += 1
+                before[s] = toe if down else None
+        rig.animation_data.action = None
+        return worst, held
 
 
+    def idle(t):
+        """Breathing twice a loop, the weight easing from foot to foot, a slow look about."""
+        breath = math.sin(4 * math.pi * t)
+        sway = math.sin(2 * math.pi * t)
+        look = math.sin(2 * math.pi * t + 1.2)
+        return {"lift": (0.018 * sway, 0, -0.012 + 0.003 * breath), "feet": {s: stand(s) for _x, s in SIDES},
+                "Hips": (0, 0, -1.5 * sway), "Spine": (1.0 * breath, 0, 1.0 * sway), "Chest": (1.2 * breath, 0, 0.5 * sway),
+                "Neck": (-0.5 * breath, 5 * look, 0), "Head": (0, 2 * look, 0),
+                "UpperArm.L": (-1.5 * breath, 0, -1.5 * breath), "UpperArm.R": (-1.5 * breath, 0, 1.5 * breath)}
 
-    def pose(**kw):
-        p = dict(rest)
-        for k, v in kw.items():
-            bone = k.replace("_L", ".L").replace("_R", ".R")
-            p[bone] = tuple(a + b for a, b in zip(rest[bone], v)) if bone.startswith("UpperArm") else v
-        return p
+    clip("Idle", 80, idle)
 
+    # The swing, beat by beat (frame, value): ready at 1, coiled at 6, the tool lands at 10, follows
+    # through to 13 and is back at 17. The hips lead, the chest follows and the arm comes last, like a
+    # whip. Turning about Y: positive brings the right shoulder forward.
+    SWING = {
+        "hips": [(1, 0), (6, -16), (8, -4), (10, 14), (13, 16), (17, 0)],
+        "chest": [(1, 0), (6, -11), (8, -8), (10, 6), (13, 11), (17, 0)],
+        "lean": [(1, 0), (6, 5), (9, -8), (10, -14), (13, -12), (17, 0)],
+        "shoulder": [(1, 0), (6, -155), (8, -125), (10, -70), (13, -30), (17, 0)],
+        "out": [(1, 0), (6, -35), (9, -15), (13, 8), (17, 0)],
+        "elbow": [(1, 0), (6, -120), (8, -112), (10, -15), (13, -30), (17, 0)],
+        "guide": [(1, 0), (5, -45), (8, -40), (11, 15), (17, 0)],
+        "step": [(1, 0), (6, 0.04), (10, 0.22), (13, 0.2), (17, 0)],
+        "dip": [(1, 0), (6, 0.01), (10, -0.06), (13, -0.05), (17, 0)],
+    }
 
-    action("Idle", [
-        (1, pose()),
-        (30, pose(Chest=(-3, 0, 0), Neck=(2, 6, 0), UpperArm_L=(2, 0, -10), UpperArm_R=(2, 0, 10))),
-        (61, pose()),
-    ])
-    contact = pose(UpperLeg_L=(-28, 0, 0), LowerLeg_L=(6, 0, 0), Foot_L=(18, 0, 0), UpperLeg_R=(22, 0, 0),
-                   LowerLeg_R=(14, 0, 0), Foot_R=(-10, 0, 0), UpperArm_L=(20, 0, -8), UpperArm_R=(-22, 0, 8),
-                   Spine=(0, 6, 0), **{"Hips.z": -0.025})
-    passing = pose(UpperLeg_L=(-4, 0, 0), LowerLeg_L=(8, 0, 0), UpperLeg_R=(-6, 0, 0), LowerLeg_R=(48, 0, 0),
-                   Foot_R=(-15, 0, 0), **{"Hips.z": 0.012})
-    action("Walk", [(1, contact), (9, passing), (17, mirror(contact)), (25, mirror(passing)), (33, contact)])
-    stride = pose(UpperLeg_L=(-48, 0, 0), LowerLeg_L=(18, 0, 0), Foot_L=(20, 0, 0), UpperLeg_R=(32, 0, 0),
-                  LowerLeg_R=(70, 0, 0), UpperArm_L=(38, 0, -10), UpperArm_R=(-42, 0, 10), LowerArm_L=(-75, 0, 0),
-                  LowerArm_R=(-80, 0, 0), Spine=(-12, 10, 0), **{"Hips.z": -0.04})
-    float_ = pose(UpperLeg_L=(-10, 0, 0), LowerLeg_L=(30, 0, 0), UpperLeg_R=(-14, 0, 0), LowerLeg_R=(95, 0, 0),
-                  LowerArm_L=(-75, 0, 0), LowerArm_R=(-80, 0, 0), Spine=(-12, 0, 0), **{"Hips.z": 0.03})
-    action("Run", [(1, stride), (6, float_), (11, mirror(stride)), (16, mirror(float_)), (21, stride)])
-    action("Swing", [
-        (1, pose()),
-        (6, pose(UpperArm_R=(-155, 0, -12), LowerArm_R=(-70, 0, 0), Chest=(0, 16, 0), Spine=(5, 6, 0),
-                 UpperLeg_L=(-12, 0, 0), UpperArm_L=(-30, 0, -34))),
-        (10, pose(UpperArm_R=(-35, 0, 4), LowerArm_R=(-8, 0, 0), Chest=(-8, -12, 0), Spine=(-14, -5, 0),
-                  UpperLeg_L=(-30, 0, 0), LowerLeg_L=(20, 0, 0), LowerLeg_R=(25, 0, 0), UpperArm_L=(20, 0, -29),
-                  **{"Hips.z": -0.04})),
-        (17, pose()),
-    ])
-    action("Jump", [
-        (1, pose(UpperLeg_L=(-50, 0, 0), LowerLeg_L=(70, 0, 0), UpperLeg_R=(-20, 0, 0), LowerLeg_R=(45, 0, 0),
-                 UpperArm_L=(-40, 0, -49), UpperArm_R=(-40, 0, 49))),
-        (11, pose(UpperLeg_L=(-45, 0, 0), LowerLeg_L=(65, 0, 0), UpperLeg_R=(-25, 0, 0), LowerLeg_R=(50, 0, 0),
-                  UpperArm_L=(-50, 0, -54), UpperArm_R=(-50, 0, 54))),
-    ])
-    action("Block", [
-        (1, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
-                 Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
-        (11, pose(UpperArm_R=(-75, 0, -11), LowerArm_R=(-95, 0, 0), UpperArm_L=(-70, 0, 11), LowerArm_L=(-100, 0, 0),
-                  Spine=(-8, 0, 0), UpperLeg_L=(-15, 0, 0), LowerLeg_L=(15, 0, 0), LowerLeg_R=(20, 0, 0))),
-    ])
+    def swing(t):
+        """The body coils and cocks the tool back behind the head, then the hips lead the cut down onto
+        what's in front, the front foot stepping in, and it eases back to stand."""
+        f = 1 + 16 * t
+        b = {k: beats(v, f) for k, v in SWING.items()}
+        return {"lift": (0, -0.3 * b["step"], b["dip"]), "feet": {"L": stand("L", b["step"]), "R": stand("R")},
+                "Hips": (0.3 * b["lean"], b["hips"], 0), "Spine": (0.4 * b["lean"], b["chest"], 0),
+                "Chest": (0.3 * b["lean"], b["chest"], -0.2 * b["hips"]),
+                # The head keeps its eyes on the target.
+                "Neck": (-0.5 * b["lean"], -0.6 * (b["hips"] + 2 * b["chest"]), 0), "Head": (-0.3 * b["lean"], 0, 0),
+                "UpperArm.R": (b["shoulder"], 0, b["out"]), "LowerArm.R": (b["elbow"], 0, 0),
+                "UpperArm.L": (b["guide"], 0, 0.6 * b["guide"]), "LowerArm.L": (0.8 * b["guide"], 0, 0)}
+
+    clip("Swing", 16, swing)
+
+    def block(t):
+        """Guard up: forearms raised before the face, crouched on a staggered stance, breathing."""
+        breath = math.sin(2 * math.pi * t)
+        return {"lift": (0, 0.02, -0.07 + 0.004 * breath), "feet": {"L": stand("L", 0.14), "R": stand("R", -0.1)},
+                "Hips": (0, -8, 0), "Spine": (-8 + breath, 6, 0), "Chest": (-4, 4, 0), "Neck": (10, -8, 0),
+                "UpperArm.R": (-78, 0, -14), "LowerArm.R": (-100 - 3 * breath, 0, 0),
+                "UpperArm.L": (-72, 0, 14), "LowerArm.L": (-105 - 3 * breath, 0, 0)}
+
+    clip("Block", 30, block)
+
+    def jump(t):
+        """In the air: knees drawn up, one leg ahead, arms out for balance, drifting a little."""
+        drift = math.sin(2 * math.pi * t)
+        return {"lift": (0, 0, 0.02 * drift),
+                "feet": {"L": stand("L", 0.2 + 0.03 * drift, 0.32 + 0.02 * drift), "R": stand("R", -0.12 - 0.03 * drift, 0.22)},
+                "Spine": (-6, 0, 0), "Chest": (-4, 0, 0), "Neck": (8, 0, 0),
+                "UpperArm.L": (-25 + 5 * drift, 0, -35), "UpperArm.R": (-15 - 5 * drift, 0, 35),
+                "LowerArm.L": (-40, 0, 0), "LowerArm.R": (-30, 0, 0)}
+
+    clip("Jump", 30, jump)
+
+    # The baked keys stand on their own: the IK and its targets go.
+    for _x, s in SIDES:
+        for name in ("LowerLeg." + s, "Foot." + s):
+            pb = rig.pose.bones[name]
+            for c in list(pb.constraints):
+                pb.constraints.remove(c)
+    for o in helpers:
+        bpy.data.objects.remove(o)
+    for name, speed in (("Walk", WALK_SPEED), ("Run", RUN_SPEED)):
+        worst, held = slip(name, speed)
+        assert held >= 4 and worst < 0.1, "%s at %.1f m/s: toes down %d frames, sliding up to %.2f m/s" % (name, speed, held, worst)
+        print("%s: toes planted %d frames, sliding at most %.3f m/s at %.1f m/s" % (name, held, worst, speed))
 
 
 def show_action(rig, spec):
