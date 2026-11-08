@@ -1,11 +1,11 @@
 // Surfaces of living things and loose rock, drawn from noise in the object's own space so the pattern
 // moves with it: rock (cracked, lumpy), chitin (glossy plates with dark seams and speckle), fabric (a
-// suit's weave, seams and scuffs) and hide (streaky, matte). A bump from the same pattern, taken in
-// screen space, gives it relief without extra textures.
+// suit's weave, seams and scuffs), hide (streaky, matte) and plate (chitin whose plates are modelled).
+// A bump from the same pattern, taken in screen space, gives it relief without extra textures.
 shader_type spatial;
 
 uniform vec3 base_color : source_color = vec3(0.5);
-// 0 rock, 1 chitin, 2 fabric, 3 hide.
+// 0 rock, 1 chitin, 2 fabric, 3 hide, 4 plate.
 uniform int pattern = 0;
 uniform float scale = 1.0;
 uniform float rough = 0.7;
@@ -71,13 +71,25 @@ void fragment() {
 		col = mix(col, vec3(0.42, 0.36, 0.3), scuff * 0.35);
 		h = weave * 0.15 - seam * 0.5;
 		r = rough + scuff * 0.2;
-	} else {
+	} else if (pattern == 3) {
 		// Hide: long streaks along the body, darker down the spine.
 		float streak = noise(vec3(p.x * 18.0, p.y * 3.0, p.z * 3.0));
 		col *= 0.75 + 0.45 * streak;
 		col *= 0.85 + 0.25 * fbm(p * 2.0);
 		h = streak * 0.5;
+	} else {
+		// Plate: the plates and their seams are in the model, so only a mottle and a fine speckle are painted.
+		float speck = smoothstep(0.75, 0.85, noise(p * 22.0));
+		col *= 0.88 + 0.24 * noise(p * 3.0);
+		col = mix(col, col * 1.3 + 0.03, speck * 0.15);
+		h = noise(p * 8.0) * 0.3 + speck * 0.2;
 	}
+	// Wear baked into a model's vertex colours (white where it has none): red is the light reaching a
+	// point, so grime darkens its crevices; where green drops, dust scuffs its edges pale and dull.
+	float scuff = 1.0 - COLOR.g;
+	col *= COLOR.r;
+	col = mix(col, vec3(0.36, 0.32, 0.28), scuff * 0.6);
+	r = mix(r, 0.9, scuff);
 	ALBEDO = col;
 	ROUGHNESS = clamp(r, 0.04, 1.0);
 	METALLIC = metal;

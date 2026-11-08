@@ -2370,6 +2370,18 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_pitch = -0.05
 			player.set("_facing", player.view_yaw)
 			(player.get("_arm") as SpringArm3D).spring_length = 2.4
+		"crawler":
+			# A crawler close up and three-quarters on, as on its concept render (art_refs/concepts/crawler.jpeg),
+			# with the pilot out of the way.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			player.view_yaw = 0.0
+			player.view_pitch = -0.5
+			player.rig.visible = false
+			(player.get("_arm") as SpringArm3D).spring_length = 1.0
+			if creatures.is_empty():
+				var c := spawn_creature("crawler", player.global_position + Vector3(0, 0, -2.2))
+				c.rotation.y = -0.61
+				c.process_mode = Node.PROCESS_MODE_DISABLED
 		"ship":
 			# A small lander of every kind of block, parked beside you.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4

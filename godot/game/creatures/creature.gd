@@ -71,7 +71,9 @@ func _build(size: float) -> void:
 	var step := posmod(hash(cid), 5) - 2
 	var tone: Color = (TONES[kind] as Color).lightened(0.07 * step) if step > 0 else (TONES[kind] as Color).darkened(-0.09 * step)
 	tone.h = fposmod(tone.h + step * 0.012, 1.0)
-	var shell := _shell(tone, 0.4)
+	# Crawlers' plates are dusty and dull; the rest of the bugs shine.
+	var rough := 0.62 if _is_crawler() else 0.4
+	var shell := _shell(tone, rough)
 	var under := _shell(tone.darkened(0.45), 0.7)
 	var world: String = def.get("body", "outhold")
 	if world == "cinder":
@@ -89,7 +91,7 @@ func _build(size: float) -> void:
 		under = Surface.make(_pattern(), tone.darkened(0.4), 0.7, 0.1)
 		under.set_shader_parameter("glow_color", Color(0.45, 0.2, 0.9))
 		under.set_shader_parameter("glow", 0.35)
-	_flash = Surface.make(_pattern(), tone.lightened(0.15), 0.4, 0.1)
+	_flash = Surface.make(_pattern(), tone.lightened(0.15), rough, 0.1)
 	_flash.set_shader_parameter("glow_color", Color(1.0, 0.35, 0.15))
 	var eye := StandardMaterial3D.new()
 	eye.albedo_color = EYES.get(kind, Color(1.0, 0.8, 0.2))
@@ -99,20 +101,24 @@ func _build(size: float) -> void:
 	if def.get("boss", false):
 		_aura(size, EYES.get(kind, Color(1.0, 0.3, 0.2)))
 	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
-	var limbs := {"Shell": Surface.material(_pattern(), tone, 0.4, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
+	var limbs := {"Shell": Surface.material(_pattern(), tone, rough, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
 	if kind == "grazer":
 		_build_grazer(size, shell, under, eye, limbs)
 		return
-	var long := 1.5 if kind.ends_with("stalker") or def.get("boss", false) else 1.0
+	if _is_crawler():
+		_build_crawler(size, shell, under, eye, limbs)
+		return
+	# Stalkers and bosses are long-bodied.
+	var long := 1.5
 	var y := 0.55 * size
 	var paint := {"Shell": shell, "Under": under, "Eye": eye}
 	# Thorax and banded abdomen under shell plates (with a stalker's scythes), and the head in front.
-	_part("bug_body_long" if long > 1.0 else "bug_body", paint, Vector3.ZERO, size)
+	_part("bug_body_long", paint, Vector3.ZERO, size)
 	_part("bug_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
 	if def.get("boss", false):
 		_part("boss_crown", paint, Vector3(0, y + 0.06 * size, 0.42 * size * long), size)
 	# Legs: two segments each, up to a knee and down to a planted foot.
-	var pairs := 2 if long > 1.0 and not def.get("boss", false) else 3
+	var pairs := 3 if def.get("boss", false) else 2
 	for i in pairs:
 		for side: float in [-1.0, 1.0]:
 			var hip := Node3D.new()
@@ -123,6 +129,33 @@ func _build(size: float) -> void:
 			_limb(hip, Vector3.ZERO, knee, 0.055 * size, "bug_leg_upper", limbs)
 			_legs.append(hip)
 			_knees.append(_knee(hip, knee, foot, 0.04 * size, "bug_leg_lower", limbs))
+
+
+## A crawler, after art_refs/concepts/crawler.jpeg: a low body under thick plates, a head of eyes over
+## hooked mandibles, and six legs rising to a high knee and coming down on a claw.
+func _build_crawler(size: float, shell: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
+	_part("crawler_body", {"Shell": shell, "Under": under, "Eye": eye}, Vector3.ZERO, size)
+	_part("crawler_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.43, 0.72) * size, size)
+	for leg: Array in CRAWLER_LEGS:
+		for side: float in [-1.0, 1.0]:
+			var mirror := Vector3(side, 1.0, 1.0)
+			var hip := Node3D.new()
+			hip.position = Vector3(side * 0.36, 0.36, leg[0]) * size
+			_body_pivot.add_child(hip)
+			var knee: Vector3 = leg[1] * mirror * size
+			_limb(hip, Vector3.ZERO, knee, 0.08 * size, "crawler_leg_upper", limbs)
+			_legs.append(hip)
+			_knees.append(_knee(hip, knee, leg[2] * mirror * size, 0.08 * size, "crawler_leg_lower", limbs))
+
+
+## A crawler's front, middle and rear legs at size 1: the hip's place along the body, then the knee and
+## the foot from the hip on the right side (the left mirrors them). Thighs and shins come out about as
+## long as they are modelled (THIGH and SHIN in tools/blender/creatures.py), so they barely stretch.
+const CRAWLER_LEGS := [
+	[0.38, Vector3(0.38, 0.32, 0.26), Vector3(0.62, -0.36, 0.62)],
+	[0.17, Vector3(0.46, 0.32, 0.02), Vector3(0.86, -0.36, 0.04)],
+	[-0.04, Vector3(0.38, 0.32, -0.28), Vector3(0.62, -0.36, -0.66)],
+]
 
 
 ## A grazer: a deep rounded body, a long neck rising to a small head, four long legs.
@@ -190,13 +223,15 @@ func _knee(hip: Node3D, knee: Vector3, foot: Vector3, radius: float, mesh: Strin
 	return joint
 
 
-## A limb part (modelled up its y from 0 to 1, base radius 1) stretched between two points.
+## A limb part (modelled up its y from 0 to 1, base radius 1) stretched between two points. Its x points
+## out of the bend of a leg, mirrored on the left side so each left leg is its right one's mirror image.
 func _limb(parent: Node3D, from: Vector3, to: Vector3, radius: float, mesh: String, paint: Dictionary) -> void:
 	var dir := to - from
 	var mi := _dressed(mesh, paint)
 	var up := dir.normalized()
 	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
-	mi.basis = Basis(side * radius, dir, side.cross(up) * radius)
+	var mirror := -1.0 if dir.x < 0.0 else 1.0
+	mi.basis = Basis(side * radius * mirror, dir, side.cross(up) * radius)
 	mi.position = from
 	parent.add_child(mi)
 
@@ -205,13 +240,20 @@ func _shell(color: Color, roughness: float, metal := 0.1) -> ShaderMaterial:
 	return Surface.material(_pattern(), color, roughness, metal)
 
 
-## Grazers are furred; everything else wears chitin.
+## Grazers are furred, crawlers wear the plates modelled on them, and stalkers and bosses banded chitin.
 func _pattern() -> Surface.Pattern:
-	return Surface.Pattern.HIDE if kind == "grazer" else Surface.Pattern.CHITIN
+	if kind == "grazer":
+		return Surface.Pattern.HIDE
+	return Surface.Pattern.PLATE if _is_crawler() else Surface.Pattern.CHITIN
 
 
-const TONES := {"crawler": Color(0.42, 0.33, 0.27), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}
-const EYES := {"night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "grazer": Color(0.1, 0.1, 0.1)}
+## Crawlers are the short bugs: everything but grazers, stalkers and bosses.
+func _is_crawler() -> bool:
+	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false))
+
+
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.3, 0.32, 0.4), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.45, 0.16, 0.2), "grazer": Color(0.62, 0.55, 0.38), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.4, 0.1, 0.05), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.6, 0.7, 0.85)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "grazer": Color(0.1, 0.1, 0.1)}
 
 
 ## The creature parts modelled in Blender (tools/blender/creatures.py), by name, loaded once.
