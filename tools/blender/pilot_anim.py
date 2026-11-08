@@ -192,9 +192,10 @@ def preview(out_dir, floor_material):
         bpy.ops.render.render(write_still=True)
 
 
-def export(rig, body, path, image_format="JPEG"):
+def export(rig, meshes, path, image_format="JPEG"):
     select_only(rig)
-    body.select_set(True)
+    for m in meshes:
+        m.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_animations=True,
                               export_animation_mode="ACTIONS", export_image_format=image_format)
     print("wrote", path)

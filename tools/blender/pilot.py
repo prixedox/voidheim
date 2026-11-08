@@ -1,8 +1,11 @@
-# Builds the pilot — a pioneer engineer modelled from art_refs/player.jpeg: a muscular body grown from
-# an anatomical skeleton, a sculpted head with short hair and stubble, an off-white panelled work suit
-# over a charcoal undersuit, a chest plate, pauldrons and limb plates cut cleanly from the body and piped in orange, a tall helmet collar, a chest unit, a
-# teal wrist display, a life-support pack, belt and holster, knee pads and tall boots — rigs it with named bones (automatic weights for everything that bends,
-# rigid weights for hard parts), animates it, and exports godot/art/pilot.glb.
+# Builds the pilot by hand after the concept renders (art_refs/concepts/player.jpeg and player_back.jpeg):
+# a broad body in a bulky off-white hard suit over a charcoal undersuit — a chest plate lined in orange
+# with a glowing screen, pauldrons and arm, thigh and shin plates rimmed in charcoal, ribbed undersuit at
+# the flanks and elbows, big black knee pads, grey work boots with orange toe caps, a charcoal belt with
+# pouches and a wrench, a teal wrist display, and a life-support pack with two banded tanks, coiled hoses
+# and teal lights. The head is the generated model's (art_refs/models/player.glb), whose face no hand
+# model matches. Rigs it with named bones (automatic weights for everything that bends, rigid weights for
+# hard parts), animates it, and exports godot/art/pilot.glb.
 # Run: blender -b -P tools/blender/pilot.py -- [--preview out_dir] [--pose Action:frame]
 import math
 import os
@@ -11,7 +14,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector, noise
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 from pilot_anim import SIDES, add_actions, export, make_rig, preview, show_action  # noqa: E402
@@ -39,19 +42,19 @@ def material(name, color, rough, metal=0.0, emit=None, strength=1.5):
 
 
 # "Shell" is the suit's off-white panelling: the game recolours it by the suit worn.
-SKIN = material("Skin", (0.7, 0.5, 0.38), 0.55)
-SHELL = material("Shell", (0.82, 0.8, 0.74), 0.6)
-UNDER = material("Under", (0.12, 0.125, 0.13), 0.7)
-ORANGE = material("Orange", (0.9, 0.38, 0.06), 0.55)
-TEAL = material("Teal", (0.25, 0.95, 0.85), 0.3, emit=(0.25, 0.95, 0.82), strength=3.0)
-BOOT = material("Boot", (0.3, 0.31, 0.32), 0.65)
-LEATHER = material("Leather", (0.3, 0.22, 0.14), 0.6)
+# Colours read off the concept render (linear).
+SKIN = material("Skin", (0.42, 0.24, 0.16), 0.55)
+SHELL = material("Shell", (0.62, 0.6, 0.54), 0.6)
+UNDER = material("Under", (0.065, 0.066, 0.06), 0.75)
+ORANGE = material("Orange", (0.5, 0.17, 0.04), 0.55)
+TEAL = material("Teal", (0.1, 0.95, 0.8), 0.3, emit=(0.1, 0.95, 0.78), strength=3.0)
+BOOT = material("Boot", (0.2, 0.2, 0.185), 0.7)
+WEBBING = material("Webbing", (0.075, 0.076, 0.068), 0.8)
 METAL = material("Metal", (0.62, 0.63, 0.64), 0.35, 0.9)
-DARK = material("Dark", (0.06, 0.06, 0.065), 0.5, 0.4)
-EYE = material("Eye", (0.16, 0.1, 0.05), 0.15)
-PUPIL = material("Pupil", (0.01, 0.01, 0.01), 0.1)
-EYE_WHITE = material("EyeWhite", (0.85, 0.82, 0.78), 0.3)
-HAIR = material("Hair", (0.05, 0.04, 0.035), 0.8)
+DARK = material("Dark", (0.035, 0.035, 0.032), 0.35, 0.2)
+# The pack and its tanks are painted like the suit but keep their colour whatever suit is worn.
+TANK = material("Tank", (0.6, 0.59, 0.53), 0.5)
+CASE = material("Case", (0.28, 0.28, 0.26), 0.5, 0.3)
 
 
 def link(obj):
@@ -103,6 +106,14 @@ for x, s in SIDES:
               ("quad2." + s, "knee." + s), ("knee." + s, "calf." + s), ("calf." + s, "calf2." + s),
               ("calf2." + s, "shin." + s), ("shin." + s, "ankle." + s), ("ankle." + s, "ball." + s),
               ("ball." + s, "toe." + s)]
+
+# The suit is bulky: the body under it is grown thicker than a bare one would be.
+BULK = {"delt": 1.2, "bicep": 1.2, "lowbi": 1.2, "elbow": 1.2, "fore": 1.18, "wrist": 1.1, "hip": 1.12, "quad": 1.12,
+        "knee": 1.12, "calf": 1.12, "shin": 1.08, "pelvis": 1.1, "lower": 1.1, "waist": 1.1, "abs": 1.1, "ribs": 1.1,
+        "chest": 1.1, "upper": 1.1, "trap": 1.1}
+for n, (co, wide, deep) in list(POINTS.items()):
+    k = BULK.get(n.split(".")[0].rstrip("0123456789"), 1.0)
+    POINTS[n] = (co, wide * k, deep * k)
 
 # The body: a skin modifier over the skeleton, subdivided smooth, applied.
 names = list(POINTS)
@@ -167,7 +178,8 @@ def garment(name, keep, offset, mat, wrinkle=0.0, thickness=0.006):
 
 
 def on_arm(c):
-    return abs(c.x) > 0.2
+    """Out past the torso: the arms hang well clear of the hips below the shoulders."""
+    return abs(c.x) > (0.2 if c.z > 1.05 else 0.28)
 
 
 def arm_z(c):
@@ -267,32 +279,39 @@ def arm_cut(a, b, z, keep_up):
     return plane(a + d * ((z - a.z) / d.z), -d if keep_up else d)
 
 
-PIPE = (0.0075, ORANGE)
+# Plates are rimmed in charcoal; orange runs only under the chest plate and round the collar.
+RIM = (0.0075, UNDER)
 
 
 garments = []
 # The chest plate: over chest, shoulders and upper back, its lower edge dipping to a V at the
-# sternum, the arm holes cut clear; orange piping all round.
+# sternum, the arm holes cut clear; an orange line runs under its lower edge.
 garments += panel("ChestPlate", lambda c: not on_arm(c) and c.z > 1.1,
                   [plane((0, 0, 1.19), (-0.32, 0, 1)), plane((0, 0, 1.19), (0.32, 0, 1)),
                    plane((0.185, 0, 0), (-1, 0, 0)), plane((-0.185, 0, 0), (1, 0, 0)), plane((0, 0, 1.445), (0, 0, -1))],
-                  0.032, SHELL, 0.018, PIPE)
-# The abdomen: an off-white plate down the front with the abs showing through.
+                  0.032, SHELL, 0.018, RIM)
+for x, s in SIDES:
+    garments += panel("ChestLine" + s, lambda c: not on_arm(c) and c.z > 1.1,
+                      [plane((0, 0, 1.174), (-0.32 * x, 0, 1)), plane((0, 0, 1.19), (0.32 * x, 0, -1)), plane((0, 0, 0), (x, 0, 0)),
+                       plane((0.185 * x, 0, 0), (-x, 0, 0))], 0.03, ORANGE, 0.018)
+# The abdomen: a smooth off-white plate down the front, charcoal at the flanks.
 garments += panel("Abs", lambda c: not on_arm(c) and c.y < 0 and 0.95 < c.z < 1.25,
-                  [plane((0.105, 0, 0), (-1, 0, 0)), plane((-0.105, 0, 0), (1, 0, 0)), plane((0, 0, 1.24), (0, 0, -1)),
+                  [plane((0.11, 0, 0), (-1, 0, 0)), plane((-0.11, 0, 0), (1, 0, 0)), plane((0, 0, 1.24), (0, 0, -1)),
                    plane((0, 0, 0.995), (0, 0, 1)), plane((0, -0.02, 0), (0, -1, 0))],
-                  0.01, SHELL, 0.008,
-                  relief=lambda c: -0.006 * (math.exp(-(c.x / 0.006) ** 2)
-                                             + max(math.exp(-((c.z - z) / 0.006) ** 2) for z in (1.06, 1.12, 1.18))))
-# A back plate over the small of the back, piped like the chest plate.
+                  0.014, SHELL, 0.01, RIM)
+# A back plate over the small of the back, rimmed like the chest plate.
 garments += panel("Back", lambda c: not on_arm(c) and c.y > 0 and 0.95 < c.z < 1.3,
                   [plane((0.12, 0, 0), (-1, 0, 0)), plane((-0.12, 0, 0), (1, 0, 0)), plane((0, 0, 1.25), (0, 0, -1)),
                    plane((0, 0, 1.0), (0, 0, 1)), plane((0, 0.02, 0), (0, 1, 0))],
-                  0.014, SHELL, 0.01, PIPE)
-# Trunks over the hips, cut high on the thigh.
+                  0.014, SHELL, 0.01, RIM)
+# Charcoal trunks over the hips, cut high on the thigh, and an off-white plate over the groin.
 garments += panel("Trunks", lambda c: not on_arm(c) and 0.7 < c.z < 1.06,
                   [plane((0, 0, 1.03), (0, 0, -1)), plane((0.1, 0, 0.84), (-0.3, 0, 0.95)), plane((-0.1, 0, 0.84), (0.3, 0, 0.95))],
-                  0.012, SHELL, 0.008)
+                  0.012, UNDER, 0.008)
+garments += panel("Groin", lambda c: not on_arm(c) and c.y < 0 and 0.72 < c.z < 0.97,
+                  [plane((0, 0, 0.95), (0, 0, -1)), plane((0.085, 0, 0), (-1, 0, 0)), plane((-0.085, 0, 0), (1, 0, 0)),
+                   plane((0, 0, 0.8), (0.6, 0, 1)), plane((0, 0, 0.8), (-0.6, 0, 1))],
+                  0.022, SHELL, 0.01, RIM)
 for x, s in SIDES:
     # Upper arm and forearm plates, cut square across the limb.
     garments += panel("UpperArm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
@@ -301,23 +320,19 @@ for x, s in SIDES:
     garments += panel("Forearm" + s, lambda c, x=x: on_arm(c) and c.x * x > 0,
                       [arm_cut("elbow." + s, "wrist." + s, 0.99, True), arm_cut("elbow." + s, "wrist." + s, 1.125, False)],
                       0.018, SHELL, 0.012)
-    # The thigh plate, its top following the trunks' leg line, an orange stripe slanting across it.
+    # The thigh plate, its top following the trunks' leg line.
     garments += panel("Thigh" + s, lambda c, x=x: leg(c) and c.x * x > 0,
                       [plane((0, 0, 0.62), (0, 0, 1)), plane((x * 0.1, 0, 0.86), (x * 0.3, 0, -0.95))],
                       0.026, SHELL, 0.012, (0.006, UNDER))
-    garments += panel("ThighStripe" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.y < 0.03,
-                      [plane((0, 0, 0.74), (x * 0.5, 0, 1)), plane((0, 0, 0.775), (-x * 0.5, 0, -1)),
-                       plane((x * 0.06, 0, 0), (x, 0, 0))],
-                      0.0315, ORANGE, 0.006)
     # Shin plate between knee pad and boot.
     garments += panel("Shin" + s, lambda c, x=x: leg(c) and c.x * x > 0,
-                      [plane((0, 0, 0.38), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.02, SHELL, 0.01)
+                      [plane((0, 0, 0.31), (0, 0, 1)), plane((0, 0, 0.5), (0, 0, -1))], 0.02, SHELL, 0.01)
     # Chunky grey boots, flat underneath where they meet the sole, a thick charcoal cuff closing the top, orange toe and heel caps.
     garments += panel("Boot" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
-                      [plane((0, 0, 0.41), (0, 0, -1)), plane((0, 0, 0.075), (0, 0, 1))], 0.036, BOOT, 0.014)
+                      [plane((0, 0, 0.34), (0, 0, -1)), plane((0, 0, 0.075), (0, 0, 1))], 0.036, BOOT, 0.014)
     garments += panel("Cuff" + s, lambda c, x=x: leg(c) and c.x * x > 0 and c.z < 0.5,
-                      [plane((0, 0, 0.37), (0, 0, 1)), plane((0, 0, 0.425), (0, 0, -1))], 0.044, UNDER, 0.046,
-                      relief=lambda c: 0.004 * math.cos((c.z - 0.3975) / 0.0275 * math.pi / 2))
+                      [plane((0, 0, 0.3), (0, 0, 1)), plane((0, 0, 0.355), (0, 0, -1))], 0.044, UNDER, 0.046,
+                      relief=lambda c: 0.004 * math.cos((c.z - 0.3275) / 0.0275 * math.pi / 2))
 
 
 def rig_part(o, mat, bone, smooth_angle=40):
@@ -444,90 +459,73 @@ def shell(loc, radii, mat, bone, keep, thickness=0.01, rot=(0, 0, 0)):
 
 
 parts = []
-HEAD = Vector((0, -0.004, 1.665))
-NECK_BASE = Vector((0, 0.004, 1.54))
-HEAD_SCALE = 1.07
+# The head is the generated model's (art_refs/models/player.glb: TRELLIS.2 run on the concept render):
+# stood 1.8 m tall between its boots like the pilot, cut off above its collar and kept whole without the
+# collar's scraps, its textured material its own. It turns with the head and the neck under it.
+SCAN = ROOT + "/art_refs/models/player.glb"
+before = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=SCAN)
+scanned = [o for o in bpy.data.objects if o not in before]
+head = next(o for o in scanned if o.type == "MESH")
+world = head.matrix_world.copy()
+head.parent = None
+head.matrix_world = world
+for o in scanned:
+    if o != head:
+        bpy.data.objects.remove(o)
+select_only(head)
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+bm = bmesh.new()
+bm.from_mesh(head.data)
+lo = Vector((min(v.co.x for v in bm.verts), min(v.co.y for v in bm.verts), min(v.co.z for v in bm.verts)))
+hi = Vector((max(v.co.x for v in bm.verts), max(v.co.y for v in bm.verts), max(v.co.z for v in bm.verts)))
+scale = 1.8 / (hi.z - lo.z)
+boots = [v.co for v in bm.verts if (v.co.z - lo.z) * scale < 0.3]
+foot = Vector(((lo.x + hi.x) / 2, (min(c.y for c in boots) + max(c.y for c in boots)) / 2, lo.z))
+for v in bm.verts:
+    v.co = (v.co - foot) * scale
+# The generated surface is split along its texture seams; welded, the head is one piece.
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
 
-# The head: a skull wider than the strong jaw, a squared chin, cheekbones, a brow ridge, a straight nose
-# and sunk eye sockets.
-bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64, radius=1.0)
-head = bpy.context.active_object
+
+def on_head(c):
+    """The head above the collar, and the neck down inside it."""
+    r = math.hypot(c.x, c.y)
+    return (c.z > 1.555 and r < 0.135 and c.y < 0.16) or (c.z > 1.49 and r < 0.085)
+
+
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(on_head(v.co) for v in f.verts)], context="FACES")
+# Only the biggest connected piece: the head, not the scraps of collar that fell inside the cut.
+islands, seen = [], set()
+for f in bm.faces:
+    if f in seen:
+        continue
+    island, todo = [], [f]
+    seen.add(f)
+    while todo:
+        g = todo.pop()
+        island.append(g)
+        for e in g.edges:
+            for h in e.link_faces:
+                if h not in seen:
+                    seen.add(h)
+                    todo.append(h)
+    islands.append(island)
+islands.sort(key=len)
+bmesh.ops.delete(bm, geom=[f for island in islands[:-1] for f in island], context="FACES")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+bm.to_mesh(head.data)
+bm.free()
+assert len(head.data.polygons) > 2000, "the head cut from %s has only %d faces" % (SCAN, len(head.data.polygons))
+head.name = head.data.name = "PilotHead"
+select_only(head)
+bpy.ops.object.shade_smooth()
+for bone in ("Neck", "Head"):
+    head.vertex_groups.new(name=bone)
 for v in head.data.vertices:
-    x, y, z = v.co.x, v.co.y, v.co.z
-    front = max(0.0, -y)
-    if z < 0.0:
-        x *= 1.0 - 0.12 * (-z) ** 1.6
-        y *= 1.0 - 0.1 * (-z)
-        z *= 1.0 + 0.06 * front
-    if y > 0.0:
-        y *= 1.1
-        z += 0.05 * y
-
-    def g(cx, cz, wx, wz):
-        return math.exp(-(((x - cx) / wx) ** 2 + ((z - cz) / wz) ** 2))
-
-    # Nose: a narrow bridge, a rounded tip, flared wings.
-    y -= front * (0.22 * g(0, -0.08, 0.1, 0.22) + 0.07 * g(0, -0.22, 0.09, 0.07))
-    y -= front * 0.035 * (g(0.11, -0.26, 0.06, 0.05) + g(-0.11, -0.26, 0.06, 0.05))
-    # A square chin, a heavy brow ridge, high cheekbones.
-    y -= front * (0.11 * g(0, -0.74, 0.32, 0.15) + 0.1 * g(0, 0.3, 0.55, 0.07))
-    y -= front * 0.065 * (g(0.48, -0.02, 0.16, 0.11) + g(-0.48, -0.02, 0.16, 0.11))
-    # Deep-set eyes under the brow.
-    y += front * 0.15 * (g(0.33, 0.14, 0.14, 0.09) + g(-0.33, 0.14, 0.14, 0.09))
-    # Lips with a line between them, folds from nose to mouth, a dip under the lower lip.
-    y -= front * 0.035 * g(0, -0.41, 0.2, 0.06)
-    y += front * 0.018 * g(0, -0.44, 0.19, 0.018)
-    y += front * 0.016 * (g(0.22, -0.32, 0.035, 0.12) + g(-0.22, -0.32, 0.035, 0.12))
-    y += front * 0.02 * g(0, -0.56, 0.14, 0.04)
-    v.co = (x * 0.084, y * 0.1, z * 0.118)
-head.location = HEAD
-
-
-def scalp(name, planes, mat, lift, thickness):
-    """A layer grown from the head's own surface (in the head's frame), cut clean by `planes` and lifted
-    off it by `lift(co)`."""
-    bm = bmesh.new()
-    bm.from_mesh(head.data)
-    cut(bm, planes)
-    bm.normal_update()
-    for v in bm.verts:
-        v.co += v.normal * lift(v.co)
-    o = solid(mesh_object(name, bm, mat), thickness)
-    bm.free()
-    o.location = HEAD
-    return rig_part(o, mat, "Head", 35)
-
-
-# The hairline curves up at the temples; the sides and nape are cropped short.
-HAIRLINE = [plane((0, 0, 0.03), (0.22, 0.4, 1)), plane((0, 0, 0.03), (-0.22, 0.4, 1)), plane((0, 0, 0.045), (0, 0, 1))]
-
-
-def hair_lift(co):
-    """Cropped close at the sides, longer and tufted on top."""
-    top = max(0.0, min(1.0, (co.z - 0.02) / 0.08))
-    # Thinning to nothing at the hairline, so it doesn't end in a helmet's edge.
-    edge = max(0.0, min(1.0, min(no.dot(co - at) for at, no in HAIRLINE) / 0.02))
-    return edge * (0.0035 + 0.009 * top + max(0.0, noise.noise(co * 150.0)) * 0.006 * top)
-
-
-# The hairline runs from high on the forehead down to the nape. (Stubble, the faded sides and the lips
-# are painted into the wear texture.)
-# Faded short at the sides and back, fuller on top.
-parts.append(scalp("Hair", HAIRLINE, HAIR, hair_lift, 0.006))
-parts.append(rig_part(head, SKIN, "Head", 180))
-for x, s in SIDES:
-    e = HEAD + Vector((x * 0.031, -0.077, 0.014))
-    parts.append(ball(e + Vector((0, -0.002, 0)), (0.0128, 0.0085, 0.0078), EYE_WHITE, "Head"))
-    parts.append(ball(e + Vector((0, -0.0092, 0)), (0.0056, 0.0025, 0.0056), EYE, "Head"))
-    parts.append(ball(e + Vector((0, -0.0108, 0)), (0.0025, 0.001, 0.0025), PUPIL, "Head"))
-    parts.append(ball(e + Vector((0, -0.006, 0.017)), (0.019, 0.007, 0.0042), HAIR, "Head", rot=(0, -0.2 * x, 0)))
-    parts.append(ball(HEAD + Vector((x * 0.083, 0.006, 0.0)), (0.012, 0.022, 0.032), SKIN, "Head"))
-
-# The head is sculpted at true size, then scaled up a little about the neck, the way the sheet pushes
-# heads for readability.
-for o in parts:
-    for v in o.data.vertices:
-        v.co = NECK_BASE + (v.co - NECK_BASE) * HEAD_SCALE
+    up = min(1.0, max(0.0, (v.co.z - 1.56) / 0.06))
+    head.vertex_groups["Head"].add([v.index], up, "REPLACE")
+    head.vertex_groups["Neck"].add([v.index], 1.0 - up, "REPLACE")
 
 # The helmet collar: a tall charcoal neck ring, higher at the back, with a grey metal rim on top, two
 # teal status lights at the front and an orange lip underneath.
@@ -548,26 +546,33 @@ for v in rim.data.vertices:
     v.co.z += 0.025 * max(0.0, v.co.y / 0.1)
 rim.scale = (1.16, 1.08, 1.0)
 rim.location = (0, 0.012, 1.52)
-parts.append(rig_part(rim, METAL, "Chest", 60))
-for x, s in SIDES:
-    parts.append(ball((x * 0.08, -0.113, 1.49), (0.008, 0.005, 0.008), TEAL, "Chest"))
+parts.append(rig_part(rim, BOOT, "Chest", 60))
 parts.append(ring((0, 0.012, 1.46), (0, 0, 0), 0.128, 0.012, ORANGE, "Chest", (1.15, 1.08, 1.0)))
 
-# Chest unit: a dark box with a teal screen, two dials and a status light.
-parts.append(plate((0, -0.2, 1.33), (0.15, 0.03, 0.075), DARK, "Chest", 0.01, rot=(math.radians(-8), 0, 0)))
-parts.append(plate((-0.02, -0.217, 1.335), (0.07, 0.006, 0.04), TEAL, "Chest", 0.004, rot=(math.radians(-8), 0, 0)))
-parts.append(rod((0.045, -0.214, 1.335), (0.045, -0.222, 1.335), 0.014, METAL, "Chest", 16))
-parts.append(ball((0.11, -0.19, 1.37), (0.009, 0.006, 0.009), TEAL, "Chest"))
+
+def on_surface(o, at, toward):
+    """Where a ray from `at` along `toward` first meets `o`."""
+    bpy.context.view_layer.update()
+    hit, where, _normal, _face = o.ray_cast(Vector(at), Vector(toward).normalized())
+    assert hit, "nothing of %s from %s toward %s" % (o.name, at, toward)
+    return where
+
+
+chest_plate = next(g for g in garments if g.name == "ChestPlate")
+# Chest unit: a grey case standing off the plate, a big glowing teal screen, a column of buttons.
+front = on_surface(chest_plate, (0, -1, 1.335), (0, 1, 0)).y
+parts.append(plate((0, front - 0.012, 1.335), (0.17, 0.035, 0.115), CASE, "Chest", 0.012, rot=(math.radians(-8), 0, 0)))
+parts.append(plate((-0.015, front - 0.031, 1.338), (0.105, 0.006, 0.07), TEAL, "Chest", 0.006, rot=(math.radians(-8), 0, 0)))
+for k in range(3):
+    parts.append(plate((0.062, front - 0.031, 1.36 - k * 0.022), (0.016, 0.008, 0.014), DARK, "Chest", 0.003,
+                       rot=(math.radians(-8), 0, 0)))
 
 # Big rounded pauldrons, an orange band across each and piping round the rim; ribbed undersuit down
 # the flanks and at the elbows.
 for x, s in SIDES:
     tilt = (0, math.radians(-22 * x), 0)
-    parts += dome((0.232 * x, 0.0, 1.405), (0.106, 0.116, 0.094), [plane((0, 0, -0.035), (0, 0, 1))], SHELL,
-                  "UpperArm." + s, 0.014, tilt, PIPE)
-    parts += dome((0.232 * x, 0.0, 1.405), (0.108, 0.118, 0.096),
-                  [plane((0, 0, -0.03), (0, 0, 1)), plane((x * 0.035, 0, 0), (x, 0, 0)), plane((x * 0.062, 0, 0), (-x, 0, 0))],
-                  ORANGE, "UpperArm." + s, 0.004, tilt)
+    parts += dome((0.236 * x, 0.0, 1.405), (0.112, 0.12, 0.1), [plane((0, 0, -0.04), (0, 0, 1))], SHELL,
+                  "UpperArm." + s, 0.016, tilt, RIM)
     for k in range(4):
         garments += panel("Rib%s%d" % (s, k), lambda c, x=x: not on_arm(c) and c.x * x > 0,
                           [plane((x * 0.125, 0, 0), (x, 0, 0)), plane((0, 0, 1.065 + k * 0.05), (0, 0, 1)),
@@ -575,10 +580,10 @@ for x, s in SIDES:
     el = Vector(POINTS["elbow." + s][0])
     for k in range(-2, 3):
         parts.append(ring(el + Vector((x * k * -0.004, 0, k * 0.017)), (0, math.radians(-15 * x), 0), 0.05, 0.0075, UNDER, "UpperArm." + s))
-    # Knee pads: charcoal domes outlined in orange.
+    # Knee pads: big glossy black domes rimmed in charcoal.
     kn = Vector(POINTS["knee." + s][0])
-    parts += dome(kn + Vector((0, -0.035, 0.0)), (0.078, 0.062, 0.088), [plane((0, 0.012, 0), (0, -1, 0))], UNDER,
-                  "LowerLeg." + s, 0.02, pipe=PIPE)
+    parts += dome(kn + Vector((0, -0.036, 0.005)), (0.085, 0.062, 0.095), [plane((0, 0.015, 0), (0, -1, 0))], DARK,
+                  "LowerLeg." + s, 0.022, pipe=RIM)
     # The boot's foot is rigid, like a real work boot: a rounded grey shoe the shaft sinks into, orange
     # toe and heel caps, a thick dark sole.
     shoe = plate((x * 0.115, -0.068, 0.068), (0.15, 0.285, 0.105), BOOT, "Foot." + s, 0.045)
@@ -596,34 +601,73 @@ for x, s in SIDES:
     wr = Vector(POINTS["wrist." + s][0])
     parts.append(ring(wr + Vector((0, 0, 0.035)), (0, math.radians(-12 * x), 0), 0.046, 0.012, UNDER, "LowerArm." + s))
 
-# Belt with pouches front and back, a thigh holster on the right.
+# A charcoal webbing belt with a buckle and pouches all round; a wrench strapped to the right thigh.
 garments += panel("Belt", lambda c: not on_arm(c) and 0.9 < c.z < 1.06,
-                  [plane((0, 0, 0.952), (0, 0, 1)), plane((0, 0, 0.998), (0, 0, -1))], 0.026, LEATHER, 0.018,
+                  [plane((0, 0, 0.952), (0, 0, 1)), plane((0, 0, 0.998), (0, 0, -1))], 0.026, WEBBING, 0.018,
                   relief=lambda c: 0.003 * math.cos((c.z - 0.975) / 0.023 * math.pi / 2))
-parts.append(plate((0, -0.168, 0.975), (0.06, 0.014, 0.05), METAL, "Hips", 0.006))
-parts.append(plate((0, -0.176, 0.975), (0.036, 0.006, 0.026), DARK, "Hips", 0.004))
+belt = next(g for g in garments if g.name == "Belt")
+buckle = on_surface(belt, (0, -1, 0.975), (0, 1, 0)).y
+parts.append(plate((0, buckle - 0.004, 0.975), (0.07, 0.014, 0.05), METAL, "Hips", 0.006))
+parts.append(plate((0, buckle - 0.012, 0.975), (0.04, 0.006, 0.026), DARK, "Hips", 0.004))
 for x, s in SIDES:
-    for k, (dx, dy) in enumerate(((0.09, -0.15), (0.16, -0.06), (0.12, 0.12))):
-        parts.append(plate((x * dx, dy, 0.955), (0.055, 0.035, 0.065), LEATHER, "Hips", 0.012, rot=(0, 0, math.atan2(dy, x * dx) + math.pi / 2)))
-parts.append(plate((-0.16, -0.03, 0.82), (0.04, 0.08, 0.15), LEATHER, "UpperLeg.R", 0.014))
-parts.append(ring((-0.106, -0.012, 0.79), (0, 0, 0), 0.1, 0.008, LEATHER, "UpperLeg.R", (1.0, 1.04, 1.0)))
+    for angle in (22, 55, 125):
+        out = Vector((math.sin(math.radians(angle)) * x, -math.cos(math.radians(angle)), 0))
+        # Hung from the belt (which rides up a little over the hips), standing off it.
+        at = on_surface(belt, Vector((0, 0, 0.985)) + out, -out) + out * 0.022
+        at.z = 0.955
+        parts.append(plate(at, (0.06, 0.04, 0.075), WEBBING, "Hips", 0.012, rot=(0, 0, math.atan2(out.y, out.x) + math.pi / 2)))
+thigh = Vector(POINTS["quad.R"][0])
+side = thigh.x - POINTS["quad.R"][1] - 0.035
+parts.append(ring((thigh.x, thigh.y, 0.8), (0, 0, 0), 0.142, 0.009, WEBBING, "UpperLeg.R", (1.0, 1.05, 1.0)))
+parts.append(rod((side, -0.03, 0.7), (side, -0.03, 0.85), 0.012, METAL, "UpperLeg.R", 12))
+parts.append(ring((side, -0.03, 0.872), (0, math.pi / 2, 0), 0.024, 0.009, METAL, "UpperLeg.R", segments=20))
+parts.append(ring((side, -0.03, 0.69), (0, math.pi / 2, 0), 0.016, 0.007, METAL, "UpperLeg.R", segments=20))
 
-# The life-support pack: a dark frame, two tall silver tanks strapped to it with valves on top, hoses
-# looping up to the collar.
-parts.append(plate((0, 0.19, 1.29), (0.27, 0.045, 0.31), UNDER, "Chest", 0.018))
+# The life-support pack, after the back of the concept: a panelled off-white case in a charcoal frame
+# with a grey control module under it, lit teal; two tanks beside it banded in orange, with valves on
+# top; and black hoses coiling from the case down round to the foot of each tank.
+
+
+def hose(points, radius, mat, bone):
+    """A rubber hose through `points`, curving smoothly."""
+    cu = bpy.data.curves.new("Hose", "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 3
+    cu.use_fill_caps = True
+    spline = cu.splines.new("BEZIER")
+    spline.bezier_points.add(len(points) - 1)
+    for bp, p in zip(spline.bezier_points, points):
+        bp.co = p
+        bp.handle_left_type = bp.handle_right_type = "AUTO"
+    o = link(bpy.data.objects.new("Hose", cu))
+    select_only(o)
+    bpy.ops.object.convert(target="MESH")
+    return rig_part(o, mat, bone, 60)
+
+
+back = on_surface(chest_plate, (0, 1, 1.3), (0, -1, 0)).y
+y = back + 0.07
+parts.append(plate((0, y - 0.005, 1.27), (0.31, 0.12, 0.42), UNDER, "Chest", 0.02))
+parts.append(plate((0, y + 0.01, 1.32), (0.27, 0.12, 0.25), TANK, "Chest", 0.016))
+parts.append(plate((0, y + 0.072, 1.37), (0.2, 0.008, 0.01), UNDER, "Chest", 0.003))
+parts.append(plate((0, y + 0.072, 1.27), (0.2, 0.008, 0.01), UNDER, "Chest", 0.003))
+parts.append(plate((0, y + 0.012, 1.13), (0.25, 0.11, 0.11), CASE, "Chest", 0.014))
+for k in (-1, 0, 1):
+    parts.append(plate((k * 0.045, y + 0.068, 1.125), (0.026, 0.006, 0.05), TEAL, "Chest", 0.003))
+parts.append(plate((0, y, 1.5), (0.12, 0.08, 0.05), UNDER, "Chest", 0.012))
 for x, s in SIDES:
-    parts.append(rod((x * 0.072, 0.265, 1.14), (x * 0.072, 0.265, 1.44), 0.064, METAL, "Chest", 28))
-    parts.append(ball((x * 0.072, 0.265, 1.44), (0.064, 0.064, 0.036), METAL, "Chest"))
-    parts.append(ball((x * 0.072, 0.265, 1.14), (0.064, 0.064, 0.036), METAL, "Chest"))
-    for z in (1.2, 1.38):
-        parts.append(ring((x * 0.072, 0.265, z), (0, 0, 0), 0.066, 0.009, DARK, "Chest"))
-    parts.append(rod((x * 0.072, 0.265, 1.47), (x * 0.072, 0.265, 1.5), 0.016, DARK, "Chest", 12))
-    parts.append(rod((x * 0.072, 0.265, 1.5), (x * 0.072, 0.265, 1.515), 0.024, METAL, "Chest", 12))
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.068, minor_radius=0.012, major_segments=24, minor_segments=8)
-    loop = bpy.context.active_object
-    loop.rotation_euler = (0, math.pi / 2, 0)
-    loop.location = (x * 0.072, 0.205, 1.53)
-    parts.append(rig_part(loop, DARK, "Chest", 60))
+    parts.append(ball((x * 0.1, y + 0.066, 1.2), (0.022, 0.008, 0.022), TEAL, "Chest"))
+    t = Vector((x * 0.2, y + 0.015, 0))
+    parts.append(rod(t + Vector((0, 0, 1.15)), t + Vector((0, 0, 1.43)), 0.058, TANK, "Chest", 28))
+    parts.append(ball(t + Vector((0, 0, 1.43)), (0.058, 0.058, 0.03), TANK, "Chest"))
+    parts.append(ball(t + Vector((0, 0, 1.15)), (0.058, 0.058, 0.03), TANK, "Chest"))
+    for z in (1.21, 1.37):
+        parts.append(rod(t + Vector((0, 0, z - 0.016)), t + Vector((0, 0, z + 0.016)), 0.061, ORANGE, "Chest", 28))
+    parts.append(rod(t + Vector((0, 0, 1.455)), t + Vector((0, 0, 1.5)), 0.015, METAL, "Chest", 12))
+    parts.append(rod(t + Vector((0, 0, 1.5)), t + Vector((0, 0, 1.515)), 0.024, METAL, "Chest", 12))
+    parts.append(hose([Vector((x * 0.11, y + 0.075, 1.24)), Vector((x * 0.17, y + 0.12, 1.16)), Vector((x * 0.27, y + 0.1, 1.11)),
+                       Vector((x * 0.29, y + 0.02, 1.15)), t + Vector((x * 0.05, 0.0, 1.17))], 0.017, DARK, "Chest"))
 
 # Gloves: big fingerless charcoal gloves with a padded back, bare fingertips; a little oversized, like
 # the sheet's.
@@ -653,6 +697,8 @@ for x, s in SIDES:
               "hand." + s: (0.375 * x, -0.005, 0.86), "thigh." + s: (0.1 * x, 0.0, 0.9), "knee." + s: (0.108 * x, -0.01, 0.53),
               "ankle." + s: (0.115 * x, 0.015, 0.09), "toe." + s: (0.115 * x, -0.12, 0.03)})
 rig = make_rig(J)
+head.parent = rig
+head.modifiers.new("Rig", "ARMATURE").object = rig
 
 # The body gets weights from the bones' heat; every plate copies the weights of the skin under it, so
 # it bends exactly with it (heat weighting on the plates themselves fails on their thin shells).
@@ -756,76 +802,12 @@ def wear_nodes(nt):
     return mix.outputs[2]
 
 
-def face_paint(nt, color):
-    """`color` darkened by stubble along the jaw, chin and upper lip and by the cropped hair at the sides
-    and back, tinted at the lips — all with soft edges, in the head's frame."""
-    n = nt.nodes
-    coord = n.new("ShaderNodeTexCoord")
-    # Back into the frame the head was sculpted in, before it was scaled about the neck.
-    from_neck = n.new("ShaderNodeVectorMath")
-    from_neck.operation = "SUBTRACT"
-    nt.links.new(coord.outputs["Object"], from_neck.inputs[0])
-    from_neck.inputs[1].default_value = NECK_BASE
-    unscale = n.new("ShaderNodeVectorMath")
-    unscale.operation = "SCALE"
-    nt.links.new(from_neck.outputs["Vector"], unscale.inputs[0])
-    unscale.inputs["Scale"].default_value = 1.0 / HEAD_SCALE
-    local = n.new("ShaderNodeVectorMath")
-    local.operation = "ADD"
-    nt.links.new(unscale.outputs["Vector"], local.inputs[0])
-    local.inputs[1].default_value = NECK_BASE - HEAD
-    xyz = n.new("ShaderNodeSeparateXYZ")
-    nt.links.new(local.outputs["Vector"], xyz.inputs["Vector"])
-    lx, ly, lz = xyz.outputs["X"], xyz.outputs["Y"], xyz.outputs["Z"]
-
-    def math_node(op, a, b):
-        m = n.new("ShaderNodeMath")
-        m.operation = op
-        for i, v in enumerate((a, b)):
-            if isinstance(v, float):
-                m.inputs[i].default_value = v
-            else:
-                nt.links.new(v, m.inputs[i])
-        return m.outputs["Value"]
-
-    def step(sock, a, b):
-        m = n.new("ShaderNodeMapRange")
-        m.clamp = True
-        m.inputs["From Min"].default_value, m.inputs["From Max"].default_value = a, b
-        nt.links.new(sock, m.inputs["Value"])
-        return m.outputs["Result"]
-
-    def tint(col, fac, rgb):
-        mix = n.new("ShaderNodeMix")
-        mix.data_type = "RGBA"
-        mix.blend_type = "MULTIPLY"
-        nt.links.new(fac, mix.inputs[0])
-        nt.links.new(col, mix.inputs[6])
-        mix.inputs[7].default_value = (*rgb, 1.0)
-        return mix.outputs[2]
-
-    on_head = step(lz, -0.125, -0.105)
-    stubble = math_node("MULTIPLY", math_node("MULTIPLY", step(math_node("SUBTRACT", math_node("MULTIPLY", ly, 0.22), lz), 0.01, 0.026),
-                                              step(ly, 0.04, 0.02)), on_head)
-    speckle = n.new("ShaderNodeTexNoise")
-    speckle.inputs["Scale"].default_value = 900.0
-    nt.links.new(coord.outputs["Object"], speckle.inputs["Vector"])
-    stubble = math_node("MULTIPLY", stubble, step(speckle.outputs["Fac"], 0.3, 0.6))
-    fade = math_node("MULTIPLY", step(math_node("ADD", lz, math_node("MULTIPLY", ly, 0.8)), -0.004, 0.012), on_head)
-    lip = math_node("MULTIPLY", math_node("MULTIPLY", step(math_node("ABSOLUTE", lx, 0.0), 0.024, 0.014),
-                                          step(math_node("ABSOLUTE", math_node("ADD", lz, 0.052), 0.0), 0.011, 0.004)),
-                    step(ly, -0.06, -0.075))
-    color = tint(color, stubble, (0.36, 0.34, 0.36))
-    color = tint(color, fade, (0.22, 0.19, 0.18))
-    return tint(color, lip, (1.0, 0.72, 0.68))
-
-
 baked = [m for m in body.data.materials if not m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value]
 for m in baked:
     nt = m.node_tree
     out = nt.nodes["Material Output"]
     emit = nt.nodes.new("ShaderNodeEmission")
-    nt.links.new(face_paint(nt, wear_nodes(nt)) if m == SKIN else wear_nodes(nt), emit.inputs["Color"])
+    nt.links.new(wear_nodes(nt), emit.inputs["Color"])
     nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
     img = nt.nodes.new("ShaderNodeTexImage")
     img.image = wear
@@ -857,4 +839,4 @@ for m in baked:
 show_action(rig, args[args.index("--pose") + 1] if "--pose" in args else "Idle:1")
 if PREVIEW:
     preview(PREVIEW, material("Floor", (0.35, 0.33, 0.32), 0.9))
-export(rig, body, OUT)
+export(rig, [body, head], OUT)

@@ -130,4 +130,4 @@ if PREVIEW:
     floor = bpy.data.materials.new("Floor")
     floor.diffuse_color = (0.35, 0.33, 0.32, 1)
     preview(PREVIEW, floor)
-export(rig, body, OUT)
+export(rig, [body], OUT)
