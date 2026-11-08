@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yh4c8h6lclfi"
-path="res://.godot/imported/pilot_Image_0.jpg-bc87b5933d71c939f08fc3eda162cc8c.ctex"
+uid="uid://bjy4ncyv4q567"
+path="res://.godot/imported/pilot_Painted.jpg-5538b41c6ff95094b5c1bb0d021d1858.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "fdeaad295579cc9a752b8ef92778a19a"
+"md5": "1aaa0ed183e3a575c0e397fc9f66c0fa"
 }
 
 [deps]
 
-source_file="res://art/pilot_Image_0.jpg"
-dest_files=["res://.godot/imported/pilot_Image_0.jpg-bc87b5933d71c939f08fc3eda162cc8c.ctex"]
+source_file="res://art/pilot_Painted.jpg"
+dest_files=["res://.godot/imported/pilot_Painted.jpg-5538b41c6ff95094b5c1bb0d021d1858.ctex"]
 
 [params]
 

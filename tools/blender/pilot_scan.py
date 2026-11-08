@@ -1,5 +1,6 @@
 # Builds the pilot from a generated 3D model (art_refs/models/player.glb: TRELLIS.2 run on
-# art_refs/concepts/player.jpeg). Stands it 1.8 m tall facing -y with its feet on the origin, thins it to
+# art_refs/concepts/player.jpeg). Stands it 1.8 m tall facing -y with its feet on the origin, paints the
+# concept render back onto its texture (pilot_paint.py), thins it to
 # a game budget, splits its light panels into the "Shell" material the game recolours per suit, fits the
 # shared rig to its joints, weights it, adds the clips and exports godot/art/pilot.glb.
 # Run: blender -b -P tools/blender/pilot_scan.py -- [--preview out_dir] [--pose Action:frame]
@@ -13,7 +14,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 from pilot_anim import SIDES, add_actions, export, make_rig, preview, select_only, show_action  # noqa: E402
-from pilot_eyes import open_eyes  # noqa: E402
+from pilot_paint import paint_concept  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 SOURCE = ROOT + "/art_refs/models/player.glb"
@@ -60,6 +61,10 @@ select_only(body)
 bpy.ops.object.modifier_apply(modifier="Thin")
 bpy.ops.object.shade_smooth()
 
+# Its texture is a soft copy of the concept render (the eyes come out shut): the render itself is painted
+# back on wherever it saw the surface — onto the thinned model, so the paint fits the faces the game draws.
+paint_concept(body)
+
 # The light, unsaturated parts of the texture are the suit's panels: they get their own "Shell" copy of
 # the material, which the game tints by the suit worn.
 suit = body.data.materials[0]
@@ -80,13 +85,6 @@ for f in body.data.polygons:
     bright, sat = max(r, g, b), max(r, g, b) - min(r, g, b)
     f.material_index = 1 if bright > 0.5 and sat < 0.12 else 0
 
-# The texture paints the eyes half shut: open ones are laid over them and join the body, to be weighted
-# with the face.
-for o in open_eyes(body):
-    o.select_set(True)
-body.select_set(True)
-bpy.context.view_layer.objects.active = body
-bpy.ops.object.join()
 
 # Joints read off orthographic renders of the standing model: arms held out about 35 degrees and a
 # little forward, legs apart.

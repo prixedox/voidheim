@@ -18,7 +18,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 from pilot_anim import SIDES, add_actions, export, make_rig, preview, show_action  # noqa: E402
-from pilot_eyes import open_eyes  # noqa: E402
+from pilot_paint import paint_concept  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 OUT = ROOT + "/godot/art/pilot.glb"
@@ -485,8 +485,14 @@ boots = [v.co for v in bm.verts if (v.co.z - lo.z) * scale < 0.3]
 foot = Vector(((lo.x + hi.x) / 2, (min(c.y for c in boots) + max(c.y for c in boots)) / 2, lo.z))
 for v in bm.verts:
     v.co = (v.co - foot) * scale
-# The generated surface is split along its texture seams; welded, the head is one piece.
+# The generated surface is split along its texture seams; welded, the head is one piece. Its texture is
+# a soft copy of the concept render, so the render is painted back on before the head is cut out.
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+bm.to_mesh(head.data)
+bm.free()
+paint_concept(head)
+bm = bmesh.new()
+bm.from_mesh(head.data)
 
 
 def on_head(c):
@@ -521,10 +527,6 @@ assert len(head.data.polygons) > 2000, "the head cut from %s has only %d faces" 
 head.name = head.data.name = "PilotHead"
 select_only(head)
 bpy.ops.object.shade_smooth()
-# Its texture paints the eyes half shut: open ones are laid over them.
-for o in open_eyes(head):
-    o.select_set(True)
-bpy.ops.object.join()
 for bone in ("Neck", "Head"):
     head.vertex_groups.new(name=bone)
 for v in head.data.vertices:
