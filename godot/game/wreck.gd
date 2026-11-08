@@ -15,7 +15,13 @@ func _ready() -> void:
 	# Old plating, grimy and sand-scoured; the burnt parts charred to near black.
 	var hull := Hull.material(Color(0.5, 0.48, 0.46), 0.9, 0.4, 0.7, 0.9)
 	var burnt := Hull.material(Color(0.12, 0.1, 0.1), 0.6, 0.2, 0.9, 1.0)
-	var paint := {"Hull": hull, "Burnt": burnt, "Dark": Hull.material(Color(0.05, 0.06, 0.07), 0.6, 0.6, 0.15, 0.3)}
+	# Its runes glow the same red as the altars'.
+	var rune := StandardMaterial3D.new()
+	rune.albedo_color = Color(0.9, 0.3, 0.2)
+	rune.emission_enabled = true
+	rune.emission = Color(1.0, 0.3, 0.15)
+	rune.emission_energy_multiplier = 1.5
+	var paint := {"Hull": hull, "Burnt": burnt, "Dark": Hull.material(Color(0.05, 0.06, 0.07), 0.6, 0.6, 0.15, 0.3), "Rune": rune}
 	var meshes := _meshes()
 	# The broken hull modelled in Blender (tools/blender/wreck.py), tipped nose-up into the ground.
 	var body := _dressed(meshes.wreck, paint)

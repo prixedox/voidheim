@@ -14,10 +14,10 @@ func _ready() -> void:
 	glow.emission_enabled = true
 	glow.emission = Color(0.3, 1.0, 0.8)
 	glow.emission_energy_multiplier = 2.5
-	var paint := {"Hull": hull, "Scorch": scorch, "Glow": glow, "Dark": Hull.material(Color(0.07, 0.075, 0.085), 0.6, 0.5, 0.5, 0.5),
+	var paint := {"Hull": hull, "Scorch": scorch, "Glow": glow, "Dark": Hull.material(Color(0.28, 0.28, 0.29), 0.6, 0.5, 0.5, 0.5),
 		"Accent": Hull.material(Color(0.95, 0.45, 0.08), 0.8, 0.2, 0.5, 0.5)}
 	var parts := _parts()
-	# Half buried and tipped over: the capsule modelled in Blender (tools/blender/pod.py).
+	# Half buried and tipped over: the pod modelled in Blender (tools/blender/pod.py).
 	var body := _dressed(parts.pod, paint)
 	body.rotation = Vector3(0.0, 0.4, 1.25)
 	body.position = Vector3(0, 1.0, 0)
@@ -41,11 +41,9 @@ func _ready() -> void:
 	light.omni_attenuation = 2.2
 	light.position = Vector3(0, 2.5, 0)
 	add_child(light)
-	var shape := CapsuleShape3D.new()
-	shape.radius = 1.3
-	shape.height = 4.4
+	# The cone's own hull, legs and all: a capsule can't fit a squat cone.
 	var col := CollisionShape3D.new()
-	col.shape = shape
+	col.shape = (parts.pod as Mesh).create_convex_shape()
 	col.rotation = body.rotation
 	col.position = body.position
 	add_child(col)
