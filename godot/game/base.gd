@@ -191,9 +191,10 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 					_shape(body, Vector3(c, 0.4, 0.2), Vector3(0, h - 0.2, 0), ghost)
 					_shape(body, Vector3(c - 0.1, h - 1.3, 0.06), Vector3(0, 0.9 + (h - 1.3) / 2, 0), ghost)
 				"airlock":
+					body.add_child(_wall_part("airlock", ghost))
 					for s: float in [-1.0, 1.0]:
-						_box(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), _mats.dark, ghost, true)
-					_box(body, Vector3(c, 0.35, 0.3), Vector3(0, h - 0.175, 0), _mats.dark, ghost, true)
+						_shape(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
+					_shape(body, Vector3(c, 0.35, 0.3), Vector3(0, h - 0.175, 0), ghost)
 					# The door itself lets you through: no collision, a lit membrane.
 					var door := _mat(Color(0.3, 1.0, 0.8, 0.25), 0.2, 0.0)
 					door.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

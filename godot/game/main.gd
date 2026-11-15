@@ -2735,6 +2735,15 @@ func _pose_for_shot(shot: String) -> void:
 				sb.piloted = true
 			player.piloting.move_input = Vector3(0, 1, -1)
 			player.view_pitch = -0.25
+		"airlock":
+			# The base's airlock, in its east wall, from a few metres out and a little to the side.
+			_pose_for_shot("base")
+			var c := Build.cell_of(Vector3(-24, 0, 24))
+			var door := Vector3((c.x + 3) * Build.CELL, 0, (c.y + 0.5) * Build.CELL)
+			var at := door + Vector3(3, 0, -2)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			player.view_yaw = atan2(-(door.x - at.x), -(door.z - at.z)) + 0.45
+			player.view_pitch = -0.15
 		"base_night":
 			_pose_for_shot("base")
 			sky.time = floorf(sky.time / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.9

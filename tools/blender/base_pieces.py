@@ -1,5 +1,5 @@
 # Builds the base's wall pieces after their concept renders into godot/art/base_pieces.glb: "wall"
-# (art_refs/concepts/wall_panel.jpeg) and "window" (wall_window.jpeg).
+# (art_refs/concepts/wall_panel.jpeg), "window" (wall_window.jpeg) and "airlock" (the same wall as a doorway).
 # A wall is a prefab panel in a thick charcoal frame with chamfered corners, bolted all round, and a bar
 # across it low down: above the bar, off-white plates divided by seams (status lights on some, a big inset
 # plate in the middle) under an orange band, two tabs hanging from the top rail; below it, plates round a
@@ -291,7 +291,79 @@ def window():
     return finish("window", parts)
 
 
-build = [wall(), window()]
+# The airlock's doorway, matching the game's collision: posts 0.35 m wide each side and a lintel 0.35 m
+# deep leave an opening 1.3 m wide and 2.25 m tall, which the game fills with its lit membrane.
+DOOR = (0.65, 2.25)
+JAMB = 0.1  # the door surround's width round the opening
+
+
+def airlock_rim(s):
+    """The charcoal rim on face `s` round the top and sides, its bottom rail only under the posts (the
+    doorway reaches the floor), and its bolts."""
+    f, ci, co, dx = FRAME, 0.035, 0.075, DOOR[0] + JAMB
+    outline = [(-W, 0), (-dx, 0), (-dx, f), (-W + f, f), (-W + f, H - f - ci), (-W + f + ci, H - f), (W - f - ci, H - f),
+               (W - f, H - f - ci), (W - f, f), (dx, f), (dx, 0), (W, 0), (W, H - co), (W - co, H), (-W + co, H), (-W, H - co)]
+    parts = [slab(outline, "z", s * 0.04, s * RIM, DARK, 0.016, segments=2)]
+    for side in (-1, 1):
+        x0, x1 = sorted((side * (W - f + 0.01), side * dx))
+        parts.append(slab(rect(x0, BAR[0], x1, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=2))
+        parts.append(slab(rect(x0, f - 0.01, x1, H - f + 0.01), "z", s * (BACK - 0.008), s * (BACK + 0.002), DARK, 0.0))
+    parts.append(slab(rect(-dx, DOOR[1] + JAMB, dx, H - f + 0.01), "z", s * (BACK - 0.008), s * (BACK + 0.002), DARK, 0.0))
+    rail = [(x, H - f / 2) for x in (-0.76, -0.3, 0.3, 0.76)]
+    sides = [(side * (W - f / 2), y) for side in (-1, 1) for y in (0.36, 0.95, 1.5, 2.05)]
+    return parts + bolts(s, rail + sides)
+
+
+def airlock_face(s):
+    """Face `s` of the posts and lintel: off-white plates up each post, the orange band across the lintel
+    with a status light on it, a light strip on the left post and a keypad on the right one."""
+    x0, dx, top = -W + FRAME, DOOR[0] + JAMB, H - FRAME
+    lintel = DOOR[1] + JAMB
+    parts = []
+    for side in (-1, 1):
+        a, b = sorted((side * -x0, side * dx))
+        parts += plates(s, [(a, FRAME, b, BAR[0]), (a, BAR[1], b, 1.6), (a, 1.6, b, lintel)])
+    parts.append(slab(rect(x0 - 0.01, lintel, -x0 + 0.01, top), "z", s * (CORE - 0.005), s * (FACE + 0.006), TRIM, 0.004))
+    parts += light(s, 0.0, (lintel + top) / 2, 0.24, 0.06, (TRIM, GLOW, TRIM), on=FACE + 0.006)
+    parts += light(s, -(W - FRAME + dx) / 2, 1.25, 0.06, 0.42)
+    # The keypad: a housing standing proud over the right post, keys under a lit screen.
+    kx, ky = (W - FRAME + dx) / 2, 1.22
+    parts.append(slab(chamfered_rect(kx - 0.075, ky - 0.17, kx + 0.075, ky + 0.17, 0.03), "z", s * (FACE - 0.01), s * (RIM + 0.03), DARK, 0.01))
+    parts.append(slab(rect(kx - 0.05, ky + 0.04, kx + 0.05, ky + 0.13), "z", s * (RIM + 0.028), s * (RIM + 0.034), GLOW, 0.003))
+    for row in range(3):
+        for col in range(2):
+            x, y = kx - 0.025 + col * 0.05, ky - 0.01 - row * 0.05
+            parts.append(slab(rect(x - 0.018, y - 0.018, x + 0.018, y + 0.018), "z", s * (RIM + 0.028), s * (RIM + 0.036), PANEL, 0.0))
+    return parts
+
+
+def door_surround():
+    """The thick door surround through the wall, its top corners cut, standing out past the rim on both
+    faces, with orange hazard stripes up the foot of each jamb and a dark sill across the floor."""
+    w, h, j = DOOR[0], DOOR[1], JAMB
+    outline = [(-w - j, 0), (-w, 0), (-w, h - 0.06), (-w + 0.06, h), (w - 0.06, h), (w, h - 0.06), (w, 0), (w + j, 0),
+               (w + j, h + j - 0.09), (w + j - 0.09, h + j), (-w - j + 0.09, h + j), (-w - j, h + j - 0.09)]
+    out = []
+    for s in (1, -1):
+        out.append(slab(outline, "z", 0.0, s * (RIM + 0.015), DARK, 0.018, segments=2))
+        for side in (-1, 1):
+            for k in range(4):
+                y = 0.06 + k * 0.16
+                stripe = [(side * w, y), (side * (w + j), y + 0.07), (side * (w + j), y + 0.14), (side * w, y + 0.07)]
+                out.append(slab(stripe if side > 0 else stripe[::-1], "z", s * (RIM + 0.013), s * (RIM + 0.02), TRIM, 0.0))
+    out.append(box((0, 0.012, 0), (2 * w, 0.024, 2 * (RIM + 0.015)), DARK, bevel=0.0))
+    return out
+
+
+def airlock():
+    w, h = DOOR
+    parts = core([(-W, 0, -w, H), (w, 0, W, H), (-w, h, w, H)]) + clamps() + door_surround()
+    for s in (1, -1):
+        parts += airlock_rim(s) + airlock_face(s)
+    return finish("airlock", parts)
+
+
+build = [wall(), window(), airlock()]
 for o in build:
     print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
 
