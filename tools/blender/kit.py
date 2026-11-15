@@ -121,7 +121,10 @@ def preview(path, objs, spacing, camera=(2.0, -5.5, 3.0), target=(0, 0, 1.0), le
 def export(path):
     for o in bpy.context.scene.objects:
         o.select_set(o.type == "MESH")
-    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_animations=False)
+    # The active colours are wear() baked for the game's shader; by default the exporter writes them second,
+    # behind a blank set, and Godot reads only the first.
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_animations=False,
+                              export_vertex_color="ACTIVE")
     print("wrote", path)
 
 
