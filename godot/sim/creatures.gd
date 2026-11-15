@@ -76,6 +76,20 @@ const DEFS := {
 
 
 ## The kinds that may appear in a region of a body by day or by night.
+## A strike lands on what stands within its reach times STRIKE_REACH, in front of it: inside a cone whose
+## half-angle has this cosine. Bosses paint exactly this area on the ground through their wind-up.
+const STRIKE_REACH := 1.25
+const STRIKE_CONE := 0.3
+## Wind-ups at least this long (seconds), bosses' longer: time to see a strike coming and get out.
+const MIN_WINDUP := 0.5
+const MIN_BOSS_WINDUP := 0.9
+
+
+## Whether a strike reaches a target `to_target` away (flat) from a creature facing `forward`.
+static func strike_lands(def: Dictionary, to_target: Vector3, forward: Vector3) -> bool:
+	return to_target.length() < float(def.reach) * STRIKE_REACH and forward.dot(to_target.normalized()) > STRIKE_CONE
+
+
 static func for_region(region: TerrainGen.Region, night: bool, body: String = "outhold") -> Array[String]:
 	var out: Array[String] = []
 	for kind: String in DEFS:

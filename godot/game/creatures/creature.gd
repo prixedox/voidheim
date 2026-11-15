@@ -51,6 +51,9 @@ var _rise := 0.0
 var _flinch := 0.0
 var _body_pivot := Node3D.new()
 var _flash: ShaderMaterial
+var _eye: StandardMaterial3D
+## A boss's wind-up paints where its strike will land (see Creatures.strike_lands).
+var _strike_marker: MeshInstance3D
 
 
 func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
@@ -112,8 +115,11 @@ func _build(size: float) -> void:
 	eye.emission_energy_multiplier = 2.5
 	# Glossy, so a grazer's dark eyes catch the light.
 	eye.roughness = 0.2
+	_eye = eye
 	if def.get("boss", false):
 		_aura(size, EYES.get(kind, Color(1.0, 0.3, 0.2)))
+		_strike_marker = _strike_area()
+		add_child(_strike_marker)
 	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
 	var limbs := {"Shell": Surface.material(_pattern(), tone, rough, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
 	# Each kind is built after its concept render; variants of a kind wear its model.
@@ -361,6 +367,34 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material, 
 
 
 ## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
+## The ground a strike covers, as a flat glowing fan in front: hidden until a wind-up.
+func _strike_area() -> MeshInstance3D:
+	var radius := float(def.reach) * Creatures.STRIKE_REACH
+	var half := acos(Creatures.STRIKE_CONE)
+	var points := PackedVector3Array()
+	const STEPS := 24
+	for i in STEPS:
+		var a0 := -half + 2.0 * half * i / STEPS
+		var a1 := -half + 2.0 * half * (i + 1) / STEPS
+		points.append_array([Vector3.ZERO, Vector3(sin(a1), 0, cos(a1)) * radius, Vector3(sin(a0), 0, cos(a0)) * radius])
+	var mesh := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.0, 0.25, 0.1, 0.0)
+	var marker := MeshInstance3D.new()
+	marker.mesh = mesh
+	marker.material_override = m
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.visible = false
+	return marker
+
+
 func _aura(size: float, color: Color) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = color
@@ -469,10 +503,12 @@ func _dressed(mesh: String, paint: Dictionary) -> MeshInstance3D:
 
 
 func _physics_process(delta: float) -> void:
+	_state_time += delta
+	if state == State.WINDUP:
+		_show_windup()
 	if puppet:
 		_animate(delta, _puppet_speed)
 		return
-	_state_time += delta
 	_stagger = maxf(0.0, _stagger - delta * 8.0)
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
@@ -502,12 +538,9 @@ func _physics_process(delta: float) -> void:
 				move = to_target / dist * float(def.speed)
 		State.WINDUP:
 			_face(to_target, delta * 6.0)
-			_flash.set_shader_parameter("glow", _state_time / float(def.windup) * 3.0)
 			if _state_time >= float(def.windup):
 				_flash.set_shader_parameter("glow", 0.0)
-				# The strike lands if you're still in reach and in front of it.
-				var forward := global_basis.z
-				if dist < float(def.reach) * 1.25 and forward.dot(to_target.normalized()) > 0.3:
+				if Creatures.strike_lands(def, to_target, global_basis.z):
 					struck.emit(self, float(def.damage))
 				_enter(State.RECOVER)
 		State.RECOVER:
@@ -545,6 +578,21 @@ func _enter(next: State) -> void:
 	_state_time = 0.0
 	if next != State.WINDUP:
 		_flash.set_shader_parameter("glow", 0.0)
+		_eye.emission_energy_multiplier = 2.5
+		if _strike_marker != null:
+			_strike_marker.visible = false
+
+
+## Through a wind-up the head glows, the eyes flare, and a boss's strike area brightens on the ground.
+## Guests' copies show it too, from the state the host sends.
+func _show_windup() -> void:
+	var ready := minf(1.0, _state_time / float(def.windup))
+	_flash.set_shader_parameter("glow", ready * 3.0)
+	_eye.emission_energy_multiplier = 2.5 + ready * 10.0
+	if _strike_marker != null:
+		_strike_marker.visible = true
+		_strike_marker.position.y = 0.06
+		(_strike_marker.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.5 * ready
 
 
 func _face(dir: Vector3, rate: float) -> void:
@@ -621,6 +669,8 @@ func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delt
 	rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 12.0))
 	if host_state != state:
 		_enter(host_state as State)
+		if state == State.WINDUP:
+			telegraphed.emit(self)
 		if state == State.DEAD:
 			collision_layer = 0
 	hp = host_hp

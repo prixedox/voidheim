@@ -2331,6 +2331,7 @@ func apply_creatures(list: Array) -> void:
 			c = Creature.new(kind, terrain_gen, player)
 			c.cid = cid
 			c.puppet = true
+			c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
 			c.position = row[2]
 			add_child(c)
 			remote_creatures[cid] = c

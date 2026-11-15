@@ -29,3 +29,22 @@ func test_every_region_has_something_to_fight_and_drops_exist() -> void:
 		for item: String in Creatures.DEFS[kind].drops:
 			check(Items.exists(item), "%s drops unknown %s" % [kind, item])
 	check(not Creatures.for_region(TerrainGen.Region.BASALT, false).has("night_crawler"), "night creature by day")
+
+
+## Fairness: every strike gives time to see it coming, bosses more.
+func test_every_strike_winds_up_long_enough_to_react() -> void:
+	for kind: String in Creatures.DEFS:
+		var d: Dictionary = Creatures.DEFS[kind]
+		if d.get("passive", false):
+			continue
+		var least := Creatures.MIN_BOSS_WINDUP if d.get("boss", false) else Creatures.MIN_WINDUP
+		check(float(d.windup) >= least, "%s winds up only %s s" % [kind, d.windup])
+
+
+func test_a_strike_lands_in_front_within_reach_only() -> void:
+	var d: Dictionary = Creatures.DEFS.crawler
+	var ahead := Vector3(0, 0, 1)
+	check(Creatures.strike_lands(d, Vector3(0, 0, 1.5), ahead), "missed straight ahead in reach")
+	check(not Creatures.strike_lands(d, Vector3(0, 0, -1.0), ahead), "hit behind")
+	check(not Creatures.strike_lands(d, Vector3(0, 0, float(d.reach) * Creatures.STRIKE_REACH + 0.1), ahead), "hit past its reach")
+	check(not Creatures.strike_lands(d, Vector3(1.0, 0, 0.1), ahead), "hit beside, outside the cone")
