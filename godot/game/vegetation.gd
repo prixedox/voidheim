@@ -40,8 +40,8 @@ func _init(terrain: TerrainGen) -> void:
 	gen = terrain
 	_grass_mesh = _blades()
 	_shrub_mesh = _shrub()
-	_tree_mesh = _tree()
-	_broad_mesh = _broadleaf()
+	_tree_mesh = _tree_model("conifer")
+	_broad_mesh = _tree_model("alien_tree")
 	_pebble_mesh = _pebble()
 
 
@@ -107,9 +107,9 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	if near and Flora.layer_open("shrubs", _values):
 		holder.add_child(_scatter(p, SHRUB_GRID, _shrub_mesh, rng, 1.05, Vector2(0.5, 1.1), 0.1))
 	if Flora.layer_open("trees", _values):
-		# Two kinds: tall layered conifers, and fewer broad round-crowned trees among them.
+		# Two kinds: tall layered conifers, and fewer round-crowned alien trees among them, thicker in the trunk.
 		var body := StaticBody3D.new()
-		for kind: Array in [[_tree_mesh, TREE_GRID, 0.9], [_broad_mesh, TREE_GRID - 1, 1.0]]:
+		for kind: Array in [[_tree_mesh, TREE_GRID, 0.9, 0.35], [_broad_mesh, TREE_GRID - 1, 1.0, 0.55]]:
 			var trees := _scatter(p, kind[1], kind[0], rng, kind[2], Vector2(0.8, 1.5), 0.0)
 			trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			holder.add_child(trees)
@@ -118,7 +118,7 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 			for k in mm.instance_count:
 				var t := mm.get_instance_transform(k)
 				var shape := CylinderShape3D.new()
-				shape.radius = 0.35 * t.basis.get_scale().x
+				shape.radius = kind[3] * t.basis.get_scale().x
 				shape.height = 6.0 * t.basis.get_scale().y
 				var col := CollisionShape3D.new()
 				col.shape = shape
@@ -274,69 +274,15 @@ static func _shrub() -> Mesh:
 	return st.commit()
 
 
-## An alien tree: a leaning, tapering trunk and a few stacked flattened canopies.
-## A conifer: a tapered trunk under tiers of drooping cones, narrowing to a point.
-static func _tree() -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.08
-	trunk.bottom_radius = 0.4
-	trunk.height = 7.5
-	trunk.radial_segments = 7
-	trunk.rings = 3
-	_append(st, trunk, Transform3D(Basis(), Vector3(0, 3.75, 0)), Color(0.22, 0.15, 0.12), Color(0.36, 0.26, 0.2))
-	for k in 5:
-		var tier := CylinderMesh.new()
-		tier.top_radius = 0.05
-		tier.bottom_radius = 2.3 - k * 0.38
-		tier.height = 2.3 - k * 0.18
-		tier.radial_segments = 8
-		tier.rings = 1
-		var turn := Basis(Vector3.UP, k * 0.7)
-		_append(st, tier, Transform3D(turn, Vector3(0, 2.6 + k * 1.15, 0)), Color(0.06, 0.2, 0.12), Color(0.2, 0.42, 0.22))
-	st.generate_normals()
-	st.set_material(_material())
-	return st.commit()
-
-
-## A broadleaf: a leaning trunk forking into a crown of a few round leaf clusters.
-static func _broadleaf() -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.16
-	trunk.bottom_radius = 0.42
-	trunk.height = 5.0
-	trunk.radial_segments = 7
-	trunk.rings = 3
-	_append(st, trunk, Transform3D(Basis(Vector3.FORWARD, 0.06), Vector3(0.1, 2.5, 0)), Color(0.26, 0.18, 0.13), Color(0.38, 0.28, 0.2))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
-	for k in 6:
-		var a := TAU * k / 6.0 + rng.randf_range(-0.3, 0.3)
-		var r := 1.0 if k > 0 else 0.0
-		var ball := SphereMesh.new()
-		ball.radius = rng.randf_range(1.2, 1.7)
-		ball.height = ball.radius * 1.5
-		ball.radial_segments = 8
-		ball.rings = 4
-		var at := Vector3(cos(a) * r * 1.4, 5.3 + rng.randf_range(-0.4, 0.8) + (1.0 if k == 0 else 0.0), sin(a) * r * 1.4)
-		_append(st, ball, Transform3D(Basis(), at), Color(0.1, 0.24, 0.1), Color(0.34, 0.5, 0.18))
-	st.generate_normals()
-	st.set_material(_material())
-	return st.commit()
-
-
-static func _append(st: SurfaceTool, mesh: PrimitiveMesh, t: Transform3D, low: Color, high: Color) -> void:
-	var arrays := mesh.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var lo := INF
-	var hi := -INF
-	for v in verts:
-		lo = minf(lo, v.y)
-		hi = maxf(hi, v.y)
-	for idx: int in arrays[Mesh.ARRAY_INDEX]:
-		var v := verts[idx]
-		st.set_color(low.lerp(high, (v.y - lo) / maxf(0.001, hi - lo)))
-		st.add_vertex(t * v)
+## The trees from art/trees.glb (tools/blender/trees.py): a twisted conifer under drooping tiers, and an
+## alien tree, its thick twisted trunk forking under a rounded crown; painted by vertex colour.
+static func _tree_model(mesh_name: String) -> Mesh:
+	var scene := (load("res://art/trees.glb") as PackedScene).instantiate()
+	var found: Mesh = null
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name) == mesh_name:
+			found = mi.mesh
+	scene.free()
+	assert(found != null, "trees.glb has no %s" % mesh_name)
+	found.surface_set_material(0, _material())
+	return found
