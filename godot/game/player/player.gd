@@ -51,6 +51,8 @@ signal died
 signal swing_started
 ## A boost dodge fired (for its flame and sound).
 signal dodged
+## Hit the ground hard enough to hurt.
+signal landed_hard(damage: float)
 
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
@@ -172,7 +174,10 @@ func _physics_process(delta: float) -> void:
 			velocity.y = JUMP_VELOCITY
 	else:
 		velocity.y -= GRAVITY * gravity_scale * delta
+	var falling := -velocity.y if not is_on_floor() and not swimming else 0.0
 	move_and_slide()
+	if falling > 0.0 and is_on_floor():
+		_land(falling)
 
 	var moving := input.length() > 0.1
 	var turned := 0.0
@@ -203,6 +208,20 @@ func eat() -> String:
 ## Shake the view by `amount` (0 … 1): a hit taken or landed, a hard landing.
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, clampf(amount, 0.0, 1.0))
+
+
+## Touched down at `speed` m/s: a hard landing hurts (armour doesn't help; your legs take it).
+func _land(speed: float) -> void:
+	var hurt := Combat.fall_damage(speed) * damage_scale
+	if hurt <= 0.0 or dead:
+		return
+	vitals.health = maxf(0.0, vitals.health - hurt)
+	rig.flinch()
+	shake(0.5 + hurt / 60.0)
+	landed_hard.emit(hurt)
+	if vitals.health <= 0.0:
+		dead = true
+		died.emit()
 
 
 ## Fire the suit's boost: skid out of trouble the way you steer, or back. Needs footing, stamina and a

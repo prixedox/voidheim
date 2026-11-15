@@ -244,6 +244,10 @@ func _ready() -> void:
 	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	player.dodged.connect(_on_dodged)
+	player.landed_hard.connect(func(damage: float) -> void:
+		audio.play("hurt", player.global_position + Vector3(0, 1.0, 0), -2.0)
+		Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.6)
+		hud.message("Hard landing (-%d)." % roundi(damage)))
 	for id in save.defeated:
 		defeated[id] = true
 	for b: String in Bosses.DEFS:

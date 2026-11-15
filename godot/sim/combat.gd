@@ -68,3 +68,14 @@ static func dodge_guards(elapsed: float) -> bool:
 ## budge.
 static func knockback(damage: float, size: float) -> float:
 	return clampf(damage / (4.0 * size * size), 0.0, 8.0)
+
+
+## Landing faster than this hurts (m/s): about a 3.4 m drop at home gravity; a jump lands well under it.
+const FALL_SAFE := 11.0
+## Damage per m/s over the safe speed: a 10 m drop costs about two thirds of a fresh pilot's health,
+## 20 m kills.
+const FALL_DAMAGE_PER := 8.0
+
+
+static func fall_damage(landing_speed: float) -> float:
+	return maxf(0.0, landing_speed - FALL_SAFE) * FALL_DAMAGE_PER

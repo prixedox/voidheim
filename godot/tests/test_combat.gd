@@ -66,3 +66,11 @@ func test_small_things_fly_and_bosses_barely_budge() -> void:
 	var queen := Combat.knockback(20.0, float(Creatures.DEFS.queen.size))
 	check(crawler > 3.0 and queen < 1.0, "20 damage shoves a crawler %.1f m/s, the queen %.1f" % [crawler, queen])
 	check(Combat.knockback(1000.0, 0.5) <= 8.0, "a huge blow shoves without limit")
+
+
+func test_falls_hurt_past_a_safe_speed() -> void:
+	check(Combat.fall_damage(Player.JUMP_VELOCITY) == 0.0, "a jump's landing hurts")
+	var ten := Combat.fall_damage(sqrt(2.0 * Player.GRAVITY * 10.0))
+	var twenty := Combat.fall_damage(sqrt(2.0 * Player.GRAVITY * 20.0))
+	check(ten > 40.0 and ten < 100.0, "a 10 m drop costs %.0f" % ten)
+	check(twenty >= 100.0, "a 20 m drop costs only %.0f" % twenty)
