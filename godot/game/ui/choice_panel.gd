@@ -40,6 +40,8 @@ func _ready() -> void:
 	head.add_child(shut)
 	col.add_child(head)
 	var scroll := ScrollContainer.new()
+	# Long choices wrap instead of pushing their buttons out of sight.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
@@ -63,6 +65,7 @@ func open(title: String, sections: Array) -> void:
 			var row := HBoxContainer.new()
 			var l := Label.new()
 			l.text = choice[0]
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(l)
 			var b := Button.new()

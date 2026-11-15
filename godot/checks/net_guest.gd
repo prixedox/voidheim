@@ -1,6 +1,6 @@
 ## Co-op, guest side (run with --join=127.0.0.1): the host's world arrives (with the floor the host
 ## placed); the host is drawn as a pilot; the host's planet values arrive; a floor I build goes through
-## the host and back.
+## the host and back; plate fetched from the host's chest comes into my pack, and stored goes back.
 extends RefCounted
 
 
@@ -47,6 +47,28 @@ func run(main: Node) -> String:
 			break
 	if not back:
 		return "my floor never came back from the host"
+	# Craft-from-chests through the host: 3 plate drawn from its chest arrive in my pack, then go back.
+	var chest_cell := Vector2i(41, 40)
+	var factory: Factory = world.get("factory")
+	if not factory.machines.has(chest_cell) or factory.machines[chest_cell].input != {"plate": 5}:
+		return "the host's chest didn't arrive with its 5 plate: %s" % [factory.machines.get(chest_cell)]
+	var fetched := [false]
+	var plate := Inventory.count(me.inventory, "plate")
+	if not world.call("_fetch_for", {"plate": plate + 3}, func() -> void: fetched[0] = true):
+		return "nothing to fetch from the host's chest"
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if fetched[0]:
+			break
+	if not fetched[0] or Inventory.count(me.inventory, "plate") != plate + 3 or factory.machines[chest_cell].input != {"plate": 2}:
+		return "fetching 3 plate through the host: done %s, pack %s, chest %s" % [fetched[0], me.inventory, factory.machines[chest_cell].input]
+	world.call("do_op", {"op": "store", "key": "fac:41:40", "items": {"plate": 3}})
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if factory.machines[chest_cell].input == {"plate": 5}:
+			break
+	if factory.machines[chest_cell].input != {"plate": 5} or Inventory.count(me.inventory, "plate") != plate:
+		return "storing 3 plate through the host: pack %s, chest %s" % [me.inventory, factory.machines[chest_cell].input]
 	# Building half a kilometre away is refused by the host.
 	world.call("do_op", {"op": "place", "key": "cell:300:300", "kind": "floor", "y": 1.0, "extra": {}})
 	await tree.create_timer(1.5).timeout

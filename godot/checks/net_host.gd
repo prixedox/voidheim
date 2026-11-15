@@ -1,5 +1,5 @@
 ## Co-op, host side (run with --host): place a floor so the guest can tell it got this world, then wait
-## for a guest to join and be seen; the guest's building must reach this world.
+## for a guest to join and be seen; the guest's building and its use of a chest must reach this world.
 extends RefCounted
 
 
@@ -8,6 +8,10 @@ func run(main: Node) -> String:
 	# Before anything else, so a guest joining early still gets it.
 	var gen: TerrainGen = main.get("terrain_gen")
 	(main.get("base") as Base).place("cell:9:9", "floor", gen.height(19, 19) + 0.1)
+	# A chest by where the guest will stand: it draws plate from it and stores it back.
+	(main.get("base") as Base).place("fac:41:40", "chest", gen.height(83, 81) + 0.1, {"dir": 0})
+	main.call("_factory_add", "fac:41:40", (main.get("base") as Base).pieces["fac:41:40"])
+	(main.get("factory") as Factory).machines[Vector2i(41, 40)].input = {"plate": 5}
 	main.set("planet", {"heat": 777.0})
 	var seen := false
 	for i in 1200:
@@ -51,5 +55,8 @@ func run(main: Node) -> String:
 		elif sb.global_position.y > start_y + 3.0:
 			# Stay up a little so the guest can finish its own checks.
 			await tree.create_timer(4.0).timeout
+			var chest: Dictionary = (main.get("factory") as Factory).machines[Vector2i(41, 40)].input
+			if chest != {"plate": 5}:
+				return "after the guest drew 3 plate and stored them back the chest holds %s" % [chest]
 			return ""
 	return "the guest's ship never climbed here (ships %d, start %s)" % [ships.size(), start_y]

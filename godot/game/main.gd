@@ -21,6 +21,11 @@ var trade := TradePanel.new()
 var choices := ChoicePanel.new()
 ## The machine the choice panel is open on.
 var _choice_key := ""
+## A fetch from chests in flight (see _fetch_for): its id, how many chests still owe, what to do after.
+var _fetch_id := 0
+var _fetch_owed := 0
+var _after_fetch := Callable()
+var _retrying := false
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -847,6 +852,16 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "unknown body"
 			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
 				return "not cargo"
+		"draw", "store":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "chest":
+				return "no such chest"
+			# Drawing reaches every chest in the base; storing is done standing at one.
+			if _key_distance(op.key, near) > (Storage.REACH if kind == "draw" else BUILD_REACH) + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")):
+				return "malformed items"
+			if kind == "draw" and typeof(op.get("fetch")) != TYPE_INT and typeof(op.get("fetch")) != TYPE_FLOAT:
+				return "malformed draw"
 		"mined":
 			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
 				return "malformed mined"
@@ -932,6 +947,9 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	elif op.op == "take":
 		var cell := Build._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+	elif op.op == "draw":
+		var cell := Build._cell_from(op.key)
+		op["items"] = Storage.clamp_to(op.items, factory.machines[cell].input if factory.machines.has(cell) else {})
 	return op
 
 
@@ -967,6 +985,24 @@ func apply_op(op: Dictionary) -> void:
 			if mine:
 				player.inventory = Inventory.merge(player.inventory, op.items)
 				hud.message("Took everything from the chest.")
+		"draw":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				var held: Dictionary = factory.machines[cell].input
+				factory.machines[cell].input = Inventory.pay(held, Storage.clamp_to(op.items, held))
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				_fetched(int(op.fetch))
+		"store":
+			var cell := Build._cell_from(op.key)
+			if factory.machines.has(cell):
+				factory.machines[cell].input = Inventory.merge(factory.machines[cell].input, op.items)
+			if mine:
+				# shortcut: the pack pays when the change comes back, so a guest who spends an item in that
+				# instant stores it and keeps it; holding it aside on send would lose it if the host refused.
+				player.inventory = Inventory.pay(player.inventory, Storage.clamp_to(op.items, player.inventory))
+				hud.message("Stored %s." % _items_text(op.items))
+				_refresh_craft()
 		"recipe":
 			var cell := Build._cell_from(op.key)
 			if factory.machines.has(cell):
@@ -1336,7 +1372,8 @@ func place_ship_block() -> bool:
 		return false
 	var paid: Variant = Inventory.pay(player.inventory, Ship.BLOCKS[_ship_kind].cost)
 	if paid == null:
-		hud.message("Not enough for a %s." % Ship.BLOCKS[_ship_kind].name)
+		if not _fetch_for(Ship.BLOCKS[_ship_kind].cost, place_ship_block):
+			hud.message("Not enough for a %s (pack and chests)." % Ship.BLOCKS[_ship_kind].name)
 		return false
 	var h := hit as Dictionary
 	var target: ShipBody = h.collider as ShipBody if h.collider is ShipBody else null
@@ -1580,6 +1617,8 @@ func _show_build_hint() -> void:
 		var locked: String = d.get("stage", "")
 		var lock := "" if locked == "" or Terraform.reached(planet, locked) else "  [opens at %s]" % _stage_name(locked)
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i % 9 + 1, d.name, ", ".join(cost), lock])
+	if not _chests_near(player.global_position).is_empty():
+		rows.append("Storage chests within %d m pay what your pack lacks." % int(Storage.REACH))
 	rows.append("Left click place · X remove · R turn (%s) · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
 	hud.hint("\n".join(rows))
 
@@ -1636,7 +1675,8 @@ func place_aimed() -> bool:
 		return false
 	var paid: Variant = Inventory.pay(player.inventory, Build.PIECES[_build_kind].cost)
 	if paid == null:
-		hud.message("Not enough for a %s." % Build.PIECES[_build_kind].name)
+		if not _fetch_for(Build.PIECES[_build_kind].cost, place_aimed):
+			hud.message("Not enough for a %s (pack and chests)." % Build.PIECES[_build_kind].name)
 		return false
 	var extra := {}
 	if Flora.SOURCES.has(_build_kind):
@@ -1770,10 +1810,21 @@ func _use_factory(key: String) -> bool:
 		return false
 	var m: Dictionary = factory.machines[cell]
 	if m.kind == "chest":
-		if (m.input as Dictionary).is_empty():
-			hud.message("The chest is empty.")
-		else:
-			do_op({"op": "take", "key": key})
+		var held: Dictionary = m.input
+		var stack := Storage.matching(player.inventory, held)
+		var unload := Storage.unload(player.inventory)
+		var options := []
+		if not held.is_empty():
+			options.append(["Take everything: %s" % _items_text(held), "chest:take", false])
+		if not stack.is_empty():
+			options.append(["Store what it already holds: %s" % _items_text(stack), "chest:stack", false])
+		if not unload.is_empty() and unload != stack:
+			options.append(["Unload your pack (keeps gear and meals): %s" % _items_text(unload), "chest:unload", false])
+		if options.is_empty():
+			hud.message("The chest is empty, and you carry nothing to store.")
+			return true
+		_choice_key = key
+		choices.open("Storage chest", [["", options]])
 		return true
 	if m.kind == "landing_pad":
 		var dest: String = base.pieces[key].get("dest", "")
@@ -1819,6 +1870,13 @@ func _on_choice_picked(value: String) -> void:
 		"dest":
 			do_op({"op": "dest", "key": _choice_key, "dest": id})
 			hud.message("Landing pad: receiving only." if id == "" else "Landing pad sends to %s." % SolarSystem.BODIES[id].name)
+		"chest":
+			var held: Dictionary = factory.machines[Build._cell_from(_choice_key)].input
+			var items: Dictionary = {"stack": Storage.matching(player.inventory, held), "unload": Storage.unload(player.inventory)}.get(id, {})
+			if id == "take":
+				do_op({"op": "take", "key": _choice_key})
+			elif not items.is_empty():
+				do_op({"op": "store", "key": _choice_key, "items": items})
 		"filter":
 			do_op({"op": "filter", "key": _choice_key, "filter": id})
 			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
@@ -2025,17 +2083,74 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
-		craft.refresh(player.inventory, stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")])
+		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")])
 
 
 func _on_craft(recipe: String) -> void:
 	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position))
 	if after == null:
+		if Recipes.can_make(recipe, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position)):
+			_fetch_for(Recipes.DEFS[recipe].in, _on_craft.bind(recipe))
 		return
 	player.inventory = after
 	var out: Dictionary = Recipes.DEFS[recipe].out
 	hud.message("Made %s" % Items.display_name(out.keys()[0]))
 	_refresh_craft()
+
+
+## Chests within Storage.REACH of a point, nearest first: [[cell, {item: n}], …].
+func _chests_near(at: Vector3) -> Array:
+	var found := []
+	for cell: Vector2i in factory.machines:
+		if factory.machines[cell].kind == "chest":
+			var c := Build.cell_centre(cell)
+			var d := Vector2(c.x - at.x, c.y - at.z).length()
+			if d <= Storage.REACH:
+				found.append([d, cell, factory.machines[cell].input])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return found.map(func(e: Array) -> Array: return [e[1], e[2]])
+
+
+## When the pack can't pay `cost`, fetch the rest from chests in reach and call `then` once it is all in
+## the pack. The world's authority owns what chests hold, so the items come back as changes: at once
+## offline or hosting, after a round trip as a guest. False when pack and chests together fall short.
+func _fetch_for(cost: Dictionary, then: Callable) -> bool:
+	if _retrying:
+		return false
+	var plan: Variant = Storage.draw(cost, player.inventory, _chests_near(player.global_position))
+	if plan == null or (plan as Dictionary).is_empty():
+		return false
+	_fetch_id += 1
+	_fetch_owed = (plan as Dictionary).size()
+	_after_fetch = then
+	for cell: Vector2i in plan:
+		do_op({"op": "draw", "key": "fac:%d:%d" % [cell.x, cell.y], "items": plan[cell], "fetch": _fetch_id})
+	return true
+
+
+## One chest has paid into the pack; once all have, do what the items were fetched for (just once: if a
+## chest gave less than asked, the retry says what's short instead of fetching again).
+func _fetched(id: int) -> void:
+	if id != _fetch_id:
+		return
+	_fetch_owed -= 1
+	if _fetch_owed > 0:
+		return
+	var then := _after_fetch
+	_after_fetch = Callable()
+	_retrying = true
+	then.call()
+	_retrying = false
+
+
+## "12 Iron Ore, 4 Plate and 3 more" for messages and menus.
+func _items_text(items: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for id: String in items:
+		if parts.size() == 4:
+			return "%s and %d more" % [", ".join(parts), items.size() - 4]
+		parts.append("%d %s" % [items[id], Items.display_name(id)])
+	return ", ".join(parts)
 
 
 ## Set a station kit down in front of you, facing you.

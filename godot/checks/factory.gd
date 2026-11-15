@@ -47,9 +47,11 @@ func run(main: Node) -> String:
 	var chest: Dictionary = factory.machines[Vector2i(c.x + 5, c.y)]
 	if Inventory.count(chest.input, "iron_ingot") < 2:
 		return "after 25 s at noon the chest holds %s; factory %s; power %s" % [chest.input, factory.census(), main.get("power_share")]
-	# E on the chest hands over what it holds (aiming is covered by the building check).
+	# E on the chest and "take everything" hands over what it holds (aiming is covered by the building check).
 	var before := Inventory.count(player.inventory, "iron_ingot")
 	main.call("_use_factory", "fac:%d:%d" % [c.x + 5, c.y])
+	(main.get("choices") as ChoicePanel).picked.emit("chest:take")
+	(main.get("choices") as ChoicePanel).close()
 	if Inventory.count(player.inventory, "iron_ingot") <= before or not (chest.input as Dictionary).is_empty():
 		return "using the chest did not hand over its ingots: pack %s, chest %s" % [player.inventory, chest.input]
 	var rates: Dictionary = main.call("per_minute")

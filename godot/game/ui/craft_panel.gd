@@ -39,7 +39,8 @@ func toggle() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
 
 
-func refresh(inv: Dictionary, stations_near: Array, equipped: Array) -> void:
+## `inv` is the pack; `stock` is the pack and the chests in reach together, which recipes can draw on.
+func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped: Array) -> void:
 	for c in _inventory_list.get_children():
 		c.queue_free()
 	for c in _recipe_list.get_children():
@@ -58,13 +59,18 @@ func refresh(inv: Dictionary, stations_near: Array, equipped: Array) -> void:
 			place.pressed.connect(func() -> void: place_requested.emit(id))
 			row.add_child(place)
 		_inventory_list.add_child(row)
+	var stored := 0
+	for id: String in stock:
+		stored += int(stock[id]) - Inventory.count(inv, id)
+	if stored > 0:
+		_inventory_list.add_child(_label("+ %d in chests nearby" % stored, Color(0.6, 0.8, 0.95)))
 	for id: String in Recipes.DEFS:
 		var r: Dictionary = Recipes.DEFS[id]
 		var row := HBoxContainer.new()
 		var button := Button.new()
 		button.text = Items.display_name(r.out.keys()[0]) + ("" if int(r.out.values()[0]) == 1 else " ×%d" % r.out.values()[0])
 		button.custom_minimum_size.x = 170
-		button.disabled = not Recipes.can_make(id, inv, stations_near)
+		button.disabled = not Recipes.can_make(id, stock, stations_near)
 		button.pressed.connect(func() -> void: craft_requested.emit(id))
 		row.add_child(button)
 		var needs: PackedStringArray = []
