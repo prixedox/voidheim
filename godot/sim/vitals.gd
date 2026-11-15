@@ -10,6 +10,10 @@ const SHELTER_REGEN := 3.0
 const STAMINA_SPRINT_DRAIN := 14.0
 const STAMINA_REGEN := 18.0
 const ENCUMBERED_DRAIN := 6.0
+## Air alarms: low below this many seconds left, critical below the next.
+const AIR_LOW := 30.0
+const AIR_CRITICAL := 10.0
+enum Air { FINE, LOW, CRITICAL }
 
 var health := 100.0
 var max_health := 100.0
@@ -67,3 +71,29 @@ func spend_stamina(cost: float) -> Vitals:
 	var v := copy()
 	v.stamina -= cost
 	return v
+
+
+## Seconds until the air runs out at the current drain; INF while it refills.
+func air_seconds(breathable: bool, sprinting: bool) -> float:
+	if breathable:
+		return INF
+	return oxygen / (O2_DRAIN * (O2_SPRINT_MULT if sprinting else 1.0))
+
+
+static func air_alarm(seconds: float) -> Air:
+	if seconds < AIR_CRITICAL:
+		return Air.CRITICAL
+	if seconds < AIR_LOW:
+		return Air.LOW
+	return Air.FINE
+
+
+## Seconds between alarm beeps: none when fine, quickening from 2 s at the low mark to 0.5 s at the
+## critical one, then 0.25 s.
+static func beep_every(seconds: float) -> float:
+	match air_alarm(seconds):
+		Air.CRITICAL:
+			return 0.25
+		Air.LOW:
+			return lerpf(0.5, 2.0, (seconds - AIR_CRITICAL) / (AIR_LOW - AIR_CRITICAL))
+	return INF

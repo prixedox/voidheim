@@ -34,6 +34,8 @@ var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
 var breathable := false
+## Running this frame (air and stamina drain faster).
+var sprinting := false
 ## Seconds until the tool can swing again.
 var _swing_cooldown := 0.0
 ## The drill in hand (the best one carried, or "") and its model.
@@ -120,7 +122,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
-	var sprinting := Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
+	sprinting = Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
 	meals = Food.step(meals, delta)
 	var fed := Food.bonus(meals)
 	vitals.max_health = 100.0 + float(fed.health)

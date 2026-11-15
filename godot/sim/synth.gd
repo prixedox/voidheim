@@ -38,6 +38,9 @@ static func make(name: String) -> PackedFloat32Array:
 		"eat":
 			# Three quick bites.
 			return _render(0.5, func(t: float, n: float) -> float: return n * _env(fmod(t, 0.16), 0.004, 0.08) * 0.6 * (1.0 if t < 0.44 else 0.0), rng, 0.35)
+		"alarm":
+			# The suit's warning: a short square-ish beep that cuts through wind and combat.
+			return _render(0.14, func(t: float, _n: float) -> float: return signf(sin(TAU * 880.0 * t)) * 0.35 * _env(t, 0.004, 0.12), rng, 0.0)
 		"launch":
 			return _render(3.0, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 55.0 * t) * 0.3) * _env(t, 0.4, 2.6), rng, 0.8)
 		"thruster":

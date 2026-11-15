@@ -26,6 +26,9 @@ var _fetch_id := 0
 var _fetch_owed := 0
 var _after_fetch := Callable()
 var _retrying := false
+var _beep_left := 0.0
+var _compass_left := 0.0
+var _compass_markers := []
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
@@ -292,7 +295,14 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
-	hud.show_vitals(player.vitals)
+	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable, player.sprinting))
+	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
+	_compass_left -= delta
+	if _compass_left <= 0.0:
+		_compass_left = 0.5
+		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
+	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
+	_update_air_alarm(delta)
 	hud.show_meals(player.meals)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
@@ -2283,6 +2293,9 @@ func on_struck(cid: int, damage: float) -> void:
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
+	if c != null and (outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK):
+		var to := c.global_position - player.global_position
+		hud.hit_from(wrapf(atan2(to.x, -to.z) + player.view_yaw, -PI, PI))
 	audio.play("hurt" if outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
 	if outcome == Combat.Outcome.PARRIED:
 		do_op({"op": "stun", "cid": cid})
@@ -2395,6 +2408,18 @@ func _collect_caches() -> void:
 			caches.erase(c)
 			c.queue_free()
 			hud.message("Recovered your pack.")
+
+
+## The suit beeps as the air runs low, quicker the less is left.
+func _update_air_alarm(delta: float) -> void:
+	var every := Vitals.beep_every(player.vitals.air_seconds(player.breathable, player.sprinting))
+	if every == INF or player.dead:
+		_beep_left = 0.0
+		return
+	_beep_left -= delta
+	if _beep_left <= 0.0:
+		_beep_left = every
+		audio.play("alarm", player.global_position + Vector3(0, 1.6, 0), -8.0)
 
 
 ## Poses for the capture tool's named shots.

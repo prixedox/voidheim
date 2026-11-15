@@ -1,10 +1,20 @@
-## On-screen readouts: health, stamina and oxygen bars, and a line for messages that fades.
+## The suit's display: labelled, segmented health, stamina and air (air as time left, with an alarm that
+## quickens as it runs out), a compass strip with what you steer by, a red mark on the side a blow came
+## from, the screen closing in when you're near death, and a line for messages that fades.
 class_name Hud
 extends CanvasLayer
 
 const MESSAGE_SECONDS := 4.0
+## A hit's red mark fades over this long (seconds).
+const HIT_MARK_SECONDS := 0.9
+
+## The air alarm the display shows now (Vitals.Air); read by checks.
+var air_stage := Vitals.Air.FINE
+## How far the screen has closed in, 0 … 1; read by checks.
+var danger := 0.0
 
 var _bars := {}
+var _values := {}
 var _message := Label.new()
 var _hint := Label.new()
 var _planet := Label.new()
@@ -14,6 +24,9 @@ var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
 var _message_left := 0.0
+var _compass := Compass.new()
+var _hits := HitMarks.new()
+var _vignette := ColorRect.new()
 
 
 func _ready() -> void:
@@ -21,35 +34,62 @@ func _ready() -> void:
 	box.position = Vector2(24, 0)
 	box.anchor_top = 1.0
 	box.anchor_bottom = 1.0
-	box.offset_top = -134
+	box.offset_top = -126
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
 	_meals.add_theme_color_override("font_outline_color", Color.BLACK)
 	_meals.add_theme_constant_override("outline_size", 5)
 	_meals.add_theme_font_size_override("font_size", 14)
 	box.add_child(_meals)
-	for spec: Array in [["health", Color(0.85, 0.25, 0.25)], ["stamina", Color(0.95, 0.75, 0.25)], ["oxygen", Color(0.35, 0.8, 1.0)]]:
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(260, 16)
-		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		bar.show_percentage = false
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = spec[1]
-		fill.set_corner_radius_all(6)
-		var back := StyleBoxFlat.new()
-		back.bg_color = Color(0, 0, 0, 0.45)
-		back.set_corner_radius_all(6)
-		back.border_color = Color(1, 1, 1, 0.08)
-		back.set_border_width_all(1)
-		bar.add_theme_stylebox_override("fill", fill)
-		bar.add_theme_stylebox_override("background", back)
-		box.add_child(bar)
+	for spec: Array in [["health", "HP", Color(0.9, 0.3, 0.28)], ["stamina", "STA", Color(0.95, 0.75, 0.25)], ["oxygen", "O2", Color(0.35, 0.8, 1.0)]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var tag := _small_label(spec[1], Color(0.75, 0.8, 0.88))
+		tag.custom_minimum_size.x = 34
+		row.add_child(tag)
+		var bar := SegBar.new()
+		bar.color = spec[2]
+		bar.custom_minimum_size = Vector2(240, 14)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		var value := _small_label("", Color.WHITE)
+		value.custom_minimum_size.x = 70
+		row.add_child(value)
+		box.add_child(row)
 		_bars[spec[0]] = bar
+		_values[spec[0]] = value
+	# Behind everything else: the edge of the screen darkening and reddening as death gets near.
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = Shader.new()
+	vm.shader.code = """shader_type canvas_item;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 d = UV - 0.5;
+	d.x *= 1.6;
+	float edge = smoothstep(0.75 - amount * 0.45, 0.95, length(d) * 1.4);
+	COLOR = vec4(0.25, 0.0, 0.0, edge * amount);
+}"""
+	_vignette.material = vm
+	add_child(_vignette)
+	move_child(_vignette, 0)
+	_hits.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hits)
+	_compass.anchor_left = 0.5
+	_compass.anchor_right = 0.5
+	_compass.offset_left = -280
+	_compass.offset_right = 280
+	_compass.offset_top = 14
+	_compass.offset_bottom = 54
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_compass)
 	_boss_box.anchor_left = 0.5
 	_boss_box.anchor_right = 0.5
 	_boss_box.offset_left = -300
 	_boss_box.offset_right = 300
-	_boss_box.offset_top = 24
+	_boss_box.offset_top = 64
 	_boss_box.visible = false
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_name.add_theme_font_size_override("font_size", 24)
@@ -89,7 +129,7 @@ func _ready() -> void:
 	_planet.add_theme_color_override("font_outline_color", Color.BLACK)
 	_planet.add_theme_constant_override("outline_size", 5)
 	add_child(_planet)
-	_goal.position = Vector2(24, 20)
+	_goal.position = Vector2(24, 64)
 	# Text over the world sits on soft dark panels, so it reads on bright sand and in the night alike.
 	_hint.visible = false
 	_meals.visible = false
@@ -124,10 +164,32 @@ func show_meals(meals: Dictionary) -> void:
 	_meals.visible = not parts.is_empty()
 
 
-func show_vitals(v: Vitals) -> void:
-	_set_bar("health", v.health, v.max_health)
-	_set_bar("stamina", v.stamina, v.max_stamina)
-	_set_bar("oxygen", v.oxygen, v.max_oxygen)
+## The vitals, with `air_left` the seconds of air at the current drain (INF while it refills).
+func show_vitals(v: Vitals, air_left: float) -> void:
+	_set_bar("health", v.health, v.max_health, "%d" % ceili(v.health))
+	_set_bar("stamina", v.stamina, v.max_stamina, "%d" % ceili(v.stamina))
+	air_stage = Vitals.air_alarm(air_left)
+	_set_bar("oxygen", v.oxygen, v.max_oxygen, "refill" if air_left == INF else "%d:%02d" % [int(air_left) / 60, int(air_left) % 60])
+	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE
+	(_bars.health as SegBar).warn = v.health < v.max_health * 0.25
+	var near_death := clampf(1.0 - v.health / (v.max_health * 0.35), 0.0, 1.0)
+	var suffocating := 0.0 if air_left == INF else clampf(1.0 - air_left / Vitals.AIR_CRITICAL, 0.0, 1.0)
+	danger = maxf(near_death, suffocating)
+	(_vignette.material as ShaderMaterial).set_shader_parameter("amount", danger)
+
+
+## The compass strip: `yaw` the view's turn, `at` where you stand, `markers` as the world map's
+## [{at: Vector2 (x, z), color, label}].
+func show_compass(yaw: float, at: Vector3, markers: Array) -> void:
+	_compass.heading = -yaw
+	_compass.at = Vector2(at.x, at.z)
+	_compass.markers = markers
+	_compass.queue_redraw()
+
+
+## A blow landed from `angle` radians off where the camera faces (0 ahead, positive to the right).
+func hit_from(angle: float) -> void:
+	_hits.marks.append([angle, HIT_MARK_SECONDS])
 
 
 ## A boss's name and health across the top, or nothing when no boss is up.
@@ -182,7 +244,101 @@ func _process(delta: float) -> void:
 	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
 
 
-func _set_bar(bar_name: String, value: float, max_value: float) -> void:
-	var bar: ProgressBar = _bars[bar_name]
-	bar.max_value = max_value
-	bar.value = value
+func _set_bar(bar_name: String, value: float, max_value: float, text: String) -> void:
+	var bar: SegBar = _bars[bar_name]
+	if bar.value != value or bar.max_value != max_value:
+		bar.value = value
+		bar.max_value = max_value
+		bar.queue_redraw()
+	(_values[bar_name] as Label).text = text
+
+
+func _small_label(text: String, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 5)
+	return l
+
+
+## A bar of separate cells, like a suit readout; it blinks when `warn` is set.
+class SegBar extends Control:
+	const CELLS := 20
+	var value := 1.0
+	var max_value := 1.0
+	var color := Color.WHITE
+	var warn := false
+
+	func _process(_delta: float) -> void:
+		if warn:
+			queue_redraw()
+
+	func _draw() -> void:
+		var gap := 2.0
+		var w := (size.x - gap * (CELLS - 1)) / CELLS
+		var filled := clampf(value / maxf(max_value, 0.001), 0.0, 1.0) * CELLS
+		var lit := color
+		if warn and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25:
+			lit = lit.lerp(Color.WHITE, 0.6)
+		for i in CELLS:
+			var r := Rect2(i * (w + gap), 0, w, size.y)
+			draw_rect(r, Color(0, 0, 0, 0.5))
+			var part := clampf(filled - i, 0.0, 1.0)
+			if part > 0.0:
+				draw_rect(Rect2(r.position, Vector2(w * part, size.y)), lit)
+
+
+## A strip of headings across the top: ticks every 15°, the four points, and markers for what you steer
+## by, with their distance; things behind you sit at the ends.
+class Compass extends Control:
+	const SPAN := deg_to_rad(110.0)
+	var heading := 0.0
+	var at := Vector2.ZERO
+	var markers := []
+
+	func _x(angle: float) -> float:
+		return size.x * 0.5 + clampf(wrapf(angle - heading, -PI, PI) / SPAN, -0.5, 0.5) * size.x
+
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		draw_rect(Rect2(0, 0, size.x, 22), Color(0.03, 0.03, 0.05, 0.42))
+		for i in 24:
+			var a := deg_to_rad(i * 15.0)
+			if absf(wrapf(a - heading, -PI, PI)) > SPAN * 0.5:
+				continue
+			var x := _x(a)
+			if i % 6 == 0:
+				var letter: String = ["N", "E", "S", "W"][i / 6]
+				draw_string(font, Vector2(x - 6, 17), letter, HORIZONTAL_ALIGNMENT_CENTER, 12, 15, Color(0.95, 0.75, 0.35))
+			else:
+				draw_line(Vector2(x, 4 if i % 2 == 0 else 8), Vector2(x, 18), Color(1, 1, 1, 0.55), 1.0)
+		draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 24), Color(1, 1, 1, 0.9), 2.0)
+		for m: Dictionary in markers:
+			var d: Vector2 = (m.at as Vector2) - at
+			if d.length() < 3.0:
+				continue
+			var x := _x(atan2(d.x, -d.y))
+			var c: Color = m.color
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 5, 22), Vector2(x + 5, 22), Vector2(x, 29)]), c)
+			draw_string(font, Vector2(x - 60, 40), "%s %d m" % [m.label, roundi(d.length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 12, c)
+
+
+## Red arcs at the edge of the view on the side each recent blow came from.
+class HitMarks extends Control:
+	var marks: Array = []
+
+	func _process(delta: float) -> void:
+		for m: Array in marks:
+			m[1] -= delta
+		marks = marks.filter(func(m: Array) -> bool: return m[1] > 0.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var centre := size * 0.5
+		var radius := minf(size.x, size.y) * 0.42
+		for m: Array in marks:
+			# Screen angle: 0 up, clockwise; the arc spans 50°.
+			var a: float = m[0] - PI / 2
+			draw_arc(centre, radius, a - 0.44, a + 0.44, 24, Color(1, 0.15, 0.1, 0.85 * m[1] / HIT_MARK_SECONDS), 10.0, true)
