@@ -241,6 +241,7 @@ func _ready() -> void:
 	player.swung.connect(_on_swung)
 	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
+	player.dodged.connect(_on_dodged)
 	for id in save.defeated:
 		defeated[id] = true
 	for b: String in Bosses.DEFS:
@@ -2409,6 +2410,15 @@ func _collect_caches() -> void:
 			caches.erase(c)
 			c.queue_free()
 			hud.message("Recovered your pack.")
+
+
+## The boost fires from the pack: a flame and a whoosh behind, dust kicked up at the feet.
+func _on_dodged() -> void:
+	var back := player.global_position + Vector3(0, 1.3, 0) - player.rig.global_basis.z * 0.35
+	Effects.flash(self, back, Color(1.0, 0.6, 0.25))
+	Effects.burst(self, back, Color(1.0, 0.7, 0.35), 10)
+	Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.2)
+	audio.play("boost", back, -4.0)
 
 
 ## The suit beeps as the air runs low, quicker the less is left.

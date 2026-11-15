@@ -15,6 +15,7 @@ const BINDINGS := [
 	["remove", [JOY_BUTTON_B], []],
 	["interact", [JOY_BUTTON_X], []],
 	["eat", [JOY_BUTTON_Y], []],
+	["dodge", [JOY_BUTTON_LEFT_SHOULDER], []],
 	["sprint", [JOY_BUTTON_LEFT_STICK], []],
 	["rotate", [JOY_BUTTON_RIGHT_SHOULDER], []],
 	["inventory", [JOY_BUTTON_BACK], []],

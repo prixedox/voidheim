@@ -10,6 +10,14 @@ const PARRY_WINDOW := 0.25
 ## A parried attacker is stunned this long (seconds).
 const PARRY_STUN := 2.0
 
+## The suit's boost dodge: costs stamina and a breath of air (the thrusters vent it), skids you this far
+## over this long, and blows can't touch you for the first part of it.
+const DODGE_STAMINA := 15.0
+const DODGE_AIR := 2.0
+const DODGE_DISTANCE := 4.5
+const DODGE_SECONDS := 0.4
+const DODGE_GUARD := 0.3
+
 enum Outcome { HIT, BLOCKED, PARRIED, GUARD_BREAK, DODGED }
 
 
@@ -38,3 +46,14 @@ static func incoming(raw: float, d: Dictionary) -> Dictionary:
 	if d.get("parrying", false) and power * 2.0 >= raw:
 		return {"damage": 0.0, "stamina_cost": cost * 0.5, "outcome": Outcome.PARRIED}
 	return {"damage": apply_armor(apply_armor(raw, power), armor), "stamina_cost": cost, "outcome": Outcome.BLOCKED}
+
+
+## Which way a dodge goes, in the camera's frame (x right, y back): where you steer, or straight back
+## when you aren't steering.
+static func dodge_direction(input: Vector2) -> Vector2:
+	return input.normalized() if input.length() > 0.2 else Vector2(0, 1)
+
+
+## Whether a dodge `elapsed` seconds old still dodges blows.
+static func dodge_guards(elapsed: float) -> bool:
+	return elapsed >= 0.0 and elapsed < DODGE_GUARD

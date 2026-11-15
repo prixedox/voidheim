@@ -46,9 +46,14 @@ var _drill_model: MeshInstance3D = null
 signal swung(from: Vector3, direction: Vector3)
 signal died
 signal swing_started
+## A boost dodge fired (for its flame and sound).
+signal dodged
 
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
+## Seconds into the current dodge, or -1 when not dodging; and which way it skids (world, flat).
+var _dodge_time := -1.0
+var _dodge_dir := Vector3.ZERO
 var dead := false
 ## In build mode the mouse places pieces instead of swinging.
 var building := false
@@ -102,6 +107,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
 		_try_swing()
+	elif event.is_action_pressed("dodge") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
+		try_dodge()
 	elif event.is_action_pressed("block"):
 		_guard_up = 0.0
 	elif event.is_action_released("block"):
@@ -137,6 +144,13 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	# Movement is relative to where the camera looks.
 	var move := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw) * speed
+	if _dodge_time >= 0.0:
+		# A dodge skids on regardless of the sticks until it's spent.
+		_dodge_time += delta
+		move = _dodge_dir * (Combat.DODGE_DISTANCE / Combat.DODGE_SECONDS)
+		input = Vector2.ZERO
+		if _dodge_time >= Combat.DODGE_SECONDS:
+			_dodge_time = -1.0
 	velocity.x = move.x
 	velocity.z = move.z
 	if swimming:
@@ -186,6 +200,31 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, clampf(amount, 0.0, 1.0))
 
 
+## Fire the suit's boost: skid out of trouble the way you steer, or back. Needs footing, stamina and a
+## breath of air; it cuts short a swing.
+func try_dodge() -> bool:
+	if dead or _dodge_time >= 0.0 or not is_on_floor() or _swimming or piloting != null:
+		return false
+	var spent := vitals.spend_stamina(Combat.DODGE_STAMINA)
+	if spent == null or spent.oxygen < Combat.DODGE_AIR:
+		return false
+	vitals = spent
+	vitals.oxygen -= Combat.DODGE_AIR
+	var steer := Combat.dodge_direction(Input.get_vector("move_left", "move_right", "move_forward", "move_back"))
+	_dodge_dir = Vector3(steer.x, 0, steer.y).rotated(Vector3.UP, view_yaw)
+	_dodge_time = 0.0
+	# Skidding forward or aside you turn into it; skidding back you keep facing the danger.
+	if steer.y < 0.5:
+		_facing = atan2(_dodge_dir.x, _dodge_dir.z)
+	rig.dash()
+	dodged.emit()
+	return true
+
+
+func dodging() -> bool:
+	return Combat.dodge_guards(_dodge_time)
+
+
 ## Whether the guard is up (held block).
 func blocking() -> bool:
 	return _guard_up >= 0.0 and not dead
@@ -194,7 +233,7 @@ func blocking() -> bool:
 ## A creature's strike reaches you: block, parry or take it. Returns the outcome.
 func receive_hit(raw: float) -> Combat.Outcome:
 	var result := Combat.incoming(raw, {
-		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW,
+		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW, "dodging": dodging(),
 		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))

@@ -48,3 +48,14 @@ func test_a_strike_lands_in_front_within_reach_only() -> void:
 	check(not Creatures.strike_lands(d, Vector3(0, 0, -1.0), ahead), "hit behind")
 	check(not Creatures.strike_lands(d, Vector3(0, 0, float(d.reach) * Creatures.STRIKE_REACH + 0.1), ahead), "hit past its reach")
 	check(not Creatures.strike_lands(d, Vector3(1.0, 0, 0.1), ahead), "hit beside, outside the cone")
+
+
+func test_a_dodge_goes_where_you_steer_or_back() -> void:
+	check(Combat.dodge_direction(Vector2(1, 0)) == Vector2(1, 0), "steering right dodged %s" % Combat.dodge_direction(Vector2(1, 0)))
+	check(Combat.dodge_direction(Vector2.ZERO) == Vector2(0, 1), "standing still dodged %s, not back" % Combat.dodge_direction(Vector2.ZERO))
+
+
+func test_a_dodge_guards_only_at_its_start() -> void:
+	check(Combat.dodge_guards(0.1), "not guarded early in the dodge")
+	check(not Combat.dodge_guards(Combat.DODGE_GUARD + 0.01), "still guarded after the window")
+	check(Combat.incoming(40.0, {"dodging": true}).outcome == Combat.Outcome.DODGED, "a blow during a dodge landed")

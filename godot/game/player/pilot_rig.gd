@@ -22,6 +22,8 @@ var tool_socket := Node3D.new()
 const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
 ## The swing clip's length; while it plays the locomotion waits.
 const SWING_SECONDS := 0.55
+## The boost dodge's clip length.
+const DASH_SECONDS := 0.4
 ## Crossfade between clips (seconds).
 const BLEND := 0.18
 
@@ -31,6 +33,8 @@ var _shell: StandardMaterial3D
 var _suit := ""
 ## Time left in the swing, or 0.
 var _swinging := 0.0
+## Time left in the dodge's skid, or 0.
+var _dashing := 0.0
 ## 1 when hit, easing to 0: the body jerks back.
 var _flinch := 0.0
 ## 1 on touching down after a fall, easing to 0: the body dips.
@@ -72,6 +76,13 @@ func swing() -> void:
 	_anim.play("Swing", 0.06)
 
 
+## The boost dodge: a low skid; it cuts a swing short.
+func dash() -> void:
+	_swinging = 0.0
+	_dashing = DASH_SECONDS
+	_anim.play("Dash", 0.05)
+
+
 ## Show `suit` (a Gear suit id, or "" for none).
 func wear(suit: String) -> void:
 	if suit == _suit or _shell == null:
@@ -88,7 +99,8 @@ func _process(delta: float) -> void:
 		_land = 1.0
 	_was_airborne = airborne
 	_swinging = maxf(0.0, _swinging - delta)
-	if _swinging <= 0.0:
+	_dashing = maxf(0.0, _dashing - delta)
+	if _swinging <= 0.0 and _dashing <= 0.0:
 		var clip := "Jump" if airborne else "Block" if blocking else "Run" if loop == Loop.RUN else "Walk" if loop == Loop.MOVE else "Idle"
 		if _anim.current_animation != clip:
 			_anim.play(clip, BLEND)

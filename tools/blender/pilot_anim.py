@@ -78,7 +78,7 @@ def beats(keys, f):
 
 
 def add_actions(rig, rest):
-    """The game's clips — Idle, Walk, Run, Swing, Jump, Block — on `rig`. `rest` (bone -> degrees) is
+    """The game's clips — Idle, Walk, Run, Swing, Jump, Block, Dash — on `rig`. `rest` (bone -> degrees) is
     the pose every clip starts from: it brings the modelled arms in to hang at the sides, and the clips'
     arm angles are added to it. Each clip is posed frame by frame — the body and arms directly, each
     leg by IK reaching for where its foot should be, so planted feet stay put — then baked to plain
@@ -305,6 +305,19 @@ def add_actions(rig, rest):
                 "LowerArm.L": (-40, 0, 0), "LowerArm.R": (-30, 0, 0)}
 
     clip("Jump", 30, jump)
+
+    def dash(t):
+        """The suit's boost dodge: the pack fires and the pilot skids low across the ground, front foot
+        reaching, back leg trailing, leaning into it with the arms swept back, then rises to stand."""
+        k = math.sin(math.pi * min(1.0, t * 1.15)) ** 0.6
+        return {"lift": (0, 0.04 * k, -0.2 * k),
+                "feet": {"L": stand("L", 0.3 * k), "R": stand("R", -0.34 * k, 0.04 * k)},
+                "Hips": (-22 * k, 0, 0), "Spine": (-14 * k, 0, 0), "Chest": (-8 * k, 0, 0),
+                "Neck": (26 * k, 0, 0), "Head": (12 * k, 0, 0),
+                "UpperArm.L": (38 * k, 0, -18 * k), "UpperArm.R": (38 * k, 0, 18 * k),
+                "LowerArm.L": (-35 * k, 0, 0), "LowerArm.R": (-35 * k, 0, 0)}
+
+    clip("Dash", 12, dash)
 
     # The baked keys stand on their own: the IK and its targets go.
     for _x, s in SIDES:
