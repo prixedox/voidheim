@@ -31,6 +31,7 @@ var _retrying := false
 var _beep_left := 0.0
 var _compass_left := 0.0
 var _hiss_left := 0.0
+var _told_dodge := false
 var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
@@ -2289,7 +2290,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
-	c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
+	c.telegraphed.connect(_on_telegraphed)
 	c.died.connect(_on_creature_died.bind(c))
 	# A corpse frees itself once it has fallen; it leaves the list with it.
 	c.tree_exiting.connect(func() -> void: creatures.erase(c))
@@ -2367,7 +2368,7 @@ func apply_creatures(list: Array) -> void:
 			c = Creature.new(kind, terrain_gen, player)
 			c.cid = cid
 			c.puppet = true
-			c.telegraphed.connect(func(cr: Creature) -> void: audio.play("hiss", cr.global_position, -4.0))
+			c.telegraphed.connect(_on_telegraphed)
 			c.position = row[2]
 			add_child(c)
 			remote_creatures[cid] = c
@@ -2462,6 +2463,15 @@ func _collect_caches() -> void:
 			caches.erase(c)
 			c.queue_free()
 			hud.message("Recovered your pack.")
+
+
+## A creature winds up a strike: it hisses, and the first one aimed at you in a session says how to get
+## out of the way.
+func _on_telegraphed(c: Creature) -> void:
+	audio.play("hiss", c.global_position, -4.0)
+	if not _told_dodge and c.global_position.distance_to(player.global_position) < 12.0:
+		_told_dodge = true
+		hud.message("It's winding up! C boosts you clear; right mouse blocks, just in time parries.")
 
 
 ## Freeze the world for `seconds` of real time so a blow lands with weight. Overlapping stops don't stack.
