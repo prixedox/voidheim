@@ -30,6 +30,8 @@ var _after_fetch := Callable()
 var _retrying := false
 var _beep_left := 0.0
 var _compass_left := 0.0
+var _hiss_left := 0.0
+var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
 var terrain: TerrainField
@@ -244,6 +246,12 @@ func _ready() -> void:
 	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	player.dodged.connect(_on_dodged)
+	player.breached.connect(func(level: int) -> void:
+		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), 0.0)
+		hud.message("Suit breached! Air leaking ×%d — patch it (H)." % (level + 1)))
+	player.patched.connect(func() -> void:
+		audio.play("clunk", player.global_position + Vector3(0, 1.4, 0), -6.0)
+		hud.message("Suit sealed."))
 	player.landed_hard.connect(func(damage: float) -> void:
 		audio.play("hurt", player.global_position + Vector3(0, 1.0, 0), -2.0)
 		Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.6)
@@ -275,6 +283,7 @@ func _ready() -> void:
 	player.vitals.health = save.health
 	player.vitals.stamina = save.stamina
 	player.vitals.oxygen = save.oxygen
+	player.vitals.breach = save.breach
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
 	player.trauma = save.trauma.duplicate()
@@ -312,6 +321,7 @@ func _process(delta: float) -> void:
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
 	_update_air_alarm(delta)
+	_update_leak(delta)
 	hud.show_meals(player.meals, player.trauma)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
@@ -406,6 +416,7 @@ func _gather_save() -> void:
 	save.health = player.vitals.health
 	save.stamina = player.vitals.stamina
 	save.oxygen = player.vitals.oxygen
+	save.breach = player.vitals.breach
 	save.inventory = player.inventory
 	save.mined = PackedStringArray(nodes.mined.keys())
 	save.defeated = PackedStringArray(defeated.keys())
@@ -686,6 +697,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
 	elif event.is_action_pressed("interact"):
 		interact()
+	elif event.is_action_pressed("patch"):
+		if player.vitals.breach == 0:
+			hud.message("Your suit is whole.")
+		elif not player.start_patch():
+			hud.message("No Suit Patch. Make one anywhere (Tab): 1 plate, 2 silica.")
+		else:
+			hud.message("Patching the suit…")
 	elif event.is_action_pressed("eat"):
 		var ate := player.eat()
 		if ate != "":
@@ -1260,6 +1278,7 @@ func _on_world_received(world: SaveData) -> void:
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina
 	world.oxygen = player.vitals.oxygen
+	world.breach = player.vitals.breach
 	world.player_position = world.player_position + Vector3(3, 0, 3)
 	world.aboard = -1
 	carried = world
@@ -2461,6 +2480,22 @@ func _on_dodged() -> void:
 	Effects.burst(self, back, Color(1.0, 0.7, 0.35), 10)
 	Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.2)
 	audio.play("boost", back, -4.0)
+
+
+## A cracked suit hisses and trails vapour from the pack while there's no air outside to hold it in.
+func _update_leak(delta: float) -> void:
+	var leaking := player.vitals.breach > 0 and not player.breathable and not player.dead
+	if _vapour == null:
+		_vapour = Effects.vapour()
+		player.rig.add_child(_vapour)
+		_vapour.position = Vector3(0, 1.35, -0.3)
+	_vapour.emitting = leaking
+	# More cracks, a harder jet.
+	_vapour.initial_velocity_max = 1.6 + 1.0 * player.vitals.breach
+	_hiss_left -= delta
+	if leaking and _hiss_left <= 0.0:
+		_hiss_left = 1.6 / player.vitals.breach
+		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), -12.0)
 
 
 ## The suit beeps as the air runs low, quicker the less is left.

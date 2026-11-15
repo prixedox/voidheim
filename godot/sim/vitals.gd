@@ -14,6 +14,7 @@ const ENCUMBERED_DRAIN := 6.0
 const AIR_LOW := 30.0
 const AIR_CRITICAL := 10.0
 enum Air { FINE, LOW, CRITICAL }
+const BREACH_MAX := 3
 
 var health := 100.0
 var max_health := 100.0
@@ -21,6 +22,9 @@ var stamina := 100.0
 var max_stamina := 100.0
 var oxygen := 100.0
 var max_oxygen := 100.0
+## Cracks in the suit, 0 … BREACH_MAX: each one leaks air as fast again as breathing uses it, until
+## patched. Breathable air outside makes them harmless.
+var breach := 0
 
 
 func copy() -> Vitals:
@@ -31,6 +35,7 @@ func copy() -> Vitals:
 	v.max_stamina = max_stamina
 	v.oxygen = oxygen
 	v.max_oxygen = max_oxygen
+	v.breach = breach
 	return v
 
 
@@ -46,7 +51,7 @@ func step(input: Dictionary) -> Vitals:
 	if breathable:
 		v.oxygen = minf(max_oxygen, oxygen + O2_REFILL * dt)
 	else:
-		v.oxygen = maxf(0.0, oxygen - O2_DRAIN * (O2_SPRINT_MULT if sprinting else 1.0) * dt)
+		v.oxygen = maxf(0.0, oxygen - _drain(sprinting) * dt)
 	var h := health - float(input.get("dps", 0.0)) * dt
 	if v.oxygen <= 0.0:
 		h -= SUFFOCATION_DPS * dt
@@ -77,7 +82,12 @@ func spend_stamina(cost: float) -> Vitals:
 func air_seconds(breathable: bool, sprinting: bool) -> float:
 	if breathable:
 		return INF
-	return oxygen / (O2_DRAIN * (O2_SPRINT_MULT if sprinting else 1.0))
+	return oxygen / _drain(sprinting)
+
+
+## Air used per second outside: breathing (harder sprinting), and every crack leaking as much again.
+func _drain(sprinting: bool) -> float:
+	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach)
 
 
 static func air_alarm(seconds: float) -> Air:

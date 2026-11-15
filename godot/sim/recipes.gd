@@ -10,6 +10,8 @@ const STATION_REACH := 5.0
 const DEFS := {
 	"fabricator_kit": {"station": "suit", "in": {"stone": 8, "iron_ore": 3}, "out": {"fabricator_kit": 1}},
 	"oxygen_canister": {"station": "suit", "in": {"ice": 2}, "out": {"oxygen_canister": 1}},
+	# Sealant over a plate: made anywhere, because a cracked suit can't wait for the base.
+	"suit_patch": {"station": "suit", "in": {"plate": 1, "silica": 2}, "out": {"suit_patch": 2}},
 	"smelter_kit": {"station": "fabricator", "in": {"stone": 20, "iron_ore": 6}, "out": {"smelter_kit": 1}},
 	"iron_ingot": {"station": "smelter", "in": {"iron_ore": 2}, "out": {"iron_ingot": 1}},
 	"copper_ingot": {"station": "smelter", "in": {"copper_ore": 2}, "out": {"copper_ingot": 1}},

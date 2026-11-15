@@ -171,8 +171,12 @@ func show_vitals(v: Vitals, air_left: float) -> void:
 	_set_bar("health", v.health, v.max_health, "%d" % ceili(v.health))
 	_set_bar("stamina", v.stamina, v.max_stamina, "%d" % ceili(v.stamina))
 	air_stage = Vitals.air_alarm(air_left)
-	_set_bar("oxygen", v.oxygen, v.max_oxygen, "refill" if air_left == INF else "%d:%02d" % [int(air_left) / 60, int(air_left) % 60])
-	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE
+	var air_text := "refill" if air_left == INF else "%d:%02d" % [int(air_left) / 60, int(air_left) % 60]
+	if v.breach > 0:
+		air_text += "  LEAK×%d" % (v.breach + 1)
+	_set_bar("oxygen", v.oxygen, v.max_oxygen, air_text)
+	(_values.oxygen as Label).add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if v.breach > 0 else Color.WHITE)
+	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE or (v.breach > 0 and air_left != INF)
 	(_bars.health as SegBar).warn = v.health < v.max_health * 0.25
 	var near_death := clampf(1.0 - v.health / (v.max_health * 0.35), 0.0, 1.0)
 	var suffocating := 0.0 if air_left == INF else clampf(1.0 - air_left / Vitals.AIR_CRITICAL, 0.0, 1.0)

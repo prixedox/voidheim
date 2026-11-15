@@ -88,13 +88,14 @@ func test_every_field_round_trips() -> void:
 	s.battery = 99.0
 	s.ships = [{"transform": Transform3D(Basis(), Vector3(9, 9, 9)), "blocks": [[0, 0, 0, "cockpit", 0]], "h2": 250.0}]
 	s.difficulty = "ironman"
+	s.breach = 2
 	s.trauma = {"stacks": 2, "left": 140.0}
 	var r: Dictionary = SaveData.parse(s.to_json())
 	check(r.error == "", "full save rejected: %s" % r.error)
 	if r.data == null:
 		return
 	var b := r.data as SaveData
-	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal", "difficulty", "trauma"]:
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal", "difficulty", "trauma", "breach"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 

@@ -34,6 +34,7 @@ const DEFS := {
 	"wire": ["Copper Wire", 0.2],
 	"circuit": ["Circuit", 0.3],
 	"hydrogen_cell": ["Hydrogen Cell", 1.0],
+	"suit_patch": ["Suit Patch", 0.2],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],

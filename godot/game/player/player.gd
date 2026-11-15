@@ -37,6 +37,10 @@ var breathable := false
 ## Waking weakened from a fall (see Hardship), and how hard blows land in this world.
 var trauma := Hardship.none()
 var damage_scale := 1.0
+## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
+var patching := 0.0
+const PATCH_SECONDS := 1.5
+var _rng := RandomNumberGenerator.new()
 ## Running this frame (air and stamina drain faster).
 var sprinting := false
 ## Seconds until the tool can swing again.
@@ -53,6 +57,10 @@ signal swing_started
 signal dodged
 ## Hit the ground hard enough to hurt.
 signal landed_hard(damage: float)
+## The suit cracked: `level` cracks now.
+signal breached(level: int)
+## A patch went on: the suit is whole again.
+signal patched
 
 ## Seconds since the guard went up, or -1 when it's down; a blow inside the parry window is parried.
 var _guard_up := -1.0
@@ -146,7 +154,13 @@ func _physics_process(delta: float) -> void:
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
 	var swimming := _swimming
-	var speed := SWIM_SPEED if swimming else SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() else 1.0)
+	var speed := SWIM_SPEED if swimming else SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() or patching > 0.0 else 1.0)
+	if patching > 0.0:
+		patching -= delta
+		if patching <= 0.0:
+			patching = 0.0
+			vitals.breach = 0
+			patched.emit()
 	if dead:
 		input = Vector2.ZERO
 	# Movement is relative to where the camera looks.
@@ -216,12 +230,31 @@ func _land(speed: float) -> void:
 	if hurt <= 0.0 or dead:
 		return
 	vitals.health = maxf(0.0, vitals.health - hurt)
+	if speed >= Combat.FALL_BREACH:
+		_crack()
 	rig.flinch()
 	shake(0.5 + hurt / 60.0)
 	landed_hard.emit(hurt)
 	if vitals.health <= 0.0:
 		dead = true
 		died.emit()
+
+
+func _crack() -> void:
+	if dead or vitals.breach >= Vitals.BREACH_MAX:
+		return
+	vitals.breach += 1
+	breached.emit(vitals.breach)
+
+
+## Start sealing the suit's cracks with a Suit Patch; false (and nothing used) if it's whole or you have
+## none.
+func start_patch() -> bool:
+	if dead or patching > 0.0 or vitals.breach == 0 or Inventory.count(inventory, "suit_patch") == 0:
+		return false
+	inventory = Inventory.pay(inventory, {"suit_patch": 1})
+	patching = PATCH_SECONDS
+	return true
 
 
 ## Fire the suit's boost: skid out of trouble the way you steer, or back. Needs footing, stamina and a
@@ -265,6 +298,8 @@ func receive_hit(raw: float) -> Combat.Outcome:
 	if float(result.damage) > 0.0:
 		rig.flinch()
 		shake(0.35 + float(result.damage) / 40.0)
+		if _rng.randf() < Combat.breach_chance(float(result.damage)):
+			_crack()
 	if vitals.health <= 0.0 and not dead:
 		dead = true
 		died.emit()
@@ -272,7 +307,7 @@ func receive_hit(raw: float) -> Combat.Outcome:
 
 
 func _try_swing() -> void:
-	if _swing_cooldown > 0.0 or blocking() or dead:
+	if _swing_cooldown > 0.0 or blocking() or dead or patching > 0.0:
 		return
 	var spent := vitals.spend_stamina(SWING_STAMINA)
 	if spent == null:

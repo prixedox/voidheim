@@ -98,3 +98,43 @@ static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	p.global_position = at
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+
+
+## A jet of white vapour streaming back from a cracked suit: a running emitter the caller switches on
+## and off (`emitting`) and strengthens (`initial_velocity_max`).
+static func vapour() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = 48
+	p.lifetime = 1.2
+	p.local_coords = false
+	p.direction = Vector3(0, 0.35, -1)
+	p.spread = 28.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0, 0.4, 0)
+	p.damping_min = 1.5
+	p.damping_max = 2.5
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 0.9
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.2))
+	grow.add_point(Vector2(1.0, 1.0))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.85, 0.92, 1.0, 0.85))
+	fade.set_color(1, Color(0.95, 0.97, 1.0, 0.0))
+	p.color_ramp = fade
+	var puff := SphereMesh.new()
+	puff.radius = 0.16
+	puff.height = 0.28
+	puff.radial_segments = 6
+	puff.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material = mat
+	p.mesh = puff
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p

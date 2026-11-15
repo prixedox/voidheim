@@ -79,3 +79,14 @@ const FALL_DAMAGE_PER := 8.0
 
 static func fall_damage(landing_speed: float) -> float:
 	return maxf(0.0, landing_speed - FALL_SAFE) * FALL_DAMAGE_PER
+
+
+## A blow that gets this much through the armour may crack the suit, likelier the harder it lands, up to
+## BREACH_CHANCE_MAX; a landing this fast (m/s) always does.
+const BREACH_FROM := 25.0
+const BREACH_CHANCE_MAX := 0.8
+const FALL_BREACH := 18.0
+
+
+static func breach_chance(damage_taken: float) -> float:
+	return clampf((damage_taken - BREACH_FROM) / 50.0, 0.0, BREACH_CHANCE_MAX)
