@@ -2735,6 +2735,18 @@ func _pose_for_shot(shot: String) -> void:
 				sb.piloted = true
 			player.piloting.move_input = Vector3(0, 1, -1)
 			player.view_pitch = -0.25
+		"rocks":
+			# The nearest iron outcrop (art/rocks.glb), up close beside the pilot, other rocks behind it.
+			sky.time = SkyCycle.DAY_SECONDS * 0.38
+			var best := Vector3.INF
+			for body: Node3D in nodes.get_children():
+				if body.get_meta("kind") == "iron" and body.global_position.distance_to(player.global_position) < best.distance_to(player.global_position):
+					best = body.global_position
+			assert(best != Vector3.INF, "rocks shot: no iron outcrop loaded near the player")
+			var at := best + Vector3(3.5, 0, 2)
+			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			player.view_yaw = atan2(-(best.x - at.x), -(best.z - at.z)) + 0.4
+			player.view_pitch = -0.2
 		"airlock":
 			# The base's airlock, in its east wall, from a few metres out and a little to the side.
 			_pose_for_shot("base")
