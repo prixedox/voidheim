@@ -545,13 +545,14 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
 			if Net.role == Net.Role.HOST:
 				c.last_hit_by = multiplayer.get_unique_id()
-			c.take_hit(damage)
+			c.take_hit(damage, player.global_position)
 			player.shake(0.25)
 			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 			landed = true
 	if landed:
+		hit_stop(Combat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -1035,7 +1036,8 @@ func apply_op(op: Dictionary) -> void:
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:
 				c.last_hit_by = int(op.by)
-				c.take_hit(float(op.damage))
+				var by: Vector3 = player.global_position if int(op.by) == multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE else (Net.others.get(int(op.by), {}) as Dictionary).get("pos", c.global_position)
+				c.take_hit(float(op.damage), by)
 		"stun":
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:
@@ -2299,6 +2301,7 @@ func _take_blow(cid: int, damage: float) -> void:
 		hud.hit_from(wrapf(atan2(to.x, -to.z) + player.view_yaw, -PI, PI))
 	audio.play("hurt" if outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
 	if outcome == Combat.Outcome.PARRIED:
+		hit_stop(Combat.PARRY_STOP)
 		do_op({"op": "stun", "cid": cid})
 		hud.message("Parried!")
 		if c != null:
@@ -2410,6 +2413,15 @@ func _collect_caches() -> void:
 			caches.erase(c)
 			c.queue_free()
 			hud.message("Recovered your pack.")
+
+
+## Freeze the world for `seconds` of real time so a blow lands with weight. Overlapping stops don't stack.
+func hit_stop(seconds: float) -> void:
+	if Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = 1.0
 
 
 ## The boost fires from the pack: a flame and a whoosh behind, dust kicked up at the feet.

@@ -59,3 +59,10 @@ func test_a_dodge_guards_only_at_its_start() -> void:
 	check(Combat.dodge_guards(0.1), "not guarded early in the dodge")
 	check(not Combat.dodge_guards(Combat.DODGE_GUARD + 0.01), "still guarded after the window")
 	check(Combat.incoming(40.0, {"dodging": true}).outcome == Combat.Outcome.DODGED, "a blow during a dodge landed")
+
+
+func test_small_things_fly_and_bosses_barely_budge() -> void:
+	var crawler := Combat.knockback(20.0, float(Creatures.DEFS.crawler.size))
+	var queen := Combat.knockback(20.0, float(Creatures.DEFS.queen.size))
+	check(crawler > 3.0 and queen < 1.0, "20 damage shoves a crawler %.1f m/s, the queen %.1f" % [crawler, queen])
+	check(Combat.knockback(1000.0, 0.5) <= 8.0, "a huge blow shoves without limit")

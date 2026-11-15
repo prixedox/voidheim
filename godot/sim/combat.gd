@@ -18,6 +18,11 @@ const DODGE_DISTANCE := 4.5
 const DODGE_SECONDS := 0.4
 const DODGE_GUARD := 0.3
 
+## Hit-stop: the world freezes this long when a blow lands, longer on a parry (seconds), so a hit feels
+## like it connected.
+const HIT_STOP := 0.06
+const PARRY_STOP := 0.12
+
 enum Outcome { HIT, BLOCKED, PARRIED, GUARD_BREAK, DODGED }
 
 
@@ -57,3 +62,9 @@ static func dodge_direction(input: Vector2) -> Vector2:
 ## Whether a dodge `elapsed` seconds old still dodges blows.
 static func dodge_guards(elapsed: float) -> bool:
 	return elapsed >= 0.0 and elapsed < DODGE_GUARD
+
+
+## How fast a blow of `damage` shoves a creature of `size` back (m/s): small things fly, bosses barely
+## budge.
+static func knockback(damage: float, size: float) -> float:
+	return clampf(damage / (4.0 * size * size), 0.0, 8.0)

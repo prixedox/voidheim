@@ -49,6 +49,8 @@ var _wave := 0.0
 var _rise := 0.0
 ## 1 just hit, easing to 0: the body squashes and springs back.
 var _flinch := 0.0
+## A shove from a blow (m/s), dying away quickly.
+var _knock := Vector3.ZERO
 var _body_pivot := Node3D.new()
 var _flash: ShaderMaterial
 var _eye: StandardMaterial3D
@@ -564,7 +566,8 @@ func _physics_process(delta: float) -> void:
 			return
 	if move.length() > 0.01:
 		_face(move, delta * 8.0)
-	velocity = Vector3(move.x, 0, move.z)
+	velocity = Vector3(move.x, 0, move.z) + _knock
+	_knock = _knock.move_toward(Vector3.ZERO, delta * 30.0)
 	move_and_slide()
 	position.y = gen.height(position.x, position.z)
 	_animate(delta, move.length())
@@ -677,11 +680,16 @@ func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delt
 
 
 ## A blow: damage, and stagger once enough has landed quickly.
-func take_hit(damage: float) -> void:
+## A blow of `damage` from someone standing at `from` (shoves it away from there).
+func take_hit(damage: float, from: Vector3) -> void:
 	if state == State.DEAD:
 		return
 	hp -= damage
 	_flinch = 1.0
+	var away := global_position - from
+	away.y = 0.0
+	if away.length() > 0.01:
+		_knock = away.normalized() * Combat.knockback(damage, float(def.size))
 	if hp <= 0.0:
 		_enter(State.DEAD)
 		collision_layer = 0
