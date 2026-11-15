@@ -49,6 +49,21 @@ func _ready() -> void:
 	var has_save := FileAccess.file_exists(SAVE_PATH)
 	if has_save:
 		col.add_child(_button("Continue", func() -> void: _start()))
+	# How harsh a new world is: picked here, kept with the world.
+	var harsh := OptionButton.new()
+	for mode: String in Hardship.ORDER:
+		harsh.add_item("%s — new world" % Hardship.MODES[mode].name)
+	harsh.select(Hardship.ORDER.find(Hardship.DEFAULT))
+	var about := Label.new()
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.add_theme_color_override("font_color", Color(0.7, 0.7, 0.72))
+	about.add_theme_font_size_override("font_size", 14)
+	about.text = Hardship.MODES[Hardship.DEFAULT].about
+	harsh.item_selected.connect(func(i: int) -> void:
+		Main.new_world_difficulty = Hardship.ORDER[i]
+		about.text = Hardship.MODES[Hardship.ORDER[i]].about)
+	col.add_child(harsh)
+	col.add_child(about)
 	col.add_child(_button("New World", _new_world))
 	col.add_child(_button("Host a Game (port %d)" % Net.PORT, func() -> void:
 		if Net.host() == OK:

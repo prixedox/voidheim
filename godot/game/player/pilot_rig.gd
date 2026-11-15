@@ -40,6 +40,9 @@ var _flinch := 0.0
 ## 1 on touching down after a fall, easing to 0: the body dips.
 var _land := 0.0
 var _was_airborne := false
+## 0 standing … 1 lying collapsed; eased toward where it's headed.
+var _down := 0.0
+var _down_to := 0.0
 
 
 func _ready() -> void:
@@ -76,6 +79,16 @@ func swing() -> void:
 	_anim.play("Swing", 0.06)
 
 
+## Fallen: the body crumples forward to the ground.
+func collapse() -> void:
+	_down_to = 1.0
+
+
+## Back on your feet after a fall.
+func rise() -> void:
+	_down_to = 0.0
+
+
 ## The boost dodge: a low skid; it cuts a swing short.
 func dash() -> void:
 	_swinging = 0.0
@@ -110,6 +123,9 @@ func _process(delta: float) -> void:
 	# Laid over the clips: a jerk back when hit, a dip on landing, a lean into turns.
 	_flinch = maxf(0.0, _flinch - delta * 5.0)
 	_land = maxf(0.0, _land - delta * 4.0)
-	_model.rotation.x = -0.25 * _flinch * _flinch
+	# Collapsing pitches the whole body forward about the feet onto the ground; rising is slower.
+	_down = move_toward(_down, _down_to, delta * (2.2 if _down_to > _down else 1.2))
+	var fall := ease(_down, 2.0)
+	_model.rotation.x = -0.25 * _flinch * _flinch + fall * PI * 0.47
 	_model.rotation.z = -clampf(turning * 0.05, -0.18, 0.18) * (1.0 if loop != Loop.IDLE else 0.0)
-	_model.position.y = -0.12 * sin(_land * PI * 0.5)
+	_model.position.y = -0.12 * sin(_land * PI * 0.5) + fall * 0.15

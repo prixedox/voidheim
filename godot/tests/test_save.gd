@@ -87,12 +87,14 @@ func test_every_field_round_trips() -> void:
 	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
 	s.battery = 99.0
 	s.ships = [{"transform": Transform3D(Basis(), Vector3(9, 9, 9)), "blocks": [[0, 0, 0, "cockpit", 0]], "h2": 250.0}]
+	s.difficulty = "ironman"
+	s.trauma = {"stacks": 2, "left": 140.0}
 	var r: Dictionary = SaveData.parse(s.to_json())
 	check(r.error == "", "full save rejected: %s" % r.error)
 	if r.data == null:
 		return
 	var b := r.data as SaveData
-	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal"]:
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal", "difficulty", "trauma"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 
@@ -152,3 +154,13 @@ func test_a_character_goes_home_without_the_world() -> void:
 	check(not home.inventory.has("stone"), "the carried pack is still shared with the other save")
 	for f in SaveData.CHARACTER_FIELDS:
 		check(not SaveData.WORLD_FIELDS.has(f), "%s is both yours and the world's" % f)
+
+
+func test_saves_from_before_difficulty_are_frontier() -> void:
+	var d: Dictionary = JSON.parse_string(SaveData.new().to_json())
+	d.erase("difficulty")
+	d.erase("trauma")
+	var r := SaveData.from_dict(d, false)
+	check(r.error == "" and (r.data as SaveData).difficulty == "frontier" and (r.data as SaveData).trauma == Hardship.none(), "old save read as %s" % [r])
+	d["difficulty"] = "nightmare"
+	check(SaveData.from_dict(d, false).data == null, "accepted an unknown difficulty")

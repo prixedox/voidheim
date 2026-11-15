@@ -52,6 +52,11 @@ var explored := Explore.encode(Explore.blank())
 var shipments: Array[Dictionary] = []
 ## Which of the ships you're aboard (index), or -1.
 var aboard := -1
+## How harsh this world is (a Hardship mode), chosen when it was started; saves from before it existed are
+## Frontier, the rules they were played under.
+var difficulty := Hardship.DEFAULT
+## Waking weakened from a fall (see Hardship): yours, not a world's.
+var trauma := Hardship.none()
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
 var left_at := 0.0
 
@@ -75,6 +80,8 @@ func to_dict() -> Dictionary:
 		"looted": looted,
 		"logs": logs,
 		"goal": goal,
+		"difficulty": difficulty,
+		"trauma": trauma,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -98,7 +105,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "trauma"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -363,6 +370,14 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(gl) != TYPE_FLOAT or float(gl) != floorf(float(gl)) or float(gl) < 0.0 or float(gl) > Goals.LIST.size():
 		return {"data": null, "error": "save goal must be a whole number 0–%d, got %s" % [Goals.LIST.size(), gl]}
 	s.goal = int(gl)
+	var mode: Variant = d.get("difficulty", Hardship.DEFAULT)
+	if typeof(mode) != TYPE_STRING or not Hardship.MODES.has(mode):
+		return {"data": null, "error": "save difficulty must be one of %s, got %s" % [Hardship.ORDER, mode]}
+	s.difficulty = str(mode)
+	var tr: Variant = d.get("trauma", Hardship.none())
+	if not Hardship.valid_trauma(tr):
+		return {"data": null, "error": "save trauma must be {stacks: 0–%d, left: 0–%d s}, got %s" % [Hardship.TRAUMA_MAX, int(Hardship.TRAUMA_SECONDS), tr]}
+	s.trauma = {"stacks": int(tr.stacks), "left": float(tr.left)}
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}

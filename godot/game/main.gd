@@ -4,6 +4,8 @@ extends Node3D
 
 ## The seed a new world gets (the title screen rolls one; checks keep the fixed default).
 static var new_world_seed := NEW_WORLD_SEED
+## The Hardship mode picked on the menu for a new world.
+static var new_world_difficulty := Hardship.DEFAULT
 
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
@@ -271,6 +273,8 @@ func _ready() -> void:
 	player.vitals.oxygen = save.oxygen
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
+	player.trauma = save.trauma.duplicate()
+	player.damage_scale = float(Hardship.MODES[save.difficulty].damage)
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
 		Net.world_received.connect(_on_world_received)
@@ -304,7 +308,7 @@ func _process(delta: float) -> void:
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
 	_update_air_alarm(delta)
-	hud.show_meals(player.meals)
+	hud.show_meals(player.meals, player.trauma)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
@@ -417,6 +421,7 @@ func _gather_save() -> void:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
 		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
 	save.meals = player.meals.duplicate()
+	save.trauma = player.trauma.duplicate()
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
@@ -436,6 +441,7 @@ func _write_character() -> void:
 		own = result.data
 	save.inventory = player.inventory
 	save.meals = player.meals
+	save.trauma = player.trauma
 	own.carry_character(save)
 	_write_file(own)
 
@@ -484,6 +490,7 @@ func _load_save() -> SaveData:
 func _fresh_save() -> SaveData:
 	var fresh := SaveData.new()
 	fresh.world_seed = new_world_seed
+	fresh.difficulty = new_world_difficulty
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
 	return fresh
@@ -592,6 +599,7 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
+		pause.show_hardship(save.difficulty)
 		pause.toggle()
 	elif event.is_action_pressed("inventory"):
 		craft.toggle()
@@ -1243,6 +1251,7 @@ func snapshot() -> String:
 func _on_world_received(world: SaveData) -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
+	save.trauma = player.trauma
 	world.carry_character(save)
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina
@@ -2377,26 +2386,43 @@ func _loot(kind: String) -> void:
 	hud.message(", ".join(parts))
 
 
-## You fell: everything but your gear stays where you dropped, in a cache with a beacon; you wake at the
-## pod with full health and air.
+## You fell. The pilot collapses. How much it costs depends on the world's Hardship:
+## - Frontier and Ironman: everything but your gear stays where you fell, in a cache with a beacon, and
+##   you wake at the pod weakened (Trauma).
+## - Ironman: if your last pack still lies out there, the planet keeps it.
+## - Pioneer: you keep everything and wake whole.
 func _on_player_died() -> void:
-	var dropped := {}
-	var kept := {}
-	for id: String in player.inventory:
-		if Gear.is_gear(id):
-			kept[id] = player.inventory[id]
-		else:
-			dropped[id] = player.inventory[id]
-	if not dropped.is_empty():
-		_add_cache(player.global_position, dropped)
-	player.inventory = kept
-	hud.message("You fell. Your pack waits where you dropped.")
+	var mode: Dictionary = Hardship.MODES[save.difficulty]
+	player.rig.collapse()
+	var told := "You fell."
+	if mode.drops:
+		if mode.takes_old_pack and not caches.is_empty():
+			for c in caches:
+				c.queue_free()
+			caches.clear()
+			told += " The planet took the pack you left before."
+		var dropped := {}
+		var kept := {}
+		for id: String in player.inventory:
+			if Gear.is_gear(id):
+				kept[id] = player.inventory[id]
+			else:
+				dropped[id] = player.inventory[id]
+		if not dropped.is_empty():
+			_add_cache(player.global_position, dropped)
+			told += " Your pack waits where you dropped."
+		player.inventory = kept
+	player.trauma = Hardship.after_death(player.trauma, save.difficulty)
+	hud.message(told)
 	await get_tree().create_timer(2.5).timeout
 	var home := pod.global_position + Vector3(4, 0, 4)
 	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
 	player.velocity = Vector3.ZERO
 	player.vitals = Vitals.new()
 	player.dead = false
+	player.rig.rise()
+	if int(player.trauma.stacks) > 0:
+		hud.message("You wake weakened (Trauma ×%d) — %d minutes to shake it off." % [player.trauma.stacks, ceili(float(player.trauma.left) / 60.0)])
 
 
 func _add_cache(at: Vector3, items: Dictionary) -> void:
@@ -2814,6 +2840,7 @@ func _pose_for_shot(shot: String) -> void:
 			trade.open(player.inventory)
 		"paused":
 			if not pause.visible:
+				pause.show_hardship(save.difficulty)
 				pause.toggle()
 		"map":
 			# A walk out to the canyons and back, as if explored.

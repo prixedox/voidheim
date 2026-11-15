@@ -10,6 +10,11 @@ func _init() -> void:
 		if not file.begins_with("test_") or not file.ends_with(".gd"):
 			continue
 		var script := load("res://tests/" + file) as GDScript
+		# A file that doesn't parse runs no tests; it must fail the run, not vanish from the count.
+		if script == null or not script.can_instantiate():
+			failed += 1
+			printerr("FAIL %s: does not load" % file)
+			continue
 		for method in script.get_script_method_list():
 			var name: String = method["name"]
 			if not name.begins_with("test_"):

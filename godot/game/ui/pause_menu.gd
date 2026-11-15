@@ -8,6 +8,8 @@ signal to_title
 signal quit_game
 
 var settings := SettingsPanel.new()
+## The world's Hardship, shown at the top.
+var hardship := Label.new()
 
 
 func _ready() -> void:
@@ -31,6 +33,8 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	panel.add_child(col)
+	hardship.add_theme_color_override("font_color", Color(0.95, 0.75, 0.35))
+	col.add_child(hardship)
 	for spec: Array in [["Resume", resume], ["Save and quit to title", to_title], ["Save and quit the game", quit_game]]:
 		var b := Button.new()
 		b.text = spec[0]
@@ -38,6 +42,12 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: sig.emit())
 		col.add_child(b)
 	col.add_child(settings)
+
+
+## Show the world's Hardship mode (an id from Hardship.MODES).
+func show_hardship(mode: String) -> void:
+	hardship.text = "%s — %s" % [Hardship.MODES[mode].name, Hardship.MODES[mode].about]
+	hardship.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func toggle() -> void:

@@ -34,6 +34,9 @@ var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
 var breathable := false
+## Waking weakened from a fall (see Hardship), and how hard blows land in this world.
+var trauma := Hardship.none()
+var damage_scale := 1.0
 ## Running this frame (air and stamina drain faster).
 var sprinting := false
 ## Seconds until the tool can swing again.
@@ -132,8 +135,10 @@ func _physics_process(delta: float) -> void:
 	sprinting = Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
 	meals = Food.step(meals, delta)
 	var fed := Food.bonus(meals)
-	vitals.max_health = 100.0 + float(fed.health)
-	vitals.max_stamina = 100.0 + float(fed.stamina)
+	trauma = Hardship.step(trauma, delta)
+	var weak := Hardship.max_scale(trauma)
+	vitals.max_health = (100.0 + float(fed.health)) * weak
+	vitals.max_stamina = (100.0 + float(fed.stamina)) * weak
 	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen)})
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
 	var depth := water_level - global_position.y
@@ -232,7 +237,7 @@ func blocking() -> bool:
 
 ## A creature's strike reaches you: block, parry or take it. Returns the outcome.
 func receive_hit(raw: float) -> Combat.Outcome:
-	var result := Combat.incoming(raw, {
+	var result := Combat.incoming(raw * damage_scale, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW, "dodging": dodging(),
 		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
 	})

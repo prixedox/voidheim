@@ -155,9 +155,11 @@ void fragment() {
 	add_child(_message)
 
 
-## The meals you're on, above the bars: each food and the minutes it has left.
-func show_meals(meals: Dictionary) -> void:
+## Above the bars: Trauma if you're weakened, and the meals you're on, each with the minutes it has left.
+func show_meals(meals: Dictionary, trauma: Dictionary) -> void:
 	var parts := PackedStringArray()
+	if int(trauma.stacks) > 0:
+		parts.append("TRAUMA ×%d %d:%02d" % [trauma.stacks, int(trauma.left) / 60, int(trauma.left) % 60])
 	for id: String in meals:
 		parts.append("%s %dm" % [Items.display_name(id), ceili(float(meals[id]) / 60.0)])
 	_meals.text = "  ·  ".join(parts)
