@@ -17,6 +17,8 @@ var stamina := 100.0
 var oxygen := 100.0
 ## Cracks in the suit (Vitals.breach).
 var breach := 0
+## The suit's heat reserve (Vitals.heat).
+var heat := Cold.MAX
 ## {item id: count}
 var inventory := {}
 ## Ids of resource nodes mined out.
@@ -93,6 +95,7 @@ func to_dict() -> Dictionary:
 		"time": time,
 		"vitals": [health, stamina, oxygen],
 		"breach": breach,
+		"heat": heat,
 		"inventory": inventory,
 		"mined": mined,
 		"stations": stations,
@@ -380,6 +383,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(br) != TYPE_FLOAT or float(br) != floorf(float(br)) or float(br) < 0.0 or float(br) > Vitals.BREACH_MAX:
 		return {"data": null, "error": "save breach must be a whole number 0–%d, got %s" % [Vitals.BREACH_MAX, br]}
 	s.breach = int(br)
+	var ht: Variant = d.get("heat", Cold.MAX)
+	if typeof(ht) != TYPE_FLOAT or float(ht) < 0.0 or float(ht) > Cold.MAX:
+		return {"data": null, "error": "save heat must be 0–%d, got %s" % [int(Cold.MAX), ht]}
+	s.heat = float(ht)
 	var mode: Variant = d.get("difficulty", Hardship.DEFAULT)
 	if typeof(mode) != TYPE_STRING or not Hardship.MODES.has(mode):
 		return {"data": null, "error": "save difficulty must be one of %s, got %s" % [Hardship.ORDER, mode]}

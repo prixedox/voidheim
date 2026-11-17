@@ -25,6 +25,8 @@ var max_oxygen := 100.0
 ## Cracks in the suit, 0 … BREACH_MAX: each one leaks air as fast again as breathing uses it, until
 ## patched. Breathable air outside makes them harmless.
 var breach := 0
+## The suit's heat reserve (see Cold).
+var heat := Cold.MAX
 ## Air used outside is scaled by this, set by the world: a dust storm clogs the suit's filters.
 var air_scale := 1.0
 
@@ -39,13 +41,17 @@ func copy() -> Vitals:
 	v.max_oxygen = max_oxygen
 	v.breach = breach
 	v.air_scale = air_scale
+	v.heat = heat
 	return v
 
 
 ## One step: oxygen drains outside breathable air (faster sprinting) and refills inside it; with none
 ## left you suffocate; health regenerates while breathing well; sprinting and carrying too much drain
 ## stamina, which otherwise recovers.
-## `input` keys: dt, breathable, sprinting, encumbered, dps (damage per second), health_regen.
+## The heat reserve falls with `chill` and fills when `warm` or in `daylight` (see Cold); empty, the cold
+## hurts.
+## `input` keys: dt, breathable, sprinting, encumbered, dps (damage per second), health_regen, chill,
+## warm, daylight.
 func step(input: Dictionary) -> Vitals:
 	var dt: float = input.dt
 	var breathable: bool = input.get("breathable", false)
@@ -55,7 +61,8 @@ func step(input: Dictionary) -> Vitals:
 		v.oxygen = minf(max_oxygen, oxygen + O2_REFILL * dt)
 	else:
 		v.oxygen = maxf(0.0, oxygen - _drain(sprinting) * dt)
-	var h := health - float(input.get("dps", 0.0)) * dt
+	v.heat = Cold.step(heat, dt, float(input.get("chill", 0.0)), input.get("warm", false), float(input.get("daylight", 0.0)))
+	var h := health - (float(input.get("dps", 0.0)) + Cold.dps(v.heat)) * dt
 	if v.oxygen <= 0.0:
 		h -= SUFFOCATION_DPS * dt
 	else:

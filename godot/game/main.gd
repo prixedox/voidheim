@@ -34,6 +34,8 @@ var _hiss_left := 0.0
 var _told_dodge := false
 ## Whether the game has said that heavy blows get through plates.
 var _told_heavy := false
+## Whether the game has said how the night's cold works.
+var _told_cold := false
 var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
@@ -128,6 +130,9 @@ var _storm_warned := -1
 var _meteor_clock := -1.0
 var _shower_told := -1
 var _meteor_chunks: Array[MeshInstance3D] = []
+## Heater kinds, and where they stand (refreshed with the compass).
+const HEATERS := ["heater", "heater_2", "fusion_heater"]
+var _heaters: Array[Vector2] = []
 var motes := Motes.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -300,6 +305,7 @@ func _ready() -> void:
 	player.vitals.stamina = save.stamina
 	player.vitals.oxygen = save.oxygen
 	player.vitals.breach = save.breach
+	player.vitals.heat = save.heat
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
 	player.trauma = save.trauma.duplicate()
@@ -324,6 +330,7 @@ func _process(delta: float) -> void:
 	_update_ships()
 	_update_planet(delta)
 	_update_storm()
+	_update_cold()
 	_update_meteors()
 	_draw_items()
 	_mark_working()
@@ -332,12 +339,13 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
-	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable, player.sprinting))
+	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.daylight))
 	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
 	_compass_left -= delta
 	if _compass_left <= 0.0:
 		_compass_left = 0.5
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
+		_heaters = _heater_spots()
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
 	var locked := player.lock_target if is_instance_valid(player.lock_target) else null
 	if locked == null:
@@ -443,6 +451,7 @@ func _gather_save() -> void:
 	save.stamina = player.vitals.stamina
 	save.oxygen = player.vitals.oxygen
 	save.breach = player.vitals.breach
+	save.heat = player.vitals.heat
 	save.inventory = player.inventory
 	save.mined = PackedStringArray(nodes.mined.keys())
 	save.defeated = PackedStringArray(defeated.keys())
@@ -788,6 +797,26 @@ func _update_storm() -> void:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
 		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(Weather.STORM_SIGHT)])
+
+
+## Where the heaters stand (x, z), gathered with the compass markers since it walks every piece.
+func _heater_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for key: String in base.pieces:
+		if (base.pieces[key].kind as String) in HEATERS:
+			spots.append(Build.cell_centre(Build._cell_from(key)))
+	return spots
+
+
+## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
+func _update_cold() -> void:
+	player.daylight = sky.daylight()
+	player.chill = Cold.chill(player.daylight, float(planet.get("heat", 0.0)), save.body)
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	player.warm = _sheltered() or _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH)
+	if not _told_cold and not player.warm and player.vitals.heat < Cold.MAX * 0.8:
+		_told_cold = true
+		hud.message("The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out.")
 
 
 ## Whether you're out of a meteor's reach: indoors (the pod or a sealed room) or aboard a ship.
@@ -1439,6 +1468,7 @@ func _on_world_received(world: SaveData) -> void:
 	world.stamina = player.vitals.stamina
 	world.oxygen = player.vitals.oxygen
 	world.breach = player.vitals.breach
+	world.heat = player.vitals.heat
 	world.player_position = world.player_position + Vector3(3, 0, 3)
 	world.aboard = -1
 	carried = world

@@ -35,18 +35,18 @@ func _ready() -> void:
 	box.position = Vector2(24, 0)
 	box.anchor_top = 1.0
 	box.anchor_bottom = 1.0
-	box.offset_top = -126
+	box.offset_top = -150
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
 	_meals.add_theme_color_override("font_outline_color", Color.BLACK)
 	_meals.add_theme_constant_override("outline_size", 5)
 	_meals.add_theme_font_size_override("font_size", 14)
 	box.add_child(_meals)
-	for spec: Array in [["health", "HP", Color(0.9, 0.3, 0.28)], ["stamina", "STA", Color(0.95, 0.75, 0.25)], ["oxygen", "O2", Color(0.35, 0.8, 1.0)]]:
+	for spec: Array in [["health", "HP", Color(0.9, 0.3, 0.28)], ["stamina", "STA", Color(0.95, 0.75, 0.25)], ["oxygen", "O2", Color(0.35, 0.8, 1.0)], ["heat", "HEAT", Color(1.0, 0.55, 0.3)]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var tag := _small_label(spec[1], Color(0.75, 0.8, 0.88))
-		tag.custom_minimum_size.x = 34
+		tag.custom_minimum_size.x = 44
 		row.add_child(tag)
 		var bar := SegBar.new()
 		bar.color = spec[2]
@@ -171,7 +171,9 @@ func show_meals(meals: Dictionary, trauma: Dictionary) -> void:
 
 
 ## The vitals, with `air_left` the seconds of air at the current drain (INF while it refills).
-func show_vitals(v: Vitals, air_left: float) -> void:
+## `air_left` and `heat_left` are the seconds until air and the heat reserve run out (INF when they don't
+## fall).
+func show_vitals(v: Vitals, air_left: float, heat_left: float) -> void:
 	_set_bar("health", v.health, v.max_health, "%d" % ceili(v.health))
 	_set_bar("stamina", v.stamina, v.max_stamina, "%d" % ceili(v.stamina))
 	air_stage = Vitals.air_alarm(air_left)
@@ -182,6 +184,8 @@ func show_vitals(v: Vitals, air_left: float) -> void:
 	(_values.oxygen as Label).add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if v.breach > 0 else Color.WHITE)
 	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE or (v.breach > 0 and air_left != INF)
 	(_bars.health as SegBar).warn = v.health < v.max_health * 0.25
+	_set_bar("heat", v.heat, Cold.MAX, "warm" if heat_left == INF else "FREEZING" if v.heat <= 0.0 else "%d:%02d" % [int(heat_left) / 60, int(heat_left) % 60])
+	(_bars.heat as SegBar).warn = heat_left != INF and heat_left < 30.0
 	var near_death := clampf(1.0 - v.health / (v.max_health * 0.35), 0.0, 1.0)
 	var suffocating := 0.0 if air_left == INF else clampf(1.0 - air_left / Vitals.AIR_CRITICAL, 0.0, 1.0)
 	danger = maxf(near_death, suffocating)
