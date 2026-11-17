@@ -46,8 +46,62 @@ func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 	var node := make_piece(key, kind, y, false, int(extra.get("dir", 0)))
 	add_child(node)
 	_nodes[key] = node
+	if is_offline(key):
+		_show_fault(key, true)
 	_refresh_rooms()
 	_refresh_belts_around(key)
+
+
+## Whether the piece at `key` is knocked offline: it does nothing until repaired.
+func is_offline(key: String) -> bool:
+	return pieces.has(key) and pieces[key].get("offline", false)
+
+
+func set_offline(key: String, off: bool) -> void:
+	if off:
+		pieces[key]["offline"] = true
+	else:
+		pieces[key].erase("offline")
+	_show_fault(key, off)
+	_refresh_rooms()
+
+
+## An offline machine goes dark and smokes.
+func _show_fault(key: String, off: bool) -> void:
+	var node := _nodes[key] as Node3D
+	for light: Node in node.find_children("*", "OmniLight3D", true, false):
+		(light as OmniLight3D).visible = not off
+	var smoke := node.get_node_or_null("Fault")
+	if off and smoke == null:
+		node.add_child(_fault_smoke())
+	elif not off and smoke != null:
+		smoke.queue_free()
+
+
+func _fault_smoke() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "Fault"
+	p.amount = 24
+	p.lifetime = 2.0
+	p.position.y = 1.2
+	p.direction = Vector3.UP
+	p.spread = 15.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.2
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	p.color = Color(0.15, 0.14, 0.13, 0.6)
+	var puff := SphereMesh.new()
+	puff.radius = 0.25
+	puff.height = 0.5
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	puff.material = m
+	p.mesh = puff
+	return p
 
 
 func remove(key: String) -> void:
@@ -534,7 +588,7 @@ func count_of(table: Dictionary) -> Dictionary:
 	var out := {}
 	for key: String in pieces:
 		var kind: String = pieces[key].kind
-		if table.has(kind):
+		if table.has(kind) and not is_offline(key):
 			out[kind] = int(out.get(kind, 0)) + 1
 	return out
 
@@ -571,7 +625,8 @@ func _refresh_rooms() -> void:
 func _kinds() -> Dictionary:
 	var out := {}
 	for key: String in pieces:
-		out[key] = pieces[key].kind
+		if not is_offline(key):
+			out[key] = pieces[key].kind
 	return out
 
 

@@ -27,6 +27,7 @@ var _message_left := 0.0
 var _compass := Compass.new()
 var _hits := HitMarks.new()
 var _lock := LockMark.new()
+var _room_air := Label.new()
 var _vignette := ColorRect.new()
 
 
@@ -78,6 +79,19 @@ void fragment() {
 	_hits.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hits)
+	# Under the planet panel: the base's air counting down while life support is short of power.
+	_room_air.anchor_left = 1.0
+	_room_air.anchor_right = 1.0
+	_room_air.offset_left = -360
+	_room_air.offset_right = -24
+	_room_air.offset_top = 200
+	_room_air.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_room_air.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3))
+	_room_air.add_theme_color_override("font_outline_color", Color.BLACK)
+	_room_air.add_theme_constant_override("outline_size", 5)
+	_room_air.add_theme_font_size_override("font_size", 18)
+	_room_air.visible = false
+	add_child(_room_air)
 	_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lock.visible = false
 	add_child(_lock)
@@ -213,6 +227,18 @@ func hit_from(angle: float) -> void:
 func show_lock(locked: bool, at: Vector2) -> void:
 	_lock.visible = locked
 	_lock.position = at - _lock.size * 0.5
+
+
+## The base's air left while life support is short of power, in seconds; INF hides it.
+func show_room_air(seconds: float) -> void:
+	_room_air.visible = seconds != INF
+	if _room_air.visible:
+		_room_air.text = "BASE AIR %d:%02d  POWER SHORT" % [int(seconds) / 60, int(seconds) % 60]
+
+
+## Whether the base-air countdown shows; read by checks.
+func room_air_shown() -> bool:
+	return _room_air.visible
 
 
 ## Whether the lock brackets show; read by checks.

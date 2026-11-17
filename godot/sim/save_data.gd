@@ -258,6 +258,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
 		var entry := {"kind": str(piece.kind), "y": float(piece.y)}
 		var pd := piece as Dictionary
+		if pd.has("offline"):
+			if typeof(pd.offline) != TYPE_BOOL or not LifeSupport.knockable(entry.kind):
+				return {"data": null, "error": "save piece at %s can't be offline (%s)" % [key, pd.offline]}
+			entry["offline"] = true
 		if pd.has("since"):
 			if typeof(pd.since) != TYPE_FLOAT or not is_finite(float(pd.since)) or float(pd.since) < 0.0:
 				return {"data": null, "error": "save piece at %s has a bad planting time %s" % [key, pd.since]}

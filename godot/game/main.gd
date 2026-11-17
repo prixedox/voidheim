@@ -92,6 +92,10 @@ var production := ProductionPanel.new()
 var factory := Factory.new()
 ## The share of power demand met this frame (0 … 1).
 var power_share := 1.0
+## Life support's share of its power (see LifeSupport.split), and the rooms' air it keeps up.
+## shortcut: room air isn't saved, so a load starts the rooms full; save it if loads mid-outage matter.
+var life_share := 1.0
+var room_air := LifeSupport.ROOM_AIR
 var _build_dir := 0
 var _items_view := MultiMeshInstance3D.new()
 ## The planet's terraforming values.
@@ -323,7 +327,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
-	player.breathable = pod.breathable_at(player.global_position) or base.breathable(player.global_position) or Terraform.reached(planet, "breathable")
+	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or Terraform.reached(planet, "breathable")
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
@@ -826,7 +830,7 @@ func _spots_of(kinds: Array) -> Array[Vector2]:
 ## isn't running down).
 func _update_expedition() -> float:
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	player.refill = _relays.any(func(r: Vector2) -> bool: return r.distance_to(here) <= Expedition.RELAY_REACH)
+	player.refill = life_share >= 1.0 and _relays.any(func(r: Vector2) -> bool: return r.distance_to(here) <= Expedition.RELAY_REACH)
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
 	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
@@ -857,6 +861,33 @@ func _update_cold() -> void:
 	if not _told_cold and not player.warm and player.vitals.heat < Cold.MAX * 0.8:
 		_told_cold = true
 		hud.message("The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out.")
+
+
+## The nearest machine knocked offline within reach of `at` (see LifeSupport), or "".
+func _offline_near(at: Vector3) -> String:
+	var best := ""
+	var best_d := 3.5
+	for key: String in base.pieces:
+		if base.is_offline(key):
+			var c := Build.cell_centre(Build._cell_from(key))
+			var d := Vector2(at.x - c.x, at.z - c.y).length()
+			if d < best_d:
+				best_d = d
+				best = key
+	return best
+
+
+## Repair an offline machine by hand, paying LifeSupport.REPAIR_COST from the pack or chests in reach.
+func _repair(key: String) -> void:
+	var cost := LifeSupport.REPAIR_COST
+	if not Inventory.can_afford(player.inventory, cost):
+		if not _fetch_for(cost, _repair.bind(key)):
+			hud.message("Repairing the %s takes %s." % [Build.PIECES[base.pieces[key].kind].name, _items_text(cost)])
+		return
+	player.inventory = Inventory.pay(player.inventory, cost)
+	do_op({"op": "repair", "key": key})
+	audio.play("clunk", player.global_position)
+	hud.message("The %s is back online." % Build.PIECES[base.pieces[key].kind].name)
 
 
 ## Whether you're out of a meteor's reach: indoors (the pod or a sealed room) or aboard a ship.
@@ -919,6 +950,12 @@ func _on_meteor_landed(at: Vector3) -> void:
 			var d := Vector2(at.x - c.global_position.x, at.z - c.global_position.z).length()
 			if d < Meteors.RADIUS:
 				c.take_hit(Meteors.damage_at(d), at, 1.0)
+	for key: String in base.pieces.keys():
+		if LifeSupport.knockable(base.pieces[key].kind) and not base.is_offline(key):
+			var mc := Build.cell_centre(Build._cell_from(key))
+			if Vector2(at.x - mc.x, at.z - mc.y).length() <= LifeSupport.KNOCK_REACH:
+				do_op({"op": "knock", "key": key})
+				hud.message("A meteor knocked out the %s. E beside it repairs it (%s)." % [Build.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
 	var chunk := MeshInstance3D.new()
 	var rock := SphereMesh.new()
 	rock.radius = 0.32
@@ -1108,6 +1145,17 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "spot taken or not a grid place"
 			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
 				return "out of reach"
+		"knock":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or not LifeSupport.knockable(base.pieces[op.key].kind):
+				return "nothing to knock out"
+			# A meteor falls anywhere around whoever it fell on.
+			if _key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0:
+				return "out of reach"
+		"repair":
+			if typeof(op.get("key")) != TYPE_STRING or not base.is_offline(op.key):
+				return "nothing to repair"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
 		"remove", "take", "recipe", "dest", "filter":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key):
 				return "no such piece"
@@ -1285,6 +1333,12 @@ func apply_op(op: Dictionary) -> void:
 			base.pieces[op.key]["recipe"] = op.recipe
 		"dest":
 			base.pieces[op.key]["dest"] = op.dest
+		"knock":
+			if base.pieces.has(op.key):
+				base.set_offline(op.key, true)
+		"repair":
+			if base.pieces.has(op.key):
+				base.set_offline(op.key, false)
 		"filter":
 			base.pieces[op.key]["filter"] = op.filter
 			var fc := Build._cell_from(op.key)
@@ -2034,16 +2088,23 @@ var _demanded := 0.0
 ## that's met.
 func _update_power(delta: float) -> void:
 	var wind := clampf(float(planet.get("pressure", 0.0)) / 20000.0, 0.0, 1.0)
-	_supplied = Factory.supply(base.count_of(Factory.SOURCES), sky.daylight(), wind)
-	_demanded = factory.demand()
+	# Dust over the panels: a storm cuts solar output.
+	var sun := sky.daylight() * (1.0 - Weather.STORM_SOLAR_LOSS * Weather.storm(save.world_seed, sky.time, planet))
+	_supplied = Factory.supply(base.count_of(Factory.SOURCES), sun, wind)
+	var other := factory.demand()
 	var tf := base.count_of(Terraform.MACHINES)
 	for kind: String in tf:
-		_demanded += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
+		other += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
+	var life := LifeSupport.demand(base.count_of(LifeSupport.POWER))
+	var life_grid := LifeSupport.from_grid(life)
+	_demanded = other + life_grid
 	var capacity := Factory.BATTERY_KJ * int(base.count_of({"battery": 0}).get("battery", 0))
 	var b := Factory.batteries(minf(battery_charge, capacity), capacity, _supplied, _demanded, delta)
 	battery_charge = b.charge
-	power_share = b.share
+	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
+	power_share = shares.other
 	_battery_capacity = capacity
+	_update_life_support(float(shares.life), delta)
 	# A guest's factory and planet are the host's, sent every second; only the host runs them.
 	if Net.is_guest():
 		return
@@ -2052,6 +2113,24 @@ func _update_power(delta: float) -> void:
 
 
 var _battery_capacity := 0.0
+## Whether the rooms' air was running down last frame, so the alarm sounds as it starts.
+var _rooms_failing := false
+
+
+## The rooms' air follows life support's power; as it starts to fail the alarm sounds and the HUD counts
+## down; as it comes back, it says so.
+func _update_life_support(share: float, delta: float) -> void:
+	life_share = share
+	var has_rooms := not base.count_of({"o2_generator": 0}).is_empty()
+	room_air = LifeSupport.step(room_air, share, delta) if has_rooms else LifeSupport.ROOM_AIR
+	var failing := has_rooms and share < 1.0
+	hud.show_room_air(LifeSupport.seconds_left(room_air, share) if failing else INF)
+	if failing and not _rooms_failing:
+		audio.play("alarm", player.global_position, -2.0)
+		hud.message("Life support is short of power: the rooms' air runs out in %d:%02d. Solar, wind or batteries (factory page), or fewer machines." % [int(LifeSupport.seconds_left(room_air, share)) / 60, int(LifeSupport.seconds_left(room_air, share)) % 60])
+	elif not failing and _rooms_failing:
+		hud.message("Life support has power again; the rooms' air is coming back.")
+	_rooms_failing = failing
 
 
 ## Slices of ten seconds' output; the last six make the per-minute rates the production panel shows.
@@ -2294,6 +2373,10 @@ func interact() -> void:
 			hud.message("Someone else is flying this ship.")
 		else:
 			do_op({"op": "board", "sid": sb.sid})
+		return
+	var broken := _offline_near(player.global_position)
+	if broken != "":
+		_repair(broken)
 		return
 	if hit != null:
 		var key := base.key_of((hit as Dictionary).collider)

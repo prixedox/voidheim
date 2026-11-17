@@ -42,6 +42,8 @@ const STORM_FADE := 20.0
 const STORM_SIGHT := 30.0
 const STORM_AIR := 2.0
 const STORM_CREATURE_SIGHT := 0.35
+## Share of solar output a full storm's dust takes away.
+const STORM_SOLAR_LOSS := 0.7
 
 
 ## Whether window number `window` brings a dust storm.
