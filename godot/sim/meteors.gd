@@ -1,0 +1,52 @@
+## Meteor showers: rare, at night, decided per weather window from the seed. Each impact is announced
+## LEAD seconds ahead by a streak and a glowing ring on the ground, so a pilot who moves is never hit;
+## one who stands still sometimes is, because every AIMED_EVERY-th impact falls where they stood when it
+## was announced. Impacts leave meteoric iron. Pure.
+class_name Meteors
+extends RefCounted
+
+## Of the windows whose middle falls at night, this share bring a shower; none in a world's first GRACE
+## seconds.
+const CHANCE := 0.18
+const GRACE := 2400.0
+const LEAD := 4.0
+## Impacts come this far apart in a shower, give or take half (seconds).
+const EVERY := 7.0
+const AIMED_EVERY := 3
+## Where unaimed impacts land: this near and far from you (m).
+const NEAR := 5.0
+const FAR := 22.0
+## Blast radius (m) and the damage at its heart, falling to nothing at its edge.
+const RADIUS := 3.0
+const DAMAGE := 45.0
+
+
+## Whether window number `window` brings a shower; `night` is whether its middle falls at night.
+static func shower(world_seed: int, window: int, night: bool) -> bool:
+	if not night or window * Weather.WINDOW < GRACE:
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, window, "meteors"])
+	return rng.randf() < CHANCE
+
+
+## A shower's impacts: [{at (seconds since the first dawn), aimed, offset (Vector2 from you, m)}], in order.
+## Each lands at `at`; its warning goes up LEAD seconds before.
+static func impacts(world_seed: int, window: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, window, "impacts"])
+	var out := []
+	var t := window * Weather.WINDOW + LEAD + rng.randf_range(0.0, EVERY)
+	var n := 0
+	while t < (window + 1) * Weather.WINDOW:
+		n += 1
+		var angle := rng.randf_range(0.0, TAU)
+		var aimed := n % AIMED_EVERY == 0
+		out.append({"at": t, "aimed": aimed, "offset": Vector2.ZERO if aimed else Vector2.from_angle(angle) * rng.randf_range(NEAR, FAR)})
+		t += EVERY * rng.randf_range(0.5, 1.5)
+	return out
+
+
+## Damage from an impact `distance` metres away.
+static func damage_at(distance: float) -> float:
+	return DAMAGE * clampf(1.0 - distance / RADIUS, 0.0, 1.0)

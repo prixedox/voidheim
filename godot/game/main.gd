@@ -123,6 +123,11 @@ var rain := Rain.new()
 var dust_storm := DustStorm.new()
 ## The weather window whose dust storm has been warned of, so the warning comes once.
 var _storm_warned := -1
+## Sky time meteors were last looked at (-1 before the first look), the shower last announced, and the
+## meteoric iron lying where they struck, picked up by walking over it.
+var _meteor_clock := -1.0
+var _shower_told := -1
+var _meteor_chunks: Array[MeshInstance3D] = []
 var motes := Motes.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -319,6 +324,7 @@ func _process(delta: float) -> void:
 	_update_ships()
 	_update_planet(delta)
 	_update_storm()
+	_update_meteors()
 	_draw_items()
 	_mark_working()
 	nodes.update_focus(player.global_position)
@@ -782,6 +788,84 @@ func _update_storm() -> void:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
 		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(Weather.STORM_SIGHT)])
+
+
+## Whether you're out of a meteor's reach: indoors (the pod or a sealed room) or aboard a ship.
+func _sheltered() -> bool:
+	var here := player.global_position
+	return player.piloting != null or pod.breathable_at(here) or base.breathable(here)
+
+
+## Meteor showers: each impact of a shower window (see Meteors) is announced LEAD seconds ahead with a
+## ring where it will land, around you. Sheltered, you are spared. Iron is left behind.
+func _update_meteors() -> void:
+	var t := sky.time
+	# Skipped time (a load, a jump of the clock) doesn't rain down every impact it passed.
+	var since := _meteor_clock if _meteor_clock >= 0.0 and t >= _meteor_clock and t - _meteor_clock < 2.0 else t
+	_meteor_clock = t
+	var here := player.global_position
+	for chunk: MeshInstance3D in _meteor_chunks.duplicate():
+		if chunk.global_position.distance_to(here) < 1.8:
+			_meteor_chunks.erase(chunk)
+			chunk.queue_free()
+			player.inventory = Inventory.add(player.inventory, "meteor_iron", 1)
+			hud.message("+1 %s" % Items.display_name("meteor_iron"))
+	if _sheltered():
+		return
+	var window := floori((t + Meteors.LEAD) / Weather.WINDOW)
+	for w: int in [window - 1, window]:
+		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * Weather.WINDOW) < 0.05):
+			continue
+		for h: Dictionary in Meteors.impacts(save.world_seed, w):
+			var warn := float(h.at) - Meteors.LEAD
+			if warn <= since or warn > t:
+				continue
+			if w != _shower_told:
+				_shower_told = w
+				audio.play("alarm", here, -2.0)
+				hud.message("Meteor shower! Each glowing ring is where a rock lands in %d s: keep moving, or get indoors." % int(Meteors.LEAD))
+			var off: Vector2 = h.offset
+			var x := here.x + off.x
+			var z := here.z + off.y
+			var strike := MeteorStrike.new()
+			add_child(strike)
+			strike.global_position = Vector3(x, terrain_gen.height(x, z), z)
+			strike.setup(Meteors.LEAD - (t - warn), Meteors.RADIUS)
+			strike.landed.connect(_on_meteor_landed)
+
+
+## A meteor strikes: it hurts and cracks the suit of anyone in its blast, creatures too, and leaves a
+## lump of meteoric iron.
+func _on_meteor_landed(at: Vector3) -> void:
+	Effects.flash(self, at + Vector3(0, 0.5, 0), Color(1.0, 0.6, 0.3))
+	Effects.burst(self, at + Vector3(0, 0.3, 0), Color(1.0, 0.55, 0.25), 24)
+	Effects.dust(self, at, (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 2.5)
+	audio.play("impact", at)
+	var flat := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
+	player.shake(clampf(1.2 - flat / 25.0, 0.0, 1.0))
+	if not _sheltered():
+		player.take_impact(Meteors.damage_at(flat))
+	if not Net.is_guest():
+		for c: Creature in creatures:
+			var d := Vector2(at.x - c.global_position.x, at.z - c.global_position.z).length()
+			if d < Meteors.RADIUS:
+				c.take_hit(Meteors.damage_at(d), at, 1.0)
+	var chunk := MeshInstance3D.new()
+	var rock := SphereMesh.new()
+	rock.radius = 0.32
+	rock.height = 0.5
+	chunk.mesh = rock
+	var hot := StandardMaterial3D.new()
+	hot.albedo_color = Color(0.22, 0.18, 0.16)
+	hot.metallic = 0.7
+	hot.roughness = 0.4
+	hot.emission_enabled = true
+	hot.emission = Color(1.0, 0.45, 0.15)
+	hot.emission_energy_multiplier = 0.8
+	chunk.material_override = hot
+	add_child(chunk)
+	chunk.global_position = at + Vector3(0, 0.15, 0)
+	_meteor_chunks.append(chunk)
 
 
 ## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.

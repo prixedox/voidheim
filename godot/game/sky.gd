@@ -99,7 +99,12 @@ func snap_atmosphere() -> void:
 
 ## 0 at night … 1 in full day.
 func daylight() -> float:
-	var angle := (day_fraction() - 0.25) * TAU
+	return daylight_at(time)
+
+
+## How light it is at `t` seconds since the first dawn, 0 (night) … 1.
+static func daylight_at(t: float) -> float:
+	var angle := (fmod(t, DAY_SECONDS) / DAY_SECONDS - 0.25) * TAU
 	return clampf(sin(angle) * 4.0 + 0.2, 0.0, 1.0)
 
 

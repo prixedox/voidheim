@@ -1,6 +1,6 @@
 extends TestCase
 
-const NAMES := ["swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "step", "click", "launch", "thruster", "wind", "rain", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge"]
+const NAMES := ["swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "step", "click", "launch", "thruster", "wind", "rain", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact"]
 
 
 func test_every_sound_renders_audible_and_in_range() -> void:

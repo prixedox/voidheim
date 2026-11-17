@@ -329,6 +329,21 @@ func receive_hit(raw: float) -> Combat.Outcome:
 	return result.outcome
 
 
+## A meteor's blast reaches you: no guard stops it and it always cracks the suit, but a boost dodge in
+## time skids you clear, and the suit's armour takes its bite.
+func take_impact(raw: float) -> void:
+	if dead or dodging() or raw <= 0.0:
+		return
+	var hurt := Combat.apply_armor(raw * damage_scale, Gear.armor(inventory))
+	vitals.health = maxf(0.0, vitals.health - hurt)
+	rig.flinch()
+	shake(0.8)
+	_crack()
+	if vitals.health <= 0.0:
+		dead = true
+		died.emit()
+
+
 func _can_swing() -> bool:
 	return _swing_cooldown <= 0.0 and not blocking() and not dead and patching <= 0.0
 
