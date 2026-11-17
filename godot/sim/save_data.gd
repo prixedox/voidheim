@@ -59,6 +59,8 @@ var aboard := -1
 var difficulty := Hardship.DEFAULT
 ## Waking weakened from a fall (see Hardship): yours, not a world's.
 var trauma := Hardship.none()
+## How worn your drills and weapons are (see Gear.condition): yours, not a world's.
+var condition := {}
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
 var left_at := 0.0
 
@@ -84,6 +86,7 @@ func to_dict() -> Dictionary:
 		"goal": goal,
 		"difficulty": difficulty,
 		"trauma": trauma,
+		"condition": condition,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -108,7 +111,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "trauma"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "trauma", "condition"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -385,6 +388,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if not Hardship.valid_trauma(tr):
 		return {"data": null, "error": "save trauma must be {stacks: 0–%d, left: 0–%d s}, got %s" % [Hardship.TRAUMA_MAX, int(Hardship.TRAUMA_SECONDS), tr]}
 	s.trauma = {"stacks": int(tr.stacks), "left": float(tr.left)}
+	var cn: Variant = d.get("condition", {})
+	if not Gear.valid_condition(cn):
+		return {"data": null, "error": "save condition must map drills and weapons to 0–1, got %s" % [cn]}
+	s.condition = (cn as Dictionary).duplicate()
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}

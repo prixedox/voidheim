@@ -235,6 +235,7 @@ func _ready() -> void:
 	add_child(_items_view)
 	craft.craft_requested.connect(_on_craft)
 	craft.place_requested.connect(_on_place)
+	craft.repair_requested.connect(_on_repair)
 	for st: Dictionary in save.stations:
 		_add_station(st.kind, Vector3(st.x, 0, st.z), st.yaw)
 	var mined := {}
@@ -288,6 +289,7 @@ func _ready() -> void:
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
 	player.trauma = save.trauma.duplicate()
+	player.condition = save.condition.duplicate()
 	player.damage_scale = float(Hardship.MODES[save.difficulty].damage)
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
@@ -438,6 +440,7 @@ func _gather_save() -> void:
 		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
 	save.meals = player.meals.duplicate()
 	save.trauma = player.trauma.duplicate()
+	save.condition = player.condition.duplicate()
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
@@ -458,6 +461,7 @@ func _write_character() -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
 	save.trauma = player.trauma
+	save.condition = player.condition
 	own.carry_character(save)
 	_write_file(own)
 
@@ -538,6 +542,9 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 	var weapon := Gear.best(player.inventory, "weapon")
 	var drill_id := Gear.best(player.inventory, "drill")
 	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
+	var striking := weapon if weapon != "" else drill_id
+	if striking != "":
+		damage *= Gear.hit_scale(player.condition, striking)
 	var facing := Vector3(direction.x, 0, direction.z).normalized()
 	var landed := false
 	# A drill on a ship grinds the block it hits back into what it was made of.
@@ -575,6 +582,8 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 			landed = true
 	if landed:
+		if striking != "":
+			_wear(striking)
 		hit_stop(Combat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
@@ -597,7 +606,16 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
 	Effects.dust(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 0.7)
 	audio.play("hit_rock", at)
-	nodes.hit(body, float(Gear.DEFS[drill].damage))
+	nodes.hit(body, float(Gear.DEFS[drill].damage) * Gear.hit_scale(player.condition, drill))
+	_wear(drill)
+
+
+## One landed blow's wear on `id`; says so the moment it turns worn, since from then it hits softer.
+func _wear(id: String) -> void:
+	var was := Gear.is_worn(player.condition, id)
+	player.condition = Gear.worn(player.condition, id)
+	if not was and Gear.is_worn(player.condition, id):
+		hud.message("Your %s is worn and hits softer. Repair it at a fabricator (Tab)." % Items.display_name(id))
 
 
 func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
@@ -1275,6 +1293,7 @@ func _on_world_received(world: SaveData) -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
 	save.trauma = player.trauma
+	save.condition = player.condition
 	world.carry_character(save)
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina
@@ -2129,7 +2148,23 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
-		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")])
+		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")], player.condition)
+
+
+## Make a worn tool whole at a fabricator for part of what it cost, drawing on chests in reach if need be.
+func _on_repair(id: String) -> void:
+	if not stations_near(player.global_position).has(Gear.REPAIR_STATION):
+		hud.message("Repairs need a %s in reach." % Gear.REPAIR_STATION)
+		return
+	var cost := Gear.repair_cost(id)
+	if not Inventory.can_afford(player.inventory, cost):
+		if not _fetch_for(cost, _on_repair.bind(id)):
+			hud.message("Repairing the %s takes %s." % [Items.display_name(id), _items_text(cost)])
+		return
+	player.inventory = Inventory.pay(player.inventory, cost)
+	player.condition = Gear.repaired(player.condition, id)
+	hud.message("The %s is as good as new." % Items.display_name(id))
+	_refresh_craft()
 
 
 func _on_craft(recipe: String) -> void:

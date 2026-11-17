@@ -36,6 +36,8 @@ var inventory := {}
 var breathable := false
 ## Waking weakened from a fall (see Hardship), and how hard blows land in this world.
 var trauma := Hardship.none()
+## How worn your drills and weapons are (see Gear.condition).
+var condition := {}
 var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
 var patching := 0.0

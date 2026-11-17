@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal craft_requested(recipe: String)
 signal place_requested(kit: String)
+signal repair_requested(item: String)
 
 var _inventory_list := VBoxContainer.new()
 var _recipe_list := VBoxContainer.new()
@@ -40,7 +41,8 @@ func toggle() -> void:
 
 
 ## `inv` is the pack; `stock` is the pack and the chests in reach together, which recipes can draw on.
-func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped: Array) -> void:
+## `condition` is how worn the drills and weapons are (see Gear.condition).
+func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped: Array, condition: Dictionary) -> void:
 	for c in _inventory_list.get_children():
 		c.queue_free()
 	for c in _recipe_list.get_children():
@@ -53,6 +55,8 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		var row := HBoxContainer.new()
 		var tag := " (in use)" if equipped.has(id) else ""
 		row.add_child(_label("%d × %s%s" % [inv[id], Items.display_name(id), tag], Color.WHITE))
+		if Gear.wears(id):
+			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Gear.repair_cost(id)) and stations_near.has(Gear.REPAIR_STATION))
 		if Station.KINDS.has(id):
 			var place := Button.new()
 			place.text = "Place"
@@ -80,6 +84,23 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		var have: bool = r.station == "suit" or stations_near.has(r.station)
 		row.add_child(_label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45)))
 		_recipe_list.add_child(row)
+
+
+## How sound a tool is, red once worn, and a Repair button saying what it costs and where.
+func _add_condition(row: HBoxContainer, id: String, sound: float, can_repair: bool) -> void:
+	row.add_child(_label("%d%%" % roundi(sound * 100.0), Color(0.95, 0.35, 0.3) if sound < Gear.WORN else Color(0.6, 0.85, 0.6)))
+	if sound >= 1.0:
+		return
+	var cost: Dictionary = Gear.repair_cost(id)
+	var parts: PackedStringArray = []
+	for item: String in cost:
+		parts.append("%d %s" % [cost[item], Items.display_name(item)])
+	var fix := Button.new()
+	fix.text = "Repair"
+	fix.tooltip_text = "%s @ %s" % [", ".join(parts), Gear.REPAIR_STATION]
+	fix.disabled = not can_repair
+	fix.pressed.connect(func() -> void: repair_requested.emit(id))
+	row.add_child(fix)
 
 
 func _column(title: String, list: VBoxContainer, width: float) -> Control:
