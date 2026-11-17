@@ -351,6 +351,18 @@ func take_impact(raw: float) -> void:
 		died.emit()
 
 
+## A lightning bolt: no guard or armour stops it (the suit is metal), but a boost dodge in time does.
+func take_shock(raw: float) -> void:
+	if dead or dodging() or raw <= 0.0:
+		return
+	vitals.health = maxf(0.0, vitals.health - raw * damage_scale)
+	rig.flinch()
+	shake(0.9)
+	if vitals.health <= 0.0:
+		dead = true
+		died.emit()
+
+
 func _can_swing() -> bool:
 	return _swing_cooldown <= 0.0 and not blocking() and not dead and patching <= 0.0
 

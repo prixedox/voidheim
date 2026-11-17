@@ -50,6 +50,9 @@ static func make(name: String) -> PackedFloat32Array:
 		"impact":
 			# A meteor striking: a deep boom and a long rumble of falling grit.
 			return _render(1.4, func(t: float, n: float) -> float: return (sin(TAU * (60.0 - t * 25.0) * t) * 0.9 + n * 0.7) * _env(t, 0.003, 1.3), rng, 0.6)
+		"thunder":
+			# A bolt: a sharp crack, then a long rolling rumble.
+			return _render(2.2, func(t: float, n: float) -> float: return n * (0.9 * _env(t, 0.001, 0.12) + 0.6 * _env(maxf(0.0, t - 0.08), 0.15, 2.0) * (0.6 + 0.4 * sin(t * 9.0))), rng, 0.75)
 		"launch":
 			return _render(3.0, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 55.0 * t) * 0.3) * _env(t, 0.4, 2.6), rng, 0.8)
 		"thruster":

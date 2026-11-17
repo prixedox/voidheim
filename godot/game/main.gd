@@ -134,6 +134,10 @@ var _storm_warned := -1
 var _meteor_clock := -1.0
 var _shower_told := -1
 var _meteor_chunks: Array[MeshInstance3D] = []
+## Sky time lightning was last looked at (-1 before the first look), and whether the game has said
+## lightning seeks high ground.
+var _bolt_clock := -1.0
+var _told_lightning := false
 ## Where oxygen relays stand, and every place air can be had (relays, base generators, the pod), x and z,
 ## refreshed with the compass; and whether the game has said to turn back.
 var _relays: Array[Vector2] = []
@@ -341,6 +345,7 @@ func _process(delta: float) -> void:
 	_update_storm()
 	_update_cold()
 	_update_meteors()
+	_update_lightning()
 	_draw_items()
 	_mark_working()
 	nodes.update_focus(player.global_position)
@@ -934,6 +939,52 @@ func _update_meteors() -> void:
 			strike.global_position = Vector3(x, terrain_gen.height(x, z), z)
 			strike.setup(Meteors.LEAD - (t - warn), Meteors.RADIUS)
 			strike.landed.connect(_on_meteor_landed)
+
+
+## Lightning in heavy rain: bolts fall around you, each announced by a crackling ring; on high ground
+## every one seeks you. Sheltered, you are spared.
+func _update_lightning() -> void:
+	var t := sky.time
+	var since := _bolt_clock if _bolt_clock >= 0.0 and t >= _bolt_clock and t - _bolt_clock < 2.0 else t
+	_bolt_clock = t
+	if _sheltered() or not Terraform.reached(planet, "rain"):
+		return
+	var here := player.global_position
+	var window := floori((t + Hazards.BOLT_LEAD) / Weather.WINDOW)
+	for w: int in [window - 1, window]:
+		for b: Dictionary in Hazards.bolts(save.world_seed, w):
+			var warn := float(b.at) - Hazards.BOLT_LEAD
+			if warn <= since or warn > t or Weather.rain(save.world_seed, warn, planet) < Hazards.BOLT_RAIN:
+				continue
+			var off: Vector2 = Vector2.ZERO if Hazards.seeks(_above_surroundings(here)) else b.offset
+			if off == Vector2.ZERO and not _told_lightning:
+				_told_lightning = true
+				hud.message("Lightning seeks the highest ground: get down off the ridge, or under a roof.")
+			var x := here.x + off.x
+			var z := here.z + off.y
+			var bolt := LightningStrike.new()
+			add_child(bolt)
+			bolt.global_position = Vector3(x, terrain_gen.height(x, z), z)
+			bolt.setup(Hazards.BOLT_LEAD - (t - warn), Hazards.BOLT_RADIUS)
+			bolt.landed.connect(_on_bolt_landed)
+
+
+## How far the ground under `at` stands above the land around it (a ring 15 m out).
+func _above_surroundings(at: Vector3) -> float:
+	var around := 0.0
+	for i in 8:
+		var p := Vector2(at.x, at.z) + Vector2.from_angle(TAU * i / 8.0) * 15.0
+		around += terrain_gen.height(p.x, p.y)
+	return terrain_gen.height(at.x, at.z) - around / 8.0
+
+
+func _on_bolt_landed(at: Vector3) -> void:
+	audio.play("thunder", at)
+	Effects.burst(self, at + Vector3(0, 0.3, 0), Color(0.8, 0.9, 1.0), 16)
+	var flat := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
+	player.shake(clampf(0.8 - flat / 40.0, 0.0, 0.8))
+	if flat < Hazards.BOLT_RADIUS and not _sheltered():
+		player.take_shock(Hazards.BOLT_DAMAGE)
 
 
 ## A meteor strikes: it hurts and cracks the suit of anyone in its blast, creatures too, and leaves a
@@ -2617,6 +2668,9 @@ func _check_raid() -> void:
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:
 	var c := Creature.new(kind, terrain_gen, player)
+	# Life brings tougher fauna (bosses keep their own measure).
+	if not c.def.get("boss", false):
+		c.hp *= Hazards.fauna_scale(planet)
 	c.cid = _next_cid
 	_next_cid += 1
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
