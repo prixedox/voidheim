@@ -33,5 +33,4 @@ func test_worlds_need_each_other() -> void:
 		for item: String in Creatures.DEFS[kind].drops:
 			check(Items.exists(item), "%s drops unknown %s" % [kind, item])
 	for b: String in Bosses.DEFS:
-		for item: String in Bosses.DEFS[b].offering:
-			check(Items.exists(item), "%s wants unknown %s" % [b, item])
+		check(Terraform.STAGES.any(func(st: Array) -> bool: return st[0] == Bosses.DEFS[b].wakes), "%s wakes at unknown stage %s" % [b, Bosses.DEFS[b].wakes])

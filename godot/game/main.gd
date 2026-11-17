@@ -121,7 +121,6 @@ var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
 var wrecks := {}
-var _raid_day := -1
 var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
@@ -303,8 +302,9 @@ func _ready() -> void:
 		altar.position = Vector3(p.x, terrain_gen.height(p.x, p.y), p.y)
 		add_child(altar)
 		altars[b] = altar
-		if defeated.has(b):
-			altar.quiet()
+		# Already awake on loading: the beam stands, but its waking isn't announced again.
+		if not defeated.has(b) and Bosses.awake(b, _home_planet()):
+			altar.wake()
 	for c: Dictionary in save.caches:
 		_add_cache(Vector3(c.x, 0, c.z), c.items)
 	add_child(pod)
@@ -360,6 +360,7 @@ func _process(delta: float) -> void:
 		_compass_left = 0.5
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 		_heaters = _heater_spots()
+		_wake_lairs()
 		_relays = _spots_of(["o2_relay"])
 		_air_spots = _spots_of(["o2_relay", "o2_generator"])
 		_air_spots.append(Vector2(pod.global_position.x, pod.global_position.z))
@@ -814,6 +815,25 @@ func _update_storm() -> void:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
 		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(Weather.STORM_SIGHT)])
+
+
+## The home moon's terraforming (Outhold's), which wakes the bosses wherever they lie.
+func _home_planet() -> Dictionary:
+	if save.body == "outhold":
+		return planet
+	var home: Variant = save.worlds.get("outhold")
+	return (home as SaveData).planet if home != null else {}
+
+
+## A boss wakes as the home moon warms to its stage: the ground shudders, the beam goes up over its lair.
+func _wake_lairs() -> void:
+	for b: String in altars:
+		var lair: Altar = altars[b]
+		if not lair.is_awake() and not defeated.has(b) and Bosses.awake(b, _home_planet()):
+			lair.wake()
+			player.shake(0.6)
+			audio.play("impact", player.global_position, -6.0)
+			hud.message("The ground shudders: the %s has woken. A beam marks its lair (M); go when you're ready, and E there wakes it." % Bosses.DEFS[b].name)
 
 
 ## Where the heaters stand (x, z), gathered with the compass markers since it walks every piece.
@@ -1281,8 +1301,10 @@ func validate_op(op: Dictionary, peer: int) -> String:
 		"summon":
 			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != save.body or defeated.has(op.boss) or boss != null:
 				return "can't summon that now"
+			if not Bosses.awake(op.boss, _home_planet()):
+				return "it still sleeps"
 			if (altars[op.boss] as Altar).global_position.distance_to(near) > Altar.REACH + 4.0:
-				return "not at the altar"
+				return "not at the lair"
 		"station":
 			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
 				return "malformed station"
@@ -1551,7 +1573,7 @@ func apply_world_tick(state: Dictionary) -> void:
 
 
 ## What the world map marks: you, other players here, the pod, bases, stations, pads, caches, and the
-## altars you've found.
+## lairs you've found or whose boss has woken.
 func _map_markers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var flat := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
@@ -1570,7 +1592,7 @@ func _map_markers() -> Array[Dictionary]:
 		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
 	for b: String in altars:
 		var a: Altar = altars[b]
-		if Explore.seen(explored, a.global_position.x, a.global_position.z):
+		if a.is_awake() or Explore.seen(explored, a.global_position.x, a.global_position.z):
 			out.append({"at": flat.call(a.global_position), "color": Color(0.9, 0.3, 0.2), "label": Bosses.DEFS[b].name + (" (beaten)" if defeated.has(b) else "")})
 	for id: int in _puppets:
 		if (_puppets[id] as Node3D).visible:
@@ -2399,7 +2421,7 @@ func _restore_factory_contents(held: Dictionary) -> void:
 
 
 ## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,
-## a factory machine you aim at, a boss altar.
+## a factory machine you aim at, a boss's lair.
 func interact() -> void:
 	if player.piloting != null:
 		do_op({"op": "unboard", "sid": player.piloting.sid})
@@ -2441,23 +2463,17 @@ func interact() -> void:
 			continue
 		var d: Dictionary = Bosses.DEFS[b]
 		if defeated.has(b):
-			hud.message("The %s is gone. The altar is cold." % d.name)
+			hud.message("The %s is gone. The lair is cold." % d.name)
 		elif boss != null:
 			hud.message("Something already answers.")
+		elif not Bosses.awake(b, _home_planet()):
+			hud.message("Something sleeps below. Warming the moon to %s will wake it." % _stage_name(d.wakes))
 		else:
-			var paid: Variant = Inventory.pay(player.inventory, d.offering)
-			if paid == null:
-				var need: PackedStringArray = []
-				for item: String in d.offering:
-					need.append("%d %s" % [d.offering[item], Items.display_name(item)])
-				hud.message("The altar wants %s." % ", ".join(need))
-			else:
-				player.inventory = paid
-				do_op({"op": "summon", "boss": b})
+			do_op({"op": "summon", "boss": b})
 		return
 
 
-## The boss rises beside its altar.
+## The boss rises beside its lair.
 func summon(b: String) -> Creature:
 	var altar: Altar = altars[b]
 	boss = spawn_creature(b, altar.global_position + Vector3(8, 0, 0))
@@ -2623,7 +2639,6 @@ func _update_creatures(delta: float) -> void:
 		elif retarget:
 			c.target = _nearest_player(c.global_position)
 	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
-	_check_raid()
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
@@ -2640,30 +2655,6 @@ func _update_creatures(delta: float) -> void:
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
 	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
-
-
-## As night falls, a raid may come for a base with air in it — while someone is there to face it.
-func _check_raid() -> void:
-	var day := floori(sky.time / SkyCycle.DAY_SECONDS)
-	if not _night() or day == _raid_day:
-		return
-	var target := Vector3.INF
-	for key: String in base.pieces:
-		if base.pieces[key].kind == "o2_generator":
-			var c := Build.cell_centre(Build._cell_from(key))
-			target = Vector3(c.x, base.pieces[key].y, c.y)
-			break
-	if target == Vector3.INF or _nearest_player(target).global_position.distance_to(target) > Raids.HOME:
-		return
-	_raid_day = day
-	var swarm := Raids.for_night(save.world_seed, day, save.body, defeated.size())
-	if swarm.is_empty():
-		return
-	hud.message("A swarm is coming for your base!")
-	for i in swarm.size():
-		var a := TAU * i / swarm.size()
-		var c := spawn_creature(swarm[i], target + Vector3(cos(a), 0, sin(a)) * Raids.DISTANCE)
-		c.state = Creature.State.CHASE
 
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:

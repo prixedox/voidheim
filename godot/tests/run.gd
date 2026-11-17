@@ -2,7 +2,21 @@
 extends SceneTree
 
 
+## Counts script errors: a test that hits one stops midway, and without this it would still pass.
+class ScriptErrors extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
+
+
 func _init() -> void:
+	var errors := ScriptErrors.new()
+	OS.add_logger(errors)
 	var failed := 0
 	var passed := 0
 	var files := DirAccess.get_files_at("res://tests")
@@ -20,7 +34,10 @@ func _init() -> void:
 			if not name.begins_with("test_"):
 				continue
 			var case: TestCase = script.new()
+			var before := errors.count
 			case.call(name)
+			if errors.count > before:
+				case.failures.append("raised a script error (see above) and stopped midway")
 			if case.failures.is_empty():
 				passed += 1
 			else:

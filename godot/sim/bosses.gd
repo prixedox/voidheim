@@ -1,5 +1,7 @@
-## Bosses: where each one's lair lies, what summons it, and what it guards. Each boss's drop is needed for
-## the next tier of gear, so the grind runs through them. Pure.
+## Bosses: where each one's lair lies, when it wakes, and what it guards. Warming the home moon (Outhold)
+## stirs them: each wakes at a stage of its terraforming, which the game announces and marks with a
+## beam over the lair. The player still chooses when to go down and wake it fully, so a fight is never
+## forced on anyone unready. Each boss's drop is needed for the next tier of gear. Pure.
 class_name Bosses
 extends RefCounted
 
@@ -7,8 +9,8 @@ const DEFS := {
 	"queen": {
 		"name": "Rift Queen",
 		"region": TerrainGen.Region.CANYONS,
-		## Offered at the altar to summon her.
-		"offering": {"trophy_crawler": 3},
+		## Outhold's terraforming stage that wakes her.
+		"wakes": "haze",
 		## Searched outward from here (metres) for the first ground in her region.
 		"min_distance": 380.0,
 		"body": "outhold",
@@ -16,18 +18,23 @@ const DEFS := {
 	"ember_titan": {
 		"name": "Ember Titan",
 		"region": TerrainGen.Region.CANYONS,
-		"offering": {"trophy_ember": 3, "uranium_ore": 2},
+		"wakes": "blue_sky",
 		"min_distance": 300.0,
 		"body": "cinder",
 	},
 	"rime_wyrm": {
 		"name": "Rime Wyrm",
 		"region": TerrainGen.Region.ICE,
-		"offering": {"trophy_ice": 3, "deuterium": 4},
+		"wakes": "thaw",
 		"min_distance": 300.0,
 		"body": "rime",
 	},
 }
+
+
+## Whether `boss` is awake, with the home moon's terraforming at `home`.
+static func awake(boss: String, home: Dictionary) -> bool:
+	return Terraform.reached(home, DEFS[boss].wakes)
 
 
 ## The lair's position: the first point of the boss's region found on rings outward from min_distance,

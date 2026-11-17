@@ -1,4 +1,4 @@
-## A boss's summoning altar: a ring of leaning stones around a dark obelisk, with a beam of light standing
+## A boss's lair: a ring of leaning stones around a dark obelisk. Once the boss wakes a beam of light stands
 ## over it until the boss is beaten, so you can find it from across the moon.
 class_name Altar
 extends StaticBody3D
@@ -49,6 +49,16 @@ func _ready() -> void:
 	glow.albedo_color = Color(1.0, 0.35, 0.2, 0.25)
 	_beam = _mesh(beam, glow, Vector3(0, 110.0, 0), Vector3.ZERO)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.visible = false
+
+
+## The boss has woken: the beam goes up.
+func wake() -> void:
+	_beam.visible = true
+
+
+func is_awake() -> bool:
+	return _beam.visible
 
 
 ## The boss is beaten: the beam goes out; the stones stay.

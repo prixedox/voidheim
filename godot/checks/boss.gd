@@ -1,5 +1,6 @@
-## The first boss, in the real game: an offering at the altar summons the Rift Queen; she calls crawlers;
-## cut down, she drops her gland and stays dead; a ration feeds you.
+## The first boss, in the real game: the Rift Queen sleeps through a dead moon; warming it to Thin Haze
+## wakes her and puts a beam over her lair; E there brings her up; she calls crawlers; cut down, she
+## drops her gland and stays dead; a ration feeds you.
 extends RefCounted
 
 
@@ -18,17 +19,21 @@ func run(main: Node) -> String:
 	player.global_position = Vector3(at.x, gen.height(at.x, at.z) + 0.5, at.z)
 	for f in 120:
 		await tree.process_frame
-	player.inventory = {"hand_drill": 1, "cobalt_blade": 1, "trophy_crawler": 2}
+	player.inventory = {"hand_drill": 1, "cobalt_blade": 1}
+	main.set("planet", {"heat": 0.0, "pressure": 0.0, "oxygen": 0.0, "biomass": 0.0})
 	main.call("interact")
-	if main.get("boss") != null:
-		return "summoned with only 2 specimens"
-	player.inventory["trophy_crawler"] = 3
+	if main.get("boss") != null or altar.is_awake():
+		return "the queen rose on a dead moon"
+	main.set("planet", {"heat": 300.0, "pressure": 300.0, "oxygen": 100.0, "biomass": 0.0})
+	main.set("_compass_left", 0.0)
+	await tree.process_frame
+	await tree.process_frame
+	if not altar.is_awake():
+		return "Thin Haze didn't wake the queen (no beam over her lair)"
 	main.call("interact")
 	var queen: Creature = main.get("boss")
 	if queen == null:
-		return "offering did not summon the queen"
-	if Inventory.count(player.inventory, "trophy_crawler") != 0:
-		return "offering not taken: %s" % [player.inventory]
+		return "E at the woken lair didn't bring the queen up"
 	var blows := 0
 	while is_instance_valid(queen) and queen.state != Creature.State.DEAD and blows < 60:
 		# Keep beside her and facing her; stay alive.
@@ -48,7 +53,6 @@ func run(main: Node) -> String:
 		return "queen not marked defeated"
 	if Inventory.count(player.inventory, "queen_gland") != 1:
 		return "no gland: %s" % [player.inventory]
-	player.inventory["trophy_crawler"] = 3
 	main.call("interact")
 	if main.get("boss") != null:
 		return "a beaten queen rose again"

@@ -22,6 +22,7 @@ const DEFS := {
 	"fuel_rod": ["Fuel Rod", 2.0],
 	"ember_heart": ["Ember Heart", 3.0],
 	"wyrm_scale": ["Wyrm Scale", 3.0],
+	# Specimens no longer drop (bosses wake by terraforming now); kept so saves holding them still load and sell.
 	"trophy_ember": ["Ember Crawler Specimen", 1.0],
 	"trophy_ice": ["Ice Crawler Specimen", 1.0],
 	# Refined.

@@ -13,7 +13,7 @@ const LIST := [
 	["factory", "Automate: miner, belt and smelter", "B, then 0 to the factory page: a miner by a deposit, belts into a smelter."],
 	["power", "Power the factory", "Solar panels (factory page) run machines by day; batteries carry the night."],
 	["blue_sky", "Reach Blue Sky", "More heaters and pressure vents thicken the air."],
-	["boss", "Defeat a guardian", "Find its altar on the world map (M); E at the altar says what it wants."],
+	["boss", "Defeat a guardian", "Warming the moon wakes a guardian; a beam marks its lair (M). Go there ready, and E wakes it."],
 	["ship", "Build a ship that flies", "G builds ships near a fabricator: a cockpit and thrusters on every side."],
 	["travel", "Fly to another world", "Climb above the escape height, then open the system map (M)."],
 	["cargo", "Send cargo by rocket", "A landing pad fed by belts, with hydrogen cells, set to send (E)."],

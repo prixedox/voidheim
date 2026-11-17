@@ -11,7 +11,7 @@ const DEFS := {
 		"name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
 		"cooldown": 1.6, "sight": 16.0, "stagger": 20.0, "size": 1.0, "night_only": false,
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES],
-		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1], "trophy_crawler": [0, 1]},
+		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1]},
 	},
 	"stalker": {
 		"armor": 8.0, "name": "Rift Stalker", "hp": 130.0, "damage": 24.0, "speed": 5.5, "reach": 2.3, "windup": 0.7,
@@ -29,7 +29,7 @@ const DEFS := {
 		"name": "Ember Crawler", "hp": 70.0, "damage": 16.0, "speed": 4.6, "reach": 1.8, "windup": 0.5,
 		"cooldown": 1.5, "sight": 18.0, "stagger": 30.0, "size": 0.9, "night_only": false, "body": "cinder",
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
-		"drops": {"chitin": [1, 2], "sulphur": [1, 2], "trophy_ember": [0, 1]},
+		"drops": {"chitin": [1, 2], "sulphur": [1, 2]},
 	},
 	"magma_stalker": {
 		"armor": 12.0, "name": "Magma Stalker", "hp": 220.0, "damage": 34.0, "speed": 5.2, "reach": 2.5, "windup": 0.75,
@@ -41,7 +41,7 @@ const DEFS := {
 		"name": "Ice Crawler", "hp": 60.0, "damage": 14.0, "speed": 4.4, "reach": 1.8, "windup": 0.55,
 		"cooldown": 1.6, "sight": 18.0, "stagger": 28.0, "size": 0.9, "night_only": false, "body": "rime",
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
-		"drops": {"hide": [1, 2], "ice": [1, 2], "trophy_ice": [0, 1]},
+		"drops": {"hide": [1, 2], "ice": [1, 2]},
 	},
 	"frost_stalker": {
 		"armor": 12.0, "name": "Frost Stalker", "hp": 200.0, "damage": 30.0, "speed": 5.6, "reach": 2.4, "windup": 0.7,
