@@ -205,14 +205,15 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 	match parts[0]:
 		"cell":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
-			_box(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), _mats.panel, ghost, true)
+			body.add_child(_wall_part("floor", ghost))
+			_shape(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), ghost)
 		"roof":
 			body.position = Vector3((x + 0.5) * c, y + Build.WALL_HEIGHT, (z + 0.5) * c)
-			_box(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), _mats.panel, ghost, true)
-			_box(body, Vector3(c + 0.12, 0.05, 0.12), Vector3(0, 0.17, 0), _mats.trim, ghost, false)
+			body.add_child(_wall_part("roof", ghost))
+			_shape(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), ghost)
 			# A warm ceiling lamp over every other cell: a base reads as shelter at night.
 			if not ghost and (x + z) % 2 == 0:
-				_box(body, Vector3(0.5, 0.05, 0.5), Vector3(0, -0.02, 0), _mats.lamp, false, false)
+				body.add_child(_wall_part("roof_lamp", false))
 				var lamp := OmniLight3D.new()
 				lamp.light_color = Color(1.0, 0.78, 0.5)
 				lamp.light_energy = 1.4
@@ -379,13 +380,15 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			if kind == "fast_belt":
 				m.set_shader_parameter("stripe", Color(0.3, 0.7, 1.0))
 			if turn == 0:
-				_box(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), _mats.dark, ghost, true)
+				body.add_child(_machine_part("belt", _power_paint(), ghost))
+				_shape(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), ghost)
 				var top := PlaneMesh.new()
 				top.size = Vector2(c * 0.7, c)
 				_mesh(body, top, Vector3(0, 0.26, 0), m, ghost)
 			else:
 				# A corner: open at the side it's fed from and at the front, chevrons running round it.
-				_box(body, Vector3(c * 0.95, 0.25, c * 0.95), Vector3(turn * c * 0.025, 0.125, c * 0.025), _mats.dark, ghost, true)
+				body.add_child(_machine_part("belt_corner_r" if turn > 0 else "belt_corner_l", _power_paint(), ghost))
+				_shape(body, Vector3(c * 0.95, 0.25, c * 0.95), Vector3(turn * c * 0.025, 0.125, c * 0.025), ghost)
 				var front := PlaneMesh.new()
 				front.size = Vector2(c * 0.7, c * 0.5)
 				_mesh(body, front, Vector3(0, 0.26, c * 0.25), m, ghost)
@@ -398,17 +401,8 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 				arm.rotation.y = -turn * PI / 2
 				body.add_child(arm)
 		"splitter", "merger":
-			_box(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), _mats.dark, ghost, true)
-			var arrow := _mat(Color(0.95, 0.55, 0.15), 0.5, 0.0)
-			for i in (3 if kind == "splitter" else 1):
-				var a := BoxMesh.new()
-				a.size = Vector3(0.12, 0.05, 0.6)
-				var am := MeshInstance3D.new()
-				am.mesh = a
-				am.material_override = GHOST if ghost else arrow
-				am.position = Vector3(0, 0.93, 0.25).rotated(Vector3.UP, [0.0, PI / 2, -PI / 2][i])
-				am.rotation.y = [0.0, PI / 2, -PI / 2][i]
-				body.add_child(am)
+			body.add_child(_machine_part(kind, _power_paint(), ghost))
+			_shape(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), ghost)
 		"landing_pad":
 			body.add_child(_machine_part("landing_pad", _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), ghost)
@@ -478,7 +472,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 static var _wall_meshes := {}
 
 
-## An instance of wall piece `mesh_name` ("wall" or "window"), painted by material slot, or all ghost.
+## An instance of base piece `mesh_name` (a wall, window, airlock, floor, roof or roof lamp), painted by material slot, or all ghost.
 func _wall_part(mesh_name: String, ghost: bool) -> MeshInstance3D:
 	if _wall_meshes.is_empty():
 		var scene := (preload("res://art/base_pieces.glb") as PackedScene).instantiate()
@@ -486,7 +480,7 @@ func _wall_part(mesh_name: String, ghost: bool) -> MeshInstance3D:
 			_wall_meshes[String(mi.name)] = mi.mesh
 		scene.free()
 	assert(_wall_meshes.has(mesh_name), "base_pieces.glb has no %s (has %s)" % [mesh_name, _wall_meshes.keys()])
-	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Glass": _mats.glass}
+	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Glass": _mats.glass, "Lamp": _mats.lamp}
 	var m := MeshInstance3D.new()
 	m.mesh = _wall_meshes[mesh_name]
 	for i in m.mesh.get_surface_count():
@@ -508,14 +502,25 @@ const PRESS_TOP := 2.3
 ## The machine meshes from art/machines.glb by name, loaded once.
 static var _machine_meshes := {}
 
+## The mesh "item_<shape>" in art/machines.glb that items of Items.belt_shape `shape` ride belts as.
+static func item_mesh(shape: String) -> Mesh:
+	_load_machine_meshes()
+	assert(_machine_meshes.has("item_" + shape), "machines.glb has no item_%s" % shape)
+	return _machine_meshes["item_" + shape]
+
+
+static func _load_machine_meshes() -> void:
+	if not _machine_meshes.is_empty():
+		return
+	var scene := (preload("res://art/machines.glb") as PackedScene).instantiate()
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		_machine_meshes[String(mi.name)] = mi.mesh
+	scene.free()
+
 
 ## An instance of machine part `mesh_name`, painted by material slot from `paint`, or all ghost.
 func _machine_part(mesh_name: String, paint: Dictionary, ghost: bool) -> MeshInstance3D:
-	if _machine_meshes.is_empty():
-		var scene := (preload("res://art/machines.glb") as PackedScene).instantiate()
-		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_machine_meshes[String(mi.name)] = mi.mesh
-		scene.free()
+	_load_machine_meshes()
 	assert(_machine_meshes.has(mesh_name), "machines.glb has no %s (has %s)" % [mesh_name, _machine_meshes.keys()])
 	var m := MeshInstance3D.new()
 	m.mesh = _machine_meshes[mesh_name]

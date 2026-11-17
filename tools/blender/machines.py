@@ -6,6 +6,9 @@
 # the game moves the moving parts and paints everything by material slot: "Panel", "Dark", "Trim" and
 # "Band" (the colour that tells the machines apart), "Glow" (charge lights) and "Cell" (solar cells).
 # The factory machines' paint has no "Glow", so their status screens show the band's colour.
+# Also the logistics pieces: the belt frames under the game's deck (straight and both corners), the
+# splitter and merger housings, the shapes items ride the belts as ("Item", tinted per item) and the
+# death cache's dropped pack.
 # Run: blender -b -P tools/blender/machines.py -- [--preview out.png]
 import math
 import os
@@ -616,6 +619,116 @@ def rocket():
                   + [cyl((x, 0.6, 0.47), (x, 0.26, 0.64), 0.022, PANEL, 8) for x in (-0.135, 0.135)], math.radians(at))
     join("rocket", p)
 
+
+
+# Belts carry items on the game's own sliding-chevron deck 0.26 m up; these are the frames under it.
+DECK_HALF = 0.72  # half the deck's width
+
+
+def belt_legs(points):
+    return [plate((x, 0.06, z), (0.08, 0.12, 0.08), DARK, cut=0.01) for x, z in points]
+
+
+def belt():
+    """A straight belt facing +z: a dark bed under the deck between two side channels with an orange
+    strip, end drums showing at each end, and legs with rollers between them underneath."""
+    p = [box((0, 0.2, 0), (2 * DECK_HALF, 0.1, 2.0), DARK, bevel=0.0)]
+    for x in (-1, 1):
+        p += [plate((x * 0.78, 0.195, 0), (0.12, 0.15, 2.0), PANEL), plate((x * 0.842, 0.2, 0), (0.012, 0.045, 1.9), TRIM, cut=0.004)]
+    p += [cyl((-DECK_HALF, 0.19, z), (DECK_HALF, 0.19, z), 0.065, PANEL, 12) for z in (-0.93, 0.93)]
+    p += [cyl((-0.68, 0.08, z), (0.68, 0.08, z), 0.04, DARK, 8) for z in (-0.45, 0.0, 0.45)]
+    p += belt_legs([(x * 0.74, z) for x in (-1, 1) for z in (-0.8, 0.8)])
+    join("belt", p)
+
+
+def belt_corner(side, name):
+    """A corner belt fed from its `side` (+1 the +x side) and leaving at +z: channels round the outside
+    of the bend, a post at its inner corner, drums at both open ends."""
+    p = [box((0, 0.2, 0), (1.56, 0.1, 1.56), DARK, bevel=0.0),
+         plate((-side * 0.78, 0.195, 0.11), (0.12, 0.15, 1.78), PANEL), plate((side * 0.11, 0.195, -0.78), (1.78, 0.15, 0.12), PANEL),
+         plate((-side * 0.842, 0.2, 0.11), (0.012, 0.045, 1.7), TRIM, cut=0.004), plate((side * 0.11, 0.2, -0.842), (1.7, 0.045, 0.012), TRIM, cut=0.004),
+         plate((side * 0.8, 0.2, 0.8), (0.1, 0.16, 0.1), PANEL),
+         cyl((-DECK_HALF, 0.19, 0.93), (DECK_HALF, 0.19, 0.93), 0.065, PANEL, 12),
+         cyl((side * 0.93, 0.19, -DECK_HALF), (side * 0.93, 0.19, DECK_HALF), 0.065, PANEL, 12)]
+    p += belt_legs([(-side * 0.74, -0.74), (-side * 0.74, 0.8), (side * 0.8, -0.74), (side * 0.8, 0.8)])
+    join(name, p)
+
+
+# An arrow on a lid pointing +z, as an (x, z) loop.
+ARROW = [(-0.06, 0.12), (0.06, 0.12), (0.06, 0.34), (0.17, 0.34), (0, 0.58), (-0.17, 0.34), (-0.06, 0.34)]
+
+
+def sorter(name, inward):
+    """A splitter (arrows out to the front and both sides) or a merger (arrows in from the back and both
+    sides): a chamfered housing on a dark plinth with a belt mouth on every face and a lamp."""
+    p = [prism(cut_square(1.66, 1.66, 0.22), 0.0, 0.1, DARK), prism(cut_square(1.56, 1.56, 0.2), 0.1, 0.84, PANEL),
+         prism(cut_square(1.44, 1.44, 0.18), 0.84, 0.92, DARK)]
+    for q in range(4):
+        p += turned([plate((0, 0.36, 0.785), (0.96, 0.4, 0.04), DARK, cut=0.01),
+                     plate((0, 0.6, 0.79), (1.0, 0.05, 0.04), BAND, cut=0.008)], q)
+    arrow = [(x, 0.7 - z) for x, z in ARROW] if inward else ARROW
+    for q in ((2, 1, -1) if inward else (0, 1, -1)):
+        p += turned([prism(arrow, 0.92, 0.95, BAND)], q)
+    p.append(cyl((0.55, 0.92, -0.55), (0.55, 0.97, -0.55), 0.05, GLOW, 12))
+    join(name, p)
+
+
+ITEM = material("Item", (0.7, 0.7, 0.7), 0.5, 0.4)
+
+
+def frustum(y0, y1, half0, half1, mat):
+    """A box tapering from (x, z) half-sizes `half0` at y0 to `half1` at y1."""
+    bm = bmesh.new()
+    lo = [bm.verts.new(g(sx * half0[0], y0, sz * half0[1])) for sx, sz in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+    hi = [bm.verts.new(g(sx * half1[0], y1, sz * half1[1])) for sx, sz in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+    bm.faces.new(lo)
+    bm.faces.new(hi)
+    for i in range(4):
+        bm.faces.new((lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("Frustum")
+    bm.to_mesh(mesh)
+    bm.free()
+    return chamfered(finish(link(bpy.data.objects.new("Frustum", mesh)), mat), 0.012)
+
+
+def items():
+    """What rides the belts, standing on y = 0 and tinted per item by the game: an ingot, a plate and a
+    rough ore chunk."""
+    join("item_ingot", [frustum(0.0, 0.12, (0.19, 0.09), (0.15, 0.055), ITEM)])
+    join("item_plate", [plate((0, 0.025, 0), (0.36, 0.05, 0.36), ITEM, cut=0.01)])
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.16)
+    o = bpy.context.active_object
+    for i, v in enumerate(o.data.vertices):
+        # A fixed lumpiness, so every chunk is the same rock and the export doesn't change run to run.
+        v.co *= 0.8 + 0.35 * ((i * 7919) % 13) / 13.0
+    v_min = min(v.co.z for v in o.data.vertices)
+    for v in o.data.vertices:
+        v.co.z -= v_min
+        v.co.z *= 0.8
+    finish(o, ITEM)
+    bpy.ops.object.shade_flat()
+    join("item_chunk", [o])
+
+
+def cache_pack():
+    """The death cache: an orange pack dropped on its back, dark straps and side pockets, a grey flap and
+    a beacon mast with a lamp at its tip."""
+    p = [box((0, 0.17, 0), (0.56, 0.3, 0.72), TRIM, bevel=0.06),
+         box((0, 0.33, 0.12), (0.46, 0.05, 0.36), PANEL, bevel=0.02)]
+    p += [box((x * 0.31, 0.14, 0.05), (0.08, 0.2, 0.36), DARK, bevel=0.025) for x in (-1, 1)]
+    p += [box((x * 0.14, 0.32, -0.08), (0.06, 0.04, 0.6), DARK, bevel=0.01) for x in (-1, 1)]
+    p += [cyl((0.2, 0.3, -0.3), (0.2, 0.95, -0.3), 0.014, DARK, 8), cyl((0.2, 0.95, -0.3), (0.2, 1.02, -0.3), 0.03, GLOW, 10)]
+    join("cache_pack", p)
+
+
+belt()
+belt_corner(1, "belt_corner_r")
+belt_corner(-1, "belt_corner_l")
+sorter("splitter", False)
+sorter("merger", True)
+items()
+cache_pack()
 
 miner()
 smelter()

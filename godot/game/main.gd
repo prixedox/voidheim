@@ -97,7 +97,8 @@ var power_share := 1.0
 var life_share := 1.0
 var room_air := LifeSupport.ROOM_AIR
 var _build_dir := 0
-var _items_view := MultiMeshInstance3D.new()
+## Belt items drawn in one batch per shape (Items.belt_shape), by shape.
+var _items_views := {}
 ## The planet's terraforming values.
 var planet := {}
 var water: MeshInstance3D
@@ -273,9 +274,12 @@ func _ready() -> void:
 	# The host arrived somewhere new: the guests come along.
 	if Net.role == Net.Role.HOST and not multiplayer.get_peers().is_empty():
 		Net.send_world_to_all.call_deferred()
-	_items_view.multimesh = _item_multimesh()
-	_items_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_items_view)
+	for shape: String in Items.BELT_SHAPES:
+		var view := MultiMeshInstance3D.new()
+		view.multimesh = _item_multimesh(shape)
+		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(view)
+		_items_views[shape] = view
 	craft.craft_requested.connect(_on_craft)
 	craft.place_requested.connect(_on_place)
 	craft.repair_requested.connect(_on_repair)
@@ -2345,18 +2349,20 @@ func _on_choice_picked(value: String) -> void:
 			push_error("unknown choice %s" % value)
 
 
-## Items on belts, drawn as small coloured blocks: round a corner belt's bend, and rising or falling
-## across the edge to a belt at another height.
-func _item_multimesh() -> MultiMesh:
+## Items on belts, drawn as ingots, plates or ore chunks tinted per item (the meshes from
+## art/machines.glb): round a corner belt's bend, and rising or falling across the edge to a belt at
+## another height.
+func _item_multimesh(shape: String) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3(0.35, 0.3, 0.35)
+	var mesh := Base.item_mesh(shape).duplicate() as Mesh
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
-	box.material = m
-	mm.mesh = box
+	m.roughness = 0.5
+	m.metallic = 0.3
+	mesh.surface_set_material(0, m)
+	mm.mesh = mesh
 	return mm
 
 
@@ -2379,7 +2385,9 @@ func _mark_working() -> void:
 
 
 func _draw_items() -> void:
-	var placed: Array[Array] = []
+	var placed := {}
+	for shape: String in Items.BELT_SHAPES:
+		placed[shape] = []
 	for cell: Vector2i in factory.belts:
 		var belt: Dictionary = factory.belts[cell]
 		var key := "fac:%d:%d" % [cell.x, cell.y]
@@ -2400,14 +2408,19 @@ func _draw_items() -> void:
 			var local := entry * (1.0 - t) * (1.0 - t) + Vector2(0.0, 0.5) * t * t
 			var at := c + (right * local.x + fwd * local.y) * Build.CELL
 			var h := lerpf(y_in, y, t * 2.0) if t < 0.5 else lerpf(y, y_out, t * 2.0 - 1.0)
-			placed.append([Vector3(at.x, h + 0.42, at.y), _item_color(item.id)])
-	var mm := _items_view.multimesh
-	if mm.instance_count < placed.size():
-		mm.instance_count = placed.size() + 64
-	mm.visible_instance_count = placed.size()
-	for i in placed.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), placed[i][0]))
-		mm.set_instance_color(i, placed[i][1])
+			# Turned to the way the belt runs at that point, standing on the deck.
+			var along := right * -turn * (1.0 - t) + fwd * t
+			var heading := atan2(along.x, along.y)
+			placed[Items.belt_shape(item.id)].append([Transform3D(Basis(Vector3.UP, heading), Vector3(at.x, h + 0.27, at.y)), _item_color(item.id)])
+	for shape: String in placed:
+		var mm: MultiMesh = _items_views[shape].multimesh
+		var list: Array = placed[shape]
+		if mm.instance_count < list.size():
+			mm.instance_count = list.size() + 64
+		mm.visible_instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
 
 
 ## The level of the belt at `cell`, or `fallback` where there's none (items keep their height).

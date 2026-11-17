@@ -75,3 +75,16 @@ static func display_name(id: String) -> String:
 
 static func weight(id: String) -> float:
 	return DEFS[id][1]
+
+
+## The shapes items ride belts as.
+const BELT_SHAPES := ["ingot", "plate", "chunk"]
+
+
+## The shape item `id` rides a belt as: "ingot" for refined bars, "plate" for flat parts, else "chunk".
+static func belt_shape(id: String) -> String:
+	if id.ends_with("_ingot") or id == "steel" or id == "fuel_rod":
+		return "ingot"
+	if id in ["plate", "glass", "circuit", "hide"]:
+		return "plate"
+	return "chunk"

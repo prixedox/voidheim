@@ -11,6 +11,7 @@
 # tall from its foot at y = 0 and 0.2 m through along z (only bolts, clamps and the keypad stand out of
 # that). The game keeps its own collision boxes and paints it by material slot: "Panel", "Dark", "Trim"
 # (the orange band), "Glow" (lights) and "Glass".
+# Also the floor plate, the roof panel and its ceiling lamp ("Lamp", a warm light), one cell each.
 # Run: blender -b -P tools/blender/base_pieces.py -- [--preview out_dir]
 import math
 import os
@@ -363,7 +364,41 @@ def airlock():
     return finish("airlock", parts)
 
 
-build = [wall(), window(), airlock()]
+
+LAMP = material("Lamp", (1.0, 0.78, 0.5), 0.4, emit=(1.0, 0.78, 0.5))
+C = 1.0  # half a build cell
+
+
+def floor():
+    """A floor plate for one 2 m cell, its top at y = 0: four off-white plates on a dark tray, their seams
+    showing, dark slots across the middle and bolts at the plates' corners."""
+    parts = [box((0, -0.11, 0), (2 * C, 0.18, 2 * C), DARK, bevel=0.0)]
+    for x0, z0 in ((-C, -C), (0.0, -C), (-C, 0.0), (0.0, 0.0)):
+        parts.append(box((x0 + C / 2, -0.02, z0 + C / 2), (C - 0.03, 0.04, C - 0.03), PANEL, bevel=0.006))
+    parts += [box((0, 0.004, z * 0.12), (1.2, 0.008, 0.04), DARK, bevel=0.0) for z in (-1.5, -0.5, 0.5, 1.5)]
+    parts += [box((x, 0.004, z), (0.035, 0.012, 0.035), DARK, bevel=0.0) for x in (-0.9, -0.1, 0.1, 0.9) for z in (-0.9, -0.1, 0.1, 0.9)]
+    return finish("floor", parts)
+
+
+def roof():
+    """A roof panel over one cell, 0.05 m wider each side to lap its neighbours, from y = 0 up: ceiling
+    plates underneath, a dark core, ribbed off-white plates on top and an orange strip across."""
+    r = C + 0.05
+    parts = [box((0, 0.075, 0), (2 * r, 0.09, 2 * r), DARK, bevel=0.0)]
+    for x0, z0 in ((-r, -r), (0.0, -r), (-r, 0.0), (0.0, 0.0)):
+        parts.append(box((x0 + r / 2, 0.015, z0 + r / 2), (r - 0.03, 0.03, r - 0.03), PANEL, bevel=0.005))
+        parts.append(box((x0 + r / 2, 0.135, z0 + r / 2), (r - 0.03, 0.03, r - 0.03), PANEL, bevel=0.005))
+    parts += [box((x, 0.165, 0), (0.05, 0.03, 2 * r - 0.04), DARK, bevel=0.006) for x in (-0.75, -0.25, 0.25, 0.75)]
+    parts.append(box((0, 0.165, 0), (2 * r - 0.04, 0.035, 0.12), TRIM, bevel=0.006))
+    return finish("roof", parts)
+
+
+def roof_lamp():
+    """A ceiling lamp hung under a roof panel: a dark housing round a warm lit face."""
+    return finish("roof_lamp", [box((0, -0.025, 0), (0.5, 0.05, 0.5), DARK, bevel=0.01), box((0, -0.052, 0), (0.42, 0.006, 0.42), LAMP, bevel=0.0)])
+
+
+build = [wall(), window(), airlock(), floor(), roof(), roof_lamp()]
 for o in build:
     print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
 
