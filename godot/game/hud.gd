@@ -14,6 +14,7 @@ var air_stage := Vitals.Air.FINE
 var danger := 0.0
 
 var _bars := {}
+var _tags := {}
 var _values := {}
 var _message := Label.new()
 var _hint := Label.new()
@@ -59,6 +60,7 @@ func _ready() -> void:
 		row.add_child(value)
 		box.add_child(row)
 		_bars[spec[0]] = bar
+		_tags[spec[0]] = tag
 		_values[spec[0]] = value
 	# Behind everything else: the edge of the screen darkening and reddening as death gets near.
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -201,7 +203,7 @@ func show_vitals(v: Vitals, air_left: float, heat_left: float, spare: float) -> 
 	(_values.oxygen as Label).add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if v.breach > 0 else Color.WHITE)
 	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE or (v.breach > 0 and air_left != INF) or spare < Expedition.TURN_BACK
 	(_bars.health as SegBar).warn = v.health < v.max_health * 0.25
-	_set_bar("heat", v.heat, Cold.MAX, "warm" if heat_left == INF else "FREEZING" if v.heat <= 0.0 else "%d:%02d" % [int(heat_left) / 60, int(heat_left) % 60])
+	_set_bar("heat", v.heat, Cold.MAX, "fine" if heat_left == INF else "CRITICAL" if v.heat <= 0.0 else "%d:%02d" % [int(heat_left) / 60, int(heat_left) % 60])
 	(_bars.heat as SegBar).warn = heat_left != INF and heat_left < 30.0
 	var near_death := clampf(1.0 - v.health / (v.max_health * 0.35), 0.0, 1.0)
 	var suffocating := 0.0 if air_left == INF else clampf(1.0 - air_left / Vitals.AIR_CRITICAL, 0.0, 1.0)
@@ -227,6 +229,11 @@ func hit_from(angle: float) -> void:
 func show_lock(locked: bool, at: Vector2) -> void:
 	_lock.visible = locked
 	_lock.position = at - _lock.size * 0.5
+
+
+## Name the thermal gauge for this body: HEAT where cold is the danger, COOL where heat is.
+func set_gauge_name(gauge: String) -> void:
+	(_tags.heat as Label).text = gauge
 
 
 ## The base's air left while life support is short of power, in seconds; INF hides it.

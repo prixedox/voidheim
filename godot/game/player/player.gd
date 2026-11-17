@@ -34,13 +34,13 @@ var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
 var breathable := false
-## The cold here (set by the world each frame, see Cold): reserve lost per second outside, whether
-## something warms you, and how light it is.
+## The thermal strain here (set by the world each frame, see Cold): reserve lost per second outside,
+## whether shelter or a heater restores it, and what it regains by itself.
 var chill := 0.0
 ## Whether an oxygen relay is refilling the suit (set by the world each frame).
 var refill := false
 var warm := false
-var daylight := 1.0
+var ease := 0.0
 ## Waking weakened from a fall (see Hardship), and how hard blows land in this world.
 var trauma := Hardship.none()
 ## How worn your drills and weapons are (see Gear.condition).
@@ -176,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	var weak := Hardship.max_scale(trauma)
 	vitals.max_health = (100.0 + float(fed.health)) * weak
 	vitals.max_stamina = (100.0 + float(fed.stamina)) * weak
-	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen), "refill": refill, "chill": chill, "warm": warm, "daylight": daylight})
+	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen), "refill": refill, "chill": chill, "warm": warm, "ease": ease})
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)

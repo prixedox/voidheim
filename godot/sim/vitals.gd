@@ -48,11 +48,10 @@ func copy() -> Vitals:
 ## One step: oxygen drains outside breathable air (faster sprinting) and refills inside it; with none
 ## left you suffocate; health regenerates while breathing well; sprinting and carrying too much drain
 ## stamina, which otherwise recovers.
-## The heat reserve falls with `chill` and fills when `warm` or in `daylight` (see Cold); empty, the cold
-## hurts.
+## The thermal reserve falls with `chill` and fills when `warm` or by `ease` (see Cold); empty, it hurts.
 ## `refill` (an oxygen relay) fills the air like breathable air, without its healing.
 ## `input` keys: dt, breathable, refill, sprinting, encumbered, dps (damage per second), health_regen, chill,
-## warm, daylight.
+## warm, ease.
 func step(input: Dictionary) -> Vitals:
 	var dt: float = input.dt
 	var breathable: bool = input.get("breathable", false)
@@ -62,7 +61,7 @@ func step(input: Dictionary) -> Vitals:
 		v.oxygen = minf(max_oxygen, oxygen + O2_REFILL * dt)
 	else:
 		v.oxygen = maxf(0.0, oxygen - drain(sprinting) * dt)
-	v.heat = Cold.step(heat, dt, float(input.get("chill", 0.0)), input.get("warm", false), float(input.get("daylight", 0.0)))
+	v.heat = Cold.step(heat, dt, float(input.get("chill", 0.0)), input.get("warm", false), float(input.get("ease", 0.0)))
 	var h := health - (float(input.get("dps", 0.0)) + Cold.dps(v.heat)) * dt
 	if v.oxygen <= 0.0:
 		h -= SUFFOCATION_DPS * dt

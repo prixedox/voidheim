@@ -1,34 +1,61 @@
-## Cold: night outside drains the suit's heat reserve; a heater close by, a sealed room, the pod or a
-## ship's cabin fill it again, and sunlight slowly. Empty, the cold takes your health. Warming the planet
-## weakens the cold until, by the Ice Thaw, nights no longer bite, so terraforming is survival, not only
-## a score. Pure.
+## The suit's thermal reserve, under each body's own rule. On the dead moon (Outhold) night drains it and
+## warming the planet ends that by about the Ice Thaw, so terraforming is survival, not only a score. On
+## Rime nights bite harder, days are cold too, and the sun gives nothing back. On Cinder the sun cooks the
+## suit by day and heaters are no help; you work at night, or from shelter to shelter. Shelter (the pod, a
+## sealed room, a ship's cabin) always restores it, and a heater close by does where cold is the danger.
+## Empty, it takes your health. A better suit insulates. Pure.
 class_name Cold
 extends RefCounted
 
 const MAX := 100.0
-## Reserve lost per second outside at deepest night on a planet not yet warmed.
+## Reserve lost per second at the rule's worst on an unwarmed planet with no insulation.
 const CHILL := 0.8
-## Reserve gained per second near warmth, and in full sunlight.
+## Reserve gained per second sheltered or by a heater, and from the passive easing (sun or night) at full.
 const WARM := 12.0
-const SUN := 0.6
+const EASE := 0.6
 ## Health lost per second with the reserve empty.
 const DPS := 2.0
-## Planet Heat at which nights stop chilling the suit (about the Ice Thaw).
+## Planet Heat at which a thawing body's cold stops (about the Ice Thaw).
 const ENDS_AT_HEAT := 3000.0
 ## A heater warms you this close (m).
 const HEATER_REACH := 7.0
-## How bitter each landable body's nights are: Cinder never chills, Rime bites harder.
-const BODY := {"outhold": 1.0, "cinder": 0.0, "rime": 1.5}
+## body -> {night, day: how hard each drains (× CHILL), eases ("day", "night" or "": when the reserve
+## refills by itself), heaters (whether a heater helps), thaws (whether planet Heat weakens it), gauge
+## (the HUD's name for the reserve), danger (what the HUD warns of)}
+const BODY := {
+	"outhold": {"night": 1.0, "day": 0.0, "eases": "day", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out."},
+	"rime": {"night": 1.5, "day": 0.35, "eases": "", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "Rime's cold never lets up: even by day the suit loses heat (HEAT). Go from heater to heater."},
+	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "gauge": "COOL", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
+}
 
 
-## Reserve lost per second outside: `daylight` 0 (night) … 1, `heat` the planet's Heat value.
-static func chill(daylight: float, heat: float, body: String) -> float:
-	return CHILL * (1.0 - daylight) * (1.0 - smoothstep(0.0, ENDS_AT_HEAT, heat)) * float(BODY[body])
+## Reserve lost per second outside on `body`: `daylight` 0 (night) … 1, `heat` the planet's Heat value,
+## `insulation` 0 … 1 the share the suit keeps out (see Gear.insulation).
+static func chill(daylight: float, heat: float, body: String, insulation: float) -> float:
+	var rule: Dictionary = BODY[body]
+	var raw := CHILL * (float(rule.night) * (1.0 - daylight) + float(rule.day) * daylight)
+	var thaw := 1.0 - smoothstep(0.0, ENDS_AT_HEAT, heat) if rule.thaws else 1.0
+	return raw * thaw * (1.0 - insulation)
 
 
-## The reserve `dt` seconds on.
-static func step(reserve: float, dt: float, chill_rate: float, warm: bool, daylight: float) -> float:
-	var gain := WARM if warm else SUN * daylight - chill_rate
+## What the reserve regains per second by itself on `body` at `daylight`.
+static func easing(daylight: float, body: String) -> float:
+	match BODY[body].eases:
+		"day":
+			return EASE * daylight
+		"night":
+			return EASE * (1.0 - daylight)
+	return 0.0
+
+
+## Whether a heater close by restores the reserve on `body`.
+static func heaters_help(body: String) -> bool:
+	return BODY[body].heaters
+
+
+## The reserve `dt` seconds on: restored fast when `warm`, else eased by `ease` and drained by `chill_rate`.
+static func step(reserve: float, dt: float, chill_rate: float, warm: bool, ease: float) -> float:
+	var gain := WARM if warm else ease - chill_rate
 	return clampf(reserve + gain * dt, 0.0, MAX)
 
 
@@ -38,6 +65,6 @@ static func dps(reserve: float) -> float:
 
 
 ## Seconds until the reserve runs out at this rate; INF when it doesn't fall.
-static func seconds_left(reserve: float, chill_rate: float, warm: bool, daylight: float) -> float:
-	var loss := 0.0 if warm else chill_rate - SUN * daylight
+static func seconds_left(reserve: float, chill_rate: float, warm: bool, ease: float) -> float:
+	var loss := 0.0 if warm else chill_rate - ease
 	return INF if loss <= 0.0 else reserve / loss

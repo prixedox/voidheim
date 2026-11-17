@@ -34,8 +34,8 @@ var _hiss_left := 0.0
 var _told_dodge := false
 ## Whether the game has said that heavy blows get through plates.
 var _told_heavy := false
-## Whether the game has said how the night's cold works.
-var _told_cold := false
+## The body whose thermal rule the game has explained, so each world's is told once on arriving.
+var _told_cold_on := ""
 var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
@@ -348,7 +348,7 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
-	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.daylight), _update_expedition())
+	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.ease), _update_expedition())
 	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
 	_compass_left -= delta
 	if _compass_left <= 0.0:
@@ -854,13 +854,15 @@ func _update_expedition() -> float:
 
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
 func _update_cold() -> void:
-	player.daylight = sky.daylight()
-	player.chill = Cold.chill(player.daylight, float(planet.get("heat", 0.0)), save.body)
+	var daylight := sky.daylight()
+	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory))
+	player.ease = Cold.easing(daylight, save.body)
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	player.warm = _sheltered() or _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH)
-	if not _told_cold and not player.warm and player.vitals.heat < Cold.MAX * 0.8:
-		_told_cold = true
-		hud.message("The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out.")
+	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH))
+	hud.set_gauge_name(Cold.BODY[save.body].gauge)
+	if _told_cold_on != save.body and not player.warm and player.vitals.heat < Cold.MAX * 0.8:
+		_told_cold_on = save.body
+		hud.message(Cold.BODY[save.body].danger)
 
 
 ## The nearest machine knocked offline within reach of `at` (see LifeSupport), or "".

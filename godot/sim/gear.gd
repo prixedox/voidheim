@@ -12,9 +12,10 @@ const DEFS := {
 	"copper_mace": {"slot": "weapon", "tier": 2, "damage": 30.0},
 	"cobalt_blade": {"slot": "weapon", "tier": 3, "damage": 48.0},
 	# Suits: armour against blows (see Combat.apply_armor), worn just by carrying them.
-	"hide_suit": {"slot": "suit", "tier": 1, "armor": 4.0},
-	"plated_suit": {"slot": "suit", "tier": 2, "armor": 10.0},
-	"cobalt_suit": {"slot": "suit", "tier": 3, "armor": 20.0},
+	# Insulation: the share of the cold or the heat outside a suit keeps out (see Cold.chill).
+	"hide_suit": {"slot": "suit", "tier": 1, "armor": 4.0, "insulation": 0.15},
+	"plated_suit": {"slot": "suit", "tier": 2, "armor": 10.0, "insulation": 0.3},
+	"cobalt_suit": {"slot": "suit", "tier": 3, "armor": 20.0, "insulation": 0.5},
 }
 
 
@@ -22,6 +23,12 @@ const DEFS := {
 static func armor(inv: Dictionary) -> float:
 	var suit := best(inv, "suit")
 	return 0.0 if suit == "" else float(DEFS[suit].armor)
+
+
+## The insulation of the best suit carried; 0 with none.
+static func insulation(inv: Dictionary) -> float:
+	var suit := best(inv, "suit")
+	return 0.0 if suit == "" else float(DEFS[suit].insulation)
 
 
 static func is_gear(id: String) -> bool:
