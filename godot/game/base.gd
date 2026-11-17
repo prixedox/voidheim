@@ -238,9 +238,41 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 			var tall := 1.4 if kind == "vegetube" else 2.4
 			body.add_child(_habitat_part(kind, ghost))
 			_shape(body, Vector3(0.9, tall + 0.3, 0.9), Vector3(0, (tall + 0.3) / 2, 0), ghost)
+		"o2_relay":
+			# A slim oxygen mast with a blue beacon, and a faint ring on the ground where it reaches.
+			var mast := _habitat_part("o2_generator", ghost)
+			mast.scale = Vector3(0.6, 1.4, 0.6)
+			body.add_child(mast)
+			_shape(body, Vector3(0.5, 1.8, 0.5), Vector3(0, 0.9, 0), ghost)
+			if not ghost:
+				var beacon := OmniLight3D.new()
+				beacon.light_color = Color(0.4, 0.75, 1.0)
+				beacon.light_energy = 1.5
+				beacon.omni_range = 6.0
+				beacon.position.y = 2.0
+				body.add_child(beacon)
+				body.add_child(_reach_ring(Expedition.RELAY_REACH, Color(0.4, 0.75, 1.0)))
 		"algae_generator":
 			body.add_child(_habitat_part("algae_generator", ghost))
 			_shape(body, Vector3(1.4, 1.4, 0.8), Vector3(0, 0.95, 0), ghost)
+
+
+## A faint ring on the ground `radius` metres out, laid as a decal so it follows the slope.
+func _reach_ring(radius: float, color: Color) -> Decal:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.94, 0.97, 1.0])
+	g.colors = PackedColorArray([Color(color, 0.0), Color(color, 0.0), Color(color, 0.7), Color(color, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 512
+	tex.height = 512
+	var ring := Decal.new()
+	ring.texture_albedo = tex
+	ring.size = Vector3(radius * 2.0, 4.0, radius * 2.0)
+	return ring
 
 
 ## The habitat devices' meshes from art/habitat.glb (tools/blender/habitat.py), loaded once.

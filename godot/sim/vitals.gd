@@ -50,17 +50,18 @@ func copy() -> Vitals:
 ## stamina, which otherwise recovers.
 ## The heat reserve falls with `chill` and fills when `warm` or in `daylight` (see Cold); empty, the cold
 ## hurts.
-## `input` keys: dt, breathable, sprinting, encumbered, dps (damage per second), health_regen, chill,
+## `refill` (an oxygen relay) fills the air like breathable air, without its healing.
+## `input` keys: dt, breathable, refill, sprinting, encumbered, dps (damage per second), health_regen, chill,
 ## warm, daylight.
 func step(input: Dictionary) -> Vitals:
 	var dt: float = input.dt
 	var breathable: bool = input.get("breathable", false)
 	var sprinting: bool = input.get("sprinting", false)
 	var v := copy()
-	if breathable:
+	if breathable or input.get("refill", false):
 		v.oxygen = minf(max_oxygen, oxygen + O2_REFILL * dt)
 	else:
-		v.oxygen = maxf(0.0, oxygen - _drain(sprinting) * dt)
+		v.oxygen = maxf(0.0, oxygen - drain(sprinting) * dt)
 	v.heat = Cold.step(heat, dt, float(input.get("chill", 0.0)), input.get("warm", false), float(input.get("daylight", 0.0)))
 	var h := health - (float(input.get("dps", 0.0)) + Cold.dps(v.heat)) * dt
 	if v.oxygen <= 0.0:
@@ -92,11 +93,11 @@ func spend_stamina(cost: float) -> Vitals:
 func air_seconds(breathable: bool, sprinting: bool) -> float:
 	if breathable:
 		return INF
-	return oxygen / _drain(sprinting)
+	return oxygen / drain(sprinting)
 
 
 ## Air used per second outside: breathing (harder sprinting), and every crack leaking as much again.
-func _drain(sprinting: bool) -> float:
+func drain(sprinting: bool) -> float:
 	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach) * air_scale
 
 

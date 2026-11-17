@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -130,6 +130,11 @@ var _storm_warned := -1
 var _meteor_clock := -1.0
 var _shower_told := -1
 var _meteor_chunks: Array[MeshInstance3D] = []
+## Where oxygen relays stand, and every place air can be had (relays, base generators, the pod), x and z,
+## refreshed with the compass; and whether the game has said to turn back.
+var _relays: Array[Vector2] = []
+var _air_spots: Array[Vector2] = []
+var _told_turn_back := false
 ## Heater kinds, and where they stand (refreshed with the compass).
 const HEATERS := ["heater", "heater_2", "fusion_heater"]
 var _heaters: Array[Vector2] = []
@@ -339,13 +344,16 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
-	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.daylight))
+	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.daylight), _update_expedition())
 	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
 	_compass_left -= delta
 	if _compass_left <= 0.0:
 		_compass_left = 0.5
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 		_heaters = _heater_spots()
+		_relays = _spots_of(["o2_relay"])
+		_air_spots = _spots_of(["o2_relay", "o2_generator"])
+		_air_spots.append(Vector2(pod.global_position.x, pod.global_position.z))
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
 	var locked := player.lock_target if is_instance_valid(player.lock_target) else null
 	if locked == null:
@@ -801,11 +809,43 @@ func _update_storm() -> void:
 
 ## Where the heaters stand (x, z), gathered with the compass markers since it walks every piece.
 func _heater_spots() -> Array[Vector2]:
+	return _spots_of(HEATERS)
+
+
+## Where base pieces of `kinds` stand (x, z).
+func _spots_of(kinds: Array) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for key: String in base.pieces:
-		if (base.pieces[key].kind as String) in HEATERS:
+		if (base.pieces[key].kind as String) in kinds:
 			spots.append(Build.cell_centre(Build._cell_from(key)))
 	return spots
+
+
+## Expeditions: relays refill the suit, a spare canister goes in when the air nearly runs out, and the
+## metres to spare on the way back to air are worked out for the HUD. Returns those metres (INF when air
+## isn't running down).
+func _update_expedition() -> float:
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	player.refill = _relays.any(func(r: Vector2) -> bool: return r.distance_to(here) <= Expedition.RELAY_REACH)
+	var outside := not (player.breathable or player.refill)
+	var canisters := Inventory.count(player.inventory, "oxygen_canister")
+	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
+		player.inventory = Inventory.pay(player.inventory, {"oxygen_canister": 1})
+		player.vitals.oxygen = minf(player.vitals.max_oxygen, player.vitals.oxygen + Expedition.CANISTER_AIR)
+		audio.play("hiss", player.global_position, -4.0)
+		hud.message("Switched in a spare oxygen canister (%d left)." % (canisters - 1))
+		canisters -= 1
+	if not outside:
+		_told_turn_back = false
+		return INF
+	var home := INF
+	for s: Vector2 in _air_spots:
+		home = minf(home, s.distance_to(here))
+	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), Player.WALK_SPEED, home)
+	if spare < Expedition.TURN_BACK and not _told_turn_back:
+		_told_turn_back = true
+		hud.message("Turn back! Your air barely reaches the nearest air (pod, base or relay). Oxygen relays and canisters let you go further.")
+	return spare
 
 
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
@@ -1417,6 +1457,8 @@ func _map_markers() -> Array[Dictionary]:
 			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.9, 0.9, 0.95), "label": "Pad"})
 		elif kind == "o2_generator":
 			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.5, 0.8, 1.0), "label": "Base"})
+		elif kind == "o2_relay":
+			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.4, 0.75, 1.0), "label": "Relay", "size": 4.0})
 	for c in caches:
 		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
 	for b: String in altars:
@@ -2731,7 +2773,7 @@ func _update_leak(delta: float) -> void:
 
 ## The suit beeps as the air runs low, quicker the less is left.
 func _update_air_alarm(delta: float) -> void:
-	var every := Vitals.beep_every(player.vitals.air_seconds(player.breathable, player.sprinting))
+	var every := Vitals.beep_every(player.vitals.air_seconds(player.breathable or player.refill, player.sprinting))
 	if every == INF or player.dead:
 		_beep_left = 0.0
 		return

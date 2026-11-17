@@ -18,6 +18,8 @@ const PIECES := {
 	"airlock": {"name": "Airlock", "place": "edge", "cost": {"iron_ingot": 2, "stone": 2}, "closes": true},
 	"roof": {"name": "Roof", "place": "roof", "cost": {"stone": 3}},
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
+	# Refills suits nearby (Expedition.RELAY_REACH): a chain of them pushes how far you can go.
+	"o2_relay": {"name": "Oxygen Relay", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 1, "ice": 2}},
 	# Terraforming machines: placed on bare ground or a floor; some open only at a stage.
 	"heater": {"name": "Heater", "place": "device", "cost": {"iron_ingot": 4, "copper_ingot": 2, "stone": 6}},
 	"vent": {"name": "Pressure Vent", "place": "device", "cost": {"iron_ingot": 5, "plate": 2, "sulphur": 4}, "stage": "haze"},

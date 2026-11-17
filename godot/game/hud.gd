@@ -54,7 +54,7 @@ func _ready() -> void:
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
 		var value := _small_label("", Color.WHITE)
-		value.custom_minimum_size.x = 70
+		value.custom_minimum_size.x = 200
 		row.add_child(value)
 		box.add_child(row)
 		_bars[spec[0]] = bar
@@ -173,16 +173,19 @@ func show_meals(meals: Dictionary, trauma: Dictionary) -> void:
 ## The vitals, with `air_left` the seconds of air at the current drain (INF while it refills).
 ## `air_left` and `heat_left` are the seconds until air and the heat reserve run out (INF when they don't
 ## fall).
-func show_vitals(v: Vitals, air_left: float, heat_left: float) -> void:
+## `spare` is how many metres you can still walk and make it back to air (INF while air isn't running down).
+func show_vitals(v: Vitals, air_left: float, heat_left: float, spare: float) -> void:
 	_set_bar("health", v.health, v.max_health, "%d" % ceili(v.health))
 	_set_bar("stamina", v.stamina, v.max_stamina, "%d" % ceili(v.stamina))
 	air_stage = Vitals.air_alarm(air_left)
 	var air_text := "refill" if air_left == INF else "%d:%02d" % [int(air_left) / 60, int(air_left) % 60]
 	if v.breach > 0:
 		air_text += "  LEAK×%d" % (v.breach + 1)
+	if spare != INF:
+		air_text += "  NO WAY BACK" if spare < 0.0 else "  %d m spare" % int(spare)
 	_set_bar("oxygen", v.oxygen, v.max_oxygen, air_text)
 	(_values.oxygen as Label).add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if v.breach > 0 else Color.WHITE)
-	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE or (v.breach > 0 and air_left != INF)
+	(_bars.oxygen as SegBar).warn = air_stage != Vitals.Air.FINE or (v.breach > 0 and air_left != INF) or spare < Expedition.TURN_BACK
 	(_bars.health as SegBar).warn = v.health < v.max_health * 0.25
 	_set_bar("heat", v.heat, Cold.MAX, "warm" if heat_left == INF else "FREEZING" if v.heat <= 0.0 else "%d:%02d" % [int(heat_left) / 60, int(heat_left) % 60])
 	(_bars.heat as SegBar).warn = heat_left != INF and heat_left < 30.0
