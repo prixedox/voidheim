@@ -211,6 +211,16 @@ func _ready() -> void:
 		wrecks[w.id] = {"node": wr, "log": w.log}
 		if save.looted.has(w.id):
 			wr.searched()
+	# Landmarks keep off the landing site, the wrecks and the lairs.
+	var clear: Array[Vector2] = [Vector2(6, -4)]
+	for id: String in wrecks:
+		var wp := (wrecks[id].node as Node3D).position
+		clear.append(Vector2(wp.x, wp.z))
+	for b: String in Bosses.DEFS:
+		var lair: Variant = Bosses.lair(terrain_gen, b) if Bosses.DEFS[b].body == save.body else null
+		if lair != null:
+			clear.append(lair as Vector2)
+	add_child(LandmarkField.new(terrain_gen, Landmarks.of(terrain_gen, clear), SolarSystem.BODIES[save.body].palette))
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	add_child(audio)
