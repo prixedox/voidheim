@@ -25,6 +25,8 @@ var max_oxygen := 100.0
 ## Cracks in the suit, 0 … BREACH_MAX: each one leaks air as fast again as breathing uses it, until
 ## patched. Breathable air outside makes them harmless.
 var breach := 0
+## Air used outside is scaled by this, set by the world: a dust storm clogs the suit's filters.
+var air_scale := 1.0
 
 
 func copy() -> Vitals:
@@ -36,6 +38,7 @@ func copy() -> Vitals:
 	v.oxygen = oxygen
 	v.max_oxygen = max_oxygen
 	v.breach = breach
+	v.air_scale = air_scale
 	return v
 
 
@@ -87,7 +90,7 @@ func air_seconds(breathable: bool, sprinting: bool) -> float:
 
 ## Air used per second outside: breathing (harder sprinting), and every crack leaking as much again.
 func _drain(sprinting: bool) -> float:
-	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach)
+	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach) * air_scale
 
 
 static func air_alarm(seconds: float) -> Air:

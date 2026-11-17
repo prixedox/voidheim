@@ -27,6 +27,8 @@ var _puppet_speed := 0.0
 var gen: TerrainGen
 var target: Node3D
 var hp: float
+## Share of its sight it has now, set by the world: a dust storm blinds it as it blinds you.
+var sight_scale := 1.0
 var state := State.WANDER
 var _state_time := 0.0
 var _stagger := 0.0
@@ -518,7 +520,7 @@ func _physics_process(delta: float) -> void:
 	var move := Vector3.ZERO
 	match state:
 		State.WANDER:
-			if dist < float(def.sight) and not def.get("passive", false):
+			if dist < float(def.sight) * sight_scale and not def.get("passive", false):
 				_enter(State.CHASE)
 			elif position.distance_to(_wander_to) < 1.0 or _state_time > 8.0:
 				_wander_to = position + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
@@ -531,7 +533,7 @@ func _physics_process(delta: float) -> void:
 				move = -to_target / maxf(dist, 0.01) * float(def.speed)
 				if _state_time > 6.0:
 					_enter(State.WANDER)
-			elif dist > float(def.sight) * 1.8:
+			elif dist > float(def.sight) * sight_scale * 1.8:
 				_enter(State.WANDER)
 			elif dist < float(def.reach):
 				_enter(State.WINDUP)

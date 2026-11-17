@@ -1,6 +1,7 @@
-## Weather: whether it rains, decided per window of time from the seed, so nothing needs saving and every
-## player in a world sees the same sky. Rain needs a terraformed planet: none before First Rain, then
-## more often as the air gets wetter. Pure.
+## Weather: whether it rains or a dust storm blows, decided per window of time from the seed, so nothing
+## needs saving and every player in a world sees the same sky. Rain needs a terraformed planet: none
+## before First Rain, then more often as the air gets wetter. Dust storms are the dry world's: rarer once
+## it rains. Pure.
 class_name Weather
 extends RefCounted
 
@@ -26,3 +27,53 @@ static func rain(world_seed: int, time: float, values: Dictionary) -> float:
 		return 0.0
 	var into := time - window * WINDOW
 	return smoothstep(0.0, FADE, into) * smoothstep(WINDOW, WINDOW - FADE, into)
+
+
+## Dust storms: a window brings one with this chance (STORM_CHANCE_WET once it rains), never in the first
+## STORM_GRACE seconds of a world, which are for learning, and never in a window that rains.
+const STORM_CHANCE := 0.12
+const STORM_CHANCE_WET := 0.04
+const STORM_GRACE := 1200.0
+## The warning comes this long before a storm (seconds); it eases in and out over STORM_FADE.
+const STORM_WARNING := 30.0
+const STORM_FADE := 20.0
+## In a full storm: how far you can see (m), how much faster the suit uses air outside, and what share of
+## their sight creatures keep.
+const STORM_SIGHT := 30.0
+const STORM_AIR := 2.0
+const STORM_CREATURE_SIGHT := 0.35
+
+
+## Whether window number `window` brings a dust storm.
+static func storm_window(world_seed: int, window: int, values: Dictionary) -> bool:
+	if window * WINDOW < STORM_GRACE:
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, window, "storm"])
+	var chance := STORM_CHANCE_WET if Terraform.reached(values, "rain") else STORM_CHANCE
+	return rng.randf() < chance and rain(world_seed, (window + 0.5) * WINDOW, values) == 0.0
+
+
+## 0 … 1: how hard a dust storm blows at `time`.
+static func storm(world_seed: int, time: float, values: Dictionary) -> float:
+	var window := floori(time / WINDOW)
+	if not storm_window(world_seed, window, values):
+		return 0.0
+	var into := time - window * WINDOW
+	return smoothstep(0.0, STORM_FADE, into) * smoothstep(WINDOW, WINDOW - STORM_FADE, into)
+
+
+## Seconds until the next dust storm starts, if it is within STORM_WARNING; 0 during one; INF otherwise.
+static func storm_in(world_seed: int, time: float, values: Dictionary) -> float:
+	var window := floori(time / WINDOW)
+	if storm_window(world_seed, window, values):
+		return 0.0
+	var left := (window + 1) * WINDOW - time
+	return left if left <= STORM_WARNING and storm_window(world_seed, window + 1, values) else INF
+
+
+## 0 … 1: how much dust hangs in the air: rising through the warning, then the storm itself.
+static func dust(world_seed: int, time: float, values: Dictionary) -> float:
+	var lead := storm_in(world_seed, time, values)
+	var gathering := 0.0 if lead == INF or lead == 0.0 else 0.3 * (1.0 - lead / STORM_WARNING)
+	return maxf(gathering, storm(world_seed, time, values))

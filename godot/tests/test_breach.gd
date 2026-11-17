@@ -18,3 +18,12 @@ func test_only_hard_blows_crack_the_suit() -> void:
 	check(Combat.breach_chance(50.0) > 0.4, "a 50 blow cracks it only %.2f of the time" % Combat.breach_chance(50.0))
 	check(Combat.breach_chance(500.0) == Combat.BREACH_CHANCE_MAX, "a huge blow is certain to crack it")
 	check(Combat.FALL_BREACH > Combat.FALL_SAFE, "a fall cracks the suit before it hurts")
+
+
+func test_a_storm_scales_the_air_used() -> void:
+	var v := Vitals.new()
+	var calm := v.air_seconds(false, false)
+	v.air_scale = Weather.STORM_AIR
+	check(is_equal_approx(v.air_seconds(false, false) * Weather.STORM_AIR, calm), "a storm left %.0f s of %.0f" % [v.air_seconds(false, false), calm])
+	check(v.copy().air_scale == Weather.STORM_AIR, "copy dropped the storm")
+	check(v.air_seconds(true, false) == INF, "a storm drains breathable air")

@@ -120,6 +120,9 @@ var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
 var rain := Rain.new()
+var dust_storm := DustStorm.new()
+## The weather window whose dust storm has been warned of, so the warning comes once.
+var _storm_warned := -1
 var motes := Motes.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -220,6 +223,7 @@ func _ready() -> void:
 	_fps_label.visible = false
 	hud.add_child(_fps_label)
 	add_child(rain)
+	add_child(dust_storm)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	for key: String in save.pieces:
@@ -314,6 +318,7 @@ func _process(delta: float) -> void:
 	_update_logistics(delta)
 	_update_ships()
 	_update_planet(delta)
+	_update_storm()
 	_draw_items()
 	_mark_working()
 	nodes.update_focus(player.global_position)
@@ -329,8 +334,12 @@ func _process(delta: float) -> void:
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
 	var locked := player.lock_target if is_instance_valid(player.lock_target) else null
-	var mark_at := locked.global_position + Vector3(0, float(locked.def.size) * 0.7, 0) if locked != null else Vector3.ZERO
-	hud.show_lock(locked != null and not player.camera.is_position_behind(mark_at), player.camera.unproject_position(mark_at))
+	if locked == null:
+		hud.show_lock(false, Vector2.ZERO)
+	else:
+		var mark_at := locked.global_position + Vector3(0, float(locked.def.size) * 0.7, 0)
+		var seen := not player.camera.is_position_behind(mark_at)
+		hud.show_lock(seen, player.camera.unproject_position(mark_at) if seen else Vector2.ZERO)
 	_update_air_alarm(delta)
 	_update_leak(delta)
 	hud.show_meals(player.meals, player.trauma)
@@ -760,6 +769,21 @@ func _stage_name(id: String) -> String:
 	return id
 
 
+## A dust storm: warned of once, 30 s ahead; while it blows the suit uses air faster outside and
+## creatures lose sight of you.
+func _update_storm() -> void:
+	var blow := Weather.storm(save.world_seed, sky.time, planet)
+	player.vitals.air_scale = lerpf(1.0, Weather.STORM_AIR, blow)
+	for c: Creature in creatures:
+		c.sight_scale = lerpf(1.0, Weather.STORM_CREATURE_SIGHT, blow)
+	var lead := Weather.storm_in(save.world_seed, sky.time, planet)
+	var coming := floori(sky.time / Weather.WINDOW) + (0 if lead == 0.0 else 1)
+	if lead != INF and coming != _storm_warned:
+		_storm_warned = coming
+		audio.play("alarm", player.global_position, -2.0)
+		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(Weather.STORM_SIGHT)])
+
+
 ## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.
 func _update_planet(delta: float) -> void:
 	var before := Terraform.stage_index(planet)
@@ -780,6 +804,15 @@ func _update_planet(delta: float) -> void:
 	air.sky_horizon = (air.sky_horizon as Color).darkened(0.3 * wet)
 	air.fog_density = float(air.fog_density) * (1.0 + 2.5 * wet)
 	air.overcast = wet
+	# Dust browns the sky and closes the view in to Weather.STORM_SIGHT: exponential fog hides ~86% at
+	# 2/density, so the pilot a few metres off stays clear while the land past 30 m is gone.
+	var dust := Weather.dust(save.world_seed, sky.time, planet)
+	# Plain dust here: the world's cast below tints it like the rest of the sky.
+	var grit := Color(0.7, 0.52, 0.36)
+	air.sky_top = (air.sky_top as Color).lerp(grit.darkened(0.25), 0.85 * dust)
+	air.sky_horizon = (air.sky_horizon as Color).lerp(grit, 0.9 * dust)
+	air.fog_density = lerpf(float(air.fog_density), 2.0 / Weather.STORM_SIGHT, dust)
+	air.overcast = maxf(wet, dust)
 	# Each body's own cast on its sky: Cinder burns orange, Rime is pale and cold.
 	var cast: Color = SolarSystem.BODIES[save.body].palette
 	air.sky_horizon = ((air.sky_horizon as Color) * cast).clamp()
@@ -787,6 +820,7 @@ func _update_planet(delta: float) -> void:
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
+	dust_storm.follow(player.camera.global_position, Weather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
 	motes.follow(player.camera.global_position)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
@@ -1296,7 +1330,7 @@ func _update_sound(delta: float) -> void:
 			Effects.dust(self, p + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0 if player.rig.loop == PilotRig.Loop.RUN else 0.6)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
 	var wet := Weather.rain(save.world_seed, sky.time, planet)
-	audio.loop_level("wind", 0.05 + 0.6 * air + 0.3 * wet)
+	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * Weather.dust(save.world_seed, sky.time, planet)))
 	audio.loop_level("rain", wet)
 	var firing := 0.0
 	if player.piloting != null:
@@ -2815,6 +2849,15 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.42
 			player.view_yaw = 1.0
 			player.view_pitch = -0.12
+		"storm":
+			var w := 0
+			while not Weather.storm_window(save.world_seed, w, planet) or fmod((w + 0.5) * Weather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * Weather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
+				w += 1
+			sky.time = (w + 0.5) * Weather.WINDOW
+			_update_planet(0.0)
+			sky.snap_atmosphere()
+			player.view_yaw = 1.0
+			player.view_pitch = -0.1
 		"rain", "rain_later":
 			planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
 			var t := 0.0
