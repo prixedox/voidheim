@@ -47,12 +47,17 @@ var _rng := RandomNumberGenerator.new()
 var sprinting := false
 ## Seconds until the tool can swing again.
 var _swing_cooldown := 0.0
+## Seconds the strike has been held down, or -1 when it isn't: released early it is a light swing, held
+## past Combat.HEAVY_HOLD a heavy one.
+var _charging := -1.0
 ## The drill in hand (the best one carried, or "") and its model.
 var _drill := ""
 var _drill_model: MeshInstance3D = null
 
 ## A swing lands on something: the world decides what (set by Main).
-signal swung(from: Vector3, direction: Vector3)
+signal swung(from: Vector3, direction: Vector3, heavy: bool)
+## A held strike is wound up: let go for a heavy swing.
+signal charged
 signal died
 signal swing_started
 ## A boost dodge fired (for its flame and sound).
@@ -121,10 +126,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
-		_try_swing()
+		if _can_swing():
+			_charging = 0.0
+	elif event.is_action_released("use") and _charging >= 0.0:
+		if _charging >= Combat.HEAVY_HOLD:
+			_try_heavy()
+		else:
+			_try_swing()
+		_charging = -1.0
 	elif event.is_action_pressed("dodge") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
+		_cancel_charge()
 		try_dodge()
 	elif event.is_action_pressed("block"):
+		_cancel_charge()
 		_guard_up = 0.0
 	elif event.is_action_released("block"):
 		_guard_up = -1.0
@@ -197,7 +211,10 @@ func _physics_process(delta: float) -> void:
 
 	var moving := input.length() > 0.1
 	var turned := 0.0
-	if moving:
+	if charged_up():
+		# Wound up, you keep facing where you'll strike, strafing if you move.
+		_facing = lerp_angle(_facing, view_yaw + PI, minf(1.0, delta * TURN_RATE))
+	elif moving:
 		var target := atan2(move.x, move.z)
 		var before := _facing
 		_facing = lerp_angle(_facing, target, minf(1.0, delta * TURN_RATE))
@@ -308,8 +325,13 @@ func receive_hit(raw: float) -> Combat.Outcome:
 	return result.outcome
 
 
+func _can_swing() -> bool:
+	return _swing_cooldown <= 0.0 and not blocking() and not dead and patching <= 0.0
+
+
+## A light swing: quick and cheap.
 func _try_swing() -> void:
-	if _swing_cooldown > 0.0 or blocking() or dead or patching > 0.0:
+	if not _can_swing():
 		return
 	var spent := vitals.spend_stamina(SWING_STAMINA)
 	if spent == null:
@@ -321,7 +343,37 @@ func _try_swing() -> void:
 	rig.swing()
 	swing_started.emit()
 	await get_tree().create_timer(SWING_IMPACT).timeout
-	swung.emit(camera.global_position, -camera.global_basis.z)
+	swung.emit(camera.global_position, -camera.global_basis.z, false)
+
+
+## A heavy swing from a wound-up strike: slower and costlier, it hits harder and staggers.
+func _try_heavy() -> void:
+	if not _can_swing():
+		rig.release_charge()
+		return
+	var spent := vitals.spend_stamina(Combat.HEAVY_STAMINA)
+	if spent == null:
+		rig.release_charge()
+		return
+	vitals = spent
+	_swing_cooldown = Combat.HEAVY_COOLDOWN
+	_facing = view_yaw + PI
+	rig.heavy_swing(Combat.HEAVY_IMPACT)
+	swing_started.emit()
+	await get_tree().create_timer(Combat.HEAVY_IMPACT).timeout
+	swung.emit(camera.global_position, -camera.global_basis.z, true)
+
+
+## Let go of a strike being wound up without swinging (a guard, a dodge, a fall).
+func _cancel_charge() -> void:
+	if _charging >= Combat.HEAVY_HOLD:
+		rig.release_charge()
+	_charging = -1.0
+
+
+## Whether a held strike is wound up for a heavy swing.
+func charged_up() -> bool:
+	return _charging >= Combat.HEAVY_HOLD
 
 
 ## The drills modelled in Blender (tools/blender/drills.py, art/drills.glb) by item id, loaded once.
@@ -386,6 +438,15 @@ func leave_ship() -> void:
 
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
+	if _charging >= 0.0:
+		if dead or patching > 0.0 or building:
+			_cancel_charge()
+		else:
+			var was := _charging
+			_charging += delta
+			if was < Combat.HEAVY_HOLD and _charging >= Combat.HEAVY_HOLD:
+				rig.charge()
+				charged.emit()
 	# The right stick looks about (or steers the ship you fly), like the mouse.
 	var stick := Gamepad.look(delta) * sensitivity
 	if stick != Vector2.ZERO:

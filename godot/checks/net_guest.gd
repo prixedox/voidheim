@@ -98,7 +98,7 @@ func run(main: Node) -> String:
 	for i in 20:
 		if not is_instance_valid(c) or c.state == Creature.State.DEAD:
 			break
-		world.call("do_op", {"op": "hit", "cid": c.cid, "damage": 30.0})
+		world.call("do_op", {"op": "hit", "cid": c.cid, "damage": 30.0, "stagger": 1.0})
 		await tree.create_timer(0.3).timeout
 	var looted := false
 	for i in 60:

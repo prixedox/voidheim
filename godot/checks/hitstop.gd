@@ -19,7 +19,7 @@ func run(main: Node) -> String:
 	crawler.process_mode = Node.PROCESS_MODE_DISABLED
 	await tree.physics_frame
 	crawler.process_mode = Node.PROCESS_MODE_INHERIT
-	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z)
+	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z, false)
 	var knock: Vector3 = crawler.get("_knock")
 	if knock.z > -1.0:
 		return "the crawler wasn't shoved away from the pilot: knock %s" % knock

@@ -44,6 +44,9 @@ static func make(name: String) -> PackedFloat32Array:
 		"boost":
 			# The suit's thrusters: a short roar of noise falling in pitch.
 			return _render(0.45, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * (140.0 - t * 160.0) * t) * 0.3) * _env(t, 0.01, 0.42), rng, 0.55)
+		"charge":
+			# A wound-up strike: the suit's arm servos whining up to a click.
+			return _render(0.35, func(t: float, n: float) -> float: return (sin(TAU * (300.0 + t * 1400.0) * t) * 0.25 + n * 0.1) * _env(t, 0.02, 0.3) + sin(TAU * 1500.0 * t) * _env(maxf(0.0, t - 0.3), 0.001, 0.04) * (0.35 if t > 0.3 else 0.0), rng, 0.2)
 		"launch":
 			return _render(3.0, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 55.0 * t) * 0.3) * _env(t, 0.4, 2.6), rng, 0.8)
 		"thruster":

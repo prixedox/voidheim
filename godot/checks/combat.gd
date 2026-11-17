@@ -51,7 +51,7 @@ func run(main: Node) -> String:
 		return "cache not recovered: %s" % [player.inventory]
 	# A corpse falls, then is gone: from the world and from the list of creatures alike.
 	var victim: Creature = main.call("spawn_creature", "crawler", player.global_position + Vector3(30, 0, 0))
-	victim.take_hit(1000.0, player.global_position)
+	victim.take_hit(1000.0, player.global_position, 1.0)
 	await tree.create_timer(5.5).timeout
 	if (main.get("creatures") as Array).any(func(c: Variant) -> bool: return not is_instance_valid(c)):
 		return "a freed corpse stayed in the creature list"

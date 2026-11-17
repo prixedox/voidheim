@@ -47,7 +47,7 @@ func _blow(main: Node, player: Player, tree: SceneTree) -> float:
 	await tree.physics_frame
 	crawler.process_mode = Node.PROCESS_MODE_INHERIT
 	var hp := crawler.hp
-	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z)
+	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z, false)
 	var dealt := hp - crawler.hp
 	crawler.queue_free()
 	await tree.create_timer(0.3, true, false, true).timeout

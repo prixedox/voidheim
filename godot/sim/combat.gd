@@ -23,6 +23,17 @@ const DODGE_GUARD := 0.3
 const HIT_STOP := 0.06
 const PARRY_STOP := 0.12
 
+## Heavy swing: hold the strike this long to wind it up. It costs more stamina, lands later and recovers
+## slower, but hits harder and staggers far more. Armour takes the same flat bite out of every blow, so
+## one heavy blow gets through plates that shrug off light ones.
+const HEAVY_HOLD := 0.35
+const HEAVY_STAMINA := 18.0
+const HEAVY_DAMAGE := 1.8
+const HEAVY_STAGGER := 2.5
+## From release to impact, and until the next swing (seconds).
+const HEAVY_IMPACT := 0.4
+const HEAVY_COOLDOWN := 1.3
+
 enum Outcome { HIT, BLOCKED, PARRIED, GUARD_BREAK, DODGED }
 
 
@@ -51,6 +62,13 @@ static func incoming(raw: float, d: Dictionary) -> Dictionary:
 	if d.get("parrying", false) and power * 2.0 >= raw:
 		return {"damage": 0.0, "stamina_cost": cost * 0.5, "outcome": Outcome.PARRIED}
 	return {"damage": apply_armor(apply_armor(raw, power), armor), "stamina_cost": cost, "outcome": Outcome.BLOCKED}
+
+
+## What a blow of `damage` does to a creature with `armor`: {damage it takes, stagger it builds}. Heavy
+## blows build `stagger_scale` times their damage in stagger (1 for light ones).
+static func blow(damage: float, stagger_scale: float, armor: float) -> Dictionary:
+	var dealt := apply_armor(damage, armor)
+	return {"damage": dealt, "stagger": dealt * stagger_scale}
 
 
 ## Which way a dodge goes, in the camera's frame (x right, y back): where you steer, or straight back

@@ -4,7 +4,8 @@ class_name Creatures
 extends RefCounted
 
 ## kind -> {name, hp, damage, speed (m/s), reach (m), windup (s), cooldown (s), sight (m), stagger
-## (damage that staggers), regions, night_only, drops {item: [min, max]}, size}
+## (damage that staggers), regions, night_only, drops {item: [min, max]}, size, armor (optional: plates
+## that blunt every blow, see Combat.blow; light swings barely get through, heavy ones do)}
 const DEFS := {
 	"crawler": {
 		"name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
@@ -13,7 +14,7 @@ const DEFS := {
 		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1], "trophy_crawler": [0, 1]},
 	},
 	"stalker": {
-		"name": "Rift Stalker", "hp": 130.0, "damage": 24.0, "speed": 5.5, "reach": 2.3, "windup": 0.7,
+		"armor": 8.0, "name": "Rift Stalker", "hp": 130.0, "damage": 24.0, "speed": 5.5, "reach": 2.3, "windup": 0.7,
 		"cooldown": 2.0, "sight": 24.0, "stagger": 45.0, "size": 1.6, "night_only": false,
 		"regions": [TerrainGen.Region.CANYONS, TerrainGen.Region.ICE],
 		"drops": {"chitin": [2, 4], "hide": [1, 2]},
@@ -31,7 +32,7 @@ const DEFS := {
 		"drops": {"chitin": [1, 2], "sulphur": [1, 2], "trophy_ember": [0, 1]},
 	},
 	"magma_stalker": {
-		"name": "Magma Stalker", "hp": 220.0, "damage": 34.0, "speed": 5.2, "reach": 2.5, "windup": 0.75,
+		"armor": 12.0, "name": "Magma Stalker", "hp": 220.0, "damage": 34.0, "speed": 5.2, "reach": 2.5, "windup": 0.75,
 		"cooldown": 2.0, "sight": 26.0, "stagger": 70.0, "size": 1.5, "night_only": false, "body": "cinder",
 		"regions": [TerrainGen.Region.CANYONS, TerrainGen.Region.CRATERS],
 		"drops": {"chitin": [2, 4], "copper_ore": [1, 3]},
@@ -43,7 +44,7 @@ const DEFS := {
 		"drops": {"hide": [1, 2], "ice": [1, 2], "trophy_ice": [0, 1]},
 	},
 	"frost_stalker": {
-		"name": "Frost Stalker", "hp": 200.0, "damage": 30.0, "speed": 5.6, "reach": 2.4, "windup": 0.7,
+		"armor": 12.0, "name": "Frost Stalker", "hp": 200.0, "damage": 30.0, "speed": 5.6, "reach": 2.4, "windup": 0.7,
 		"cooldown": 1.9, "sight": 26.0, "stagger": 60.0, "size": 1.4, "night_only": false, "body": "rime",
 		"regions": [TerrainGen.Region.ICE, TerrainGen.Region.CANYONS],
 		"drops": {"hide": [2, 3], "frost_crystal": [1, 2]},

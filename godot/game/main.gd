@@ -32,6 +32,8 @@ var _beep_left := 0.0
 var _compass_left := 0.0
 var _hiss_left := 0.0
 var _told_dodge := false
+## Whether the game has said that heavy blows get through plates.
+var _told_heavy := false
 var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
@@ -248,6 +250,9 @@ func _ready() -> void:
 	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	player.dodged.connect(_on_dodged)
+	player.charged.connect(func() -> void:
+		audio.play("charge", player.global_position + Vector3(0, 1.2, 0), -4.0)
+		Effects.flash(self, player.rig.tool_socket.global_position, Color(1.0, 0.8, 0.4)))
 	player.breached.connect(func(level: int) -> void:
 		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), 0.0)
 		hud.message("Suit breached! Air leaking ×%d — patch it (H)." % (level + 1)))
@@ -537,16 +542,20 @@ func _noise_texture(seed_offset: int, frequency: float, colored: bool) -> NoiseT
 
 
 ## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
-## aim, within reach of the body.
-func _on_swung(from: Vector3, direction: Vector3) -> void:
+## aim, within reach of the body. A heavy one hits harder and staggers more (see Combat.HEAVY_DAMAGE).
+func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
 	var weapon := Gear.best(player.inventory, "weapon")
 	var drill_id := Gear.best(player.inventory, "drill")
 	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
 	var striking := weapon if weapon != "" else drill_id
 	if striking != "":
 		damage *= Gear.hit_scale(player.condition, striking)
+	var power := Combat.HEAVY_DAMAGE if heavy else 1.0
+	var stagger := Combat.HEAVY_STAGGER if heavy else 1.0
+	damage *= power
 	var facing := Vector3(direction.x, 0, direction.z).normalized()
 	var landed := false
+	var plated := false
 	# A drill on a ship grinds the block it hits back into what it was made of.
 	var ray := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0)
 	ray.exclude = [player.get_rid()]
@@ -563,7 +572,8 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		var to_c := c.global_position - player.global_position
 		to_c.y = 0.0
 		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
-			do_op({"op": "hit", "cid": c.cid, "damage": damage})
+			do_op({"op": "hit", "cid": c.cid, "damage": damage, "stagger": stagger})
+			plated = plated or c.def.has("armor")
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
 			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
 			landed = true
@@ -575,7 +585,8 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 		if to.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to.normalized()) > MELEE_ARC:
 			if Net.role == Net.Role.HOST:
 				c.last_hit_by = multiplayer.get_unique_id()
-			c.take_hit(damage, player.global_position)
+			c.take_hit(damage, player.global_position, stagger)
+			plated = plated or c.def.has("armor")
 			player.shake(0.25)
 			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
@@ -584,6 +595,9 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 	if landed:
 		if striking != "":
 			_wear(striking)
+		if plated and not heavy and not _told_heavy:
+			_told_heavy = true
+			hud.message("Its plates blunt light blows. Hold left mouse to wind up a heavy one.")
 		hit_stop(Combat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
@@ -606,7 +620,7 @@ func _on_swung(from: Vector3, direction: Vector3) -> void:
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
 	Effects.dust(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 0.7)
 	audio.play("hit_rock", at)
-	nodes.hit(body, float(Gear.DEFS[drill].damage) * Gear.hit_scale(player.condition, drill))
+	nodes.hit(body, float(Gear.DEFS[drill].damage) * Gear.hit_scale(player.condition, drill) * power)
 	_wear(drill)
 
 
@@ -934,8 +948,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "no such creature"
 			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
 				return "out of reach"
-			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0):
+			# The strongest blade's heavy swing, with room to spare.
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0 * Combat.HEAVY_DAMAGE):
 				return "implausible damage"
+			if kind == "hit" and (typeof(op.get("stagger")) != TYPE_FLOAT or float(op.stagger) < 1.0 or float(op.stagger) > Combat.HEAVY_STAGGER):
+				return "implausible stagger"
 		"ship_place", "ship_unplace", "ship_hit":
 			var cell: Variant = op.get("cell")
 			if typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return (typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT) or absf(float(v)) > 100.0):
@@ -1086,7 +1103,7 @@ func apply_op(op: Dictionary) -> void:
 			if c != null and not c.puppet:
 				c.last_hit_by = int(op.by)
 				var by: Vector3 = player.global_position if int(op.by) == multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE else (Net.others.get(int(op.by), {}) as Dictionary).get("pos", c.global_position)
-				c.take_hit(float(op.damage), by)
+				c.take_hit(float(op.damage), by, float(op.stagger))
 		"stun":
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:

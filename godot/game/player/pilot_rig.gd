@@ -22,6 +22,10 @@ var tool_socket := Node3D.new()
 const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
 ## The swing clip's length; while it plays the locomotion waits.
 const SWING_SECONDS := 0.55
+## In the swing clip: where the tool is drawn back furthest (a wound-up strike holds here) and where it
+## connects (Player.SWING_IMPACT at full speed).
+const CHARGE_POSE := 5.0 / 30.0
+const CLIP_IMPACT := 0.3
 ## The boost dodge's clip length.
 const DASH_SECONDS := 0.4
 ## Crossfade between clips (seconds).
@@ -33,6 +37,8 @@ var _shell: StandardMaterial3D
 var _suit := ""
 ## Time left in the swing, or 0.
 var _swinging := 0.0
+## Holding the drawn-back pose of a wound-up strike.
+var _charged := false
 ## Time left in the dodge's skid, or 0.
 var _dashing := 0.0
 ## 1 when hit, easing to 0: the body jerks back.
@@ -79,6 +85,30 @@ func swing() -> void:
 	_anim.play("Swing", 0.06)
 
 
+## Wind up a heavy strike: draw the tool back and hold it there.
+func charge() -> void:
+	_charged = true
+	_swinging = SWING_SECONDS
+	# No crossfade: paused halfway through one, the body would freeze half in the old clip.
+	_anim.play("Swing", 0.0)
+	_anim.seek(CHARGE_POSE, true)
+	_anim.pause()
+
+
+## Bring a wound-up strike down so it connects `impact` seconds from now.
+func heavy_swing(impact: float) -> void:
+	_charged = false
+	var speed := (CLIP_IMPACT - CHARGE_POSE) / impact
+	_swinging = (SWING_SECONDS - CHARGE_POSE) / speed
+	_anim.play("Swing", -1, speed)
+
+
+## Let a wound-up strike go without swinging.
+func release_charge() -> void:
+	_charged = false
+	_swinging = 0.0
+
+
 ## Fallen: the body crumples forward to the ground.
 func collapse() -> void:
 	_down_to = 1.0
@@ -91,6 +121,7 @@ func rise() -> void:
 
 ## The boost dodge: a low skid; it cuts a swing short.
 func dash() -> void:
+	_charged = false
 	_swinging = 0.0
 	_dashing = DASH_SECONDS
 	_anim.play("Dash", 0.05)
@@ -111,7 +142,7 @@ func _process(delta: float) -> void:
 	if _was_airborne and not airborne:
 		_land = 1.0
 	_was_airborne = airborne
-	_swinging = maxf(0.0, _swinging - delta)
+	_swinging = SWING_SECONDS if _charged else maxf(0.0, _swinging - delta)
 	_dashing = maxf(0.0, _dashing - delta)
 	if _swinging <= 0.0 and _dashing <= 0.0:
 		var clip := "Jump" if airborne else "Block" if blocking else "Run" if loop == Loop.RUN else "Walk" if loop == Loop.MOVE else "Idle"

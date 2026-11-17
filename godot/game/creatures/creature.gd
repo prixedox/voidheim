@@ -681,21 +681,24 @@ func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delt
 
 ## A blow: damage, and stagger once enough has landed quickly.
 ## A blow of `damage` from someone standing at `from` (shoves it away from there).
-func take_hit(damage: float, from: Vector3) -> void:
+## A blow of `damage` from `from`, blunted by any armour; `stagger_scale` is Combat.HEAVY_STAGGER for a
+## heavy swing, 1 otherwise.
+func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	if state == State.DEAD:
 		return
-	hp -= damage
+	var b := Combat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
+	hp -= float(b.damage)
 	_flinch = 1.0
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() > 0.01:
-		_knock = away.normalized() * Combat.knockback(damage, float(def.size))
+		_knock = away.normalized() * Combat.knockback(float(b.damage), float(def.size))
 	if hp <= 0.0:
 		_enter(State.DEAD)
 		collision_layer = 0
 		died.emit(kind, global_position)
 		return
-	_stagger += damage
+	_stagger += float(b.stagger)
 	if state == State.WANDER:
 		_enter(State.CHASE)
 	if _stagger >= float(def.stagger):

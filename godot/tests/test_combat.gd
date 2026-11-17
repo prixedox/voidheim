@@ -79,3 +79,20 @@ func test_falls_hurt_past_a_safe_speed() -> void:
 	var twenty := Combat.fall_damage(sqrt(2.0 * GRAVITY * 20.0))
 	check(ten > 40.0 and ten < 100.0, "a 10 m drop costs %.0f" % ten)
 	check(twenty >= 100.0, "a 20 m drop costs only %.0f" % twenty)
+
+
+func test_heavy_blows_get_through_plates_and_stagger() -> void:
+	var plates := float(Creatures.DEFS.stalker.armor)
+	var blade := float(Gear.DEFS.iron_blade.damage)
+	var light := Combat.blow(blade, 1.0, plates)
+	var heavy := Combat.blow(blade * Combat.HEAVY_DAMAGE, Combat.HEAVY_STAGGER, plates)
+	check(float(heavy.damage) > float(light.damage) * Combat.HEAVY_DAMAGE, "plates blunt a heavy blow as much as a light one: %s vs %s" % [heavy, light])
+	check(float(heavy.stagger) >= float(Creatures.DEFS.stalker.stagger), "a heavy blade blow doesn't stagger a stalker: %s" % [heavy])
+	check(float(light.stagger) * 3.0 < float(Creatures.DEFS.stalker.stagger), "three light blows stagger a stalker: %s" % [light])
+	var bare := Combat.blow(blade, 1.0, 0.0)
+	check(float(bare.damage) == blade and float(bare.stagger) == blade, "an unplated crawler took %s" % [bare])
+	check(Combat.HEAVY_STAMINA * 0.5 > SWING_STAMINA, "a heavy blow costs barely more than a light one")
+
+
+## Player.SWING_STAMINA (see JUMP_VELOCITY above for why it is copied).
+const SWING_STAMINA := 6.0
