@@ -19,6 +19,8 @@ const BINDINGS := [
 	["patch", [JOY_BUTTON_RIGHT_STICK], []],
 	["sprint", [JOY_BUTTON_LEFT_STICK], []],
 	["rotate", [JOY_BUTTON_RIGHT_SHOULDER], []],
+	# Shares the bumper with rotate, which only build modes read.
+	["lock_on", [JOY_BUTTON_RIGHT_SHOULDER], []],
 	["inventory", [JOY_BUTTON_BACK], []],
 	["build", [JOY_BUTTON_DPAD_UP], []],
 	["ship_build", [JOY_BUTTON_DPAD_DOWN], []],

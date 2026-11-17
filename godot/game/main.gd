@@ -328,6 +328,9 @@ func _process(delta: float) -> void:
 		_compass_left = 0.5
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
+	var locked := player.lock_target if is_instance_valid(player.lock_target) else null
+	var mark_at := locked.global_position + Vector3(0, float(locked.def.size) * 0.7, 0) if locked != null else Vector3.ZERO
+	hud.show_lock(locked != null and not player.camera.is_position_behind(mark_at), player.camera.unproject_position(mark_at))
 	_update_air_alarm(delta)
 	_update_leak(delta)
 	hud.show_meals(player.meals, player.trauma)
@@ -699,6 +702,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_ship_hint()
 	elif ship_build and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		place_ship_block()
+	elif event.is_action_pressed("lock_on") and not build_mode and not ship_build and player.piloting == null:
+		toggle_lock()
 	elif ship_build and event.is_action_pressed("remove"):
 		remove_ship_block()
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F2:
@@ -2524,6 +2529,22 @@ func _on_telegraphed(c: Creature) -> void:
 	if not _told_dodge and c.global_position.distance_to(player.global_position) < 12.0:
 		_told_dodge = true
 		hud.message("It's winding up! C boosts you clear; right mouse blocks, just in time parries.")
+
+
+## Lock onto the creature nearest where you look, or let go of the one you're locked on.
+func toggle_lock() -> void:
+	if player.lock_target != null:
+		player.lock_target = null
+		return
+	var alive: Array[Creature] = []
+	for c: Creature in creatures + remote_creatures.values():
+		if is_instance_valid(c) and c.state != Creature.State.DEAD:
+			alive.append(c)
+	var pick := Combat.lock_pick(player.global_position, -player.camera.global_basis.z, alive.map(func(c: Creature) -> Vector3: return c.global_position))
+	if pick < 0:
+		hud.message("Nothing to lock onto in front of you.")
+		return
+	player.lock_target = alive[pick]
 
 
 ## Freeze the world for `seconds` of real time so a blow lands with weight. Overlapping stops don't stack.

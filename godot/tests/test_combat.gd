@@ -96,3 +96,15 @@ func test_heavy_blows_get_through_plates_and_stagger() -> void:
 
 ## Player.SWING_STAMINA (see JUMP_VELOCITY above for why it is copied).
 const SWING_STAMINA := 6.0
+
+
+func test_lock_picks_what_you_look_at() -> void:
+	var me := Vector3.ZERO
+	var ahead := Vector3(0, 0, -1)
+	var targets := [Vector3(0, 0, 8), Vector3(6, 0, -6), Vector3(0.5, 0, -10), Vector3(0, 0, -30)]
+	check(Combat.lock_pick(me, ahead, targets) == 2, "picked %d, not the one straight ahead" % Combat.lock_pick(me, ahead, targets))
+	check(Combat.lock_pick(me, ahead, [Vector3(0, 0, 8), Vector3(0, 0, -30)]) == -1, "locked onto something behind or too far")
+	check(Combat.lock_pick(me, ahead, []) == -1, "locked onto nothing")
+	var yaw := Combat.yaw_toward(me, Vector3(5, 0, -5))
+	var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
+	check(forward.distance_to(Vector3(1, 0, -1).normalized()) < 0.001, "yaw %.2f looks along %s" % [yaw, forward])

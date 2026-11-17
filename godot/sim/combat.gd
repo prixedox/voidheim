@@ -34,6 +34,12 @@ const HEAVY_STAGGER := 2.5
 const HEAVY_IMPACT := 0.4
 const HEAVY_COOLDOWN := 1.3
 
+## Lock-on: picks a creature within this range in front of where you look, and lets go past LOCK_BREAK.
+const LOCK_RANGE := 18.0
+const LOCK_BREAK := 26.0
+## The least dot of the aim with the way to a creature for it to be picked (about 78° either side).
+const LOCK_CONE := 0.2
+
 enum Outcome { HIT, BLOCKED, PARRIED, GUARD_BREAK, DODGED }
 
 
@@ -69,6 +75,33 @@ static func incoming(raw: float, d: Dictionary) -> Dictionary:
 static func blow(damage: float, stagger_scale: float, armor: float) -> Dictionary:
 	var dealt := apply_armor(damage, armor)
 	return {"damage": dealt, "stagger": dealt * stagger_scale}
+
+
+## Which of `targets` (positions) a lock from `me` looking along `aim` picks: the one nearest the aim,
+## distance breaking near ties; -1 when none is in range and in front.
+static func lock_pick(me: Vector3, aim: Vector3, targets: Array) -> int:
+	var flat_aim := Vector3(aim.x, 0, aim.z).normalized()
+	var best := -1
+	var best_score := INF
+	for i in targets.size():
+		var to: Vector3 = targets[i] - me
+		to.y = 0.0
+		var d := to.length()
+		if d > LOCK_RANGE or d < 0.01:
+			continue
+		var along := flat_aim.dot(to / d)
+		if along < LOCK_CONE:
+			continue
+		var score := (1.0 - along) * LOCK_RANGE + d
+		if score < best_score:
+			best_score = score
+			best = i
+	return best
+
+
+## The camera yaw (Player.view_yaw) that looks from `from` toward `to`.
+static func yaw_toward(from: Vector3, to: Vector3) -> float:
+	return atan2(from.x - to.x, from.z - to.z)
 
 
 ## Which way a dodge goes, in the camera's frame (x right, y back): where you steer, or straight back

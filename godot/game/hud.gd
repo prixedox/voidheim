@@ -26,6 +26,7 @@ var _boss_bar := ProgressBar.new()
 var _message_left := 0.0
 var _compass := Compass.new()
 var _hits := HitMarks.new()
+var _lock := LockMark.new()
 var _vignette := ColorRect.new()
 
 
@@ -77,6 +78,9 @@ void fragment() {
 	_hits.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hits)
+	_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lock.visible = false
+	add_child(_lock)
 	_compass.anchor_left = 0.5
 	_compass.anchor_right = 0.5
 	_compass.offset_left = -280
@@ -196,6 +200,17 @@ func show_compass(yaw: float, at: Vector3, markers: Array) -> void:
 ## A blow landed from `angle` radians off where the camera faces (0 ahead, positive to the right).
 func hit_from(angle: float) -> void:
 	_hits.marks.append([angle, HIT_MARK_SECONDS])
+
+
+## Brackets round the creature you're locked onto, at `at` on screen; hidden when `locked` is false.
+func show_lock(locked: bool, at: Vector2) -> void:
+	_lock.visible = locked
+	_lock.position = at - _lock.size * 0.5
+
+
+## Whether the lock brackets show; read by checks.
+func lock_shown() -> bool:
+	return _lock.visible
 
 
 ## A boss's name and health across the top, or nothing when no boss is up.
@@ -348,3 +363,22 @@ class HitMarks extends Control:
 			# Screen angle: 0 up, clockwise; the arc spans 50°.
 			var a: float = m[0] - PI / 2
 			draw_arc(centre, radius, a - 0.44, a + 0.44, 24, Color(1, 0.15, 0.1, 0.85 * m[1] / HIT_MARK_SECONDS), 10.0, true)
+
+
+## Four corner brackets that slowly turn: the lock-on mark.
+class LockMark extends Control:
+	func _init() -> void:
+		size = Vector2(44, 44)
+		pivot_offset = size * 0.5
+
+	func _process(delta: float) -> void:
+		rotation += delta * 0.8
+
+	func _draw() -> void:
+		var c := Color(1.0, 0.45, 0.25, 0.95)
+		var r := size.x * 0.5
+		var arm := 9.0
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var p := size * 0.5 + corner * r
+			draw_line(p, p - Vector2(corner.x * arm, 0), c, 2.5, true)
+			draw_line(p, p - Vector2(0, corner.y * arm), c, 2.5, true)

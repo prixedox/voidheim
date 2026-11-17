@@ -47,6 +47,9 @@ var _rng := RandomNumberGenerator.new()
 var sprinting := false
 ## Seconds until the tool can swing again.
 var _swing_cooldown := 0.0
+## The creature locked onto, or null: the camera keeps turning to it and you face it, strafing as you
+## move. It lets go when the creature dies or gets past Combat.LOCK_BREAK.
+var lock_target: Creature = null
 ## Seconds the strike has been held down, or -1 when it isn't: released early it is a light swing, held
 ## past Combat.HEAVY_HOLD a heavy one.
 var _charging := -1.0
@@ -148,7 +151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		piloting.turn_input = (piloting.turn_input + Vector2(-m.relative.y, -m.relative.x) * 0.02).limit_length(1.0)
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
-		view_yaw -= motion.relative.x * MOUSE_SENSITIVITY * sensitivity
+		if lock_target == null:
+			view_yaw -= motion.relative.x * MOUSE_SENSITIVITY * sensitivity
 		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity, -1.2, 0.6)
 
 
@@ -211,8 +215,8 @@ func _physics_process(delta: float) -> void:
 
 	var moving := input.length() > 0.1
 	var turned := 0.0
-	if charged_up():
-		# Wound up, you keep facing where you'll strike, strafing if you move.
+	if charged_up() or lock_target != null:
+		# Wound up or locked on, you keep facing where you'll strike, strafing if you move.
 		_facing = lerp_angle(_facing, view_yaw + PI, minf(1.0, delta * TURN_RATE))
 	elif moving:
 		var target := atan2(move.x, move.z)
@@ -371,6 +375,12 @@ func _cancel_charge() -> void:
 	_charging = -1.0
 
 
+## Whether the lock on `lock_target` still holds.
+func _lock_holds() -> bool:
+	return is_instance_valid(lock_target) and lock_target.state != Creature.State.DEAD and not dead and piloting == null \
+		and lock_target.global_position.distance_to(global_position) <= Combat.LOCK_BREAK
+
+
 ## Whether a held strike is wound up for a heavy swing.
 func charged_up() -> bool:
 	return _charging >= Combat.HEAVY_HOLD
@@ -453,8 +463,13 @@ func _process(delta: float) -> void:
 		if piloting != null:
 			piloting.turn_input = (piloting.turn_input + Vector2(-stick.y, -stick.x) * 2.0).limit_length(1.0)
 		else:
-			view_yaw -= stick.x
+			if lock_target == null:
+				view_yaw -= stick.x
 			view_pitch = clampf(view_pitch - stick.y, -1.2, 0.6)
+	if lock_target != null and not _lock_holds():
+		lock_target = null
+	if lock_target != null:
+		view_yaw = lerp_angle(view_yaw, Combat.yaw_toward(global_position, lock_target.global_position), minf(1.0, delta * 8.0))
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
