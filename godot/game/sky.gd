@@ -8,6 +8,8 @@ const DAY_SECONDS := 1200.0
 ## Seconds since the first dawn; time of day is its fraction of a day.
 var time := DAY_SECONDS * 0.3
 var sun := DirectionalLight3D.new()
+## By night the gas giant and the stars light the ground: a dim cool light from high in the sky.
+var night_light := DirectionalLight3D.new()
 var environment := Environment.new()
 var _sky_material := ShaderMaterial.new()
 ## The sky's colours, eased toward the air's (see set_atmosphere); the shader gets them every frame.
@@ -15,6 +17,15 @@ var _top := Color(0.10, 0.11, 0.16)
 var _horizon := Color(0.74, 0.62, 0.52)
 ## The other worlds in this one's sky: [[angle offset along the sun's path, tilt, apparent radius, colour]].
 var _worlds: Array = []
+## Each world's colour grade: per-channel curves from shadow to highlight, so the dead moon reads cold
+## grey-ochre, Cinder smoky red and Rime blue-white even in the same light.
+const GRADES := {
+	"outhold": [Color(0.04, 0.045, 0.06), Color(0.5, 0.47, 0.42), Color(1.0, 0.97, 0.9)],
+	"cinder": [Color(0.07, 0.025, 0.02), Color(0.58, 0.38, 0.28), Color(1.0, 0.9, 0.75)],
+	"rime": [Color(0.02, 0.04, 0.08), Color(0.42, 0.5, 0.6), Color(0.93, 0.98, 1.0)],
+}
+## Fog this much thicker below the basin level, thinning out over the ten metres above it.
+const BASIN_FOG := 0.035
 const WORLD_LOOKS := {"outhold": [0.0, 0.3, 0.03, Color(0.72, 0.66, 0.6)], "cinder": [2.1, 0.18, 0.04, Color(0.95, 0.5, 0.3)], "rime": [4.0, 0.42, 0.024, Color(0.75, 0.86, 1.0)]}
 
 
@@ -26,6 +37,10 @@ func _ready() -> void:
 	sun.shadow_bias = 0.2
 	sun.shadow_normal_bias = 5.0
 	add_child(sun)
+	night_light.light_color = Color(0.6, 0.7, 1.0)
+	night_light.shadow_enabled = false
+	night_light.rotation = Vector3(-1.1, 0.6, 0.0)
+	add_child(night_light)
 	_sky_material.shader = preload("res://game/sky.gdshader")
 	var godot_sky := Sky.new()
 	godot_sky.sky_material = _sky_material
@@ -40,6 +55,10 @@ func _ready() -> void:
 	environment.fog_light_color = Color(0.72, 0.6, 0.5)
 	environment.fog_density = 0.0016
 	environment.fog_sky_affect = 0.4
+	environment.fog_height_density = BASIN_FOG
+	environment.volumetric_fog_density = 0.006
+	environment.volumetric_fog_length = 140.0
+	environment.volumetric_fog_anisotropy = 0.5
 	environment.ssao_radius = 1.6
 	environment.ssao_intensity = 1.8
 	environment.ssao_power = 1.4
@@ -61,8 +80,14 @@ func _ready() -> void:
 	add_child(world)
 
 
-## The worlds seen from `body`: every other landable one.
+## The worlds seen from `body`: every other landable one; and the body's colour grade.
 func set_body(body: String) -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray(GRADES[body])
+	var curve := GradientTexture1D.new()
+	curve.gradient = g
+	environment.adjustment_color_correction = curve
 	_worlds = []
 	for id: String in WORLD_LOOKS:
 		if id != body:
@@ -70,8 +95,9 @@ func set_body(body: String) -> void:
 
 
 ## Screen effects by the graphics preset (see Quality).
-func set_effects(ssao: bool, glow: bool, ssil: bool, soft_shadows: bool) -> void:
+func set_effects(ssao: bool, glow: bool, ssil: bool, soft_shadows: bool, volumetric: bool) -> void:
 	environment.ssao_enabled = ssao
+	environment.volumetric_fog_enabled = volumetric
 	environment.glow_enabled = glow
 	environment.ssil_enabled = ssil
 	# A sun half a degree across: shadows sharp at the foot, softer further from what casts them.
@@ -87,6 +113,11 @@ var _overcast := 0.0
 
 func set_atmosphere(air: Dictionary) -> void:
 	_air = air
+
+
+## Where the basins lie (the height fog pools below it, m).
+func set_basin_level(y: float) -> void:
+	environment.fog_height = y
 
 
 ## Jump straight to the current air (loading, screenshots), without the slow sweep.
@@ -127,7 +158,9 @@ func _process(delta: float) -> void:
 	# By night the sky gives no light; a dim blue starlight takes over so the ground still reads.
 	environment.ambient_light_color = Color(0.3, 0.36, 0.55)
 	environment.ambient_light_sky_contribution = 0.35 + 0.65 * daylight
-	environment.ambient_light_energy = 0.45 + 0.2 * daylight
+	environment.ambient_light_energy = 0.55 + 0.1 * daylight
+	night_light.light_energy = 0.35 * (1.0 - daylight) * (1.0 - 0.6 * _overcast)
+	night_light.visible = daylight < 0.98
 	var k := minf(1.0, delta * 0.5)
 	_top = _top.lerp(_air.sky_top, k)
 	_horizon = _horizon.lerp(_air.sky_horizon, k)
@@ -140,6 +173,7 @@ func _process(delta: float) -> void:
 	_sky_material.set_shader_parameter("ground_bottom", Color(0.12, 0.1, 0.1) * dark)
 	_sky_material.set_shader_parameter("night", 1.0 - smoothstep(0.0, 0.5, daylight))
 	environment.fog_light_color = night_tint.lerp(_horizon, dark)
+	environment.volumetric_fog_albedo = environment.fog_light_color.lightened(0.3)
 	environment.fog_density = lerpf(environment.fog_density, _air.fog_density, k)
 	# The other worlds ride across the sky along the sun's path, each at its own place on it.
 	var dirs := PackedVector3Array()

@@ -126,6 +126,9 @@ var audio := Audio.new()
 var _step_timer := 0.0
 var rain := Rain.new()
 var dust_storm := DustStorm.new()
+var breeze := Breeze.new()
+## The height of the world's low ground, where the height fog pools (see _basin_level).
+var _basin := 0.0
 ## The weather window whose dust storm has been warned of, so the warning comes once.
 var _storm_warned := -1
 ## Sky time meteors were last looked at (-1 before the first look), the shower last announced, and the
@@ -223,6 +226,7 @@ func _ready() -> void:
 	add_child(LandmarkField.new(terrain_gen, Landmarks.of(terrain_gen, clear), SolarSystem.BODIES[save.body].palette))
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
+	_basin = _basin_level()
 	add_child(audio)
 	pause.resume.connect(pause.toggle)
 	pause.to_title.connect(func() -> void:
@@ -256,6 +260,7 @@ func _ready() -> void:
 	hud.add_child(_fps_label)
 	add_child(rain)
 	add_child(dust_storm)
+	add_child(breeze)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	for key: String in save.pieces:
@@ -846,6 +851,17 @@ func _wake_lairs() -> void:
 			hud.message("The ground shudders: the %s has woken. A beam marks its lair (M); go when you're ready, and E there wakes it." % Bosses.DEFS[b].name)
 
 
+## The height of this world's low ground: the lowest quarter of a sample around the landing site. Height
+## fog pools below it.
+func _basin_level() -> float:
+	var heights: Array[float] = []
+	for i in 400:
+		var p := Vector2.from_angle(i * 2.39996) * sqrt(i / 400.0) * 900.0
+		heights.append(terrain_gen.height(p.x, p.y))
+	heights.sort()
+	return heights[100]
+
+
 ## Where the heaters stand (x, z), gathered with the compass markers since it walks every piece.
 func _heater_spots() -> Array[Vector2]:
 	return _spots_of(HEATERS)
@@ -1094,6 +1110,10 @@ func _update_planet(delta: float) -> void:
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
 	dust_storm.follow(player.camera.global_position, Weather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
+	# Ribbons blow over bare ground; grass and moss hold the dust down.
+	var bare := 1.0 - Flora.life_at(player.global_position.x, player.global_position.z, _sources_cache, planet)
+	breeze.follow(player.global_position, terrain_gen.height(player.global_position.x, player.global_position.z), bare * (1.0 - float(wet)), (grit * cast).clamp())
+	sky.set_basin_level(maxf(_basin, float(air.water_level) + 3.0))
 	motes.follow(player.camera.global_position)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
@@ -1130,7 +1150,7 @@ func _apply_quality() -> void:
 	get_viewport().scaling_3d_scale = q.scale
 	sky.sun.shadow_enabled = q.shadows
 	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
-	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows)
+	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows, q.volumetric)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
