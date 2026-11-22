@@ -207,7 +207,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = carried.x
 			velocity.z = carried.z
 	else:
-		var flat := Stride.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, delta)
+		var flat := FootMotor.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, 1.0, delta)
 		velocity.x = flat.x
 		velocity.z = flat.z
 	if swimming:
@@ -237,7 +237,7 @@ func _physics_process(delta: float) -> void:
 	elif moving:
 		# Face where the body is going, not where the stick points: a reversal plants, then turns.
 		var flat := Vector3(velocity.x, 0, velocity.z)
-		var go := flat if flat.length() >= Stride.PIVOT_SPEED else move
+		var go := flat if flat.length() >= FootMotor.PIVOT_SPEED else move
 		var target := atan2(go.x, go.z)
 		var before := _facing
 		_facing = lerp_angle(_facing, target, minf(1.0, delta * TURN_RATE))
