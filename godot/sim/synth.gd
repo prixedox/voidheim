@@ -1,6 +1,6 @@
 ## Sound, made from nothing: every effect is synthesised from noise, tones and envelopes, so the game's
 ## sound is its own. Returns mono samples in -1 … 1 at RATE. Pure (seeded noise, so the same every run).
-class_name Synth
+class_name VoidSynth
 extends RefCounted
 
 const RATE := 22050

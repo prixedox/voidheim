@@ -688,13 +688,13 @@ func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delt
 func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	if state == State.DEAD:
 		return
-	var b := Combat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
+	var b := VoidCombat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
 	hp -= float(b.damage)
 	_flinch = 1.0
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() > 0.01:
-		_knock = away.normalized() * Combat.knockback(float(b.damage), float(def.size))
+		_knock = away.normalized() * VoidCombat.knockback(float(b.damage), float(def.size))
 	if hp <= 0.0:
 		_enter(State.DEAD)
 		collision_layer = 0

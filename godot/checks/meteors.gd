@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	var sky: SkyCycle = main.get("sky")
 	var save: SaveData = main.get("save")
@@ -14,7 +14,7 @@ func run(main: Node) -> String:
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
 	var w := 1
-	while not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * Weather.WINDOW) < 0.05):
+	while not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW) < 0.05):
 		w += 1
 	var aimed: Array = Meteors.impacts(save.world_seed, w).filter(func(h: Dictionary) -> bool: return h.aimed)
 	var spot := Vector3(60, gen.height(60.0, 0.0) + 0.3, 0)

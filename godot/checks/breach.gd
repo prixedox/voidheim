@@ -6,7 +6,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -37,7 +37,7 @@ func run(main: Node) -> String:
 		return "the crack wasn't saved"
 	if not player.start_patch():
 		return "couldn't start patching with a patch in the pack"
-	await tree.create_timer(Player.PATCH_SECONDS + 0.3).timeout
+	await tree.create_timer(VoidPlayer.PATCH_SECONDS + 0.3).timeout
 	if player.vitals.breach != 0 or player.inventory.has("suit_patch"):
 		return "patching left breach %d, pack %s" % [player.vitals.breach, player.inventory]
 	if player.start_patch():

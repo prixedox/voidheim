@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -27,7 +27,7 @@ func run(main: Node) -> String:
 	player.global_position = spot + Vector3(0, 0.5, 0)
 	await tree.create_timer(8.0).timeout
 	var below := level - player.global_position.y
-	if below > Player.SWIM_DEPTH + 0.5:
+	if below > VoidPlayer.SWIM_DEPTH + 0.5:
 		return "swimmer sank: %.2f m under the surface over %.1f m of water" % [below, depth]
 	return ""
 

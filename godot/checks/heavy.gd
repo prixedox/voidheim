@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -31,7 +31,7 @@ func run(main: Node) -> String:
 	var got := [false]
 	player.charged.connect(func() -> void: got[0] = true, CONNECT_ONE_SHOT)
 	player.set("_charging", 0.0)
-	await tree.create_timer(Combat.HEAVY_HOLD + 0.15).timeout
+	await tree.create_timer(VoidCombat.HEAVY_HOLD + 0.15).timeout
 	if not got[0] or not player.charged_up():
 		return "holding the strike didn't wind it up"
 	stalker.global_position = player.global_position + Vector3(0, 0, -2.4)
@@ -39,11 +39,11 @@ func run(main: Node) -> String:
 	var stamina := player.vitals.stamina
 	player.call("_try_heavy")
 	player.set("_charging", -1.0)
-	if not is_equal_approx(stamina - player.vitals.stamina, Combat.HEAVY_STAMINA):
+	if not is_equal_approx(stamina - player.vitals.stamina, VoidCombat.HEAVY_STAMINA):
 		return "a heavy swing cost %.1f stamina" % (stamina - player.vitals.stamina)
-	await tree.create_timer(Combat.HEAVY_IMPACT + 0.1, true, false, true).timeout
+	await tree.create_timer(VoidCombat.HEAVY_IMPACT + 0.1, true, false, true).timeout
 	var heavy := before - stalker.hp
-	if heavy <= light * Combat.HEAVY_DAMAGE:
+	if heavy <= light * VoidCombat.HEAVY_DAMAGE:
 		return "a heavy blow took %.1f where a light one took %.1f" % [heavy, light]
 	if stalker.state != Creature.State.STAGGER:
 		return "a heavy blow didn't stagger the stalker (state %s)" % stalker.state

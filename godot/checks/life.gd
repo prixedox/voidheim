@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var base: Base = main.get("base")
 	for i in 900:
 		await tree.process_frame

@@ -6,7 +6,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	var save: SaveData = main.get("save")
 	for i in 900:
@@ -53,7 +53,7 @@ func run(main: Node) -> String:
 
 
 ## Fall far from the pod at `z`, a spot of its own, so no fall lands on an earlier pack.
-func _die(main: Node, player: Player, z: float) -> void:
+func _die(main: Node, player: VoidPlayer, z: float) -> void:
 	var gen: TerrainGen = main.get("terrain_gen")
 	player.global_position = Vector3(60, gen.height(60.0, z) + 0.3, z)
 	await main.get_tree().create_timer(0.2).timeout

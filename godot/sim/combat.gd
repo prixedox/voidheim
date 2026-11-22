@@ -1,6 +1,6 @@
 ## Damage maths, ported from v7's combat.ts: Valheim's armour curve, blocking, parrying and guard breaks.
 ## One damage number per blow for now; damage types come with the gear that needs them. Pure.
-class_name Combat
+class_name VoidCombat
 extends RefCounted
 
 const BLOCK_STAMINA_BASE := 10.0

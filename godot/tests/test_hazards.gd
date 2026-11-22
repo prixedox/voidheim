@@ -27,7 +27,7 @@ func test_bolts_are_announced_and_seek_high_ground() -> void:
 	var b := Hazards.bolts(5, 30)
 	check(b.size() >= 15 and b.size() <= 50, "%d bolts in a window" % b.size())
 	for bolt: Dictionary in b:
-		check(float(bolt.at) - Hazards.BOLT_LEAD >= 30 * Weather.WINDOW, "a bolt announced before its window")
+		check(float(bolt.at) - Hazards.BOLT_LEAD >= 30 * VoidWeather.WINDOW, "a bolt announced before its window")
 		var d := (bolt.offset as Vector2).length()
 		check(d >= Hazards.BOLT_NEAR and d <= Hazards.BOLT_FAR and d > Hazards.BOLT_RADIUS, "a bolt %.1f m off" % d)
 	check(Hazards.seeks(Hazards.HIGH_GROUND) and not Hazards.seeks(1.0), "who bolts seek")

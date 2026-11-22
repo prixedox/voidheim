@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -30,7 +30,7 @@ func run(main: Node) -> String:
 	var there := tree.current_scene
 	if there == main or there.get("save").body != "cinder":
 		return "the world did not become Cinder"
-	var p2: Player = there.get("player")
+	var p2: VoidPlayer = there.get("player")
 	for i in 900:
 		await tree.process_frame
 		if p2.piloting != null:

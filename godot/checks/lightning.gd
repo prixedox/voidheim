@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	var sky: SkyCycle = main.get("sky")
 	var save: SaveData = main.get("save")
@@ -36,7 +36,7 @@ func run(main: Node) -> String:
 	while warn < 0.0 and w < 2000:
 		for b: Dictionary in Hazards.bolts(save.world_seed, w):
 			var t := float(b.at) - Hazards.BOLT_LEAD
-			if Weather.rain(save.world_seed, t, planet) >= 0.9 and Weather.rain(save.world_seed, t + 12.0, planet) >= 0.9:
+			if VoidWeather.rain(save.world_seed, t, planet) >= 0.9 and VoidWeather.rain(save.world_seed, t + 12.0, planet) >= 0.9:
 				warn = t
 				break
 		w += 1

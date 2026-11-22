@@ -6,13 +6,13 @@ const PATH := "user://settings.cfg"
 
 signal changed(settings: Dictionary)
 
-var settings := Settings.DEFAULTS.duplicate()
+var settings := VoidSettings.DEFAULTS.duplicate()
 
 
 static func load_settings() -> Dictionary:
 	if not FileAccess.file_exists(PATH):
-		return Settings.DEFAULTS.duplicate()
-	var r := Settings.parse(FileAccess.get_file_as_string(PATH))
+		return VoidSettings.DEFAULTS.duplicate()
+	var r := VoidSettings.parse(FileAccess.get_file_as_string(PATH))
 	for e: String in r.errors:
 		push_warning("settings: " + e)
 	return r.settings
@@ -28,8 +28,8 @@ func _ready() -> void:
 	q.item_selected.connect(func(i: int) -> void: _store("quality", Quality.ORDER[i]))
 	add_child(_row("Graphics", q))
 	var s := HSlider.new()
-	s.min_value = Settings.SENSITIVITY_RANGE.x
-	s.max_value = Settings.SENSITIVITY_RANGE.y
+	s.min_value = VoidSettings.SENSITIVITY_RANGE.x
+	s.max_value = VoidSettings.SENSITIVITY_RANGE.y
 	s.step = 0.05
 	s.value = settings.sensitivity
 	s.custom_minimum_size.x = 220
@@ -52,7 +52,7 @@ func _store(key: String, value: Variant) -> void:
 		if f == null:
 			push_error("Could not save settings to %s: %s" % [PATH, error_string(FileAccess.get_open_error())])
 		else:
-			f.store_string(Settings.format(settings))
+			f.store_string(VoidSettings.format(settings))
 	changed.emit(settings)
 
 

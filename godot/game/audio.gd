@@ -8,7 +8,7 @@ var _loops := {}
 
 
 func _ready() -> void:
-	for name: String in Synth.LOOPS:
+	for name: String in VoidSynth.LOOPS:
 		var p := AudioStreamPlayer.new()
 		p.stream = _stream(name)
 		p.volume_db = -80.0
@@ -40,17 +40,17 @@ func loop_level(name: String, level: float) -> void:
 func _stream(name: String) -> AudioStreamWAV:
 	if _streams.has(name):
 		return _streams[name]
-	var samples := Synth.make(name)
+	var samples := VoidSynth.make(name)
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():
 		bytes.encode_s16(i * 2, int(samples[i] * 32767.0))
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = Synth.RATE
+	s.mix_rate = VoidSynth.RATE
 	s.stereo = false
 	s.data = bytes
-	if Synth.LOOPS.has(name):
+	if VoidSynth.LOOPS.has(name):
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_end = samples.size()
 	_streams[name] = s

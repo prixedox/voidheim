@@ -26,9 +26,9 @@ func test_station_and_inputs_are_needed() -> void:
 
 func test_a_better_suit_takes_more_off_a_blow() -> void:
 	check(Gear.armor({}) == 0.0, "armour with no suit")
-	var bare := Combat.apply_armor(24.0, Gear.armor({}))
-	var hide := Combat.apply_armor(24.0, Gear.armor({"hide_suit": 1}))
-	var plated := Combat.apply_armor(24.0, Gear.armor({"hide_suit": 1, "plated_suit": 1}))
+	var bare := VoidCombat.apply_armor(24.0, Gear.armor({}))
+	var hide := VoidCombat.apply_armor(24.0, Gear.armor({"hide_suit": 1}))
+	var plated := VoidCombat.apply_armor(24.0, Gear.armor({"hide_suit": 1, "plated_suit": 1}))
 	check(bare > hide and hide > plated, "a stalker's 24 through no suit, hide, plated: %s %s %s" % [bare, hide, plated])
 
 

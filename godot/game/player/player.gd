@@ -1,6 +1,6 @@
 ## The player: a suited pilot that walks, runs and jumps on the moon, seen over the shoulder. The camera
 ## orbits with the mouse and a spring arm pulls it in front of anything between it and you.
-class_name Player
+class_name VoidPlayer
 extends CharacterBody3D
 
 const WALK_SPEED := 5.0
@@ -139,7 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _can_swing():
 			_charging = 0.0
 	elif event.is_action_released("use") and _charging >= 0.0:
-		if _charging >= Combat.HEAVY_HOLD:
+		if _charging >= VoidCombat.HEAVY_HOLD:
 			_try_heavy()
 		else:
 			_try_swing()
@@ -196,11 +196,11 @@ func _physics_process(delta: float) -> void:
 	if _dodge_time >= 0.0:
 		# A dodge skids on regardless of the sticks until it's spent.
 		_dodge_time += delta
-		move = _dodge_dir * (Combat.DODGE_DISTANCE / Combat.DODGE_SECONDS)
+		move = _dodge_dir * (VoidCombat.DODGE_DISTANCE / VoidCombat.DODGE_SECONDS)
 		input = Vector2.ZERO
 		velocity.x = move.x
 		velocity.z = move.z
-		if _dodge_time >= Combat.DODGE_SECONDS:
+		if _dodge_time >= VoidCombat.DODGE_SECONDS:
 			_dodge_time = -1.0
 			# The skid ends at running pace, not coasting on at dodge speed.
 			var carried := Vector3(velocity.x, 0, velocity.z).limit_length(speed)
@@ -268,11 +268,11 @@ func shake(amount: float) -> void:
 
 ## Touched down at `speed` m/s: a hard landing hurts (armour doesn't help; your legs take it).
 func _land(speed: float) -> void:
-	var hurt := Combat.fall_damage(speed) * damage_scale
+	var hurt := VoidCombat.fall_damage(speed) * damage_scale
 	if hurt <= 0.0 or dead:
 		return
 	vitals.health = maxf(0.0, vitals.health - hurt)
-	if speed >= Combat.FALL_BREACH:
+	if speed >= VoidCombat.FALL_BREACH:
 		_crack()
 	rig.flinch()
 	shake(0.5 + hurt / 60.0)
@@ -304,12 +304,12 @@ func start_patch() -> bool:
 func try_dodge() -> bool:
 	if dead or _dodge_time >= 0.0 or not is_on_floor() or _swimming or piloting != null:
 		return false
-	var spent := vitals.spend_stamina(Combat.DODGE_STAMINA)
-	if spent == null or spent.oxygen < Combat.DODGE_AIR:
+	var spent := vitals.spend_stamina(VoidCombat.DODGE_STAMINA)
+	if spent == null or spent.oxygen < VoidCombat.DODGE_AIR:
 		return false
 	vitals = spent
-	vitals.oxygen -= Combat.DODGE_AIR
-	var steer := Combat.dodge_direction(Input.get_vector("move_left", "move_right", "move_forward", "move_back"))
+	vitals.oxygen -= VoidCombat.DODGE_AIR
+	var steer := VoidCombat.dodge_direction(Input.get_vector("move_left", "move_right", "move_forward", "move_back"))
 	_dodge_dir = Vector3(steer.x, 0, steer.y).rotated(Vector3.UP, view_yaw)
 	_dodge_time = 0.0
 	# Skidding forward or aside you turn into it; skidding back you keep facing the danger.
@@ -321,7 +321,7 @@ func try_dodge() -> bool:
 
 
 func dodging() -> bool:
-	return Combat.dodge_guards(_dodge_time)
+	return VoidCombat.dodge_guards(_dodge_time)
 
 
 ## Whether the guard is up (held block).
@@ -330,9 +330,9 @@ func blocking() -> bool:
 
 
 ## A creature's strike reaches you: block, parry or take it. Returns the outcome.
-func receive_hit(raw: float) -> Combat.Outcome:
-	var result := Combat.incoming(raw * damage_scale, {
-		"blocking": blocking(), "parrying": blocking() and _guard_up <= Combat.PARRY_WINDOW, "dodging": dodging(),
+func receive_hit(raw: float) -> VoidCombat.Outcome:
+	var result := VoidCombat.incoming(raw * damage_scale, {
+		"blocking": blocking(), "parrying": blocking() and _guard_up <= VoidCombat.PARRY_WINDOW, "dodging": dodging(),
 		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
@@ -340,7 +340,7 @@ func receive_hit(raw: float) -> Combat.Outcome:
 	if float(result.damage) > 0.0:
 		rig.flinch()
 		shake(0.35 + float(result.damage) / 40.0)
-		if _rng.randf() < Combat.breach_chance(float(result.damage)):
+		if _rng.randf() < VoidCombat.breach_chance(float(result.damage)):
 			_crack()
 	if vitals.health <= 0.0 and not dead:
 		dead = true
@@ -353,7 +353,7 @@ func receive_hit(raw: float) -> Combat.Outcome:
 func take_impact(raw: float) -> void:
 	if dead or dodging() or raw <= 0.0:
 		return
-	var hurt := Combat.apply_armor(raw * damage_scale, Gear.armor(inventory))
+	var hurt := VoidCombat.apply_armor(raw * damage_scale, Gear.armor(inventory))
 	vitals.health = maxf(0.0, vitals.health - hurt)
 	rig.flinch()
 	shake(0.8)
@@ -401,22 +401,22 @@ func _try_heavy() -> void:
 	if not _can_swing():
 		rig.release_charge()
 		return
-	var spent := vitals.spend_stamina(Combat.HEAVY_STAMINA)
+	var spent := vitals.spend_stamina(VoidCombat.HEAVY_STAMINA)
 	if spent == null:
 		rig.release_charge()
 		return
 	vitals = spent
-	_swing_cooldown = Combat.HEAVY_COOLDOWN
+	_swing_cooldown = VoidCombat.HEAVY_COOLDOWN
 	_facing = view_yaw + PI
-	rig.heavy_swing(Combat.HEAVY_IMPACT)
+	rig.heavy_swing(VoidCombat.HEAVY_IMPACT)
 	swing_started.emit()
-	await get_tree().create_timer(Combat.HEAVY_IMPACT).timeout
+	await get_tree().create_timer(VoidCombat.HEAVY_IMPACT).timeout
 	swung.emit(camera.global_position, -camera.global_basis.z, true)
 
 
 ## Let go of a strike being wound up without swinging (a guard, a dodge, a fall).
 func _cancel_charge() -> void:
-	if _charging >= Combat.HEAVY_HOLD:
+	if _charging >= VoidCombat.HEAVY_HOLD:
 		rig.release_charge()
 	_charging = -1.0
 
@@ -424,12 +424,12 @@ func _cancel_charge() -> void:
 ## Whether the lock on `lock_target` still holds.
 func _lock_holds() -> bool:
 	return is_instance_valid(lock_target) and lock_target.state != Creature.State.DEAD and not dead and piloting == null \
-		and lock_target.global_position.distance_to(global_position) <= Combat.LOCK_BREAK
+		and lock_target.global_position.distance_to(global_position) <= VoidCombat.LOCK_BREAK
 
 
 ## Whether a held strike is wound up for a heavy swing.
 func charged_up() -> bool:
-	return _charging >= Combat.HEAVY_HOLD
+	return _charging >= VoidCombat.HEAVY_HOLD
 
 
 ## The drills modelled in Blender (tools/blender/drills.py, art/drills.glb) by item id, loaded once.
@@ -500,7 +500,7 @@ func _process(delta: float) -> void:
 		else:
 			var was := _charging
 			_charging += delta
-			if was < Combat.HEAVY_HOLD and _charging >= Combat.HEAVY_HOLD:
+			if was < VoidCombat.HEAVY_HOLD and _charging >= VoidCombat.HEAVY_HOLD:
 				rig.charge()
 				charged.emit()
 	# The right stick looks about (or steers the ship you fly), like the mouse.
@@ -515,7 +515,7 @@ func _process(delta: float) -> void:
 	if lock_target != null and not _lock_holds():
 		lock_target = null
 	if lock_target != null:
-		view_yaw = lerp_angle(view_yaw, Combat.yaw_toward(global_position, lock_target.global_position), minf(1.0, delta * 8.0))
+		view_yaw = lerp_angle(view_yaw, VoidCombat.yaw_toward(global_position, lock_target.global_position), minf(1.0, delta * 8.0))
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()

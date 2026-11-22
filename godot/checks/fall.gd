@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -14,7 +14,7 @@ func run(main: Node) -> String:
 	var ground := gen.height(60.0, 0.0)
 	player.global_position = Vector3(60, ground + 0.3, 0)
 	await tree.create_timer(0.5).timeout
-	player.velocity.y = Player.JUMP_VELOCITY
+	player.velocity.y = VoidPlayer.JUMP_VELOCITY
 	await tree.create_timer(1.2).timeout
 	if player.vitals.health < 100.0:
 		return "a jump cost %.0f health" % (100.0 - player.vitals.health)

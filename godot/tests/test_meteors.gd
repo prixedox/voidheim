@@ -14,12 +14,12 @@ func test_every_impact_is_announced_and_some_are_aimed() -> void:
 	var w := 40
 	var hits := Meteors.impacts(3, w)
 	check(hits.size() >= 20 and hits.size() <= 60, "%d impacts in a window" % hits.size())
-	var start := w * Weather.WINDOW
+	var start := w * VoidWeather.WINDOW
 	var aimed := 0
 	var last := start
 	for h: Dictionary in hits:
 		check(float(h.at) - Meteors.LEAD >= start, "an impact announced before its shower began: %s" % [h])
-		check(float(h.at) >= last and float(h.at) < start + Weather.WINDOW, "impacts out of order or past the window")
+		check(float(h.at) >= last and float(h.at) < start + VoidWeather.WINDOW, "impacts out of order or past the window")
 		last = float(h.at)
 		if h.aimed:
 			aimed += 1
@@ -33,7 +33,7 @@ func test_every_impact_is_announced_and_some_are_aimed() -> void:
 
 func test_blast_falls_off() -> void:
 	check(Meteors.damage_at(0.0) == Meteors.DAMAGE and Meteors.damage_at(Meteors.RADIUS) == 0.0, "blast edges")
-	check(Meteors.damage_at(0.0) > Combat.BREACH_FROM, "a direct hit can't crack the suit")
+	check(Meteors.damage_at(0.0) > VoidCombat.BREACH_FROM, "a direct hit can't crack the suit")
 	# Walking for the lead takes you clear of an aimed impact.
 	check(WALK_SPEED * Meteors.LEAD > Meteors.RADIUS * 2.0, "walking can't clear the blast in time")
 

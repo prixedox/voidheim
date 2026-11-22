@@ -1,6 +1,6 @@
 ## Player settings, kept apart from any world: graphics quality and mouse sensitivity. The file is user
 ## data: unknown or bad values are reported and replaced by the default for that one setting. Pure.
-class_name Settings
+class_name VoidSettings
 extends RefCounted
 
 const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8}

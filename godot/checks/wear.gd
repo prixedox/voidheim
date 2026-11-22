@@ -5,7 +5,7 @@ extends RefCounted
 
 func run(main: Node) -> String:
 	var tree := main.get_tree()
-	var player: Player = main.get("player")
+	var player: VoidPlayer = main.get("player")
 	var gen: TerrainGen = main.get("terrain_gen")
 	for i in 900:
 		await tree.process_frame
@@ -41,7 +41,7 @@ func run(main: Node) -> String:
 
 
 ## The damage one swing does to a fresh crawler in front of the pilot.
-func _blow(main: Node, player: Player, tree: SceneTree) -> float:
+func _blow(main: Node, player: VoidPlayer, tree: SceneTree) -> float:
 	var crawler: Creature = main.call("spawn_creature", "crawler", player.global_position + Vector3(0, 0, -1.8))
 	crawler.process_mode = Node.PROCESS_MODE_DISABLED
 	await tree.physics_frame

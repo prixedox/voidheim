@@ -35,7 +35,7 @@ func run(main: Node) -> String:
 	if float((world.get("planet") as Dictionary).get("heat", 0.0)) != 777.0:
 		return "the host's planet values didn't arrive: %s" % [world.get("planet")]
 	# Build a floor beside us: the host checks it and sends it back to everyone, us included.
-	var me: Player = world.get("player")
+	var me: VoidPlayer = world.get("player")
 	me.global_position = Vector3(81, (world.get("terrain_gen") as TerrainGen).height(81, 81) + 0.3, 81)
 	await tree.create_timer(0.5).timeout
 	world.call("do_op", {"op": "place", "key": "cell:40:40", "kind": "floor", "y": 1.0, "extra": {}})

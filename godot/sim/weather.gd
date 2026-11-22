@@ -2,7 +2,7 @@
 ## needs saving and every player in a world sees the same sky. Rain needs a terraformed planet: none
 ## before First Rain, then more often as the air gets wetter. Dust storms are the dry world's: rarer once
 ## it rains. Pure.
-class_name Weather
+class_name VoidWeather
 extends RefCounted
 
 ## Weather holds for windows this long (seconds).

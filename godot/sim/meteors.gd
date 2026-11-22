@@ -23,7 +23,7 @@ const DAMAGE := 45.0
 
 ## Whether window number `window` brings a shower; `night` is whether its middle falls at night.
 static func shower(world_seed: int, window: int, night: bool) -> bool:
-	if not night or window * Weather.WINDOW < GRACE:
+	if not night or window * VoidWeather.WINDOW < GRACE:
 		return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, window, "meteors"])
@@ -36,9 +36,9 @@ static func impacts(world_seed: int, window: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, window, "impacts"])
 	var out := []
-	var t := window * Weather.WINDOW + LEAD + rng.randf_range(0.0, EVERY)
+	var t := window * VoidWeather.WINDOW + LEAD + rng.randf_range(0.0, EVERY)
 	var n := 0
-	while t < (window + 1) * Weather.WINDOW:
+	while t < (window + 1) * VoidWeather.WINDOW:
 		n += 1
 		var angle := rng.randf_range(0.0, TAU)
 		var aimed := n % AIMED_EVERY == 0

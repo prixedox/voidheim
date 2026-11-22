@@ -1,5 +1,5 @@
 ## Rain around the camera: streaks falling through a box that follows you, as many as the rain is heavy.
-class_name Rain
+class_name VoidRain
 extends GPUParticles3D
 
 const MAX_DROPS := 2400

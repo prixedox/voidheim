@@ -41,7 +41,7 @@ var _compass_markers := []
 var _since_save := 0.0
 var terrain: TerrainField
 var sky := SkyCycle.new()
-var player := Player.new()
+var player := VoidPlayer.new()
 var pod := Pod.new()
 var hud := Hud.new()
 var nodes: NodeField
@@ -125,7 +125,7 @@ var wrecks := {}
 var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
-var rain := Rain.new()
+var rain := VoidRain.new()
 var dust_storm := DustStorm.new()
 var breeze := Breeze.new()
 ## The height of the world's low ground, where the height fog pools (see _basin_level).
@@ -614,8 +614,8 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
 	var striking := weapon if weapon != "" else drill_id
 	if striking != "":
 		damage *= Gear.hit_scale(player.condition, striking)
-	var power := Combat.HEAVY_DAMAGE if heavy else 1.0
-	var stagger := Combat.HEAVY_STAGGER if heavy else 1.0
+	var power := VoidCombat.HEAVY_DAMAGE if heavy else 1.0
+	var stagger := VoidCombat.HEAVY_STAGGER if heavy else 1.0
 	damage *= power
 	var facing := Vector3(direction.x, 0, direction.z).normalized()
 	var landed := false
@@ -662,7 +662,7 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
 		if plated and not heavy and not _told_heavy:
 			_told_heavy = true
 			hud.message("Its plates blunt light blows. Hold left mouse to wind up a heavy one.")
-		hit_stop(Combat.HIT_STOP)
+		hit_stop(VoidCombat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -824,16 +824,16 @@ func _stage_name(id: String) -> String:
 ## A dust storm: warned of once, 30 s ahead; while it blows the suit uses air faster outside and
 ## creatures lose sight of you.
 func _update_storm() -> void:
-	var blow := Weather.storm(save.world_seed, sky.time, planet)
-	player.vitals.air_scale = lerpf(1.0, Weather.STORM_AIR, blow)
+	var blow := VoidWeather.storm(save.world_seed, sky.time, planet)
+	player.vitals.air_scale = lerpf(1.0, VoidWeather.STORM_AIR, blow)
 	for c: Creature in creatures:
-		c.sight_scale = lerpf(1.0, Weather.STORM_CREATURE_SIGHT, blow)
-	var lead := Weather.storm_in(save.world_seed, sky.time, planet)
-	var coming := floori(sky.time / Weather.WINDOW) + (0 if lead == 0.0 else 1)
+		c.sight_scale = lerpf(1.0, VoidWeather.STORM_CREATURE_SIGHT, blow)
+	var lead := VoidWeather.storm_in(save.world_seed, sky.time, planet)
+	var coming := floori(sky.time / VoidWeather.WINDOW) + (0 if lead == 0.0 else 1)
 	if lead != INF and coming != _storm_warned:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
-		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(Weather.STORM_SIGHT)])
+		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(VoidWeather.STORM_SIGHT)])
 
 
 ## The home moon's terraforming (Outhold's), which wakes the bosses wherever they lie.
@@ -900,7 +900,7 @@ func _update_expedition() -> float:
 	var home := INF
 	for s: Vector2 in _air_spots:
 		home = minf(home, s.distance_to(here))
-	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), Player.WALK_SPEED, home)
+	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), VoidPlayer.WALK_SPEED, home)
 	if spare < Expedition.TURN_BACK and not _told_turn_back:
 		_told_turn_back = true
 		hud.message("Turn back! Your air barely reaches the nearest air (pod, base or relay). Oxygen relays and canisters let you go further.")
@@ -969,9 +969,9 @@ func _update_meteors() -> void:
 			hud.message("+1 %s" % Items.display_name("meteor_iron"))
 	if _sheltered():
 		return
-	var window := floori((t + Meteors.LEAD) / Weather.WINDOW)
+	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
-		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * Weather.WINDOW) < 0.05):
+		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW) < 0.05):
 			continue
 		for h: Dictionary in Meteors.impacts(save.world_seed, w):
 			var warn := float(h.at) - Meteors.LEAD
@@ -1000,11 +1000,11 @@ func _update_lightning() -> void:
 	if _sheltered() or not Terraform.reached(planet, "rain"):
 		return
 	var here := player.global_position
-	var window := floori((t + Hazards.BOLT_LEAD) / Weather.WINDOW)
+	var window := floori((t + Hazards.BOLT_LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
 		for b: Dictionary in Hazards.bolts(save.world_seed, w):
 			var warn := float(b.at) - Hazards.BOLT_LEAD
-			if warn <= since or warn > t or Weather.rain(save.world_seed, warn, planet) < Hazards.BOLT_RAIN:
+			if warn <= since or warn > t or VoidWeather.rain(save.world_seed, warn, planet) < Hazards.BOLT_RAIN:
 				continue
 			var off: Vector2 = Vector2.ZERO if Hazards.seeks(_above_surroundings(here)) else b.offset
 			if off == Vector2.ZERO and not _told_lightning:
@@ -1092,19 +1092,19 @@ func _update_planet(delta: float) -> void:
 	hud.show_planet(planet, rates, _supplied, _demanded, battery_charge, _battery_capacity)
 	var air := Terraform.atmosphere(planet)
 	# Rain darkens the sky, thickens the haze and fills in the clouds.
-	var wet := Weather.rain(save.world_seed, sky.time, planet)
+	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
 	air.sky_top = (air.sky_top as Color).darkened(0.45 * wet)
 	air.sky_horizon = (air.sky_horizon as Color).darkened(0.3 * wet)
 	air.fog_density = float(air.fog_density) * (1.0 + 2.5 * wet)
 	air.overcast = wet
 	# Dust browns the sky and closes the view in to Weather.STORM_SIGHT: exponential fog hides ~86% at
 	# 2/density, so the pilot a few metres off stays clear while the land past 30 m is gone.
-	var dust := Weather.dust(save.world_seed, sky.time, planet)
+	var dust := VoidWeather.dust(save.world_seed, sky.time, planet)
 	# Plain dust here: the world's cast below tints it like the rest of the sky.
 	var grit := Color(0.7, 0.52, 0.36)
 	air.sky_top = (air.sky_top as Color).lerp(grit.darkened(0.25), 0.85 * dust)
 	air.sky_horizon = (air.sky_horizon as Color).lerp(grit, 0.9 * dust)
-	air.fog_density = lerpf(float(air.fog_density), 2.0 / Weather.STORM_SIGHT, dust)
+	air.fog_density = lerpf(float(air.fog_density), 2.0 / VoidWeather.STORM_SIGHT, dust)
 	air.overcast = maxf(wet, dust)
 	# Each body's own cast on its sky: Cinder burns orange, Rime is pale and cold.
 	var cast: Color = SolarSystem.BODIES[save.body].palette
@@ -1113,7 +1113,7 @@ func _update_planet(delta: float) -> void:
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
-	dust_storm.follow(player.camera.global_position, Weather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
+	dust_storm.follow(player.camera.global_position, VoidWeather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
 	# Ribbons blow over bare ground; grass and moss hold the dust down.
 	var bare := 1.0 - Flora.life_at(player.global_position.x, player.global_position.z, _sources_cache, planet)
 	breeze.follow(player.global_position, terrain_gen.height(player.global_position.x, player.global_position.z), bare * (1.0 - float(wet)), (grit * cast).clamp())
@@ -1146,7 +1146,7 @@ func _save_quality() -> void:
 	if f == null:
 		push_error("Could not save settings to %s: %s" % [SettingsPanel.PATH, error_string(FileAccess.get_open_error())])
 		return
-	f.store_string(Settings.format(s))
+	f.store_string(VoidSettings.format(s))
 
 
 func _apply_quality() -> void:
@@ -1296,9 +1296,9 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
 				return "out of reach"
 			# The strongest blade's heavy swing, with room to spare.
-			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0 * Combat.HEAVY_DAMAGE):
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0 * VoidCombat.HEAVY_DAMAGE):
 				return "implausible damage"
-			if kind == "hit" and (typeof(op.get("stagger")) != TYPE_FLOAT or float(op.stagger) < 1.0 or float(op.stagger) > Combat.HEAVY_STAGGER):
+			if kind == "hit" and (typeof(op.get("stagger")) != TYPE_FLOAT or float(op.stagger) < 1.0 or float(op.stagger) > VoidCombat.HEAVY_STAGGER):
 				return "implausible stagger"
 		"ship_place", "ship_unplace", "ship_hit":
 			var cell: Variant = op.get("cell")
@@ -1462,7 +1462,7 @@ func apply_op(op: Dictionary) -> void:
 		"stun":
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:
-				c.stun(Combat.PARRY_STUN)
+				c.stun(VoidCombat.PARRY_STUN)
 		"summon":
 			if not Net.is_guest():
 				summon(op.boss)
@@ -1647,8 +1647,8 @@ func _update_sound(delta: float) -> void:
 		if Flora.life_at(p.x, p.z, _sources_cache, planet) < 0.4 and p.y > player.water_level:
 			Effects.dust(self, p + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0 if player.rig.loop == PilotRig.Loop.RUN else 0.6)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
-	var wet := Weather.rain(save.world_seed, sky.time, planet)
-	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * Weather.dust(save.world_seed, sky.time, planet)))
+	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
+	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)))
 	audio.loop_level("rain", wet)
 	var firing := 0.0
 	if player.piloting != null:
@@ -2067,7 +2067,7 @@ func _show_build_hint() -> void:
 func _aim_point() -> Variant:
 	var from := player.camera.global_position
 	var dir := -player.camera.global_basis.z
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir * (BUILD_REACH + Player.CAMERA_DISTANCE))
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * (BUILD_REACH + VoidPlayer.CAMERA_DISTANCE))
 	query.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or (hit.position as Vector3).distance_to(player.global_position) > BUILD_REACH:
@@ -2198,7 +2198,7 @@ var _demanded := 0.0
 func _update_power(delta: float) -> void:
 	var wind := clampf(float(planet.get("pressure", 0.0)) / 20000.0, 0.0, 1.0)
 	# Dust over the panels: a storm cuts solar output.
-	var sun := sky.daylight() * (1.0 - Weather.STORM_SOLAR_LOSS * Weather.storm(save.world_seed, sky.time, planet))
+	var sun := sky.daylight() * (1.0 - VoidWeather.STORM_SOLAR_LOSS * VoidWeather.storm(save.world_seed, sky.time, planet))
 	_supplied = Factory.supply(base.count_of(Factory.SOURCES), sun, wind)
 	var other := factory.demand()
 	var tf := base.count_of(Terraform.MACHINES)
@@ -2749,20 +2749,20 @@ func on_struck(cid: int, damage: float) -> void:
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
 	var outcome := player.receive_hit(damage)
-	if c != null and (outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK):
+	if c != null and (outcome == VoidCombat.Outcome.HIT or outcome == VoidCombat.Outcome.GUARD_BREAK):
 		var to := c.global_position - player.global_position
 		hud.hit_from(wrapf(atan2(to.x, -to.z) + player.view_yaw, -PI, PI))
-	audio.play("hurt" if outcome == Combat.Outcome.HIT or outcome == Combat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
-	if outcome == Combat.Outcome.PARRIED:
-		hit_stop(Combat.PARRY_STOP)
+	audio.play("hurt" if outcome == VoidCombat.Outcome.HIT or outcome == VoidCombat.Outcome.GUARD_BREAK else "hit_rock", player.global_position + Vector3(0, 1.4, 0), -2.0)
+	if outcome == VoidCombat.Outcome.PARRIED:
+		hit_stop(VoidCombat.PARRY_STOP)
 		do_op({"op": "stun", "cid": cid})
 		hud.message("Parried!")
 		if c != null:
 			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
 			Effects.flash(self, c.global_position + Vector3(0, 0.7, 0), Color(1.0, 1.0, 0.75))
-	elif outcome == Combat.Outcome.BLOCKED:
+	elif outcome == VoidCombat.Outcome.BLOCKED:
 		Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
-	elif outcome == Combat.Outcome.GUARD_BREAK:
+	elif outcome == VoidCombat.Outcome.GUARD_BREAK:
 		hud.message("Guard broken!")
 
 
@@ -2903,7 +2903,7 @@ func toggle_lock() -> void:
 	for c: Creature in creatures + remote_creatures.values():
 		if is_instance_valid(c) and c.state != Creature.State.DEAD:
 			alive.append(c)
-	var pick := Combat.lock_pick(player.global_position, -player.camera.global_basis.z, alive.map(func(c: Creature) -> Vector3: return c.global_position))
+	var pick := VoidCombat.lock_pick(player.global_position, -player.camera.global_basis.z, alive.map(func(c: Creature) -> Vector3: return c.global_position))
 	if pick < 0:
 		hud.message("Nothing to lock onto in front of you.")
 		return
@@ -3180,9 +3180,9 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_pitch = -0.12
 		"storm":
 			var w := 0
-			while not Weather.storm_window(save.world_seed, w, planet) or fmod((w + 0.5) * Weather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * Weather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
+			while not VoidWeather.storm_window(save.world_seed, w, planet) or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
 				w += 1
-			sky.time = (w + 0.5) * Weather.WINDOW
+			sky.time = (w + 0.5) * VoidWeather.WINDOW
 			_update_planet(0.0)
 			sky.snap_atmosphere()
 			player.view_yaw = 1.0
@@ -3190,11 +3190,11 @@ func _pose_for_shot(shot: String) -> void:
 		"rain", "rain_later":
 			planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
 			var t := 0.0
-			while Weather.rain(save.world_seed, t, planet) < 0.9:
-				t += Weather.WINDOW * 0.5
+			while VoidWeather.rain(save.world_seed, t, planet) < 0.9:
+				t += VoidWeather.WINDOW * 0.5
 			sky.time = floorf(t / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
-			while Weather.rain(save.world_seed, sky.time, planet) < 0.9:
-				sky.time += Weather.WINDOW * 0.5
+			while VoidWeather.rain(save.world_seed, sky.time, planet) < 0.9:
+				sky.time += VoidWeather.WINDOW * 0.5
 			_update_planet(0.0)
 			sky.snap_atmosphere()
 			player.view_yaw = 1.0

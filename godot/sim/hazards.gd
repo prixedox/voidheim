@@ -41,8 +41,8 @@ static func bolts(world_seed: int, window: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, window, "bolts"])
 	var out := []
-	var t := window * Weather.WINDOW + BOLT_LEAD + rng.randf_range(0.0, BOLT_EVERY)
-	while t < (window + 1) * Weather.WINDOW:
+	var t := window * VoidWeather.WINDOW + BOLT_LEAD + rng.randf_range(0.0, BOLT_EVERY)
+	while t < (window + 1) * VoidWeather.WINDOW:
 		out.append({"at": t, "offset": Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(BOLT_NEAR, BOLT_FAR)})
 		t += BOLT_EVERY * rng.randf_range(0.5, 1.5)
 	return out

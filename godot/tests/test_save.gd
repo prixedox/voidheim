@@ -132,12 +132,12 @@ func test_version_two_saves_migrate() -> void:
 
 
 func test_settings_parse_and_round_trip() -> void:
-	var r := Settings.parse("quality=high\nsensitivity=1.5\nvolume=0.3\n")
+	var r := VoidSettings.parse("quality=high\nsensitivity=1.5\nvolume=0.3\n")
 	check(r.settings.quality == "high" and r.settings.sensitivity == 1.5 and r.settings.volume == 0.3 and r.errors.is_empty(), "parse: %s" % [r])
-	check(Settings.parse(Settings.format(r.settings)).settings == r.settings, "round trip changed settings")
-	check(Settings.parse("low").settings.quality == "low", "old one-word settings file not read")
-	var bad := Settings.parse("quality=ultra\nsensitivity=99\nfov=200")
-	check(bad.settings == Settings.DEFAULTS and bad.errors.size() == 3, "bad values: %s" % [bad])
+	check(VoidSettings.parse(VoidSettings.format(r.settings)).settings == r.settings, "round trip changed settings")
+	check(VoidSettings.parse("low").settings.quality == "low", "old one-word settings file not read")
+	var bad := VoidSettings.parse("quality=ultra\nsensitivity=99\nfov=200")
+	check(bad.settings == VoidSettings.DEFAULTS and bad.errors.size() == 3, "bad values: %s" % [bad])
 
 
 func test_a_character_goes_home_without_the_world() -> void:
