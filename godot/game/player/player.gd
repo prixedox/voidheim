@@ -191,16 +191,25 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		input = Vector2.ZERO
 	# Movement is relative to where the camera looks.
-	var move := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw) * speed
+	var wish := Vector3(input.x, 0, input.y).rotated(Vector3.UP, view_yaw)
+	var move := wish * speed
 	if _dodge_time >= 0.0:
 		# A dodge skids on regardless of the sticks until it's spent.
 		_dodge_time += delta
 		move = _dodge_dir * (Combat.DODGE_DISTANCE / Combat.DODGE_SECONDS)
 		input = Vector2.ZERO
+		velocity.x = move.x
+		velocity.z = move.z
 		if _dodge_time >= Combat.DODGE_SECONDS:
 			_dodge_time = -1.0
-	velocity.x = move.x
-	velocity.z = move.z
+			# The skid ends at running pace, not coasting on at dodge speed.
+			var carried := Vector3(velocity.x, 0, velocity.z).limit_length(speed)
+			velocity.x = carried.x
+			velocity.z = carried.z
+	else:
+		var flat := Stride.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, delta)
+		velocity.x = flat.x
+		velocity.z = flat.z
 	if swimming:
 		# Afloat: drift up to float at the surface, Space rises faster, Shift dives.
 		var float_to := water_level - SWIM_DEPTH * 1.15
@@ -226,7 +235,10 @@ func _physics_process(delta: float) -> void:
 		# Wound up or locked on, you keep facing where you'll strike, strafing if you move.
 		_facing = lerp_angle(_facing, view_yaw + PI, minf(1.0, delta * TURN_RATE))
 	elif moving:
-		var target := atan2(move.x, move.z)
+		# Face where the body is going, not where the stick points: a reversal plants, then turns.
+		var flat := Vector3(velocity.x, 0, velocity.z)
+		var go := flat if flat.length() >= Stride.PIVOT_SPEED else move
+		var target := atan2(go.x, go.z)
 		var before := _facing
 		_facing = lerp_angle(_facing, target, minf(1.0, delta * TURN_RATE))
 		turned = angle_difference(before, _facing)
