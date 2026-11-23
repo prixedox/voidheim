@@ -1,9 +1,10 @@
 # Builds the pilot from a generated 3D model (art_refs/models/player.glb: TRELLIS.2 run on
 # art_refs/concepts/player.jpeg). Stands it 1.8 m tall facing -y with its feet on the origin, paints the
 # concept render back onto its texture (pilot_paint.py), thins it to
-# a game budget, splits its light panels into the "Shell" material the game recolours per suit, fits the
-# shared rig to its joints, weights it, adds the clips and exports godot/art/pilot.glb.
-# Run: blender -b -P tools/blender/pilot_scan.py -- [--preview out_dir] [--pose Action:frame]
+# a game budget, splits its light panels into the "Shell" material the game recolours per suit, fits a
+# rig to its joints, weights it, moves it onto the shared engine's skeleton (pilot_engine.py) and exports
+# godot/art/pilot_body.glb. The engine's BodyMesh animates it in the game.
+# Run: blender -b -P tools/blender/pilot_scan.py -- [--preview out_dir]
 import os
 import sys
 
@@ -13,12 +14,13 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
-from pilot_anim import SIDES, add_actions, export, make_rig, preview, select_only, show_action  # noqa: E402
+from pilot_anim import SIDES, make_rig, preview, select_only  # noqa: E402
+from pilot_engine import to_engine  # noqa: E402
 from pilot_paint import paint_concept  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 SOURCE = ROOT + "/art_refs/models/player.glb"
-OUT = ROOT + "/godot/art/pilot.glb"
+OUT = ROOT + "/godot/art/pilot_body.glb"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
@@ -130,11 +132,8 @@ arm = body.modifiers.new("Rig", "ARMATURE")
 arm.object = rig
 body.parent = rig
 
-# The arms are held out further than the modelled pilot's: every pose brings them in further.
-add_actions(rig, {"UpperArm.L": (0, 0, 28), "UpperArm.R": (0, 0, -28), "LowerArm.L": (-8, 0, 0), "LowerArm.R": (-8, 0, 0)})
-show_action(rig, args[args.index("--pose") + 1] if "--pose" in args else "Idle:1")
 if PREVIEW:
     floor = bpy.data.materials.new("Floor")
     floor.diffuse_color = (0.35, 0.33, 0.32, 1)
     preview(PREVIEW, floor)
-export(rig, [body], OUT)
+to_engine(rig, body, OUT)

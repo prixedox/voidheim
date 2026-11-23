@@ -18,7 +18,7 @@ func run(main: Node) -> String:
 	var spot := Vector3(60, gen.height(60.0, 0.0) + 0.3, 0)
 	player.global_position = spot
 	player.inventory = {"iron_ingot": 10, "copper_ingot": 10, "stone": 30}
-	main.call("do_op", {"op": "place", "key": Build.key_at("heater", spot + Vector3(3, 0, 0)), "kind": "heater", "y": gen.height(spot.x + 3.0, spot.z), "extra": {}})
+	main.call("do_op", {"op": "place", "key": VoidBuild.key_at("heater", spot + Vector3(3, 0, 0)), "kind": "heater", "y": gen.height(spot.x + 3.0, spot.z), "extra": {}})
 	main.set("_compass_left", 0.0)
 	main.set("planet", {"heat": 0.0, "pressure": 0.0, "oxygen": 0.0, "biomass": 0.0})
 	sky.time = SkyCycle.DAY_SECONDS * 2.0

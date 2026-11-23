@@ -22,8 +22,8 @@ func run(main: Node) -> String:
 					deposit = Vector2(n.x, n.z)
 	if deposit == Vector2.ZERO:
 		return "no iron deposit near the landing site"
-	var c := Build.cell_of(Vector3(deposit.x + 3.0, 0, deposit.y))
-	if main.call("_ore_near", Build.cell_centre(c)) != "iron_ore":
+	var c := VoidBuild.cell_of(Vector3(deposit.x + 3.0, 0, deposit.y))
+	if main.call("_ore_near", VoidBuild.cell_centre(c)) != "iron_ore":
 		return "no iron within miner reach of %s" % c
 	var line: Array = [["miner", {"ore": "iron_ore"}], ["belt", {}], ["belt", {}], ["smelter_m", {"recipe": "iron_ingot"}], ["belt", {}], ["chest", {}]]
 	for i in line.size():

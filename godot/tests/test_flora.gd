@@ -27,4 +27,4 @@ func test_layers_open_in_order_and_life_spreads_at_the_end() -> void:
 
 func test_sources_are_buildable_machines() -> void:
 	for kind: String in Flora.SOURCES:
-		check(Build.PIECES.has(kind) and Terraform.MACHINES.has(kind) and Factory.TERRAFORM_POWER.has(kind), "%s not wired as a machine" % kind)
+		check(VoidBuild.PIECES.has(kind) and Terraform.MACHINES.has(kind) and Factory.TERRAFORM_POWER.has(kind), "%s not wired as a machine" % kind)

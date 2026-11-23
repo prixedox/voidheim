@@ -39,7 +39,7 @@ func test_progress_is_monotonic() -> void:
 
 func test_every_machine_can_be_built() -> void:
 	for kind: String in Terraform.MACHINES:
-		check(Build.PIECES.has(kind), "machine %s has no build piece" % kind)
+		check(VoidBuild.PIECES.has(kind), "machine %s has no build piece" % kind)
 
 
 func test_quality_presets() -> void:
@@ -50,15 +50,15 @@ func test_quality_presets() -> void:
 
 func test_every_terraformer_can_be_built_and_draws_power() -> void:
 	for kind: String in Terraform.MACHINES:
-		check(Build.PIECES.has(kind) and Build.PIECES[kind].place == "device", "%s can't be built" % kind)
+		check(VoidBuild.PIECES.has(kind) and VoidBuild.PIECES[kind].place == "device", "%s can't be built" % kind)
 		check(Factory.TERRAFORM_POWER.has(kind), "%s draws no power" % kind)
 
 
 func test_later_tiers_open_later_and_work_harder() -> void:
 	var order := Terraform.STAGES.map(func(s: Array) -> String: return s[0])
 	for pair: Array in [["heater", "heater_2"], ["vent", "vent_2"], ["heater_2", "fusion_heater"]]:
-		var a: Dictionary = Build.PIECES[pair[0]]
-		var b: Dictionary = Build.PIECES[pair[1]]
+		var a: Dictionary = VoidBuild.PIECES[pair[0]]
+		var b: Dictionary = VoidBuild.PIECES[pair[1]]
 		check(order.find(b.get("stage", "dead")) > order.find(a.get("stage", "dead")), "%s opens no later than %s" % [pair[1], pair[0]])
 		var rate := func(kind: String) -> float: return (Terraform.MACHINES[kind] as Dictionary).values().reduce(func(x: float, y: float) -> float: return x + y, 0.0)
 		check(rate.call(pair[1]) >= rate.call(pair[0]) * 5.0, "%s isn't much stronger than %s" % [pair[1], pair[0]])

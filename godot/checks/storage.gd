@@ -25,7 +25,7 @@ func run(main: Node) -> String:
 	player.view_yaw = 0.0
 	player.view_pitch = -1.0
 	# Two chests behind the player (the aim looks ahead): the near one is drawn from first.
-	var c := Build.cell_of(player.global_position)
+	var c := VoidBuild.cell_of(player.global_position)
 	var near := Vector2i(c.x, c.y + 3)
 	var far := Vector2i(c.x + 4, c.y + 5)
 	for cell: Vector2i in [near, far]:
@@ -40,7 +40,7 @@ func run(main: Node) -> String:
 	for f in 10:
 		await tree.process_frame
 	var aim: Dictionary = main.call("_aim_point")
-	var mid := Build.cell_centre(Build.cell_of(aim.position))
+	var mid := VoidBuild.cell_centre(VoidBuild.cell_of(aim.position))
 	player.global_position += Vector3(mid.x - aim.position.x, 0, mid.y - aim.position.z)
 	for f in 10:
 		await tree.physics_frame

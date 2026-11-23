@@ -13,7 +13,7 @@ func run(main: Node) -> String:
 			break
 	main.set("planet", {"heat": 150000.0, "pressure": 150000.0})
 	var at := player.global_position + Vector3(6, 0, 0)
-	var key := "device:%d:%d" % [floori(at.x / Build.CELL), floori(at.z / Build.CELL)]
+	var key := "device:%d:%d" % [floori(at.x / VoidBuild.CELL), floori(at.z / VoidBuild.CELL)]
 	base.place(key, "vegetube", base.level_for(key, main.call("_cell_ground", key)), {"since": (main.get("sky") as SkyCycle).time - 5000.0})
 	await tree.create_timer(3.0).timeout
 	var sources: Array = main.call("life_sources")

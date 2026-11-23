@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bjy4ncyv4q567"
-path="res://.godot/imported/pilot_Painted.jpg-5538b41c6ff95094b5c1bb0d021d1858.ctex"
+uid="uid://doita60s1bhyw"
+path="res://.godot/imported/pilot_body_Painted.jpg-2ed8f5cf5eaaefed18cde2ab4714434f.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://art/pilot_Painted.jpg"
-dest_files=["res://.godot/imported/pilot_Painted.jpg-5538b41c6ff95094b5c1bb0d021d1858.ctex"]
+source_file="res://art/pilot_body_Painted.jpg"
+dest_files=["res://.godot/imported/pilot_body_Painted.jpg-2ed8f5cf5eaaefed18cde2ab4714434f.ctex"]
 
 [params]
 

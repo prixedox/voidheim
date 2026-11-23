@@ -32,7 +32,7 @@ func run(main: Node) -> String:
 		return "an empty heat reserve didn't hurt"
 	# A heater beside you warms you back up.
 	player.inventory = {"iron_ingot": 10, "copper_ingot": 10, "stone": 30}
-	var key := Build.key_at("heater", spot + Vector3(3, 0, 0))
+	var key := VoidBuild.key_at("heater", spot + Vector3(3, 0, 0))
 	main.call("do_op", {"op": "place", "key": key, "kind": "heater", "y": gen.height(spot.x + 3.0, spot.z), "extra": {}})
 	main.set("_compass_left", 0.0)
 	await tree.create_timer(1.0).timeout

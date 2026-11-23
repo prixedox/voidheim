@@ -78,10 +78,10 @@ func test_power_supply_and_share() -> void:
 
 func test_factory_pieces_can_be_built() -> void:
 	for kind: String in Factory.MACHINES:
-		check(Build.PIECES.has(kind), "machine %s has no build piece" % kind)
+		check(VoidBuild.PIECES.has(kind), "machine %s has no build piece" % kind)
 	for kind: String in Factory.SOURCES:
-		check(Build.PIECES.has(kind), "source %s has no build piece" % kind)
-	check(Build.key_at("belt", Vector3(3, 0, -1)) == "fac:1:-1", "factory key")
+		check(VoidBuild.PIECES.has(kind), "source %s has no build piece" % kind)
+	check(VoidBuild.key_at("belt", Vector3(3, 0, -1)) == "fac:1:-1", "factory key")
 
 
 func test_splitter_shares_between_its_ways() -> void:

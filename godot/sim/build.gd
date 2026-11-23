@@ -2,7 +2,7 @@
 ## cells, devices on a floor. A room is the floored, roofed cells joined across open edges; it is sealed
 ## when every edge around it is a wall or an airlock, and it holds air when sealed with an oxygen
 ## generator inside. Pure.
-class_name Build
+class_name VoidBuild
 extends RefCounted
 
 const CELL := 2.0

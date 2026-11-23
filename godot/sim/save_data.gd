@@ -254,7 +254,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var piece: Variant = (ps as Dictionary)[key]
 		if typeof(key) != TYPE_STRING or key_shape.search(str(key)) == null:
 			return {"data": null, "error": "save piece key %s is not a grid place" % [key]}
-		if typeof(piece) != TYPE_DICTIONARY or not Build.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
+		if typeof(piece) != TYPE_DICTIONARY or not VoidBuild.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
 			return {"data": null, "error": "save piece at %s must have a known kind and a number y, got %s" % [key, piece]}
 		var entry := {"kind": str(piece.kind), "y": float(piece.y)}
 		var pd := piece as Dictionary

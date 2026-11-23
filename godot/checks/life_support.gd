@@ -20,7 +20,7 @@ func run(main: Node) -> String:
 	for key: String in base.pieces:
 		if base.pieces[key].kind == "o2_generator":
 			gen_key = key
-	var c := Build._cell_from(gen_key)
+	var c := VoidBuild._cell_from(gen_key)
 	var relays: Array[String] = []
 	for dx: int in [5, 6]:
 		var k := "device:%d:%d" % [c.x + dx, c.y]
@@ -36,12 +36,12 @@ func run(main: Node) -> String:
 	if air >= LifeSupport.ROOM_AIR:
 		return "the rooms' air didn't fall"
 	# Inside the room, the air goes with the rooms'.
-	var centre := Build.cell_centre(c)
+	var centre := VoidBuild.cell_centre(c)
 	player.global_position = Vector3(centre.x + 1.2, float(base.pieces[gen_key].y) + 0.3, centre.y)
 	await tree.process_frame
 	await tree.process_frame
 	if not player.breathable:
-		return "the room isn't breathable before its air runs out: base %s, air %s, rooms %s, at %s, gen %s" % [base.breathable(player.global_position), main.get("room_air"), base.rooms, Build.cell_of(player.global_position), c]
+		return "the room isn't breathable before its air runs out: base %s, air %s, rooms %s, at %s, gen %s" % [base.breathable(player.global_position), main.get("room_air"), base.rooms, VoidBuild.cell_of(player.global_position), c]
 	main.set("room_air", 0.1)
 	await tree.create_timer(1.2).timeout
 	if player.breathable:
@@ -58,7 +58,7 @@ func run(main: Node) -> String:
 		return "the room didn't breathe again"
 	# Repair one by hand.
 	player.inventory = {"plate": 2, "wire": 4}
-	var rc := Build.cell_centre(Build._cell_from(relays[0]))
+	var rc := VoidBuild.cell_centre(VoidBuild._cell_from(relays[0]))
 	player.global_position = Vector3(rc.x + 1.0, float(base.pieces[relays[0]].y) + 0.3, rc.y)
 	main.call("interact")
 	if base.is_offline(relays[0]) or Inventory.count(player.inventory, "plate") != 1:

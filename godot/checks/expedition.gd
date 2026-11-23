@@ -30,7 +30,7 @@ func run(main: Node) -> String:
 	if Inventory.count(player.inventory, "oxygen_canister") != 0 or player.vitals.oxygen < Expedition.CANISTER_AIR * 0.9:
 		return "no canister went in with the suit nearly empty: pack %s, air %.1f" % [player.inventory, player.vitals.oxygen]
 	# A relay beside you refills the suit.
-	var key := Build.key_at("o2_relay", far + Vector3(3, 0, 0))
+	var key := VoidBuild.key_at("o2_relay", far + Vector3(3, 0, 0))
 	main.call("do_op", {"op": "place", "key": key, "kind": "o2_relay", "y": gen.height(far.x + 3.0, far.z), "extra": {}})
 	main.set("_compass_left", 0.0)
 	var before := player.vitals.oxygen

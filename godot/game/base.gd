@@ -130,7 +130,7 @@ func cool(key: String) -> void:
 static func belt_turn(pieces: Dictionary, key: String) -> int:
 	if not pieces.has(key) or not pieces[key].has("dir"):
 		return 0
-	var cell := Build._cell_from(key)
+	var cell := VoidBuild._cell_from(key)
 	var dir := int(pieces[key].dir)
 	var feeds := func(side: int) -> bool:
 		var n := cell + Factory.DIRS[side]
@@ -149,7 +149,7 @@ static func belt_turn(pieces: Dictionary, key: String) -> int:
 func _refresh_belts_around(key: String) -> void:
 	if not key.begins_with("fac:"):
 		return
-	var cell := Build._cell_from(key)
+	var cell := VoidBuild._cell_from(key)
 	for d: Vector2i in [Vector2i.ZERO] + Factory.DIRS:
 		var n := cell + d
 		var nk := "fac:%d:%d" % [n.x, n.y]
@@ -167,7 +167,7 @@ func _refresh_belts_around(key: String) -> void:
 
 
 func breathable(p: Vector3) -> bool:
-	return Build.breathable(_kinds(), rooms, p)
+	return VoidBuild.breathable(_kinds(), rooms, p)
 
 
 ## The piece key a body belongs to, or "" (for removing what you aim at).
@@ -201,14 +201,14 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 	var parts := key.split(":")
 	var x := int(parts[1])
 	var z := int(parts[2])
-	var c := Build.CELL
+	var c := VoidBuild.CELL
 	match parts[0]:
 		"cell":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			body.add_child(_wall_part("floor", ghost))
 			_shape(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), ghost)
 		"roof":
-			body.position = Vector3((x + 0.5) * c, y + Build.WALL_HEIGHT, (z + 0.5) * c)
+			body.position = Vector3((x + 0.5) * c, y + VoidBuild.WALL_HEIGHT, (z + 0.5) * c)
 			body.add_child(_wall_part("roof", ghost))
 			_shape(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), ghost)
 			# A warm ceiling lamp over every other cell: a base reads as shelter at night.
@@ -235,7 +235,7 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			var along_x: bool = parts[0] == "h"
 			body.position = Vector3(x * c + (c * 0.5 if along_x else 0.0), y, z * c + (0.0 if along_x else c * 0.5))
 			body.rotation.y = 0.0 if along_x else PI / 2
-			var h := Build.WALL_HEIGHT
+			var h := VoidBuild.WALL_HEIGHT
 			match kind:
 				"wall":
 					body.add_child(_wall_part("wall", ghost))
@@ -371,7 +371,7 @@ func _habitat_part(mesh_name: String, ghost: bool, coil := Color(1.0, 0.35, 0.1)
 ## housings with a coloured band and an orange output hatch; a miner with a drill head down; panels and
 ## a turbine for power.
 func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
-	var c := Build.CELL
+	var c := VoidBuild.CELL
 	match kind:
 		"belt", "fast_belt":
 			var m := ShaderMaterial.new()
@@ -624,7 +624,7 @@ func _process(delta: float) -> void:
 
 
 func _refresh_rooms() -> void:
-	rooms = Build.rooms(_kinds())
+	rooms = VoidBuild.rooms(_kinds())
 
 
 func _kinds() -> Dictionary:

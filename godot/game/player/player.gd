@@ -230,7 +230,6 @@ func _physics_process(delta: float) -> void:
 		_land(falling)
 
 	var moving := input.length() > 0.1
-	var turned := 0.0
 	if charged_up() or lock_target != null:
 		# Wound up or locked on, you keep facing where you'll strike, strafing if you move.
 		_facing = lerp_angle(_facing, view_yaw + PI, minf(1.0, delta * TURN_RATE))
@@ -239,16 +238,14 @@ func _physics_process(delta: float) -> void:
 		var flat := Vector3(velocity.x, 0, velocity.z)
 		var go := flat if flat.length() >= FootMotor.PIVOT_SPEED else move
 		var target := atan2(go.x, go.z)
-		var before := _facing
 		_facing = lerp_angle(_facing, target, minf(1.0, delta * TURN_RATE))
-		turned = angle_difference(before, _facing)
 	rig.rotation.y = _facing
 	rig.loop = PilotRig.Loop.RUN if moving and sprinting else PilotRig.Loop.MOVE if moving else PilotRig.Loop.IDLE
-	rig.speed = Vector2(velocity.x, velocity.z).length() / FootMotor.speed(gait)
-	rig.airborne = not is_on_floor()
+	rig.speed = Vector2(velocity.x, velocity.z).length()
+	rig.airborne = not is_on_floor() and not swimming
+	rig.vertical_speed = velocity.y
 	rig.wear(Gear.best(inventory, "suit"))
 	_hold(Gear.best(inventory, "drill"))
-	rig.turning += ((turned / delta if delta > 0.0 else 0.0) - rig.turning) * 0.15
 
 
 ## Eat the best food you carry that you aren't already eating; returns its id, or "" if none fits.

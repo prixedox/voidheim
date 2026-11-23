@@ -464,7 +464,7 @@ func _goal_state() -> Dictionary:
 	return {
 		"inventory": player.inventory,
 		"stations": stations.map(func(st: Station) -> String: return st.kind),
-		"built": base.count_of(Build.PIECES),
+		"built": base.count_of(VoidBuild.PIECES),
 		# Terraforming goals are about Outhold, wherever you are now.
 		"planet": planet if save.body == "outhold" else (save.worlds.outhold as SaveData).planet if save.worlds.has("outhold") else {},
 		"defeated": defeated.keys(),
@@ -886,7 +886,7 @@ func _spots_of(kinds: Array) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for key: String in base.pieces:
 		if (base.pieces[key].kind as String) in kinds:
-			spots.append(Build.cell_centre(Build._cell_from(key)))
+			spots.append(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
 	return spots
 
 
@@ -936,7 +936,7 @@ func _offline_near(at: Vector3) -> String:
 	var best_d := 3.5
 	for key: String in base.pieces:
 		if base.is_offline(key):
-			var c := Build.cell_centre(Build._cell_from(key))
+			var c := VoidBuild.cell_centre(VoidBuild._cell_from(key))
 			var d := Vector2(at.x - c.x, at.z - c.y).length()
 			if d < best_d:
 				best_d = d
@@ -949,12 +949,12 @@ func _repair(key: String) -> void:
 	var cost := LifeSupport.REPAIR_COST
 	if not Inventory.can_afford(player.inventory, cost):
 		if not _fetch_for(cost, _repair.bind(key)):
-			hud.message("Repairing the %s takes %s." % [Build.PIECES[base.pieces[key].kind].name, _items_text(cost)])
+			hud.message("Repairing the %s takes %s." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(cost)])
 		return
 	player.inventory = Inventory.pay(player.inventory, cost)
 	do_op({"op": "repair", "key": key})
 	audio.play("clunk", player.global_position)
-	hud.message("The %s is back online." % Build.PIECES[base.pieces[key].kind].name)
+	hud.message("The %s is back online." % VoidBuild.PIECES[base.pieces[key].kind].name)
 
 
 ## Whether you're out of a meteor's reach: indoors (the pod or a sealed room) or aboard a ship.
@@ -1065,10 +1065,10 @@ func _on_meteor_landed(at: Vector3) -> void:
 				c.take_hit(Meteors.damage_at(d), at, 1.0)
 	for key: String in base.pieces.keys():
 		if LifeSupport.knockable(base.pieces[key].kind) and not base.is_offline(key):
-			var mc := Build.cell_centre(Build._cell_from(key))
+			var mc := VoidBuild.cell_centre(VoidBuild._cell_from(key))
 			if Vector2(at.x - mc.x, at.z - mc.y).length() <= LifeSupport.KNOCK_REACH:
 				do_op({"op": "knock", "key": key})
-				hud.message("A meteor knocked out the %s. E beside it repairs it (%s)." % [Build.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
+				hud.message("A meteor knocked out the %s. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
 	var chunk := MeshInstance3D.new()
 	var rock := SphereMesh.new()
 	rock.radius = 0.32
@@ -1256,9 +1256,9 @@ func validate_op(op: Dictionary, peer: int) -> String:
 	var near: Vector3 = player.global_position if peer == multiplayer.get_unique_id() else (Net.others.get(peer, {}) as Dictionary).get("pos", Vector3(INF, 0, 0))
 	match kind:
 		"place":
-			if typeof(op.get("key")) != TYPE_STRING or not Build.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
+			if typeof(op.get("key")) != TYPE_STRING or not VoidBuild.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
 				return "malformed place"
-			if Build.key_at(op.kind, Vector3(Build.cell_centre(Build._cell_from(op.key)).x, 0, Build.cell_centre(Build._cell_from(op.key)).y)) == "" or base.pieces.has(op.key):
+			if VoidBuild.key_at(op.kind, Vector3(VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).x, 0, VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).y)) == "" or base.pieces.has(op.key):
 				return "spot taken or not a grid place"
 			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
 				return "out of reach"
@@ -1360,7 +1360,7 @@ func validate_op(op: Dictionary, peer: int) -> String:
 
 
 func _key_distance(key: String, at: Vector3) -> float:
-	var c := Build.cell_centre(Build._cell_from(key))
+	var c := VoidBuild.cell_centre(VoidBuild._cell_from(key))
 	return Vector2(c.x - at.x, c.y - at.z).length()
 
 
@@ -1370,7 +1370,7 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	op = op.duplicate(true)
 	op["by"] = peer
 	if op.op == "remove" and str(op.key).begins_with("fac:"):
-		var cell := Build._cell_from(op.key)
+		var cell := VoidBuild._cell_from(op.key)
 		var held := {}
 		if factory.machines.has(cell):
 			held = Inventory.merge(factory.machines[cell].input, factory.machines[cell].output)
@@ -1382,10 +1382,10 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		op["sid"] = _next_sid
 		_next_sid += 1
 	elif op.op == "take":
-		var cell := Build._cell_from(op.key)
+		var cell := VoidBuild._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
 	elif op.op == "draw":
-		var cell := Build._cell_from(op.key)
+		var cell := VoidBuild._cell_from(op.key)
 		op["items"] = Storage.clamp_to(op.items, factory.machines[cell].input if factory.machines.has(cell) else {})
 	return op
 
@@ -1404,7 +1404,7 @@ func apply_op(op: Dictionary) -> void:
 			if not base.pieces.has(op.key):
 				return
 			if str(op.key).begins_with("fac:"):
-				factory.remove(Build._cell_from(op.key))
+				factory.remove(VoidBuild._cell_from(op.key))
 			base.remove(op.key)
 			if mine:
 				player.inventory = Inventory.merge(player.inventory, op.get("items", {}))
@@ -1416,14 +1416,14 @@ func apply_op(op: Dictionary) -> void:
 				hud.message("Placed the %s" % op.kind)
 				_refresh_craft()
 		"take":
-			var cell := Build._cell_from(op.key)
+			var cell := VoidBuild._cell_from(op.key)
 			if factory.machines.has(cell):
 				factory.machines[cell].input = Inventory.pay(factory.machines[cell].input, op.items) if Inventory.can_afford(factory.machines[cell].input, op.items) else {}
 			if mine:
 				player.inventory = Inventory.merge(player.inventory, op.items)
 				hud.message("Took everything from the chest.")
 		"draw":
-			var cell := Build._cell_from(op.key)
+			var cell := VoidBuild._cell_from(op.key)
 			if factory.machines.has(cell):
 				var held: Dictionary = factory.machines[cell].input
 				factory.machines[cell].input = Inventory.pay(held, Storage.clamp_to(op.items, held))
@@ -1431,7 +1431,7 @@ func apply_op(op: Dictionary) -> void:
 				player.inventory = Inventory.merge(player.inventory, op.items)
 				_fetched(int(op.fetch))
 		"store":
-			var cell := Build._cell_from(op.key)
+			var cell := VoidBuild._cell_from(op.key)
 			if factory.machines.has(cell):
 				factory.machines[cell].input = Inventory.merge(factory.machines[cell].input, op.items)
 			if mine:
@@ -1441,7 +1441,7 @@ func apply_op(op: Dictionary) -> void:
 				hud.message("Stored %s." % _items_text(op.items))
 				_refresh_craft()
 		"recipe":
-			var cell := Build._cell_from(op.key)
+			var cell := VoidBuild._cell_from(op.key)
 			if factory.machines.has(cell):
 				var m: Dictionary = factory.machines[cell]
 				if mine:
@@ -1460,7 +1460,7 @@ func apply_op(op: Dictionary) -> void:
 				base.set_offline(op.key, false)
 		"filter":
 			base.pieces[op.key]["filter"] = op.filter
-			var fc := Build._cell_from(op.key)
+			var fc := VoidBuild._cell_from(op.key)
 			if factory.machines.has(fc):
 				factory.machines[fc].filter = op.filter
 		"hit":
@@ -1627,11 +1627,11 @@ func _map_markers() -> Array[Dictionary]:
 	for key: String in base.pieces:
 		var kind: String = base.pieces[key].kind
 		if kind == "landing_pad":
-			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.9, 0.9, 0.95), "label": "Pad"})
+			out.append({"at": VoidBuild.cell_centre(VoidBuild._cell_from(key)), "color": Color(0.9, 0.9, 0.95), "label": "Pad"})
 		elif kind == "o2_generator":
-			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.5, 0.8, 1.0), "label": "Base"})
+			out.append({"at": VoidBuild.cell_centre(VoidBuild._cell_from(key)), "color": Color(0.5, 0.8, 1.0), "label": "Base"})
 		elif kind == "o2_relay":
-			out.append({"at": Build.cell_centre(Build._cell_from(key)), "color": Color(0.4, 0.75, 1.0), "label": "Relay", "size": 4.0})
+			out.append({"at": VoidBuild.cell_centre(VoidBuild._cell_from(key)), "color": Color(0.4, 0.75, 1.0), "label": "Relay", "size": 4.0})
 	for c in caches:
 		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
 	for b: String in altars:
@@ -1745,7 +1745,10 @@ func _update_net(delta: float) -> void:
 			_puppets[id] = rig
 		var r: PilotRig = _puppets[id]
 		r.visible = true
+		var was := r.global_position
 		r.global_position = r.global_position.lerp(st.pos, minf(1.0, delta * 12.0)) if r.global_position.distance_to(st.pos) < 10.0 else st.pos
+		# The state carries no speed: the puppet's own glide gives its gait.
+		r.speed = Vector2(r.global_position.x - was.x, r.global_position.z - was.z).length() / maxf(delta, 0.001)
 		r.rotation.y = lerp_angle(r.rotation.y, st.yaw, minf(1.0, delta * 12.0))
 		r.loop = st.loop as PilotRig.Loop
 		r.airborne = st.air
@@ -1784,7 +1787,7 @@ func _update_logistics(delta: float) -> void:
 			save.shipments.append(shipment)
 			_pad_wait.erase(cell)
 			base.launch_from(key)
-			audio.play("launch", Vector3(Build.cell_centre(cell).x, base.pieces[key].y, Build.cell_centre(cell).y), 4.0)
+			audio.play("launch", Vector3(VoidBuild.cell_centre(cell).x, base.pieces[key].y, VoidBuild.cell_centre(cell).y), 4.0)
 			hud.message("Cargo rocket away to %s." % SolarSystem.BODIES[dest].name)
 	for sh: Dictionary in save.shipments.duplicate():
 		if float(sh.arrive_at) > sky.time:
@@ -1850,8 +1853,8 @@ func place_ship_block() -> bool:
 	var hit: Variant = _aim_point()
 	if hit == null:
 		return false
-	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
-		hud.message("Build ships within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build ships within %d m of a fabricator." % int(VoidBuild.FABRICATOR_RANGE))
 		return false
 	var paid: Variant = Inventory.pay(player.inventory, Ship.BLOCKS[_ship_kind].cost)
 	if paid == null:
@@ -2035,7 +2038,7 @@ func life_sources() -> Array:
 	for key: String in base.pieces:
 		var p: Dictionary = base.pieces[key]
 		if Flora.SOURCES.has(p.kind):
-			var c := Build.cell_centre(Build._cell_from(key))
+			var c := VoidBuild.cell_centre(VoidBuild._cell_from(key))
 			out.append({"kind": p.kind, "x": c.x, "z": c.y, "age": sky.time - float(p.get("since", sky.time))})
 	return out
 
@@ -2093,7 +2096,7 @@ func _show_build_hint() -> void:
 	var page := BUILD_ORDER.find(_build_kind) / 9
 	for i in range(page * 9, mini(page * 9 + 9, BUILD_ORDER.size())):
 		var k := BUILD_ORDER[i]
-		var d: Dictionary = Build.PIECES[k]
+		var d: Dictionary = VoidBuild.PIECES[k]
 		var cost: PackedStringArray = []
 		for item: String in d.cost:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
@@ -2124,7 +2127,7 @@ func _aimed_key() -> String:
 		return ""
 	# Step a hair back along the aim so a hit on a wall's face picks the cell in front of it.
 	var p: Vector3 = (hit as Dictionary).position - (-player.camera.global_basis.z) * 0.05
-	return Build.key_at(_build_kind, p)
+	return VoidBuild.key_at(_build_kind, p)
 
 
 func _update_ghost() -> void:
@@ -2149,25 +2152,25 @@ func place_aimed() -> bool:
 	if base.pieces.has(key):
 		hud.message("Something is already built there.")
 		return false
-	if not stations_within(player.global_position, Build.FABRICATOR_RANGE).has("fabricator"):
-		hud.message("Build within %d m of a fabricator." % int(Build.FABRICATOR_RANGE))
+	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build within %d m of a fabricator." % int(VoidBuild.FABRICATOR_RANGE))
 		return false
-	var needs: String = Build.PIECES[_build_kind].get("stage", "")
+	var needs: String = VoidBuild.PIECES[_build_kind].get("stage", "")
 	if needs != "" and not Terraform.reached(planet, needs):
-		hud.message("%s opens at the %s stage." % [Build.PIECES[_build_kind].name, _stage_name(needs)])
+		hud.message("%s opens at the %s stage." % [VoidBuild.PIECES[_build_kind].name, _stage_name(needs)])
 		return false
-	var paid: Variant = Inventory.pay(player.inventory, Build.PIECES[_build_kind].cost)
+	var paid: Variant = Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost)
 	if paid == null:
-		if not _fetch_for(Build.PIECES[_build_kind].cost, place_aimed):
-			hud.message("Not enough for a %s (pack and chests)." % Build.PIECES[_build_kind].name)
+		if not _fetch_for(VoidBuild.PIECES[_build_kind].cost, place_aimed):
+			hud.message("Not enough for a %s (pack and chests)." % VoidBuild.PIECES[_build_kind].name)
 		return false
 	var extra := {}
 	if Flora.SOURCES.has(_build_kind):
 		extra = {"since": sky.time}
-	if Build.PIECES[_build_kind].place == "factory":
+	if VoidBuild.PIECES[_build_kind].place == "factory":
 		extra = {"dir": _build_dir}
 		if _build_kind == "miner":
-			var ore := _ore_near(Build.cell_centre(Build._cell_from(key)))
+			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
 			if ore == "":
 				hud.message("A miner must stand within %d m of a deposit." % int(Factory.MINER_REACH))
 				return false
@@ -2186,7 +2189,7 @@ func _cell_ground(key: String) -> float:
 	var z := int(key.split(":")[2])
 	var top := -INF
 	for p: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0.5, 0.5)]:
-		top = maxf(top, terrain_gen.height((x + p.x) * Build.CELL, (z + p.y) * Build.CELL))
+		top = maxf(top, terrain_gen.height((x + p.x) * VoidBuild.CELL, (z + p.y) * VoidBuild.CELL))
 	return top
 
 
@@ -2198,7 +2201,7 @@ func remove_aimed() -> bool:
 	var key := base.key_of((hit as Dictionary).collider)
 	if key == "":
 		return false
-	player.inventory = Inventory.merge(player.inventory, Build.PIECES[base.pieces[key].kind].cost)
+	player.inventory = Inventory.merge(player.inventory, VoidBuild.PIECES[base.pieces[key].kind].cost)
 	# What a factory piece held comes back to whoever took it down (filled in by the host).
 	do_op({"op": "remove", "key": key})
 	return true
@@ -2222,7 +2225,7 @@ func _ore_near(at: Vector2) -> String:
 
 
 func _factory_add(key: String, piece: Dictionary) -> void:
-	var cell := Build._cell_from(key)
+	var cell := VoidBuild._cell_from(key)
 	var kind: String = piece.kind
 	if Factory.BELT_SPEEDS.has(kind):
 		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]))
@@ -2313,7 +2316,7 @@ func per_minute() -> Dictionary:
 
 ## E on a factory machine: a crafter opens its recipe picker; a chest hands you what it holds.
 func _use_factory(key: String) -> bool:
-	var cell := Build._cell_from(key)
+	var cell := VoidBuild._cell_from(key)
 	if not factory.machines.has(cell):
 		return false
 	var m: Dictionary = factory.machines[cell]
@@ -2360,7 +2363,7 @@ func _use_factory(key: String) -> bool:
 		var out_id: String = def.out.keys()[0]
 		makes.append(["%d %s  ←  %s" % [def.out[out_id], Items.display_name(out_id), ", ".join(ins)], "recipe:" + r, r == m.recipe])
 	_choice_key = key
-	choices.open(Build.PIECES[m.kind].name, [["Makes", makes]])
+	choices.open(VoidBuild.PIECES[m.kind].name, [["Makes", makes]])
 	return true
 
 
@@ -2374,12 +2377,12 @@ func _on_choice_picked(value: String) -> void:
 	match what:
 		"recipe":
 			do_op({"op": "recipe", "key": _choice_key, "recipe": id})
-			hud.message("%s now makes %s." % [Build.PIECES[base.pieces[_choice_key].kind].name, Items.display_name(Recipes.DEFS[id].out.keys()[0])])
+			hud.message("%s now makes %s." % [VoidBuild.PIECES[base.pieces[_choice_key].kind].name, Items.display_name(Recipes.DEFS[id].out.keys()[0])])
 		"dest":
 			do_op({"op": "dest", "key": _choice_key, "dest": id})
 			hud.message("Landing pad: receiving only." if id == "" else "Landing pad sends to %s." % SolarSystem.BODIES[id].name)
 		"chest":
-			var held: Dictionary = factory.machines[Build._cell_from(_choice_key)].input
+			var held: Dictionary = factory.machines[VoidBuild._cell_from(_choice_key)].input
 			var items: Dictionary = {"stack": Storage.matching(player.inventory, held), "unload": Storage.unload(player.inventory)}.get(id, {})
 			if id == "take":
 				do_op({"op": "take", "key": _choice_key})
@@ -2435,7 +2438,7 @@ func _draw_items() -> void:
 		var belt: Dictionary = factory.belts[cell]
 		var key := "fac:%d:%d" % [cell.x, cell.y]
 		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
-		var c := Build.cell_centre(cell)
+		var c := VoidBuild.cell_centre(cell)
 		var dir := int(belt.dir)
 		var fwd := Vector2(Factory.DIRS[dir])
 		var right := Vector2(fwd.y, -fwd.x)
@@ -2449,7 +2452,7 @@ func _draw_items() -> void:
 			var t := float(item.pos)
 			# A bend is a quadratic curve through the centre; straight belts are its special case.
 			var local := entry * (1.0 - t) * (1.0 - t) + Vector2(0.0, 0.5) * t * t
-			var at := c + (right * local.x + fwd * local.y) * Build.CELL
+			var at := c + (right * local.x + fwd * local.y) * VoidBuild.CELL
 			var h := lerpf(y_in, y, t * 2.0) if t < 0.5 else lerpf(y, y_out, t * 2.0 - 1.0)
 			# Turned to the way the belt runs at that point, standing on the deck.
 			var along := right * -turn * (1.0 - t) + fwd * t
@@ -2495,7 +2498,7 @@ func _factory_contents() -> Dictionary:
 
 func _restore_factory_contents(held: Dictionary) -> void:
 	for key: String in held:
-		var cell := Build._cell_from(key)
+		var cell := VoidBuild._cell_from(key)
 		var h: Dictionary = held[key]
 		if factory.machines.has(cell):
 			factory.machines[cell].input = h.input
@@ -2634,7 +2637,7 @@ func _chests_near(at: Vector3) -> Array:
 	var found := []
 	for cell: Vector2i in factory.machines:
 		if factory.machines[cell].kind == "chest":
-			var c := Build.cell_centre(cell)
+			var c := VoidBuild.cell_centre(cell)
 			var d := Vector2(c.x - at.x, c.y - at.z).length()
 			if d <= Storage.REACH:
 				found.append([d, cell, factory.machines[cell].input])
@@ -3186,7 +3189,7 @@ func _pose_for_shot(shot: String) -> void:
 		"base":
 			sky.time = SkyCycle.DAY_SECONDS * 0.36
 			if base.pieces.is_empty():
-				var c := Build.cell_of(Vector3(-24, 0, 24))
+				var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
 				var keys: Array[String] = []
 				var y := -INF
 				for dx in 3:
@@ -3210,7 +3213,7 @@ func _pose_for_shot(shot: String) -> void:
 					base.place(dk, t[1], _cell_ground(dk))
 				var at := Vector3(-24 + 4, 0, 24 - 7)
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
-				var look := Vector3((c.x + 1.5) * Build.CELL, 0, (c.y + 1) * Build.CELL) - player.global_position
+				var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - player.global_position
 				player.view_yaw = atan2(-look.x, -look.z) + 0.3
 				player.view_pitch = -0.3
 		"stage_dead", "stage_haze", "stage_blue", "stage_lakes":
@@ -3245,7 +3248,7 @@ func _pose_for_shot(shot: String) -> void:
 		"factory", "factory_later":
 			sky.time = SkyCycle.DAY_SECONDS * 0.45
 			if factory.machines.is_empty():
-				var c := Build.cell_of(Vector3(-16, 0, 20))
+				var c := VoidBuild.cell_of(Vector3(-16, 0, 20))
 				var line: Array = [["miner", {"ore": "iron_ore"}], ["belt", {}], ["belt", {}], ["belt", {}], ["smelter_m", {"recipe": "iron_ingot"}], ["belt", {}], ["belt", {}], ["constructor", {"recipe": "plate"}], ["belt", {}], ["chest", {}]]
 				for i in line.size():
 					var key := "fac:%d:%d" % [c.x + i, c.y]
@@ -3271,7 +3274,7 @@ func _pose_for_shot(shot: String) -> void:
 				_factory_add(lk, base.pieces[lk])
 				var bk := "fac:%d:%d" % [c.x + 8, c.y - 2]
 				base.place(bk, "battery", base.level_for(bk, _cell_ground(bk)), {"dir": 0})
-				var at := Vector3((c.x + 5) * Build.CELL, 0, (c.y - 6) * Build.CELL)
+				var at := Vector3((c.x + 5) * VoidBuild.CELL, 0, (c.y - 6) * VoidBuild.CELL)
 				player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				player.view_yaw = PI + 0.25
 				player.view_pitch = -0.4
@@ -3301,7 +3304,7 @@ func _pose_for_shot(shot: String) -> void:
 				var k := "device:%d:%d" % [i * 2 - 4, -4]
 				if not base.pieces.has(k):
 					base.place(k, kinds[i], base.level_for(k, _cell_ground(k)))
-			var c := Build.cell_centre(Vector2i(0, 4))
+			var c := VoidBuild.cell_centre(Vector2i(0, 4))
 			player.global_position = Vector3(c.x, terrain_gen.height(c.x, c.y) + 0.3, c.y)
 			player.view_yaw = 0.0
 			player.view_pitch = -0.15
@@ -3316,9 +3319,9 @@ func _pose_for_shot(shot: String) -> void:
 			planet = {"heat": ti * 0.35, "pressure": ti * 0.35, "oxygen": ti * 0.2, "biomass": ti * 0.1}
 			if life_sources().is_empty():
 				for spot: Vector2 in [Vector2(-20, 30), Vector2(10, 40), Vector2(-40, 10)]:
-					var k := "device:%d:%d" % [floori(spot.x / Build.CELL), floori(spot.y / Build.CELL)]
+					var k := "device:%d:%d" % [floori(spot.x / VoidBuild.CELL), floori(spot.y / VoidBuild.CELL)]
 					base.place(k, "vegetube", base.level_for(k, _cell_ground(k)), {"since": 0.0})
-				var tk := "device:%d:%d" % [floori(-10.0 / Build.CELL), floori(60.0 / Build.CELL)]
+				var tk := "device:%d:%d" % [floori(-10.0 / VoidBuild.CELL), floori(60.0 / VoidBuild.CELL)]
 				base.place(tk, "tree_spreader", base.level_for(tk, _cell_ground(tk)), {"since": 0.0})
 			sky.time = SkyCycle.DAY_SECONDS * 3.4
 			_life_timer = 0.0
@@ -3477,8 +3480,8 @@ func _pose_for_shot(shot: String) -> void:
 		"airlock":
 			# The base's airlock, in its east wall, from a few metres out and a little to the side.
 			_pose_for_shot("base")
-			var c := Build.cell_of(Vector3(-24, 0, 24))
-			var door := Vector3((c.x + 3) * Build.CELL, 0, (c.y + 0.5) * Build.CELL)
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var door := Vector3((c.x + 3) * VoidBuild.CELL, 0, (c.y + 0.5) * VoidBuild.CELL)
 			var at := door + Vector3(3, 0, -2)
 			player.global_position = Vector3(at.x, terrain_gen.height(at.x, at.z) + 0.3, at.z)
 			player.view_yaw = atan2(-(door.x - at.x), -(door.z - at.z)) + 0.45

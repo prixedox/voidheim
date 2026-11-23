@@ -33,7 +33,7 @@ func run(main: Node) -> String:
 		await tree.process_frame
 	# Step so the aim falls in the middle of a cell, not on a boundary.
 	var aim: Dictionary = main.call("_aim_point")
-	var mid := Build.cell_centre(Build.cell_of(aim.position))
+	var mid := VoidBuild.cell_centre(VoidBuild.cell_of(aim.position))
 	player.global_position += Vector3(mid.x - aim.position.x, 0, mid.y - aim.position.z)
 	for f in 10:
 		await tree.physics_frame
@@ -50,7 +50,7 @@ func run(main: Node) -> String:
 	if Inventory.count(player.inventory, "stone") != stone or not base.pieces.is_empty():
 		return "removal did not refund: stone %d, pieces %s" % [Inventory.count(player.inventory, "stone"), base.pieces]
 	# A 2 × 1 room around the player, with an airlock and a generator.
-	var c := Build.cell_of(player.global_position)
+	var c := VoidBuild.cell_of(player.global_position)
 	var y := gen.height(player.global_position.x, player.global_position.z)
 	for dx in 2:
 		base.place("cell:%d:%d" % [c.x + dx, c.y], "floor", y)
@@ -59,7 +59,7 @@ func run(main: Node) -> String:
 		base.place("h:%d:%d" % [c.x + dx, c.y + 1], "wall", y)
 	base.place("v:%d:%d" % [c.x, c.y], "wall", y)
 	base.place("v:%d:%d" % [c.x + 2, c.y], "airlock", y)
-	var inside := Vector3(Build.cell_centre(c).x, y + 0.2, Build.cell_centre(c).y)
+	var inside := Vector3(VoidBuild.cell_centre(c).x, y + 0.2, VoidBuild.cell_centre(c).y)
 	if base.breathable(inside):
 		return "room has air with no generator"
 	base.place("device:%d:%d" % [c.x + 1, c.y], "o2_generator", y)
