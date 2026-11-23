@@ -19,11 +19,7 @@ func _ready() -> void:
 	panel.offset_right = 380
 	panel.offset_top = -230
 	panel.offset_bottom = 230
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.04, 0.08, 0.94)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	panel.add_child(_list)
 	_list.add_theme_constant_override("separation", 10)
@@ -35,7 +31,7 @@ func open(here: String, fuel: float) -> void:
 	var head := Label.new()
 	head.text = "SYSTEM MAP — you are at %s · hydrogen aboard %d" % [SolarSystem.BODIES[here].name, int(fuel)]
 	head.add_theme_font_size_override("font_size", 20)
-	head.add_theme_color_override("font_color", Color(0.95, 0.75, 0.35))
+	head.add_theme_color_override("font_color", SuitTheme.TRIM)
 	_list.add_child(head)
 	for id: String in SolarSystem.BODIES:
 		var b: Dictionary = SolarSystem.BODIES[id]

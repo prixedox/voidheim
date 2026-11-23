@@ -279,3 +279,35 @@ static func _indices() -> PackedInt32Array:
 		# Both windings, so the skirt shows from either side.
 		_index_cache.append_array([a, b, a2, b, b2, a2, a, a2, b, b, a2, b2])
 	return _index_cache
+
+## The ground's material for `body`, its noise seeded from `world_seed`: Cinder's split by glowing fissures,
+## Rime's glittering with frost. Shared by the game and the title screen's backdrop.
+static func ground_material(world_seed: int, body: String) -> ShaderMaterial:
+	var ground := ShaderMaterial.new()
+	ground.shader = preload("res://game/terrain/terrain.gdshader")
+	ground.set_shader_parameter("grain", _noise_texture(world_seed + 1, 0.02, false))
+	ground.set_shader_parameter("grit", _noise_texture(world_seed + 2, 0.09, true))
+	ground.set_shader_parameter("palette", SolarSystem.BODIES[body].palette)
+	ground.set_shader_parameter("lava", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "lava" else 0.0)
+	ground.set_shader_parameter("frost", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "frost" else 0.0)
+	return ground
+
+
+## Our own ground textures, generated from noise at load: seamless, mipmapped.
+static func _noise_texture(noise_seed: int, frequency: float, colored: bool) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.frequency = frequency
+	noise.fractal_octaves = 5
+	var tex := NoiseTexture2D.new()
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	if colored:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.55, 0.5, 0.48))
+		ramp.set_color(1, Color(0.95, 0.9, 0.85))
+		tex.color_ramp = ramp
+	return tex

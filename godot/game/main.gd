@@ -120,7 +120,7 @@ const SHIP_FREEZE_DISTANCE := 90.0
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
 ## The terrain's material, kept so the quality setting can change its detail.
-var _ground := ShaderMaterial.new()
+var _ground: ShaderMaterial
 var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
@@ -187,15 +187,9 @@ const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm
 
 
 func _ready() -> void:
-	var ground := _ground
-	ground.shader = preload("res://game/terrain/terrain.gdshader")
-	ground.set_shader_parameter("grain", _noise_texture(1, 0.02, false))
-	ground.set_shader_parameter("grit", _noise_texture(2, 0.09, true))
-	ground.set_shader_parameter("palette", SolarSystem.BODIES[save.body].palette)
-	# A world's own ground: Cinder split by glowing fissures, Rime glittering with frost.
-	ground.set_shader_parameter("lava", 1.0 if SolarSystem.BODIES[save.body].get("ground", "") == "lava" else 0.0)
-	ground.set_shader_parameter("frost", 1.0 if SolarSystem.BODIES[save.body].get("ground", "") == "frost" else 0.0)
-	terrain = TerrainField.new(terrain_gen, ground)
+	SuitTheme.install()
+	_ground = TerrainField.ground_material(save.world_seed, save.body)
+	terrain = TerrainField.new(terrain_gen, _ground)
 	add_child(terrain)
 	add_child(sky)
 	sky.set_body(save.body)
@@ -271,6 +265,9 @@ func _ready() -> void:
 		_travelling = true
 		get_tree().quit())
 	pause.settings.changed.connect(_apply_settings)
+	for item: MenuItem in pause.items:
+		item.ticked.connect(audio.ui.bind("ui_tick"))
+		item.pressed.connect(audio.ui.bind("ui_select"))
 	for sd: Dictionary in save.ships:
 		var sb := ShipBody.new()
 		sb.transform = sd.transform
@@ -622,26 +619,6 @@ func _fresh_save() -> SaveData:
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
 	return fresh
-
-
-## Our own ground textures, generated from noise at load: seamless, mipmapped.
-func _noise_texture(seed_offset: int, frequency: float, colored: bool) -> NoiseTexture2D:
-	var noise := FastNoiseLite.new()
-	noise.seed = save.world_seed + seed_offset
-	noise.frequency = frequency
-	noise.fractal_octaves = 5
-	var tex := NoiseTexture2D.new()
-	tex.width = 512
-	tex.height = 512
-	tex.seamless = true
-	tex.generate_mipmaps = true
-	tex.noise = noise
-	if colored:
-		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.55, 0.5, 0.48))
-		ramp.set_color(1, Color(0.95, 0.9, 0.85))
-		tex.color_ramp = ramp
-	return tex
 
 
 ## What a blow on creature `c` struck from `from` looks like: a light one on plates glances off in sparks;

@@ -37,6 +37,17 @@ func play(name: String, at: Vector3, volume_db: float = 0.0) -> void:
 	p.play()
 
 
+## An interface sound, not placed in the world: menu ticks and confirmations.
+func ui(name: String) -> void:
+	heard[name] = int(heard.get(name, 0)) + 1
+	var p := AudioStreamPlayer.new()
+	p.stream = _stream(name)
+	p.bus = AudioBuses.SFX
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
 ## Set a loop's loudness, 0 (silent) … 1.
 func loop_level(name: String, level: float) -> void:
 	var p: AudioStreamPlayer = _loops[name]

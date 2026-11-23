@@ -10,11 +10,7 @@ func _ready() -> void:
 	var panel := PanelContainer.new()
 	panel.offset_left = 24
 	panel.offset_top = 24
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.07, 0.09, 0.88)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(14)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	panel.add_child(_text)
 

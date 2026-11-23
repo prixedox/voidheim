@@ -27,6 +27,12 @@ static func make(name: String) -> PackedFloat32Array:
 			return _render(0.12, func(t: float, n: float) -> float: return n * _env(t, 0.004, 0.1) * 0.5, rng, 0.2)
 		"click":
 			return _render(0.05, func(t: float, n: float) -> float: return sin(TAU * 1200.0 * t) * _env(t, 0.001, 0.04) * 0.4, rng, 0.0)
+		"ui_tick":
+			# A menu item under the pointer: a soft, short blip.
+			return _render(0.04, func(t: float, _n: float) -> float: return sin(TAU * 1850.0 * t) * _env(t, 0.001, 0.035) * 0.22, rng, 0.0)
+		"ui_select":
+			# A choice made: two quick rising tones, like the suit acknowledging.
+			return _render(0.16, func(t: float, _n: float) -> float: return sin(TAU * (880.0 if t < 0.06 else 1320.0) * t) * _env(fmod(t, 0.06) if t < 0.12 else 0.0, 0.002, 0.05) * 0.3 * (1.0 if t < 0.12 else 0.0), rng, 0.0)
 		"chime":
 			# Two rising bell notes: a goal reached.
 			return _render(1.2, func(t: float, _n: float) -> float: return (sin(TAU * 660.0 * t) * _env(t, 0.005, 0.6) + sin(TAU * 990.0 * t) * _env(maxf(0.0, t - 0.18), 0.005, 0.9) * (1.0 if t > 0.18 else 0.0)) * 0.35, rng, 0.0)
@@ -102,7 +108,7 @@ static func make(name: String) -> PackedFloat32Array:
 ## Sounds that loop seamlessly (the others play once).
 const LOOPS := ["thruster", "wind", "rain", "breath", "storm"]
 ## Every sound there is, for the tests.
-const NAMES := ["swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "step", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
+const NAMES := ["ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "step", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
 	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall"]
 
 

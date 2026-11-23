@@ -16,11 +16,7 @@ func _ready() -> void:
 	panel.offset_right = 420
 	panel.offset_top = -280
 	panel.offset_bottom = 280
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.05, 0.07, 0.95)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	_text.bbcode_enabled = true
 	_text.custom_minimum_size = Vector2(800, 520)

@@ -22,11 +22,7 @@ func _ready() -> void:
 	_root.offset_right = 460
 	_root.offset_top = -280
 	_root.offset_bottom = 280
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.07, 0.09, 0.92)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(16)
-	_root.add_theme_stylebox_override("panel", style)
+	_root.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(_root)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 24)
@@ -106,7 +102,7 @@ func _add_condition(row: HBoxContainer, id: String, sound: float, can_repair: bo
 func _column(title: String, list: VBoxContainer, width: float) -> Control:
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = width
-	var head := _label(title, Color(0.95, 0.75, 0.35))
+	var head := _label(title, SuitTheme.TRIM)
 	head.add_theme_font_size_override("font_size", 20)
 	box.add_child(head)
 	var scroll := ScrollContainer.new()

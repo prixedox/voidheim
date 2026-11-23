@@ -20,18 +20,14 @@ func _ready() -> void:
 	panel.offset_right = 260
 	panel.offset_top = -180
 	panel.offset_bottom = 180
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.05, 0.09, 0.95)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	panel.add_child(col)
 	var head := HBoxContainer.new()
 	_title.add_theme_font_size_override("font_size", 20)
-	_title.add_theme_color_override("font_color", Color(0.95, 0.75, 0.35))
+	_title.add_theme_color_override("font_color", SuitTheme.TRIM)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
 	var shut := Button.new()

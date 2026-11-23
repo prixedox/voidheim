@@ -33,13 +33,20 @@ var _vignette := ColorRect.new()
 
 
 func _ready() -> void:
+	# The suit's vitals on their own pane of glass, bottom left, growing upward.
+	var pane := PanelContainer.new()
+	pane.add_theme_stylebox_override(&"panel", SuitTheme.panel(Color(SuitTheme.INK, 0.62), 3))
+	pane.anchor_top = 1.0
+	pane.anchor_bottom = 1.0
+	pane.offset_left = 20
+	pane.offset_top = -20
+	pane.offset_bottom = -20
+	pane.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pane)
 	var box := VBoxContainer.new()
-	box.position = Vector2(24, 0)
-	box.anchor_top = 1.0
-	box.anchor_bottom = 1.0
-	box.offset_top = -150
-	box.add_theme_constant_override("separation", 6)
-	add_child(box)
+	box.add_theme_constant_override("separation", 5)
+	pane.add_child(box)
 	_meals.add_theme_color_override("font_outline_color", Color.BLACK)
 	_meals.add_theme_constant_override("outline_size", 5)
 	_meals.add_theme_font_size_override("font_size", 14)
@@ -47,16 +54,17 @@ func _ready() -> void:
 	for spec: Array in [["health", "HP", Color(0.9, 0.3, 0.28)], ["stamina", "STA", Color(0.95, 0.75, 0.25)], ["oxygen", "O2", Color(0.35, 0.8, 1.0)], ["heat", "HEAT", Color(1.0, 0.55, 0.3)]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		var tag := _small_label(spec[1], Color(0.75, 0.8, 0.88))
-		tag.custom_minimum_size.x = 44
+		var tag := _small_label(spec[1], SuitTheme.DIM)
+		tag.add_theme_font_override(&"font", SuitTheme.face(700, 2))
+		tag.custom_minimum_size.x = 48
 		row.add_child(tag)
 		var bar := SegBar.new()
 		bar.color = spec[2]
 		bar.custom_minimum_size = Vector2(240, 14)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
-		var value := _small_label("", Color.WHITE)
-		value.custom_minimum_size.x = 200
+		var value := _small_label("", SuitTheme.TEXT)
+		value.custom_minimum_size.x = 150
 		row.add_child(value)
 		box.add_child(row)
 		_bars[spec[0]] = bar
@@ -113,6 +121,7 @@ void fragment() {
 	_boss_box.visible = false
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_name.add_theme_font_size_override("font_size", 24)
+	_boss_name.add_theme_font_override(&"font", SuitTheme.face(700, 6))
 	_boss_name.add_theme_color_override("font_outline_color", Color.BLACK)
 	_boss_name.add_theme_constant_override("outline_size", 6)
 	_boss_box.add_child(_boss_name)
@@ -121,6 +130,11 @@ void fragment() {
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.85, 0.2, 0.15)
 	_boss_bar.add_theme_stylebox_override("fill", fill)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(SuitTheme.INK, 0.7)
+	track.border_width_bottom = 1
+	track.border_color = SuitTheme.TRIM
+	_boss_bar.add_theme_stylebox_override("background", track)
 	_boss_box.add_child(_boss_bar)
 	add_child(_boss_box)
 	_hint.anchor_left = 1.0
@@ -149,18 +163,14 @@ void fragment() {
 	_planet.add_theme_color_override("font_outline_color", Color.BLACK)
 	_planet.add_theme_constant_override("outline_size", 5)
 	add_child(_planet)
-	_goal.position = Vector2(24, 64)
+	_goal.position = Vector2(20, 64)
 	# Text over the world sits on soft dark panels, so it reads on bright sand and in the night alike.
 	_hint.visible = false
 	_meals.visible = false
 	for l: Label in [_goal, _planet, _hint, _meals]:
-		var panel := StyleBoxFlat.new()
-		panel.bg_color = Color(0.03, 0.03, 0.05, 0.42)
-		panel.set_corner_radius_all(6)
-		panel.set_content_margin_all(8)
-		panel.content_margin_left = 12
-		panel.content_margin_right = 12
-		l.add_theme_stylebox_override("normal", panel)
+		l.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.62), 3))
+	_goal.add_theme_font_size_override("font_size", 15)
+	_planet.add_theme_font_size_override("font_size", 15)
 	_goal.add_theme_color_override("font_outline_color", Color.BLACK)
 	_goal.add_theme_constant_override("outline_size", 5)
 	add_child(_goal)
@@ -170,6 +180,7 @@ void fragment() {
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.add_theme_font_size_override("font_size", 22)
+	_message.add_theme_font_override(&"font", SuitTheme.face(600, 1))
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 6)
 	add_child(_message)
@@ -298,6 +309,9 @@ func hint(text: String) -> void:
 func message(text: String) -> void:
 	_message.text = text
 	_message_left = MESSAGE_SECONDS
+	# Slides up into place as it appears, so a new message catches the eye.
+	var t := _message.create_tween()
+	t.tween_property(_message, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
 func _process(delta: float) -> void:
@@ -343,12 +357,17 @@ class SegBar extends Control:
 		var lit := color
 		if warn and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25:
 			lit = lit.lerp(Color.WHITE, 0.6)
+		# Cells leaning forward, like the suit's own readouts.
+		var lean := size.y * 0.35
 		for i in CELLS:
-			var r := Rect2(i * (w + gap), 0, w, size.y)
-			draw_rect(r, Color(0, 0, 0, 0.5))
+			var x := i * (w + gap)
+			draw_colored_polygon(_cell(x, w, lean), Color(1, 1, 1, 0.07))
 			var part := clampf(filled - i, 0.0, 1.0)
 			if part > 0.0:
-				draw_rect(Rect2(r.position, Vector2(w * part, size.y)), lit)
+				draw_colored_polygon(_cell(x, w * part, lean), lit)
+
+	func _cell(x: float, w: float, lean: float) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(x + lean, 0), Vector2(x + w + lean, 0), Vector2(x + w, size.y), Vector2(x, size.y)])
 
 
 ## A strip of headings across the top: ticks every 15°, the four points, and markers for what you steer
@@ -364,7 +383,9 @@ class Compass extends Control:
 
 	func _draw() -> void:
 		var font := get_theme_default_font()
-		draw_rect(Rect2(0, 0, size.x, 22), Color(0.03, 0.03, 0.05, 0.42))
+		var cut := 8.0
+		draw_colored_polygon(PackedVector2Array([Vector2(cut, 0), Vector2(size.x, 0), Vector2(size.x, 22 - cut), Vector2(size.x - cut, 22), Vector2(0, 22), Vector2(0, cut)]), Color(SuitTheme.INK, 0.62))
+		draw_line(Vector2(cut, 22), Vector2(size.x - cut, 22), Color(SuitTheme.TRIM, 0.5), 1.0)
 		for i in 24:
 			var a := deg_to_rad(i * 15.0)
 			if absf(wrapf(a - heading, -PI, PI)) > SPAN * 0.5:
@@ -372,18 +393,30 @@ class Compass extends Control:
 			var x := _x(a)
 			if i % 6 == 0:
 				var letter: String = ["N", "E", "S", "W"][i / 6]
-				draw_string(font, Vector2(x - 6, 17), letter, HORIZONTAL_ALIGNMENT_CENTER, 12, 15, Color(0.95, 0.75, 0.35))
+				draw_string(font, Vector2(x - 6, 17), letter, HORIZONTAL_ALIGNMENT_CENTER, 12, 15, SuitTheme.TRIM)
 			else:
 				draw_line(Vector2(x, 4 if i % 2 == 0 else 8), Vector2(x, 18), Color(1, 1, 1, 0.55), 1.0)
 		draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 24), Color(1, 1, 1, 0.9), 2.0)
+		# Labels that would overlap drop to the next row down, nearest first.
+		var shown := []
 		for m: Dictionary in markers:
 			var d: Vector2 = (m.at as Vector2) - at
-			if d.length() < 3.0:
-				continue
-			var x := _x(atan2(d.x, -d.y))
+			if d.length() >= 3.0:
+				shown.append([d.length(), _x(atan2(d.x, -d.y)), m])
+		shown.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var taken: Array[Vector2] = []
+		for s: Array in shown:
+			var x: float = s[1]
+			var m: Dictionary = s[2]
 			var c: Color = m.color
+			var label := "%s %d m" % [m.label, roundi(float(s[0]))]
+			var half := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x * 0.5 + 4.0
+			var row := 0
+			while taken.any(func(t: Vector2) -> bool: return int(t.y) == row and absf(t.x - x) < half + 40.0):
+				row += 1
+			taken.append(Vector2(x, row))
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 5, 22), Vector2(x + 5, 22), Vector2(x, 29)]), c)
-			draw_string(font, Vector2(x - 60, 40), "%s %d m" % [m.label, roundi(d.length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 12, c)
+			draw_string(font, Vector2(x - 60, 40 + row * 14), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, c)
 
 
 ## Red arcs at the edge of the view on the side each recent blow came from.

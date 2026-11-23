@@ -22,11 +22,7 @@ func _ready() -> void:
 	panel.offset_right = 470
 	panel.offset_top = -280
 	panel.offset_bottom = 280
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.05, 0.09, 0.95)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	var col := VBoxContainer.new()
 	panel.add_child(col)
@@ -34,7 +30,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "RING STATION MARKET"
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.95, 0.75, 0.35))
+	title.add_theme_color_override("font_color", SuitTheme.TRIM)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(_credits)
