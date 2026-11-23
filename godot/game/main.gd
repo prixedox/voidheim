@@ -688,7 +688,7 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 			c.take_hit(damage, player.global_position, stagger)
 			plated = plated or c.def.has("armor")
 			player.shake(0.25)
-			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
+			audio.play("hit_plate" if c.def.has("armor") and not heavy else "hit_flesh", c.global_position + Vector3(0, 0.6, 0))
 			_blow_fx(c, heavy, player.global_position)
 			landed = true
 	if landed:
@@ -697,7 +697,8 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 		if plated and not heavy and not _told_heavy:
 			_told_heavy = true
 			hud.message("Its plates blunt light blows. Hold left mouse to wind up a heavy one.")
-		hit_stop(VoidCombat.HIT_STOP)
+		player.punch(facing, 1.0 if heavy else 0.35)
+		hit_stop(VoidCombat.HEAVY_HIT_STOP if heavy else VoidCombat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -3103,8 +3104,12 @@ func _ground_dust() -> Color:
 
 
 func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
-	# It goes down in a puff of the ground's dust, a last gout of its blood, and a pool spreading under it.
+	# It goes down in a puff of the ground's dust, a last gout of its blood, and a pool spreading under it;
+	# your own kill thumps and slows the world a beat, so you see it fall.
 	var def: Dictionary = Creatures.DEFS[kind]
+	if c.last_hit_by == 0 or c.last_hit_by == multiplayer.get_unique_id():
+		audio.play("kill", at + Vector3(0, 0.5, 0))
+		_slow_beat()
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
 	splats.splat(Vector3(at.x, terrain_gen.height(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
@@ -3218,6 +3223,15 @@ func hit_stop(seconds: float) -> void:
 		return
 	Engine.time_scale = 0.05
 	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+## A kill's beat: the world slowed to KILL_SLOW for KILL_SLOW_S real seconds (a hit stop wins if one runs).
+func _slow_beat() -> void:
+	if Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = VoidCombat.KILL_SLOW
+	await get_tree().create_timer(VoidCombat.KILL_SLOW_S, true, false, true).timeout
 	Engine.time_scale = 1.0
 
 

@@ -21,6 +21,11 @@ const DODGE_GUARD := 0.3
 ## Hit-stop: the world freezes this long when a blow lands, longer on a parry (seconds), so a hit feels
 ## like it connected.
 const HIT_STOP := 0.06
+## A heavy blow freezes the frame a little longer, so its weight lands.
+const HEAVY_HIT_STOP := 0.1
+## A kill slows the world to this for KILL_SLOW_S (real seconds): a beat to see it fall.
+const KILL_SLOW := 0.35
+const KILL_SLOW_S := 0.12
 const PARRY_STOP := 0.12
 
 ## Heavy swing: hold the strike this long to wind it up. It costs more stamina, lands later and recovers

@@ -107,6 +107,12 @@ var _yaw_pivot := Node3D.new()
 var _pitch_pivot := Node3D.new()
 var _arm := SpringArm3D.new()
 var _shake_time := 0.0
+## A landed blow's punch on the view: a nudge sideways along it (m) and a quick zoom in (degrees), both
+## springing back.
+var _nudge := 0.0
+## The view's angle before the punch: widening with speed.
+var _base_fov := FollowCamera.FOV_DEG
+var _fov_kick := 0.0
 var _facing := 0.0
 
 
@@ -261,6 +267,12 @@ func eat() -> String:
 	inventory = Inventory.pay(inventory, {id: 1})
 	meals = Food.eat(meals, id)
 	return id
+
+
+## A blow you land along `along` (world) at `amount` (0 … 1): the view nudges with it and zooms in a touch.
+func punch(along: Vector3, amount: float) -> void:
+	_nudge = along.dot(camera.global_basis.x) * 0.12 * amount
+	_fov_kick = 5.0 * amount
 
 
 ## Shake the view by `amount` (0 … 1): a hit taken or landed, a hard landing.
@@ -547,10 +559,13 @@ func _process(delta: float) -> void:
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch
 	var moved := (_yaw_pivot.global_position - was).length() / delta
-	camera.fov = lerpf(camera.fov, FollowCamera.fov_for_speed(moved), 1.0 - exp(-FollowCamera.FOV_RATE * delta))
+	_base_fov = lerpf(_base_fov, FollowCamera.fov_for_speed(moved), 1.0 - exp(-FollowCamera.FOV_RATE * delta))
 	# FollowCamera's shake: two detuned sines per axis, the offset growing with the square of what's left.
 	_shake = maxf(0.0, _shake - FollowCamera.SHAKE_DECAY * delta)
 	_shake_time += delta
 	var k := _shake * _shake * FollowCamera.SHAKE_METRES
-	camera.h_offset = k * (sin(_shake_time * 37.0) + 0.5 * sin(_shake_time * 61.0))
+	_nudge = lerpf(_nudge, 0.0, 1.0 - exp(-12.0 * delta))
+	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-10.0 * delta))
+	camera.fov = _base_fov - _fov_kick
+	camera.h_offset = k * (sin(_shake_time * 37.0) + 0.5 * sin(_shake_time * 61.0)) + _nudge
 	camera.v_offset = k * (sin(_shake_time * 43.0 + 1.3) + 0.5 * sin(_shake_time * 71.0))
