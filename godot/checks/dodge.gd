@@ -29,7 +29,7 @@ func run(main: Node) -> String:
 	var moved := Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
 	if moved < VoidCombat.DODGE_DISTANCE * 0.7 or moved > VoidCombat.DODGE_DISTANCE * 1.3:
 		return "the dodge skidded %.1f m, not about %.1f" % [moved, VoidCombat.DODGE_DISTANCE]
-	if not player.dodging() and player.receive_hit(20.0) != VoidCombat.Outcome.HIT:
+	if not player.dodging() and player.receive_hit(20.0, player.global_position + Vector3(0, 1, -2)) != VoidCombat.Outcome.HIT:
 		return "after the dodge a strike still missed"
 	player.vitals.stamina = 5.0
 	if player.try_dodge():

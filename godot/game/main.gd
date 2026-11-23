@@ -3035,7 +3035,8 @@ func on_struck(cid: int, damage: float) -> void:
 
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
-	var outcome := player.receive_hit(damage)
+	# A creature gone before its blow lands still struck from in front of you.
+	var outcome := player.receive_hit(damage, c.global_position if c != null else player.rig.front())
 	if c != null and (outcome == VoidCombat.Outcome.HIT or outcome == VoidCombat.Outcome.GUARD_BREAK):
 		var to := c.global_position - player.global_position
 		hud.hit_from(wrapf(atan2(to.x, -to.z) + player.view_yaw, -PI, PI))

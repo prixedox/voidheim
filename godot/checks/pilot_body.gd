@@ -1,6 +1,6 @@
 ## The pilot in the real game is the suited model on the shared engine's skeleton, moved by its BodyMesh:
 ## it carries the engine's 17 bones, walking swings its legs, a dodge and a patch play the engine's moves,
-## and a collapse lays it down until it rises.
+## a blow jolts the body away from where it came, and a collapse lays it down until it rises.
 extends RefCounted
 
 
@@ -43,6 +43,21 @@ func run(main: Node) -> String:
 	if not mesh.is_patching():
 		return "patching didn't play the engine's patch move"
 	await tree.create_timer(2.0).timeout
+	var head := mesh.skeleton.find_bone("Head")
+	for side: float in [1.0, -1.0]:
+		var from := player.rig.global_position + player.rig.global_basis.z * side * 2.0 + Vector3(0, 1.2, 0)
+		var rest := mesh.skeleton.global_transform * mesh.skeleton.get_bone_global_pose(head).origin
+		player.rig.flinch(from)
+		var moved := Vector3.ZERO
+		for i in 12:
+			await tree.process_frame
+			var now := mesh.skeleton.global_transform * mesh.skeleton.get_bone_global_pose(head).origin - rest
+			if now.length() > moved.length():
+				moved = now
+		var away := (rest - from) * Vector3(1, 0, 1)
+		if moved.dot(away.normalized()) < 0.02:
+			return "a blow from %s of the pilot jolted its head %.3f m away from it" % ["behind" if side > 0.0 else "ahead", moved.dot(away.normalized())]
+		await tree.create_timer(0.8).timeout
 	player.rig.collapse()
 	await tree.create_timer(1.5).timeout
 	if not mesh.is_down():

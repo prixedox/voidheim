@@ -288,7 +288,7 @@ func _land(speed: float) -> void:
 	vitals.health = maxf(0.0, vitals.health - hurt)
 	if speed >= VoidCombat.FALL_BREACH:
 		_crack()
-	rig.flinch()
+	rig.flinch(rig.front())
 	shake(0.5 + hurt / 60.0)
 	landed_hard.emit(hurt)
 	if vitals.health <= 0.0:
@@ -344,8 +344,9 @@ func blocking() -> bool:
 	return _guard_up >= 0.0 and not dead
 
 
-## A creature's strike reaches you: block, parry or take it. Returns the outcome.
-func receive_hit(raw: float) -> VoidCombat.Outcome:
+## A creature's strike from `from` (where it stands) reaches you: block, parry or take it. Returns the
+## outcome.
+func receive_hit(raw: float, from: Vector3) -> VoidCombat.Outcome:
 	var result := VoidCombat.incoming(raw * damage_scale, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= VoidCombat.PARRY_WINDOW, "dodging": dodging(),
 		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
@@ -358,7 +359,7 @@ func receive_hit(raw: float) -> VoidCombat.Outcome:
 		rig.guard_break()
 	if float(result.damage) > 0.0:
 		if result.outcome != VoidCombat.Outcome.GUARD_BREAK:
-			rig.flinch()
+			rig.flinch(from)
 		shake(0.35 + float(result.damage) / 40.0)
 		if _rng.randf() < VoidCombat.breach_chance(float(result.damage)):
 			_crack()

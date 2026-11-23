@@ -46,13 +46,13 @@ func run(main: Node) -> String:
 		return "a raised guard doesn't hold the tool across the chest"
 	player.set("_guard_up", 0.05)
 	player.vitals.stamina = 100.0
-	if player.receive_hit(10.0) != VoidCombat.Outcome.PARRIED:
+	if player.receive_hit(10.0, player.global_position + Vector3(0, 1, -2)) != VoidCombat.Outcome.PARRIED:
 		return "a fresh guard didn't parry"
 	if body.get("_clip") != BodyClips.DEFLECT:
 		return "a parry didn't snap the guard out"
 	player.set("_guard_up", 1.0)
 	player.vitals.stamina = 0.0
-	if player.receive_hit(30.0) != VoidCombat.Outcome.GUARD_BREAK:
+	if player.receive_hit(30.0, player.global_position + Vector3(0, 1, -2)) != VoidCombat.Outcome.GUARD_BREAK:
 		return "a guard with no stamina wasn't broken"
 	if not body.is_staggered():
 		return "a broken guard didn't stagger the pilot"

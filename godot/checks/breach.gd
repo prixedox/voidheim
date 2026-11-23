@@ -18,7 +18,7 @@ func run(main: Node) -> String:
 	# Hard blows until one cracks it (each 70-damage blow does 0.8 of the time).
 	for i in 20:
 		player.vitals.health = 100.0
-		player.receive_hit(70.0)
+		player.receive_hit(70.0, player.global_position + Vector3(0, 1, -2))
 		if player.vitals.breach > 0:
 			break
 	if player.vitals.breach == 0:

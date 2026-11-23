@@ -43,7 +43,7 @@ func run(main: Node) -> String:
 	player.damage_scale = float(Hardship.MODES.pioneer.damage)
 	player.inventory = {"hand_drill": 1, "glass": 2}
 	var health := player.vitals.health
-	player.receive_hit(20.0)
+	player.receive_hit(20.0, player.global_position + Vector3(0, 1, -2))
 	if not is_equal_approx(health - player.vitals.health, 10.0):
 		return "Pioneer took %.1f from a 20 blow" % (health - player.vitals.health)
 	await _die(main, player, 90.0)
@@ -58,7 +58,7 @@ func _die(main: Node, player: VoidPlayer, z: float) -> void:
 	player.global_position = Vector3(60, gen.height(60.0, z) + 0.3, z)
 	await main.get_tree().create_timer(0.2).timeout
 	player.vitals.health = 1.0
-	player.receive_hit(1000.0)
+	player.receive_hit(1000.0, player.global_position + Vector3(0, 1, -2))
 	if not player.dead:
 		push_error("the pilot didn't die")
 	await main.get_tree().create_timer(3.2).timeout

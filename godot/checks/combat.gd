@@ -57,11 +57,11 @@ func run(main: Node) -> String:
 		return "a freed corpse stayed in the creature list"
 	# A suit in the pack takes the edge off a blow.
 	player.vitals.health = 100.0
-	player.receive_hit(20.0)
+	player.receive_hit(20.0, player.global_position + Vector3(0, 1, -2))
 	var bare := 100.0 - player.vitals.health
 	player.inventory = Inventory.add(player.inventory, "plated_suit", 1)
 	player.vitals.health = 100.0
-	player.receive_hit(20.0)
+	player.receive_hit(20.0, player.global_position + Vector3(0, 1, -2))
 	var suited := 100.0 - player.vitals.health
 	if suited >= bare:
 		return "a plated suit didn't soften a blow: %s with, %s without" % [suited, bare]

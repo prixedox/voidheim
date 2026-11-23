@@ -56,9 +56,14 @@ func _ready() -> void:
 	_body.right_hand().add_child(tool_socket)
 
 
-## Hit: the body jolts back from the front (the blows Outhold deals don't say where they came from).
-func flinch() -> void:
-	_body.flinch(_body.to_global(Vector3(0, 1.2, -1.0)))
+## Hit from `from` (world): the body jolts away from it, to the side or forward for a blow from behind.
+func flinch(from: Vector3) -> void:
+	_body.flinch(from)
+
+
+## A point just in front of the pilot's chest, for jolts that come from no one side (a hard landing).
+func front() -> Vector3:
+	return _body.to_global(Vector3(0, 1.2, -1.0))
 
 
 ## Light swing number `step` of the combo (0 swing, 1 back-swing, 2 overhead chop). Returns when it lands
