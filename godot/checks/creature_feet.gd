@@ -17,8 +17,10 @@ func run(main: Node) -> String:
 	var problems := []
 	for kind: String in ["crawler", "stalker", "queen"]:
 		var c: Creature = main.call("spawn_creature", kind, Vector3(spot.x, 0, spot.y))
-		# A puppet only animates, so it stands still where it was put.
+		# A puppet only animates, so it stands still where it was put; on the hunt, so it stands square
+		# rather than idling (sniffing dips the body, grooming lifts the front feet).
 		c.puppet = true
+		c.call("_enter", Creature.State.CHASE)
 		c.global_position.y = gen.height(spot.x, spot.y)
 		await tree.create_timer(1.0).timeout
 		var legs: Array[Node3D] = c.get("_legs")

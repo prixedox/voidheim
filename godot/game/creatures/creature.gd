@@ -1,10 +1,12 @@
 ## A creature: a many-legged body built in code, walking on the height field, with a small brain —
-## wander, notice you, chase, rear back to telegraph a strike, strike, recover. Blows stagger it; a
-## parry stuns it; at zero health it keels over and its drops are rolled.
+## wander (pausing to sniff and groom), notice you, chase, rear back to telegraph a strike, strike,
+## recover. Crawler packs circle and send one in at a time, and a crawler may tunnel at you and surface in
+## a cloud of dust; a grazer herd bolts together. Blows stagger it; a parry stuns it; at zero health it
+## keels over and its drops are rolled.
 class_name Creature
 extends CharacterBody3D
 
-enum State { WANDER, CHASE, WINDUP, RECOVER, STAGGER, DEAD }
+enum State { WANDER, CHASE, WINDUP, RECOVER, STAGGER, DEAD, BURROW, EMERGE }
 
 ## Physics layer of creature bodies.
 const LAYER := 4
@@ -26,6 +28,14 @@ var last_hit_by := 0
 var _puppet_speed := 0.0
 var gen: TerrainGen
 var target: Node3D
+## The pack or herd it came with, or null when alone.
+var band: CreatureBand = null
+## The colour of the ground's dust it throws up tunnelling and surfacing (set by the world).
+var dust_color := Color(0.55, 0.47, 0.4)
+## Which way it circles with its pack (1 or -1), and how long it still stands sniffing before wandering on.
+var _spin := 1.0
+var _idle_left := 0.0
+var _dust_wait := 0.0
 var hp: float
 ## Share of its sight it has now, set by the world: a dust storm blinds it as it blinds you.
 var sight_scale := 1.0
@@ -535,11 +545,17 @@ func _physics_process(delta: float) -> void:
 	to_target.y = 0.0
 	var dist := to_target.length()
 	var move := Vector3.ZERO
+	# Where it looks, when not where it goes.
+	var face := Vector3.ZERO
 	match state:
 		State.WANDER:
 			if dist < float(def.sight) * sight_scale and not def.get("passive", false):
-				_enter(State.CHASE)
+				_enter(State.BURROW if Creatures.burrows(kind, dist, randf()) else State.CHASE)
+			elif _idle_left > 0.0:
+				_idle_left -= delta
 			elif position.distance_to(_wander_to) < 1.0 or _state_time > 8.0:
+				# Arrived: it stops to sniff and groom a while before wandering on.
+				_idle_left = randf_range(1.5, 4.0)
 				_wander_to = position + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
 				_state_time = 0.0
 			else:
@@ -552,6 +568,10 @@ func _physics_process(delta: float) -> void:
 					_enter(State.WANDER)
 			elif dist > float(def.sight) * sight_scale * 1.8:
 				_enter(State.WANDER)
+			elif band != null and not band.may_dart(self):
+				# Waiting its turn, it circles at a distance, facing in.
+				move = Creatures.circle_move(position, target.global_position, Creatures.CIRCLE_RADIUS * float(def.size), _spin) * float(def.speed) * 0.55
+				face = to_target
 			elif dist < float(def.reach):
 				_enter(State.WINDUP)
 				telegraphed.emit(self)
@@ -570,6 +590,22 @@ func _physics_process(delta: float) -> void:
 		State.STAGGER:
 			if _state_time >= _stagger_time:
 				_enter(State.CHASE)
+		State.BURROW:
+			# Tunnelling straight at you under the surface, its dust trail the only sign.
+			move = to_target / maxf(dist, 0.01) * float(def.speed) * 1.1
+			if dist < float(def.reach) * 1.2 or _state_time > Creatures.BURROW_LIMIT:
+				_enter(State.EMERGE)
+				move = Vector3.ZERO
+		State.EMERGE:
+			# It heaves up out of the ground in a cloud of dust, then rears to strike.
+			_face(to_target, delta * 6.0)
+			if _state_time >= Creatures.EMERGE_TIME:
+				if band != null and not band.may_dart(self):
+					# Up beside a packmate already going in: it joins the circle instead.
+					_enter(State.CHASE)
+				else:
+					_enter(State.WINDUP)
+					telegraphed.emit(self)
 		State.DEAD:
 			# It rolls over, its legs curl in, and in the last second and a half it sinks out of sight.
 			_body_pivot.rotation.z = minf(PI * 0.9, _body_pivot.rotation.z + delta * 5.0)
@@ -583,7 +619,9 @@ func _physics_process(delta: float) -> void:
 			if _state_time > 4.0:
 				queue_free()
 			return
-	if move.length() > 0.01:
+	if face != Vector3.ZERO:
+		_face(face, delta * 6.0)
+	elif move.length() > 0.01:
 		_face(move, delta * 8.0)
 	velocity = Vector3(move.x, 0, move.z) + _knock
 	_knock = _knock.move_toward(Vector3.ZERO, delta * 30.0)
@@ -596,8 +634,15 @@ var _stagger_time := 1.2
 
 
 func _enter(next: State) -> void:
+	if band != null and state in [State.RECOVER, State.STAGGER] and next != state:
+		band.done(self)
 	state = next
 	_state_time = 0.0
+	if next != State.DEAD:
+		# Under the ground nothing can strike it, nor see it.
+		collision_layer = 0 if next == State.BURROW else LAYER
+	if next == State.CHASE:
+		_spin = 1.0 if randf() < 0.5 else -1.0
 	if next != State.WINDUP:
 		_flash.set_shader_parameter("glow", 0.0)
 		_eye.emission_energy_multiplier = 2.5
@@ -646,12 +691,21 @@ func _animate(delta: float, speed: float) -> void:
 	if not _legs.is_empty():
 		_plant_feet(delta)
 	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed) + _sink
+	_tunnel(delta)
+	var idle := state == State.WANDER and speed < 0.1 and _segments.is_empty()
+	if idle and _is_crawler() and sin(_state_time * 0.8) > 0.2:
+		# Grooming: the front pair raised and rubbing at the head, in turn.
+		for i in 2:
+			_legs[i].rotation.x -= 0.55 + 0.25 * sin(_state_time * 9.0 + PI * i)
 	if not _segments.is_empty():
 		# A legless body rears and strikes with its front, not its whole length.
 		_slither(delta, speed)
 	else:
 		var rear := 0.0
-		if state == State.WINDUP:
+		if idle:
+			# Sniffing the ground, or a grazer cropping it: the head dips and bobs.
+			rear = 0.32 + 0.05 * sin(_state_time * 2.0) if kind == "grazer" else 0.1 + 0.07 * maxf(0.0, sin(_state_time * 5.0))
+		elif state == State.WINDUP:
 			rear = -0.5 * _state_time / float(def.windup)
 		elif state == State.RECOVER and _state_time < 0.2:
 			rear = 0.35
@@ -683,6 +737,23 @@ func _animate(delta: float, speed: float) -> void:
 	_flinch = maxf(0.0, _flinch - delta * 5.0)
 	var f := _flinch * _flinch
 	_body_pivot.scale = Vector3(1.0 + 0.14 * f, 1.0 - 0.18 * f, 1.0 + 0.1 * f)
+
+
+## Tunnelling: hidden under the ground with a trail of dust above it, then heaving up out of it in a cloud
+## through EMERGE. Runs on guests' copies too, from the state the host sends.
+func _tunnel(delta: float) -> void:
+	_body_pivot.visible = state != State.BURROW
+	if state != State.BURROW and state != State.EMERGE:
+		return
+	var size := float(def.size)
+	if state == State.EMERGE:
+		# Most of the way up only at the end, so the dust comes first.
+		_body_pivot.position.y -= size * (1.0 - smoothstep(Creatures.EMERGE_TIME - 0.45, Creatures.EMERGE_TIME, _state_time))
+	_dust_wait -= delta
+	if _dust_wait <= 0.0:
+		_dust_wait = 0.08 if state == State.EMERGE else 0.14
+		var spread := Vector3(randf_range(-0.4, 0.4), 0.1, randf_range(-0.4, 0.4)) * size
+		Effects.dust(get_parent(), global_position + spread, dust_color, size * (1.5 if state == State.EMERGE else 0.8))
 
 
 ## Feet on uneven ground: the body leans with the slope under it and sinks until its lowest foot touches,
@@ -725,12 +796,18 @@ func follow_host(pos: Vector3, yaw: float, host_state: int, host_hp: float, delt
 	hp = host_hp
 
 
+## Bolt away from whoever is near: a grazer struck, or one of its herd.
+func bolt() -> void:
+	if state != State.DEAD:
+		_enter(State.CHASE)
+
+
 ## A blow: damage, and stagger once enough has landed quickly.
 ## A blow of `damage` from someone standing at `from` (shoves it away from there).
 ## A blow of `damage` from `from`, blunted by any armour; `stagger_scale` is Combat.HEAVY_STAGGER for a
 ## heavy swing, 1 otherwise.
 func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
-	if state == State.DEAD:
+	if state == State.DEAD or state == State.BURROW:
 		return
 	var b := VoidCombat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
 	hp -= float(b.damage)
@@ -747,6 +824,8 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	_stagger += float(b.stagger)
 	if state == State.WANDER:
 		_enter(State.CHASE)
+		if band != null and def.get("passive", false):
+			band.scatter(self)
 	if _stagger >= float(def.stagger):
 		_stagger = 0.0
 		stun(1.2)

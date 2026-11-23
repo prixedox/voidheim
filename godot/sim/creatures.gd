@@ -114,6 +114,49 @@ static func knee_fold(upper: float, lower: float, reach: float) -> Vector2:
 	var bend := acos(clampf((d * d - upper * upper - lower * lower) / (2.0 * upper * lower), -1.0, 1.0))
 	return Vector2(atan2(lower * sin(bend), upper + lower * cos(bend)), bend)
 
+## Packs: crawlers come two or three together (more at night), grazers in herds; the rest alone. A pack
+## circles its prey this far out (per unit of size) and sends one in at a time, DART_GAP seconds apart.
+const CIRCLE_RADIUS := 5.0
+const DART_GAP := 1.5
+## Burrowing: a crawler that sees you this far off or more may dive and tunnel at you, its dust trail on
+## the surface; it surfaces in a cloud of dust for EMERGE_TIME seconds before it winds up, and gives up
+## tunnelling after BURROW_LIMIT.
+const BURROW_CHANCE := 0.35
+const BURROW_MIN_DIST := 7.0
+const EMERGE_TIME := 1.2
+const BURROW_LIMIT := 8.0
+
+
+## Crawlers of any colour: the kinds that hunt in packs and burrow.
+static func is_crawler(kind: String) -> bool:
+	return kind.ends_with("crawler")
+
+
+## How many of `kind` come together, from a roll in 0..1.
+static func band_size(kind: String, night: bool, roll: float) -> int:
+	if is_crawler(kind):
+		return 2 + int(roll * (3.0 if night else 2.0))
+	if kind == "grazer":
+		return 3 + int(roll * 3.0)
+	return 1
+
+
+## Whether a crawler that just noticed prey `dist` away dives to tunnel at it, from a roll in 0..1.
+static func burrows(kind: String, dist: float, roll: float) -> bool:
+	return is_crawler(kind) and dist >= BURROW_MIN_DIST and roll < BURROW_CHANCE
+
+
+## Which way (flat, unit) a pack member at `me` goes to circle `prey` at `radius`, turning the way `spin`
+## says (1 anticlockwise seen from above, -1 clockwise): around, and in or out toward the ring.
+static func circle_move(me: Vector3, prey: Vector3, radius: float, spin: float) -> Vector3:
+	var out := Vector3(me.x - prey.x, 0.0, me.z - prey.z)
+	var dist := out.length()
+	if dist < 0.01:
+		return Vector3.RIGHT
+	out /= dist
+	var around := Vector3(-out.z, 0.0, out.x) * spin
+	return (around + out * clampf((radius - dist) / radius * 2.0, -1.0, 1.0)).normalized()
+
 
 ## Whether a strike reaches a target `to_target` away (flat) from a creature facing `forward`.
 static func strike_lands(def: Dictionary, to_target: Vector3, forward: Vector3) -> bool:

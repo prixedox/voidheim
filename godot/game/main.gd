@@ -2743,7 +2743,22 @@ func _update_creatures(delta: float) -> void:
 	# Where the ground is alive and trees have come, grazers come with them.
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
-	spawn_creature(kinds[_rng.randi() % kinds.size()], at)
+	var kind: String = kinds[_rng.randi() % kinds.size()]
+	var room := (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) - creatures.size()
+	spawn_band(kind, at, mini(room, Creatures.band_size(kind, _night(), _rng.randf())))
+
+
+## `count` of `kind` together around `at`: a pack or a herd that acts as one, or a lone creature.
+func spawn_band(kind: String, at: Vector3, count: int) -> Array[Creature]:
+	var out: Array[Creature] = []
+	var band := CreatureBand.new() if count > 1 else null
+	for i in count:
+		var c := spawn_creature(kind, at + Vector3(_rng.randf_range(-3, 3), 0, _rng.randf_range(-3, 3)))
+		c.band = band
+		if band != null:
+			band.members.append(c)
+		out.append(c)
+	return out
 
 
 func spawn_creature(kind: String, at: Vector3) -> Creature:
@@ -2754,6 +2769,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.cid = _next_cid
 	_next_cid += 1
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
+	c.dust_color = _ground_dust()
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(_on_telegraphed)
@@ -2834,6 +2850,7 @@ func apply_creatures(list: Array) -> void:
 			c = Creature.new(kind, terrain_gen, player)
 			c.cid = cid
 			c.puppet = true
+			c.dust_color = _ground_dust()
 			c.telegraphed.connect(_on_telegraphed)
 			c.position = row[2]
 			add_child(c)
@@ -2853,9 +2870,14 @@ func apply_creatures(list: Array) -> void:
 		hud.show_boss("", 0, 1)
 
 
+## The colour of the dust this body's ground throws up.
+func _ground_dust() -> Color:
+	return (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68)
+
+
 func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	# It goes down in a puff of the ground's dust.
-	Effects.dust(self, at + Vector3(0, 0.2, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.6 * float(Creatures.DEFS[kind].size))
+	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(Creatures.DEFS[kind].size))
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
