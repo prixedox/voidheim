@@ -37,6 +37,9 @@ func _ready() -> void:
 	BodyMesh.use_people([])
 	# The engine's people face -z.
 	_body.rotation.y = PI
+	# Feet planted on layer 1, where the ground, floors and rocks are; its rays start inside the pilot's
+	# own capsule, and a ray doesn't hit the shape it starts in.
+	_body.ground_mask = 1
 	add_child(_body)
 	# The hard suit gets its own copy of the shell material, so wear() recolours this pilot alone.
 	for mi: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
