@@ -1,4 +1,4 @@
-## Meteor showers in the real game: a ring warns of each rock; standing still in an aimed one hurts and
+## Meteor showers in the real game: a ring and a falling whistle warn of each rock; standing still in an aimed one hurts and
 ## cracks the suit, walking clear of the next one doesn't, and the iron left behind can be picked up.
 extends RefCounted
 
@@ -31,6 +31,8 @@ func run(main: Node) -> String:
 	var rings := main.get_children().filter(func(n: Node) -> bool: return n is MeteorStrike)
 	if rings.is_empty():
 		return "no warning ring went up for an aimed rock"
+	if not (main.get("audio") as Audio).heard.has("meteor_fall"):
+		return "an aimed rock came in without its whistle"
 	player.global_position = spot
 	await tree.create_timer(Meteors.LEAD + 0.3).timeout
 	if player.vitals.health >= 100.0 or player.vitals.breach == 0:

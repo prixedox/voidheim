@@ -61,12 +61,54 @@ static func make(name: String) -> PackedFloat32Array:
 			return _render(4.0, func(t: float, n: float) -> float: return n * (0.6 + 0.4 * sin(TAU * t / 4.0)), rng, 0.97)
 		"rain":
 			return _render(2.0, func(_t: float, n: float) -> float: return n * 0.45, rng, 0.2)
+		"breath":
+			# One slow breath through the suit's mic: a soft draw in, a longer sigh out. The world speeds it
+			# up with effort by playing it faster.
+			return _render(2.4, func(t: float, n: float) -> float: return n * (0.35 * _swell(t, 0.0, 0.9) + 0.5 * _swell(t, 1.0, 2.2)), rng, 0.55)
+		"storm":
+			# A dust storm's howl: a low roar that gusts, and a thin whistle riding over it.
+			return _render(4.0, func(t: float, n: float) -> float: return n * (0.55 + 0.45 * sin(TAU * t / 4.0) * sin(TAU * t / 2.0)) + 0.08 * sin(TAU * (380.0 + 40.0 * sin(TAU * t / 4.0)) * t), rng, 0.93)
+		"windup_crawler":
+			# A dry chitter: clicks quickening as it gathers itself.
+			return _render(0.55, func(t: float, n: float) -> float: return (sin(TAU * 2400.0 * t) * 0.5 + n) * (1.0 if fmod(t * (18.0 + 30.0 * t), 1.0) < 0.18 else 0.0) * _env(t, 0.02, 0.55) * 0.6, rng, -0.3)
+		"windup_stalker":
+			# A rising rasp, like a blade drawn along stone.
+			return _render(0.7, func(t: float, n: float) -> float: return (sin(TAU * (500.0 + 700.0 * t) * t) * 0.35 + n * 0.5) * _env(t, 0.25, 0.7), rng, -0.5)
+		"windup_boss":
+			# A deep bellow that swells.
+			return _render(1.1, func(t: float, n: float) -> float: return (n * 0.8 + sin(TAU * 52.0 * t) * 0.5 + sin(TAU * 78.0 * t) * 0.25) * _env(t, 0.45, 1.1), rng, 0.95)
+		"windup_wyrm":
+			# Ice cracking under strain, and a falling whistle.
+			return _render(0.9, func(t: float, n: float) -> float: return (n * (1.0 if fmod(t * 11.0, 1.0) < 0.1 else 0.25) + sin(TAU * (1500.0 - 900.0 * t) * t) * 0.2) * _env(t, 0.1, 0.9), rng, -0.6)
+		"rumble":
+			# Something heaving up through the ground.
+			return _render(1.2, func(t: float, n: float) -> float: return n * _env(t, 0.6, 1.2) * 0.9, rng, 0.98)
+		"alarm_air":
+			# The suit's low-air warning: two quick high beeps.
+			return _render(0.32, func(t: float, _n: float) -> float: return sin(TAU * 1560.0 * t) * (1.0 if t < 0.09 or (t > 0.16 and t < 0.25) else 0.0) * 0.35, rng, 0.0)
+		"alarm_breach":
+			# A breach: a warbling two-tone.
+			return _render(0.6, func(t: float, _n: float) -> float: return sin(TAU * (900.0 if fmod(t * 8.0, 1.0) < 0.5 else 1250.0) * t) * _env(t, 0.01, 0.6) * 0.35, rng, 0.0)
+		"alarm_cold":
+			# Getting cold: a low falling pair of tones.
+			return _render(0.65, func(t: float, _n: float) -> float: return sin(TAU * (440.0 if t < 0.3 else 330.0) * t) * (1.0 if fmod(t, 0.3) < 0.24 else 0.0) * 0.35, rng, 0.0)
+		"meteor_fall":
+			# A rock coming in: a whistle falling in pitch over a growing roar.
+			return _render(Meteors.LEAD, func(t: float, n: float) -> float: return (sin(TAU * (1700.0 - 300.0 * t) * t) * 0.15 + n * 0.6) * (t / Meteors.LEAD) ** 2, rng, 0.85)
 	push_error("No sound called %s" % name)
 	return PackedFloat32Array()
 
 
 ## Sounds that loop seamlessly (the others play once).
-const LOOPS := ["thruster", "wind", "rain"]
+const LOOPS := ["thruster", "wind", "rain", "breath", "storm"]
+## Every sound there is, for the tests.
+const NAMES := ["swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "step", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
+	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall"]
+
+
+## A smooth hump from `from` to `to` seconds, 0 outside it.
+static func _swell(t: float, from: float, to: float) -> float:
+	return sin(PI * (t - from) / (to - from)) if t > from and t < to else 0.0
 
 
 ## Rise over `attack` seconds, then fall away by `length`.

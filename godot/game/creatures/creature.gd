@@ -14,8 +14,10 @@ const LAYER := 4
 signal died(kind: String, at: Vector3)
 ## A strike lands on its target; the world resolves it.
 signal struck(creature: Creature, damage: float)
-## It rears back to strike (the world plays its hiss).
+## It rears back to strike (the world plays its wind-up sound).
 signal telegraphed(creature: Creature)
+## It starts heaving up out of the ground (the world plays the rumble).
+signal surfacing(creature: Creature)
 
 var kind: String
 var def: Dictionary
@@ -643,6 +645,8 @@ func _enter(next: State) -> void:
 		collision_layer = 0 if next == State.BURROW else LAYER
 	if next == State.CHASE:
 		_spin = 1.0 if randf() < 0.5 else -1.0
+	elif next == State.EMERGE:
+		surfacing.emit(self)
 	if next != State.WINDUP:
 		_flash.set_shader_parameter("glow", 0.0)
 		_eye.emission_energy_multiplier = 2.5

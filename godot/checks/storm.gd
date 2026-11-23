@@ -1,4 +1,4 @@
-## Dust storms in the real game: a warning comes ahead of one; in it the suit burns air twice as fast and
+## Dust storms in the real game: a warning comes ahead of one; in it the wind howls, the suit burns air twice as fast and
 ## a crawler that would have seen you doesn't.
 extends RefCounted
 
@@ -33,6 +33,8 @@ func run(main: Node) -> String:
 	await tree.process_frame
 	if not is_equal_approx(player.vitals.air_scale, VoidWeather.STORM_AIR):
 		return "mid-storm the suit uses air at %s×" % player.vitals.air_scale
+	if (main.get("audio") as Audio).loop_now("storm") < 0.3:
+		return "mid-storm the howl is only at %.2f" % (main.get("audio") as Audio).loop_now("storm")
 	(hud.get("_message") as Label).text = ""
 	await tree.process_frame
 	if (hud.get("_message") as Label).text != "":

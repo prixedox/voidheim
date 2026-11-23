@@ -127,6 +127,18 @@ const EMERGE_TIME := 1.2
 const BURROW_LIMIT := 8.0
 
 
+## The sound a `kind` makes as it winds up to strike, so you can tell what's coming by ear; "" for those
+## that never strike.
+static func windup_sound(kind: String) -> String:
+	if DEFS[kind].get("passive", false):
+		return ""
+	if kind == "rime_wyrm":
+		return "windup_wyrm"
+	if DEFS[kind].get("boss", false):
+		return "windup_boss"
+	return "windup_crawler" if is_crawler(kind) else "windup_stalker"
+
+
 ## Crawlers of any colour: the kinds that hunt in packs and burrow.
 static func is_crawler(kind: String) -> bool:
 	return kind.ends_with("crawler")

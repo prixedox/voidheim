@@ -29,6 +29,7 @@ var _fetch_owed := 0
 var _after_fetch := Callable()
 var _retrying := false
 var _beep_left := 0.0
+var _cold_beep_left := 0.0
 var _compass_left := 0.0
 var _hiss_left := 0.0
 var _told_dodge := false
@@ -328,6 +329,7 @@ func _ready() -> void:
 		Effects.flash(self, player.rig.tool_socket.global_position, Color(1.0, 0.8, 0.4)))
 	player.breached.connect(func(level: int) -> void:
 		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), 0.0)
+		audio.play("alarm_breach", player.global_position + Vector3(0, 1.6, 0), -4.0)
 		hud.message("Suit breached! Air leaking ×%d — patch it (H)." % (level + 1)))
 	player.patched.connect(func() -> void:
 		audio.play("clunk", player.global_position + Vector3(0, 1.4, 0), -6.0)
@@ -423,6 +425,8 @@ func _process(delta: float) -> void:
 		var seen := not player.camera.is_position_behind(mark_at)
 		hud.show_lock(seen, player.camera.unproject_position(mark_at) if seen else Vector2.ZERO)
 	_update_air_alarm(delta)
+	_update_cold_alarm(delta)
+	_update_breath()
 	_update_leak(delta)
 	hud.show_meals(player.meals, player.trauma)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
@@ -1028,6 +1032,7 @@ func _update_meteors() -> void:
 			add_child(strike)
 			strike.global_position = Vector3(x, terrain_gen.height(x, z), z)
 			strike.setup(Meteors.LEAD - (t - warn), Meteors.RADIUS)
+			audio.play("meteor_fall", strike.global_position + Vector3(0, 6.0, 0), 4.0)
 			strike.landed.connect(_on_meteor_landed)
 
 
@@ -1765,6 +1770,7 @@ func _update_sound(delta: float) -> void:
 	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
 	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)))
 	audio.loop_level("rain", wet)
+	audio.loop_level("storm", VoidWeather.dust(save.world_seed, sky.time, planet))
 	var firing := 0.0
 	if player.piloting != null:
 		firing = 0.15 + 0.85 * clampf(player.piloting.move_input.length(), 0.0, 1.0)
@@ -2962,6 +2968,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	add_child(c)
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(_on_telegraphed)
+	c.surfacing.connect(_on_surfacing)
 	c.died.connect(_on_creature_died.bind(c))
 	# A corpse frees itself once it has fallen; it leaves the list with it.
 	c.tree_exiting.connect(func() -> void: creatures.erase(c))
@@ -3062,6 +3069,7 @@ func apply_creatures(list: Array) -> void:
 			c.puppet = true
 			c.dust_color = _ground_dust()
 			c.telegraphed.connect(_on_telegraphed)
+			c.surfacing.connect(_on_surfacing)
 			c.position = row[2]
 			add_child(c)
 			remote_creatures[cid] = c
@@ -3166,10 +3174,14 @@ func _collect_caches() -> void:
 ## A creature winds up a strike: it hisses, and the first one aimed at you in a session says how to get
 ## out of the way.
 func _on_telegraphed(c: Creature) -> void:
-	audio.play("hiss", c.global_position, -4.0)
+	audio.play(Creatures.windup_sound(c.kind), c.global_position + Vector3(0, 0.6, 0), -2.0)
 	if not _told_dodge and c.global_position.distance_to(player.global_position) < 12.0:
 		_told_dodge = true
 		hud.message("It's winding up! C boosts you clear; right mouse blocks, just in time parries.")
+
+
+func _on_surfacing(c: Creature) -> void:
+	audio.play("rumble", c.global_position, 2.0)
 
 
 ## Lock onto the creature nearest where you look, or let go of the one you're locked on.
@@ -3231,7 +3243,28 @@ func _update_air_alarm(delta: float) -> void:
 	_beep_left -= delta
 	if _beep_left <= 0.0:
 		_beep_left = every
-		audio.play("alarm", player.global_position + Vector3(0, 1.6, 0), -8.0)
+		audio.play("alarm_air", player.global_position + Vector3(0, 1.6, 0), -8.0)
+
+
+## The suit chimes low as the cold gets in, quicker the less warmth is left.
+func _update_cold_alarm(delta: float) -> void:
+	var every := Vitals.beep_every(Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.ease))
+	if every == INF or player.dead:
+		_cold_beep_left = 0.0
+		return
+	_cold_beep_left -= delta
+	if _cold_beep_left <= 0.0:
+		_cold_beep_left = every * 1.5
+		audio.play("alarm_cold", player.global_position + Vector3(0, 1.6, 0), -8.0)
+
+
+## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent.
+func _update_breath() -> void:
+	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.5
+	var spent := 1.0 - player.vitals.stamina / player.vitals.max_stamina
+	var effort := 0.0 if player.dead else clampf((1.0 if player.sprinting else 0.35 if moving else 0.0) + spent * 0.8, 0.0, 1.0)
+	audio.loop_rate("breath", lerpf(0.85, 1.75, effort))
+	audio.loop_level("breath", 0.0 if player.dead or player.piloting != null else lerpf(0.12, 0.5, effort))
 
 
 ## Poses for the capture tool's named shots.
