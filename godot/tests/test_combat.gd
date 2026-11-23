@@ -68,15 +68,10 @@ func test_small_things_fly_and_bosses_barely_budge() -> void:
 	check(VoidCombat.knockback(1000.0, 0.5) <= 8.0, "a huge blow shoves without limit")
 
 
-## Player's jump speed and gravity: the pure suite can't load Player, which needs the Gamepad autoload.
-const JUMP_VELOCITY := 6.5
-const GRAVITY := 18.0
-
-
 func test_falls_hurt_past_a_safe_speed() -> void:
-	check(VoidCombat.fall_damage(JUMP_VELOCITY) == 0.0, "a jump's landing hurts")
-	var ten := VoidCombat.fall_damage(sqrt(2.0 * GRAVITY * 10.0))
-	var twenty := VoidCombat.fall_damage(sqrt(2.0 * GRAVITY * 20.0))
+	check(VoidCombat.fall_damage(FootMotor.JUMP_SPEED) == 0.0, "a jump's landing hurts")
+	var ten := VoidCombat.fall_damage(sqrt(2.0 * FootMotor.GRAVITY * 10.0))
+	var twenty := VoidCombat.fall_damage(sqrt(2.0 * FootMotor.GRAVITY * 20.0))
 	check(ten > 40.0 and ten < 100.0, "a 10 m drop costs %.0f" % ten)
 	check(twenty >= 100.0, "a 20 m drop costs only %.0f" % twenty)
 
@@ -94,7 +89,7 @@ func test_heavy_blows_get_through_plates_and_stagger() -> void:
 	check(VoidCombat.HEAVY_STAMINA * 0.5 > SWING_STAMINA, "a heavy blow costs barely more than a light one")
 
 
-## Player.SWING_STAMINA (see JUMP_VELOCITY above for why it is copied).
+## Player.SWING_STAMINA, copied: the pure suite can't load Player, which needs the Gamepad autoload.
 const SWING_STAMINA := 6.0
 
 

@@ -3,10 +3,6 @@
 class_name VoidPlayer
 extends CharacterBody3D
 
-const WALK_SPEED := 5.0
-const SPRINT_SPEED := 8.5
-const JUMP_VELOCITY := 6.5
-const GRAVITY := 18.0
 ## How fast the body turns to face where it goes (per second).
 const TURN_RATE := 12.0
 const CAMERA_DISTANCE := 6.5
@@ -171,7 +167,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
-	sprinting = Input.is_action_pressed("sprint") and input.y < 0.0 and vitals.stamina > 1.0
+	sprinting = Input.is_action_pressed("sprint") and input != Vector2.ZERO and vitals.stamina > 1.0
+	var gait := FootMotor.Gait.SPRINT if sprinting else FootMotor.Gait.WALK if Input.is_action_pressed("walk") else FootMotor.Gait.RUN
 	meals = Food.step(meals, delta)
 	var fed := Food.bonus(meals)
 	trauma = Hardship.step(trauma, delta)
@@ -183,7 +180,7 @@ func _physics_process(delta: float) -> void:
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
 	var swimming := _swimming
-	var speed := SWIM_SPEED if swimming else SPRINT_SPEED if sprinting else WALK_SPEED * (0.5 if blocking() or patching > 0.0 else 1.0)
+	var speed := SWIM_SPEED if swimming else FootMotor.speed(gait) * (0.5 if blocking() or patching > 0.0 else 1.0)
 	if patching > 0.0:
 		patching -= delta
 		if patching <= 0.0:
@@ -209,7 +206,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = carried.x
 			velocity.z = carried.z
 	else:
-		var flat := FootMotor.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, 1.0, delta)
+		var flat := FootMotor.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, 1.0 if is_on_floor() or swimming else FootMotor.AIR_CONTROL, delta)
 		velocity.x = flat.x
 		velocity.z = flat.z
 	if swimming:
@@ -223,9 +220,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y = lerpf(velocity.y, rise, minf(1.0, delta * 4.0))
 	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
-			velocity.y = JUMP_VELOCITY
+			velocity.y = FootMotor.JUMP_SPEED
 	else:
-		velocity.y -= GRAVITY * gravity_scale * delta
+		velocity.y -= FootMotor.GRAVITY * gravity_scale * delta
 	var falling := -velocity.y if not is_on_floor() and not swimming else 0.0
 	StepUp.apply(self, delta, 0.35, STEP_HEIGHT)
 	move_and_slide()
@@ -247,7 +244,7 @@ func _physics_process(delta: float) -> void:
 		turned = angle_difference(before, _facing)
 	rig.rotation.y = _facing
 	rig.loop = PilotRig.Loop.RUN if moving and sprinting else PilotRig.Loop.MOVE if moving else PilotRig.Loop.IDLE
-	rig.speed = Vector2(velocity.x, velocity.z).length() / (SPRINT_SPEED if sprinting else WALK_SPEED)
+	rig.speed = Vector2(velocity.x, velocity.z).length() / FootMotor.speed(gait)
 	rig.airborne = not is_on_floor()
 	rig.wear(Gear.best(inventory, "suit"))
 	_hold(Gear.best(inventory, "drill"))

@@ -910,7 +910,7 @@ func _update_expedition() -> float:
 	var home := INF
 	for s: Vector2 in _air_spots:
 		home = minf(home, s.distance_to(here))
-	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), VoidPlayer.WALK_SPEED, home)
+	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), FootMotor.RUN_SPEED, home)
 	if spare < Expedition.TURN_BACK and not _told_turn_back:
 		_told_turn_back = true
 		hud.message("Turn back! Your air barely reaches the nearest air (pod, base or relay). Oxygen relays and canisters let you go further.")

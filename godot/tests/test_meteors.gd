@@ -35,8 +35,5 @@ func test_blast_falls_off() -> void:
 	check(Meteors.damage_at(0.0) == Meteors.DAMAGE and Meteors.damage_at(Meteors.RADIUS) == 0.0, "blast edges")
 	check(Meteors.damage_at(0.0) > VoidCombat.BREACH_FROM, "a direct hit can't crack the suit")
 	# Walking for the lead takes you clear of an aimed impact.
-	check(WALK_SPEED * Meteors.LEAD > Meteors.RADIUS * 2.0, "walking can't clear the blast in time")
+	check(FootMotor.RUN_SPEED * Meteors.LEAD > Meteors.RADIUS * 2.0, "walking can't clear the blast in time")
 
-
-## Player.WALK_SPEED; the pure suite can't load Player (see test_combat).
-const WALK_SPEED := 5.0
