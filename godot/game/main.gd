@@ -166,6 +166,13 @@ const BUILD_REACH := 10.0
 var _build_kind := "floor"
 var _ghost: Node3D = null
 var _ghost_key := ""
+## Blueprints (see Blueprint): the copy in hand, or {}; the first corner marked, or null; its quarter turns;
+## and its ghost, shown where it would go.
+var _blueprint := {}
+var _bp_corner: Variant = null
+var _bp_turns := 0
+var _bp_ghost: Node3D = null
+var _bp_ghost_at := ""
 var altars := {}
 var boss: Creature = null
 var _summon_timer := 0.0
@@ -755,6 +762,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_kind = BUILD_ORDER[page * 9 + key - KEY_1]
 		_ghost_key = ""
 		_show_build_hint()
+	elif build_mode and event.is_action_pressed("blueprint"):
+		blueprint_key()
+	elif build_mode and not _blueprint.is_empty() and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var at: Variant = _aimed_cell()
+		if at != null:
+			place_blueprint(at as Vector2i)
+	elif build_mode and not _blueprint.is_empty() and event.is_action_pressed("rotate"):
+		_bp_turns = (_bp_turns + 1) % 4
+		_bp_ghost_at = ""
 	elif build_mode and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		place_aimed()
 	elif build_mode and event.is_action_pressed("remove"):
@@ -1276,6 +1292,19 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "spot taken or not a grid place"
 			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
 				return "out of reach"
+		"paste":
+			if typeof(op.get("pieces")) != TYPE_DICTIONARY or (op.pieces as Dictionary).is_empty() or (op.pieces as Dictionary).size() > Blueprint.MAX_PIECES:
+				return "malformed paste"
+			var closest := INF
+			for key: Variant in op.pieces:
+				var piece: Variant = op.pieces[key]
+				if typeof(key) != TYPE_STRING or typeof(piece) != TYPE_DICTIONARY or not VoidBuild.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
+					return "malformed paste piece"
+				if base.pieces.has(key):
+					return "spot taken"
+				closest = minf(closest, _key_distance(key, near))
+			if closest > BUILD_REACH + 6.0:
+				return "out of reach"
 		"knock":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or not LifeSupport.knockable(base.pieces[op.key].kind):
 				return "nothing to knock out"
@@ -1418,6 +1447,18 @@ func apply_op(op: Dictionary) -> void:
 			base.place(op.key, op.kind, float(op.y), op.extra)
 			if str(op.key).begins_with("fac:"):
 				_factory_add(op.key, base.pieces[op.key])
+		"paste":
+			for key: String in op.pieces:
+				if base.pieces.has(key):
+					continue
+				var piece: Dictionary = (op.pieces[key] as Dictionary).duplicate()
+				var kind: String = piece.kind
+				var y := float(piece.y)
+				piece.erase("kind")
+				piece.erase("y")
+				base.place(key, kind, y, piece)
+				if key.begins_with("fac:"):
+					_factory_add(key, base.pieces[key])
 		"remove":
 			if not base.pieces.has(op.key):
 				return
@@ -2136,7 +2177,12 @@ func _show_build_hint() -> void:
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i % 9 + 1, d.name, ", ".join(cost), lock])
 	if not _chests_near(player.global_position).is_empty():
 		rows.append("Storage chests within %d m pay what your pack lacks." % int(Storage.REACH))
-	rows.append("Left click place · X remove · R turn (%s) · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
+	if not _blueprint.is_empty():
+		rows = ["Blueprint: %d pieces (%s)" % [_blueprint.size(), _items_text(Blueprint.cost(_blueprint))], "Left click place it all · R turn · K drop the copy · B leave"]
+	elif _bp_corner != null:
+		rows.append("K at the opposite corner copies everything between.")
+	else:
+		rows.append("Left click place · X remove · R turn (%s) · K copy an area · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
 	hud.hint("\n".join(rows))
 
 
@@ -2162,7 +2208,8 @@ func _aimed_key() -> String:
 
 
 func _update_ghost() -> void:
-	var key := _aimed_key() if build_mode else ""
+	_update_blueprint_ghost()
+	var key := _aimed_key() if build_mode and _blueprint.is_empty() else ""
 	if key == _ghost_key:
 		return
 	_ghost_key = key
@@ -2215,6 +2262,110 @@ func place_aimed() -> bool:
 
 
 ## The highest ground under a piece's cell (its corners and centre).
+## The cell where you aim, or null.
+func _aimed_cell() -> Variant:
+	var hit: Variant = _aim_point()
+	if hit == null:
+		return null
+	return VoidBuild.cell_of((hit as Dictionary).position - (-player.camera.global_basis.z) * 0.05)
+
+
+## K in build mode: mark a corner, copy everything between it and the next one, or drop the copy in hand.
+func blueprint_key() -> void:
+	if not _blueprint.is_empty():
+		_blueprint = {}
+		hud.message("Dropped the blueprint.")
+	elif _bp_corner == null:
+		_bp_corner = _aimed_cell()
+		if _bp_corner == null:
+			hud.message("Aim at the ground to mark a corner.")
+	else:
+		var other: Variant = _aimed_cell()
+		if other != null:
+			copy_blueprint(_bp_corner as Vector2i, other as Vector2i)
+		_bp_corner = null
+	_bp_ghost_at = ""
+	_show_build_hint()
+
+
+## Copy what is built in the cells from `a` to `b` into the blueprint in hand.
+func copy_blueprint(a: Vector2i, b: Vector2i) -> bool:
+	var bp := Blueprint.copy(base.pieces, a, b)
+	if bp.is_empty():
+		hud.message("Nothing is built there to copy.")
+		return false
+	if bp.size() > Blueprint.MAX_PIECES:
+		hud.message("Too much to copy at once (%d pieces, %d at most)." % [bp.size(), Blueprint.MAX_PIECES])
+		return false
+	_blueprint = bp
+	_bp_turns = 0
+	hud.message("Copied %d pieces. Aim and click to place them all; R turns the copy." % bp.size())
+	return true
+
+
+## Lay the blueprint in hand down with its corner at `origin`, all at once: needs a fabricator near, every
+## spot free, and the whole cost in hand or in chests near. Miners come only where a deposit is in reach.
+func place_blueprint(origin: Vector2i) -> bool:
+	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+		hud.message("Build within %d m of a fabricator." % int(VoidBuild.FABRICATOR_RANGE))
+		return false
+	var bp := Blueprint.placed(Blueprint.rotated(_blueprint, _bp_turns), origin)
+	var level := base.level_for("cell:%d:%d" % [origin.x, origin.y], _cell_ground("cell:%d:%d" % [origin.x, origin.y]))
+	var pieces := {}
+	var left_out := 0
+	for key: String in bp:
+		if base.pieces.has(key):
+			hud.message("Something already built is in the way.")
+			return false
+		var piece: Dictionary = (bp[key] as Dictionary).duplicate()
+		var needs: String = VoidBuild.PIECES[piece.kind].get("stage", "")
+		if needs != "" and not Terraform.reached(planet, needs):
+			hud.message("%s opens at the %s stage." % [VoidBuild.PIECES[piece.kind].name, _stage_name(needs)])
+			return false
+		if piece.kind == "miner":
+			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
+			if ore == "":
+				left_out += 1
+				continue
+			piece.ore = ore
+		if Flora.SOURCES.has(piece.kind):
+			piece.since = sky.time
+		piece.y = level + float(piece.y)
+		pieces[key] = piece
+	var cost := Blueprint.cost(pieces)
+	var paid: Variant = Inventory.pay(player.inventory, cost)
+	if paid == null:
+		if not _fetch_for(cost, place_blueprint.bind(origin)):
+			hud.message("Not enough for the blueprint: %s (pack and chests)." % _items_text(cost))
+		return false
+	player.inventory = paid
+	do_op({"op": "paste", "pieces": pieces})
+	hud.message("Placed %d pieces%s." % [pieces.size(), " (%d miners left out: no deposit in reach)" % left_out if left_out > 0 else ""])
+	_bp_ghost_at = ""
+	return true
+
+
+## The blueprint in hand shown as ghosts where it would go.
+func _update_blueprint_ghost() -> void:
+	var at: Variant = _aimed_cell() if build_mode and not _blueprint.is_empty() else null
+	var tag := "" if at == null else "%s:%d" % [at, _bp_turns]
+	if tag == _bp_ghost_at:
+		return
+	_bp_ghost_at = tag
+	if _bp_ghost != null:
+		_bp_ghost.queue_free()
+		_bp_ghost = null
+	if at == null:
+		return
+	_bp_ghost = Node3D.new()
+	add_child(_bp_ghost)
+	var origin := at as Vector2i
+	var level := base.level_for("cell:%d:%d" % [origin.x, origin.y], _cell_ground("cell:%d:%d" % [origin.x, origin.y]))
+	var bp := Blueprint.placed(Blueprint.rotated(_blueprint, _bp_turns), origin)
+	for key: String in bp:
+		_bp_ghost.add_child(base.make_piece(key, bp[key].kind, level + float(bp[key].y), true, int(bp[key].get("dir", 0))))
+
+
 func _cell_ground(key: String) -> float:
 	var x := int(key.split(":")[1])
 	var z := int(key.split(":")[2])
