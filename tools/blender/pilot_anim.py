@@ -78,7 +78,8 @@ def beats(keys, f):
 
 
 def add_actions(rig, rest):
-    """The game's clips — Idle, Walk, Run, Swing, Jump, Block, Dash — on `rig`. `rest` (bone -> degrees) is
+    """The game's clips — Idle, Walk, Run, Swing, Jump, Block, Dash, the four hits, Stumble, Collapse, GetUp
+    and Patch — on `rig`. `rest` (bone -> degrees) is
     the pose every clip starts from: it brings the modelled arms in to hang at the sides, and the clips'
     arm angles are added to it. Each clip is posed frame by frame — the body and arms directly, each
     leg by IK reaching for where its foot should be, so planted feet stay put — then baked to plain
@@ -318,6 +319,83 @@ def add_actions(rig, rest):
                 "LowerArm.L": (-35 * k, 0, 0), "LowerArm.R": (-35 * k, 0, 0)}
 
     clip("Dash", 12, dash)
+
+    # Reactions. A blow lands at frame 3 and the body rides it out by frame 13. From the front it's
+    # knocked back, from behind pitched forward, from a side shoved the other way; a foot steps to catch it.
+    JOLT = [(1, 0), (3, 1), (6, 0.55), (13, 0)]
+
+    def hit(back, left):
+        """A blow pushing the body `back` (+1 back, -1 forward) and `left` (+1 to its left, -1 right)."""
+        def at(t):
+            k = beats(JOLT, 1 + 12 * t)
+            catch = {"L": stand("L"), "R": stand("R")}
+            if back:
+                s = "R" if back > 0 else "L"
+                catch[s] = stand(s, -0.16 * back * k)
+            else:
+                s = "L" if left > 0 else "R"
+                catch[s] = foot(s, legs[s]["ankle"] + Vector((0.12 * left * k, 0, 0)))
+            return {"lift": (0.05 * left * k, 0.05 * back * k, -0.04 * k), "feet": catch,
+                    "Hips": (6 * back * k, 0, 4 * left * k), "Spine": (12 * back * k, 0, 9 * left * k),
+                    "Chest": (8 * back * k, 0, 6 * left * k), "Neck": (12 * back * k, 0, -6 * left * k),
+                    "Head": (6 * back * k, 0, 0),
+                    "UpperArm.L": (-22 * back * k, 0, 18 * k), "UpperArm.R": (-22 * back * k, 0, -18 * k),
+                    "LowerArm.L": (-25 * k, 0, 0), "LowerArm.R": (-25 * k, 0, 0)}
+        return at
+
+    clip("HitFront", 12, hit(1, 0))
+    clip("HitBack", 12, hit(-1, 0))
+    clip("HitLeft", 12, hit(0, -1))
+    clip("HitRight", 12, hit(0, 1))
+
+    # The guard smashed open: the arms fly up and out of the block, the body reels back two steps and
+    # finds its feet again.
+    STUMBLE = {"k": [(1, 0), (3, 1), (10, 0.8), (18, 0.3), (25, 0)],
+               "l": [(1, 0), (5, -0.22), (12, -0.22), (25, 0)],
+               "r": [(1, 0), (8, 0.0), (12, -0.3), (16, -0.26), (25, 0)]}
+
+    def stumble(t):
+        f = 1 + 24 * t
+        k, l_step, r_step = beats(STUMBLE["k"], f), beats(STUMBLE["l"], f), beats(STUMBLE["r"], f)
+        return {"lift": (0, 0.1 * k, -0.06 * k), "feet": {"L": stand("L", l_step, 0.06 * k), "R": stand("R", r_step)},
+                "Hips": (10 * k, 0, 0), "Spine": (18 * k, 0, 0), "Chest": (10 * k, 0, 0), "Neck": (16 * k, 0, 0),
+                "UpperArm.L": (-110 * k, 0, 40 * k), "UpperArm.R": (-110 * k, 0, -40 * k),
+                "LowerArm.L": (-30 * k, 0, 0), "LowerArm.R": (-30 * k, 0, 0)}
+
+    clip("Stumble", 24, stumble)
+
+    # Falling: the knees go, the body folds over them and the arms drop; the game tips the whole body
+    # down onto the ground. It ends kneeling, folded, and holds there.
+    def kneel(k):
+        return {"lift": (0, 0.05 * k, -0.5 * k), "feet": {"L": stand("L", 0.16 * k), "R": stand("R", -0.12 * k, 0.0)},
+                "Hips": (-20 * k, 0, 0), "Spine": (-22 * k, 0, 0), "Chest": (-10 * k, 0, 0), "Neck": (-10 * k, 0, 0),
+                "Head": (-8 * k, 0, 0), "UpperArm.L": (-25 * k, 0, -10 * k), "UpperArm.R": (-25 * k, 0, 10 * k),
+                "LowerArm.L": (-20 * k, 0, 0), "LowerArm.R": (-20 * k, 0, 0)}
+
+    clip("Collapse", 20, lambda t: kneel(smooth(t)))
+
+    # Getting up: from the kneel, one hand on the knee, then pushing up to stand.
+    def get_up(t):
+        k = 1.0 - smooth(max(0.0, (t - 0.35) / 0.65))
+        p = kneel(k)
+        p["UpperArm.R"] = (-45 * k, 0, 10 * k)
+        p["LowerArm.R"] = (-60 * k, 0, 0)
+        return p
+
+    clip("GetUp", 36, get_up)
+
+    # Sealing a crack: the head turns down to it, the right forearm held up, the left hand brings the
+    # patch across and presses it on, smoothing it twice.
+    def patch(t):
+        reach = smooth(min(1.0, t * 3.0)) * (1.0 - smooth(max(0.0, (t - 0.8) / 0.2)))
+        rub = math.sin(4 * math.pi * t) * reach
+        return {"lift": (0, 0, -0.02 * reach), "feet": {s: stand(s) for _x, s in SIDES},
+                "Spine": (-6 * reach, -8 * reach, 0), "Chest": (-4 * reach, -6 * reach, 0),
+                "Neck": (-22 * reach, 18 * reach, 0), "Head": (-10 * reach, 8 * reach, 0),
+                "UpperArm.R": (-45 * reach, 0, -10 * reach), "LowerArm.R": (-95 * reach, 0, 0),
+                "UpperArm.L": ((-55 + 6 * rub) * reach, 0, -30 * reach), "LowerArm.L": ((-100 + 8 * rub) * reach, 0, 0)}
+
+    clip("Patch", 45, patch)
 
     # The baked keys stand on their own: the IK and its targets go.
     for _x, s in SIDES:
