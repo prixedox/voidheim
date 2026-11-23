@@ -1,0 +1,74 @@
+## Points of interest: signal beacons, supply caches, crashed probes and cave mouths, about one every
+## CELL metres across a world on a jittered grid the seed lays out. Each holds a fixed loot, can be searched
+## once, and is often guarded. None crowd the landing site or anything given to keep clear. Pure.
+class_name Points
+extends RefCounted
+
+const CELL := 150.0
+const CHANCE := 0.8
+## None this close to the landing site (m).
+const CLEAR := 70.0
+## You search one standing this near (m).
+const REACH := 3.5
+## kind -> [weight, chance of a guard, name]
+const KINDS := {
+	"beacon": [0.3, 0.5, "Signal beacon"],
+	"supply_cache": [0.3, 0.5, "Supply cache"],
+	"probe": [0.25, 0.6, "Crashed probe"],
+	"cave_mouth": [0.15, 1.0, "Cave mouth"],
+}
+## kind -> {item: [least, most]}
+const LOOT := {
+	"beacon": {"circuit": [1, 3], "wire": [2, 5], "credits": [20, 60]},
+	"supply_cache": {"ration": [2, 4], "oxygen_canister": [1, 2], "suit_patch": [1, 2], "hydrogen_cell": [0, 2]},
+	"probe": {"plate": [3, 6], "circuit": [1, 2], "glass": [1, 3], "aluminium_ingot": [0, 2]},
+	"cave_mouth": {"iron_ore": [4, 8], "copper_ore": [2, 5], "silica": [2, 4], "cobalt_ore": [0, 2]},
+}
+
+
+## The points of the world `gen` makes: [{id, kind, x, z, yaw, guarded}]. `keep_clear` are (x, z, room)
+## spots nothing may stand within `room` metres of.
+static func of(gen: TerrainGen, keep_clear: Array[Vector3]) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([gen.world_seed, gen.body, "points"])
+	var out: Array[Dictionary] = []
+	var cells := ceili(TerrainGen.RADIUS / CELL)
+	for i in range(-cells, cells):
+		for j in range(-cells, cells):
+			# Rolled for every square, so one being skipped never shifts the rest.
+			var roll := rng.randf()
+			var kind := _pick(rng.randf())
+			var at := Vector2((i + rng.randf_range(0.2, 0.8)) * CELL, (j + rng.randf_range(0.2, 0.8)) * CELL)
+			var yaw := rng.randf() * TAU
+			var guarded := rng.randf() < float(KINDS[kind][1])
+			if roll >= CHANCE or at.length() > TerrainGen.RADIUS - 60.0 or at.length() < CLEAR:
+				continue
+			if keep_clear.any(func(p: Vector3) -> bool: return Vector2(p.x, p.y).distance_to(at) < p.z):
+				continue
+			out.append({"id": "%s:point:%d:%d" % [gen.body, i, j], "kind": kind, "x": at.x, "z": at.y, "yaw": yaw, "guarded": guarded})
+	return out
+
+
+## What searching the point `id` of `kind` gives, fixed per point.
+static func loot(id: String, kind: String) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([id, "loot"])
+	var out := {}
+	for item: String in LOOT[kind]:
+		var n := rng.randi_range(int(LOOT[kind][item][0]), int(LOOT[kind][item][1]))
+		if n > 0:
+			out[item] = n
+	return out
+
+
+static func label(kind: String) -> String:
+	return KINDS[kind][2]
+
+
+static func _pick(roll: float) -> String:
+	var total := 0.0
+	for kind: String in KINDS:
+		total += float(KINDS[kind][0])
+		if roll < total:
+			return kind
+	return KINDS.keys().back()

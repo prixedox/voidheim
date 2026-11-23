@@ -122,6 +122,9 @@ var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
 var wrecks := {}
+## The world's points of interest, standing as you near them; and those whose guards came out this visit.
+var points: PointField
+var _guarded := {}
 var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
@@ -232,7 +235,16 @@ func _ready() -> void:
 		var lair: Variant = Bosses.lair(terrain_gen, b) if Bosses.DEFS[b].body == save.body else null
 		if lair != null:
 			clear.append(lair as Vector2)
-	add_child(LandmarkField.new(terrain_gen, Landmarks.of(terrain_gen, clear), SolarSystem.BODIES[save.body].palette))
+	var marks := Landmarks.of(terrain_gen, clear)
+	add_child(LandmarkField.new(terrain_gen, marks, SolarSystem.BODIES[save.body].palette))
+	# Points of interest keep off all of those, and out from under the landmarks.
+	var room: Array[Vector3] = []
+	for c in clear:
+		room.append(Vector3(c.x, c.y, 30.0))
+	for m in marks:
+		room.append(Vector3(m.x, m.z, Landmarks.footprint(m.kind, float(m.size)) + 8.0))
+	points = PointField.new(terrain_gen, Points.of(terrain_gen, room), save.looted)
+	add_child(points)
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
@@ -387,6 +399,8 @@ func _process(delta: float) -> void:
 	_compass_left -= delta
 	if _compass_left <= 0.0:
 		_compass_left = 0.5
+		points.refresh(player.global_position)
+		_rouse_guards()
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 		_heaters = _heater_spots()
 		_wake_lairs()
@@ -1337,6 +1351,10 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "can't board"
 			if kind in ["unboard", "dock"] and sb.pilot_peer != peer:
 				return "not your ship"
+		"loot_point":
+			var pt := points.near(near, Points.REACH + 6.0)
+			if pt.is_empty() or pt.id != op.get("id") or save.looted.has(op.id):
+				return "no such point in reach, or already searched"
 		"loot_wreck":
 			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
 				return "no such wreck, or already searched"
@@ -1579,6 +1597,16 @@ func apply_op(op: Dictionary) -> void:
 			audio.play("clunk", joint.global_position, 2.0)
 			if mine:
 				hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
+		"loot_point":
+			if save.looted.has(op.id):
+				return
+			save.looted.append(op.id)
+			points.mark_searched(op.id)
+			if mine:
+				var found := Points.loot(op.id, op.kind)
+				player.inventory = Inventory.merge(player.inventory, found)
+				hud.message("%s: %s." % [Points.label(op.kind), _items_text(found)])
+				audio.play("chime", player.global_position, -8.0)
 		"loot_wreck":
 			if save.looted.has(op.id):
 				return
@@ -1634,6 +1662,9 @@ func _map_markers() -> Array[Dictionary]:
 			out.append({"at": VoidBuild.cell_centre(VoidBuild._cell_from(key)), "color": Color(0.4, 0.75, 1.0), "label": "Relay", "size": 4.0})
 	for c in caches:
 		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
+	for p in points.points:
+		if not save.looted.has(p.id) and Explore.seen(explored, p.x, p.z):
+			out.append({"at": Vector2(p.x, p.z), "color": Color(1.0, 0.78, 0.4), "label": Points.label(p.kind), "size": 4.0})
 	for b: String in altars:
 		var a: Altar = altars[b]
 		if a.is_awake() or Explore.seen(explored, a.global_position.x, a.global_position.z):
@@ -2520,6 +2551,13 @@ func interact() -> void:
 		hud.message("Caught a lake fish.")
 		audio.play("splash", player.global_position + Vector3(0, 1.0, 0))
 		return
+	var pt := points.near(player.global_position, Points.REACH + 1.5)
+	if not pt.is_empty():
+		if save.looted.has(pt.id):
+			hud.message("The %s has been searched." % Points.label(pt.kind).to_lower())
+		else:
+			do_op({"op": "loot_point", "id": pt.id, "kind": pt.kind})
+		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node
 		if w.global_position.distance_to(player.global_position) < Wrecks.REACH + 4.0:
@@ -2778,6 +2816,27 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.tree_exiting.connect(func() -> void: creatures.erase(c))
 	creatures.append(c)
 	return c
+
+
+## Coming near a guarded point you haven't searched brings its guards out, once a visit: a cave's from its
+## mouth, the rest from round about. The host's (or a lone player's) world decides; guests see them come.
+func _rouse_guards() -> void:
+	if Net.is_guest() or player.dead:
+		return
+	for id: String in points.built:
+		if _guarded.has(id) or save.looted.has(id):
+			continue
+		var node: PointOfInterest = points.built[id]
+		var p := points.near(node.global_position, 0.5)
+		if not p.guarded or node.global_position.distance_to(player.global_position) > 45.0:
+			continue
+		_guarded[id] = true
+		var kinds := Creatures.for_region(terrain_gen.region(p.x, p.z), _night(), save.body)
+		if kinds.is_empty():
+			continue
+		var kind: String = kinds[_rng.randi() % kinds.size()]
+		var out := node.global_basis.z * 4.0 if p.kind == "cave_mouth" else Vector3(_rng.randf_range(-8, 8), 0, _rng.randf_range(-8, 8))
+		spawn_band(kind, node.global_position + out, Creatures.band_size(kind, _night(), _rng.randf()))
 
 
 ## The player (you, or another's pilot on this body) nearest a point.

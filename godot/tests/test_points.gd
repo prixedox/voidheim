@@ -1,0 +1,43 @@
+extends TestCase
+
+
+func _gen(seed: int) -> TerrainGen:
+	return TerrainGen.new(seed)
+
+
+func test_points_are_spread_about_one_per_cell_and_fixed_by_the_seed() -> void:
+	var gen := _gen(7)
+	var points := Points.of(gen, [])
+	var again := Points.of(gen, [])
+	check(points == again, "the same seed laid out different points")
+	check(points != Points.of(_gen(8), []), "another seed laid out the same points")
+	# One per 150 m square at most, four in five kept, within the world's disc.
+	var squares := PI * pow(TerrainGen.RADIUS - 60.0, 2.0) / (Points.CELL * Points.CELL)
+	check(points.size() > squares * 0.6 and points.size() < squares * 0.95, "%d points over %d squares" % [points.size(), int(squares)])
+	var ids := {}
+	for p in points:
+		ids[p.id] = true
+		check(Vector2(p.x, p.z).length() >= Points.CLEAR, "a point on the landing site")
+		check(Points.KINDS.has(p.kind), "unknown kind %s" % p.kind)
+	check(ids.size() == points.size(), "two points share an id")
+	var closest := INF
+	for a in points.size():
+		for b in range(a + 1, mini(points.size(), a + 40)):
+			closest = minf(closest, Vector2(points[a].x, points[a].z).distance_to(Vector2(points[b].x, points[b].z)))
+	check(closest >= Points.CELL * 0.4 - 0.01, "two points only %.0f m apart" % closest)
+
+
+func test_points_keep_clear_of_what_they_are_told_to() -> void:
+	var gen := _gen(7)
+	var p: Dictionary = Points.of(gen, [])[10]
+	var moved := Points.of(gen, [Vector3(p.x, p.z, 30.0)])
+	check(not moved.any(func(q: Dictionary) -> bool: return q.id == p.id), "a point stayed inside ground kept clear")
+
+
+func test_every_kind_holds_real_loot_fixed_per_point() -> void:
+	for kind: String in Points.KINDS:
+		var a := Points.loot("x:point:1:2", kind)
+		check(not a.is_empty(), "%s held nothing" % kind)
+		check(a == Points.loot("x:point:1:2", kind), "%s loot changed between searches" % kind)
+		for item: String in Points.LOOT[kind]:
+			check(Items.exists(item), "%s holds unknown %s" % [kind, item])
