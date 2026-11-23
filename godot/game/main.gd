@@ -643,14 +643,14 @@ func _blow_fx(c: Creature, heavy: bool, from: Vector3) -> void:
 
 ## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
 ## aim, within reach of the body. A heavy one hits harder and staggers more (see Combat.HEAVY_DAMAGE).
-func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
+func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) -> void:
 	var weapon := Gear.best(player.inventory, "weapon")
 	var drill_id := Gear.best(player.inventory, "drill")
 	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
 	var striking := weapon if weapon != "" else drill_id
 	if striking != "":
 		damage *= Gear.hit_scale(player.condition, striking)
-	var power := VoidCombat.HEAVY_DAMAGE if heavy else 1.0
+	var power := VoidCombat.HEAVY_DAMAGE if heavy else VoidCombat.COMBO_DAMAGE[step]
 	var stagger := VoidCombat.HEAVY_STAGGER if heavy else 1.0
 	damage *= power
 	var facing := Vector3(direction.x, 0, direction.z).normalized()
@@ -3324,7 +3324,7 @@ func _pose_for_shot(shot: String) -> void:
 			sky.time = SkyCycle.DAY_SECONDS * 0.38
 			player.view_yaw = 0.9
 			player.view_pitch = -0.1
-			player.rig.swing()
+			player.rig.swing(0)
 			Effects.dust(self, player.global_position + Vector3(0.3, 0.1, 0.2), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0)
 			if creatures.is_empty():
 				var c := spawn_creature("stalker", player.global_position + Vector3(-1.8, 0, -2.2))

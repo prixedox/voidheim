@@ -30,9 +30,22 @@ const HEAVY_HOLD := 0.35
 const HEAVY_STAMINA := 18.0
 const HEAVY_DAMAGE := 1.8
 const HEAVY_STAGGER := 2.5
-## From release to impact, and until the next swing (seconds).
-const HEAVY_IMPACT := 0.4
+## Until the next swing after a heavy one (seconds); it lands when the chop's clip says.
 const HEAVY_COOLDOWN := 1.3
+
+## The light combo: a swing, a back-swing across the body, an overhead chop. A press within COMBO_GAP of
+## the last swing's start chains to the next step; the third ends the chain. Each step hits for its share
+## of a light blow and holds off the next press for its cooldown, the chop longest.
+const COMBO_GAP := 1.2
+const COMBO_DAMAGE: Array[float] = [1.0, 1.0, 1.4]
+const COMBO_COOLDOWN: Array[float] = [0.55, 0.5, 0.9]
+
+
+## The combo step a light swing plays, after `last_step` (-1 for none) `since_last` seconds ago.
+static func combo_next(last_step: int, since_last: float) -> int:
+	if last_step < 0 or since_last > COMBO_GAP:
+		return 0
+	return (last_step + 1) % COMBO_DAMAGE.size()
 
 ## Lock-on: picks a creature within this range in front of where you look, and lets go past LOCK_BREAK.
 const LOCK_RANGE := 18.0

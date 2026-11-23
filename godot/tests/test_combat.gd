@@ -103,3 +103,17 @@ func test_lock_picks_what_you_look_at() -> void:
 	var yaw := VoidCombat.yaw_toward(me, Vector3(5, 0, -5))
 	var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
 	check(forward.distance_to(Vector3(1, 0, -1).normalized()) < 0.001, "yaw %.2f looks along %s" % [yaw, forward])
+
+
+func test_light_combo_chains_three_steps_then_restarts() -> void:
+	check(VoidCombat.combo_next(-1, 0.0) == 0, "the first swing isn't step 0")
+	check(VoidCombat.combo_next(0, 0.6) == 1, "a quick second press doesn't back-swing")
+	check(VoidCombat.combo_next(1, 0.6) == 2, "a quick third press doesn't chop")
+	check(VoidCombat.combo_next(2, 0.6) == 0, "the chain doesn't end after the chop")
+	check(VoidCombat.combo_next(1, VoidCombat.COMBO_GAP + 0.1) == 0, "a late press still chains")
+
+
+func test_the_chop_hits_hardest_and_recovers_slowest() -> void:
+	check(VoidCombat.COMBO_DAMAGE[2] > VoidCombat.COMBO_DAMAGE[0], "the chop hits no harder")
+	check(VoidCombat.COMBO_COOLDOWN[2] > VoidCombat.COMBO_COOLDOWN[1], "the chop recovers no slower")
+	check(VoidCombat.COMBO_DAMAGE[2] < VoidCombat.HEAVY_DAMAGE, "a combo chop out-hits a heavy swing")

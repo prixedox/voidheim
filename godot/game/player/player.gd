@@ -15,10 +15,7 @@ const PITCH_MAX := deg_to_rad(FollowCamera.PITCH_MAX_DEG)
 const CAMERA_SNAP := 5.0
 ## Past this weight, stamina drains even at rest.
 const CARRY_LIMIT := 300.0
-const SWING_COOLDOWN := 0.7
 const SWING_STAMINA := 6.0
-## When in the swing the blow lands (seconds).
-const SWING_IMPACT := 0.3
 ## How much a raised guard soaks per blow.
 const BLOCK_POWER := 12.0
 
@@ -58,6 +55,9 @@ var _rng := RandomNumberGenerator.new()
 var sprinting := false
 ## Seconds until the tool can swing again.
 var _swing_cooldown := 0.0
+## The light combo: the step the last swing played (-1 for none) and how long ago it started.
+var _combo_step := -1
+var _since_swing := INF
 ## The creature locked onto, or null: the camera keeps turning to it and you face it, strafing as you
 ## move. It lets go when the creature dies or gets past Combat.LOCK_BREAK.
 var lock_target: Creature = null
@@ -69,7 +69,7 @@ var _drill := ""
 var _drill_model: MeshInstance3D = null
 
 ## A swing lands on something: the world decides what (set by Main).
-signal swung(from: Vector3, direction: Vector3, heavy: bool)
+signal swung(from: Vector3, direction: Vector3, heavy: bool, step: int)
 ## A held strike is wound up: let go for a heavy swing.
 signal charged
 signal died
@@ -340,8 +340,13 @@ func receive_hit(raw: float) -> VoidCombat.Outcome:
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))
+	if result.outcome == VoidCombat.Outcome.PARRIED:
+		rig.deflect()
+	elif result.outcome == VoidCombat.Outcome.GUARD_BREAK:
+		rig.guard_break()
 	if float(result.damage) > 0.0:
-		rig.flinch()
+		if result.outcome != VoidCombat.Outcome.GUARD_BREAK:
+			rig.flinch()
 		shake(0.35 + float(result.damage) / 40.0)
 		if _rng.randf() < VoidCombat.breach_chance(float(result.damage)):
 			_crack()
@@ -358,7 +363,7 @@ func take_impact(raw: float) -> void:
 		return
 	var hurt := VoidCombat.apply_armor(raw * damage_scale, Gear.armor(inventory))
 	vitals.health = maxf(0.0, vitals.health - hurt)
-	rig.flinch()
+	rig.stagger()
 	shake(0.8)
 	_crack()
 	if vitals.health <= 0.0:
@@ -371,7 +376,7 @@ func take_shock(raw: float) -> void:
 	if dead or dodging() or raw <= 0.0:
 		return
 	vitals.health = maxf(0.0, vitals.health - raw * damage_scale)
-	rig.flinch()
+	rig.stagger()
 	shake(0.9)
 	if vitals.health <= 0.0:
 		dead = true
@@ -390,13 +395,17 @@ func _try_swing() -> void:
 	if spent == null:
 		return
 	vitals = spent
-	_swing_cooldown = SWING_COOLDOWN
+	var step := VoidCombat.combo_next(_combo_step, _since_swing)
+	_combo_step = step
+	_since_swing = 0.0
+	_swing_cooldown = VoidCombat.COMBO_COOLDOWN[step]
 	# Face where the camera looks, so the blow goes where you aim.
 	_facing = view_yaw + PI
-	rig.swing()
+	var contact := rig.swing(step)
 	swing_started.emit()
-	await get_tree().create_timer(SWING_IMPACT).timeout
-	swung.emit(camera.global_position, -camera.global_basis.z, false)
+	# The blow lands when the tool does in the clip.
+	await get_tree().create_timer(contact).timeout
+	swung.emit(camera.global_position, -camera.global_basis.z, false, step)
 
 
 ## A heavy swing from a wound-up strike: slower and costlier, it hits harder and staggers.
@@ -410,11 +419,12 @@ func _try_heavy() -> void:
 		return
 	vitals = spent
 	_swing_cooldown = VoidCombat.HEAVY_COOLDOWN
+	_combo_step = -1
 	_facing = view_yaw + PI
-	rig.heavy_swing(VoidCombat.HEAVY_IMPACT)
+	var contact := rig.heavy_swing()
 	swing_started.emit()
-	await get_tree().create_timer(VoidCombat.HEAVY_IMPACT).timeout
-	swung.emit(camera.global_position, -camera.global_basis.z, true)
+	await get_tree().create_timer(contact).timeout
+	swung.emit(camera.global_position, -camera.global_basis.z, true, 0)
 
 
 ## Let go of a strike being wound up without swinging (a guard, a dodge, a fall).
@@ -497,6 +507,7 @@ func leave_ship() -> void:
 
 func _process(delta: float) -> void:
 	_swing_cooldown -= delta
+	_since_swing += delta
 	if _charging >= 0.0:
 		if dead or patching > 0.0 or building:
 			_cancel_charge()

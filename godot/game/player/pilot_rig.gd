@@ -61,24 +61,45 @@ func flinch() -> void:
 	_body.flinch(_body.to_global(Vector3(0, 1.2, -1.0)))
 
 
-func swing() -> void:
-	_body.strike(&"bat")
+## Light swing number `step` of the combo (0 swing, 1 back-swing, 2 overhead chop). Returns when it lands
+## (seconds from now).
+func swing(step: int = 0) -> float:
+	_body.strike(&"bat", step)
+	return _body.strike_contact_s()
 
 
-## Wind up a heavy strike: draw the tool back over the shoulder and hold it there.
+## Wind up a heavy strike: the tool drawn up behind the head in both hands, held there.
 func charge() -> void:
 	_charged = true
+	_body.hold_heavy()
 
 
-## Bring a wound-up strike down. The engine's swing has its own timing, so `impact` is not used to pace it.
-func heavy_swing(_impact: float) -> void:
+## Bring a wound-up strike down in a two-handed chop. Returns when it lands (seconds from now).
+func heavy_swing() -> float:
 	_charged = false
-	_body.strike(&"bat")
+	_body.release_heavy()
+	return _body.strike_contact_s()
 
 
 ## Let a wound-up strike go without swinging.
 func release_charge() -> void:
 	_charged = false
+	_body.cancel_heavy()
+
+
+## A parry: the guard snaps out into the blow and back.
+func deflect() -> void:
+	_body.deflect()
+
+
+## The guard beaten: it drops and the pilot stumbles back.
+func guard_break() -> void:
+	_body.guard_break()
+
+
+## Rocked by a heavy hit: dazed for a moment on soft knees.
+func stagger() -> void:
+	_body.stagger()
 
 
 ## Fallen: the body crumples face down to the ground.
@@ -115,5 +136,5 @@ func _process(_delta: float) -> void:
 	_body.set_speed(0.0 if airborne else speed)
 	_body.airborne = airborne
 	_body.vertical_speed = vertical_speed
-	_body.held = &"bat" if _charged else &"fists"
-	_body.aim_pose = _charged or blocking
+	_body.held = &"bat" if _charged or blocking else &"fists"
+	_body.set_guard(blocking)

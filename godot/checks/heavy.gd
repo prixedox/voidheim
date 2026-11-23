@@ -41,7 +41,8 @@ func run(main: Node) -> String:
 	player.set("_charging", -1.0)
 	if not is_equal_approx(stamina - player.vitals.stamina, VoidCombat.HEAVY_STAMINA):
 		return "a heavy swing cost %.1f stamina" % (stamina - player.vitals.stamina)
-	await tree.create_timer(VoidCombat.HEAVY_IMPACT + 0.1, true, false, true).timeout
+	# The chop lands at its clip's contact, well inside half a second.
+	await tree.create_timer(0.5, true, false, true).timeout
 	var heavy := before - stalker.hp
 	if heavy <= light * VoidCombat.HEAVY_DAMAGE:
 		return "a heavy blow took %.1f where a light one took %.1f" % [heavy, light]
