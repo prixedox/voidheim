@@ -132,6 +132,7 @@ var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
 var tracks := Tracks.new()
+var splats := Splats.new()
 ## Which foot steps next (+1 right, -1 left), so prints alternate.
 var _foot := 1.0
 ## Where the last boot print went down; one goes down every STRIDE metres walked.
@@ -293,6 +294,7 @@ func _ready() -> void:
 	add_child(dust_storm)
 	add_child(breeze)
 	add_child(tracks)
+	add_child(splats)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	for key: String in save.pieces:
@@ -642,6 +644,26 @@ func _noise_texture(seed_offset: int, frequency: float, colored: bool) -> NoiseT
 	return tex
 
 
+## What a blow on creature `c` struck from `from` looks like: a light one on plates glances off in sparks;
+## anything else opens it in a spray of its blood, more for a heavy one, splashing the ground beyond it.
+func _blow_fx(c: Creature, heavy: bool, from: Vector3) -> void:
+	var along := c.global_position - from
+	along.y = 0.0
+	along = along.normalized() if along.length() > 0.01 else -player.global_basis.z
+	var size := float(c.def.size)
+	var at := c.global_position + Vector3(0, 0.6 * size, 0) - along * 0.35 * size
+	var blood: Color = c.def.blood
+	var glow: bool = c.def.get("glow", false)
+	if c.def.has("armor") and not heavy:
+		Effects.sparks(self, at, along)
+		Effects.wound(self, at, along, blood, glow, 4)
+		return
+	Effects.wound(self, at, along, blood, glow, 40 if heavy else 22)
+	for i in (3 if heavy else 1):
+		var spot := c.global_position + along.rotated(Vector3.UP, _rng.randf_range(-0.5, 0.5)) * _rng.randf_range(0.6, 1.8) * size
+		splats.splat(Vector3(spot.x, terrain_gen.height(spot.x, spot.z), spot.z), blood, _rng.randf_range(0.35, 0.7) * size, _rng.randf() * TAU)
+
+
 ## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
 ## aim, within reach of the body. A heavy one hits harder and staggers more (see Combat.HEAVY_DAMAGE).
 func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
@@ -675,8 +697,8 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
 		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
 			do_op({"op": "hit", "cid": c.cid, "damage": damage, "stagger": stagger})
 			plated = plated or c.def.has("armor")
-			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
-			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
+			c.flash_hit()
+			_blow_fx(c, heavy, player.global_position)
 			landed = true
 	for c in creatures:
 		if c.state == Creature.State.DEAD:
@@ -690,8 +712,7 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool) -> void:
 			plated = plated or c.def.has("armor")
 			player.shake(0.25)
 			audio.play("hit_flesh", c.global_position + Vector3(0, 0.6, 0))
-			Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
-			Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
+			_blow_fx(c, heavy, player.global_position)
 			landed = true
 	if landed:
 		if striking != "":
@@ -1536,6 +1557,9 @@ func apply_op(op: Dictionary) -> void:
 				c.last_hit_by = int(op.by)
 				var by: Vector3 = player.global_position if int(op.by) == multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE else (Net.others.get(int(op.by), {}) as Dictionary).get("pos", c.global_position)
 				c.take_hit(float(op.damage), by, float(op.stagger))
+				# Someone else's blow: the striker drew their own spray; draw it here too.
+				if int(op.by) != multiplayer.get_unique_id() and Net.role != Net.Role.OFFLINE:
+					_blow_fx(c, float(op.stagger) > 1.0, by)
 		"stun":
 			var c := _creature(int(op.cid))
 			if c != null and not c.puppet:
@@ -2930,7 +2954,9 @@ func _update_creatures(delta: float) -> void:
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return
 	_spawn_timer = SPAWN_EVERY
-	if creatures.size() >= (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY):
+	var living := creatures.filter(func(c: Creature) -> bool: return c.state != Creature.State.DEAD).size()
+	# Bodies lie a while after a kill; they mustn't hold back the next spawn.
+	if living >= (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY):
 		return
 	var angle := _rng.randf() * TAU
 	var r := _rng.randf_range(SPAWN_NEAR, SPAWN_FAR)
@@ -2942,7 +2968,7 @@ func _update_creatures(delta: float) -> void:
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
 	var kind: String = kinds[_rng.randi() % kinds.size()]
-	var room := (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) - creatures.size()
+	var room := (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) - living
 	spawn_band(kind, at, mini(room, Creatures.band_size(kind, _night(), _rng.randf())))
 
 
@@ -3040,10 +3066,12 @@ func _take_blow(cid: int, damage: float) -> void:
 		do_op({"op": "stun", "cid": cid})
 		hud.message("Parried!")
 		if c != null:
-			Effects.burst(self, c.global_position + Vector3(0, 0.7, 0), Color(1, 1, 0.7), 16)
-			Effects.flash(self, c.global_position + Vector3(0, 0.7, 0), Color(1.0, 1.0, 0.75))
-	elif outcome == VoidCombat.Outcome.BLOCKED:
-		Effects.burst(self, player.global_position + Vector3(0, 1.2, 0), Color(0.7, 0.8, 1.0), 6)
+			# The strike rings off the drill between you: sparks thrown back at it.
+			var toward := (c.global_position - player.global_position) * Vector3(1, 0, 1)
+			Effects.sparks(self, player.global_position + Vector3(0, 1.2, 0) + toward.normalized() * 0.6, -toward)
+	elif outcome == VoidCombat.Outcome.BLOCKED and c != null:
+		var toward := (c.global_position - player.global_position) * Vector3(1, 0, 1)
+		Effects.sparks(self, player.global_position + Vector3(0, 1.2, 0) + toward.normalized() * 0.5, -toward)
 	elif outcome == VoidCombat.Outcome.GUARD_BREAK:
 		hud.message("Guard broken!")
 
@@ -3097,8 +3125,11 @@ func _ground_dust() -> Color:
 
 
 func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
-	# It goes down in a puff of the ground's dust.
-	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(Creatures.DEFS[kind].size))
+	# It goes down in a puff of the ground's dust, a last gout of its blood, and a pool spreading under it.
+	var def: Dictionary = Creatures.DEFS[kind]
+	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
+	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
+	splats.splat(Vector3(at.x, terrain_gen.height(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
@@ -3324,8 +3355,7 @@ func _pose_for_shot(shot: String) -> void:
 				c.set("_state_time", 0.15)
 				c.set("_flinch", 0.6)
 			for c: Creature in creatures:
-				Effects.burst(self, c.global_position + Vector3(0, 0.6, 0), Color(0.9, 0.8, 0.4), 12)
-				Effects.flash(self, c.global_position + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.5))
+				_blow_fx(c, false, player.global_position)
 		"stations":
 			sky.time = SkyCycle.DAY_SECONDS * 0.4
 			if stations.is_empty():

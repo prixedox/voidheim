@@ -10,6 +10,8 @@ enum State { WANDER, CHASE, WINDUP, RECOVER, STAGGER, DEAD, BURROW, EMERGE }
 
 ## Physics layer of creature bodies.
 const LAYER := 4
+## How long the white blink of a landed blow takes to fade (s).
+const HIT_FLASH_S := 0.12
 
 signal died(kind: String, at: Vector3)
 ## A strike lands on its target; the world resolves it.
@@ -63,6 +65,8 @@ var _wave := 0.0
 var _rise := 0.0
 ## 1 just hit, easing to 0: the body squashes and springs back.
 var _flinch := 0.0
+var _hit_overlay: StandardMaterial3D
+var _hit_tween: Tween
 ## A shove from a blow (m/s), dying away quickly.
 var _knock := Vector3.ZERO
 var _body_pivot := Node3D.new()
@@ -609,7 +613,8 @@ func _physics_process(delta: float) -> void:
 					_enter(State.WINDUP)
 					telegraphed.emit(self)
 		State.DEAD:
-			# It rolls over, its legs curl in, and in the last second and a half it sinks out of sight.
+			# It rolls over, its legs curl in, lies there a while, and in the last second and a half sinks out of
+			# sight.
 			_body_pivot.rotation.z = minf(PI * 0.9, _body_pivot.rotation.z + delta * 5.0)
 			var curl := minf(1.0, _state_time * 1.5)
 			for i in _legs.size():
@@ -617,8 +622,8 @@ func _physics_process(delta: float) -> void:
 				_legs[i].rotation = _legs[i].rotation.lerp(Vector3(-0.4, 0.0, -side * 0.9), curl * delta * 4.0)
 				if kind != "grazer":
 					_knees[i].rotation.z = lerpf(_knees[i].rotation.z, -side * 1.2, curl * delta * 4.0)
-			_body_pivot.position.y = -maxf(0.0, _state_time - 2.5) * 0.8 * float(def.size)
-			if _state_time > 4.0:
+			_body_pivot.position.y = -maxf(0.0, _state_time - (Creatures.CORPSE_SECONDS - 1.5)) * 0.8 * float(def.size)
+			if _state_time > Creatures.CORPSE_SECONDS:
 				queue_free()
 			return
 	if face != Vector3.ZERO:
@@ -816,6 +821,7 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	var b := VoidCombat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
 	hp -= float(b.damage)
 	_flinch = 1.0
+	flash_hit()
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() > 0.01:
@@ -833,6 +839,35 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	if _stagger >= float(def.stagger):
 		_stagger = 0.0
 		stun(1.2)
+
+
+## The body blinks white for an instant where a blow lands: an overlay on every part, removed once it has
+## faded so it costs nothing between hits.
+func flash_hit() -> void:
+	if _hit_overlay == null:
+		_hit_overlay = StandardMaterial3D.new()
+		_hit_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hit_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hit_overlay.albedo_color = Color(1, 1, 1, 0)
+	var parts := _body_pivot.find_children("*", "MeshInstance3D", true, false)
+	for m: MeshInstance3D in parts:
+		if m != _strike_marker:
+			m.material_overlay = _hit_overlay
+	if _hit_tween != null:
+		_hit_tween.kill()
+	_hit_overlay.albedo_color.a = 0.85
+	# The tree's tween, not the body's: it must fade even on a body that isn't processing.
+	_hit_tween = get_tree().create_tween()
+	_hit_tween.tween_property(_hit_overlay, "albedo_color:a", 0.0, HIT_FLASH_S)
+	_hit_tween.tween_callback(func() -> void:
+		for m: MeshInstance3D in parts:
+			if is_instance_valid(m):
+				m.material_overlay = null)
+
+
+## Whether the hit flash is showing now.
+func flashing() -> bool:
+	return _hit_overlay != null and _hit_overlay.albedo_color.a > 0.0
 
 
 ## Knocked off balance: no strikes for a while.

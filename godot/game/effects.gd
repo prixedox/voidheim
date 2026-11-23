@@ -1,4 +1,5 @@
-## Small one-shot effects: a burst of chips and dust where a tool strikes.
+## Small one-shot effects: chips and dust where a tool strikes rock, a spray where it opens a creature,
+## sparks where it glances off armour.
 class_name Effects
 extends RefCounted
 
@@ -46,26 +47,108 @@ static func dust(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	p.finished.connect(p.queue_free)
 
 
-## A blink of light where a blow lands: a bright ball that swells and fades in a fifth of a second.
+## A blink of light where a blow lands: a soft glow facing the camera that swells and fades in a tenth of
+## a second, with a star of rays through it.
 static func flash(parent: Node, at: Vector3, color: Color) -> void:
-	var ball := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.25
-	s.height = 0.5
-	ball.mesh = s
+	var glow := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	glow.mesh = q
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.no_depth_test = false
+	m.albedo_texture = _glow_texture()
 	m.albedo_color = color
-	ball.material_override = m
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(ball)
-	ball.global_position = at
-	var t := ball.create_tween().set_parallel()
-	t.tween_property(ball, "scale", Vector3.ONE * 2.2, 0.2).from(Vector3.ONE * 0.4)
-	t.tween_property(m, "albedo_color:a", 0.0, 0.2).from(0.9)
-	t.chain().tween_callback(ball.queue_free)
+	glow.material_override = m
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(glow)
+	glow.global_position = at
+	glow.rotation.z = randf() * TAU
+	var t := glow.create_tween().set_parallel()
+	t.tween_property(glow, "scale", Vector3.ONE * 1.6, 0.12).from(Vector3.ONE * 0.5).set_ease(Tween.EASE_OUT)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.14).from(1.0)
+	t.chain().tween_callback(glow.queue_free)
+
+
+static var _glow_tex: ImageTexture
+
+
+## A soft white glow: bright core, falling off to nothing, crossed by four thin rays.
+static func _glow_texture() -> ImageTexture:
+	if _glow_tex != null:
+		return _glow_tex
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var u := (x + 0.5) / 32.0 - 1.0
+			var v := (y + 0.5) / 32.0 - 1.0
+			var r := Vector2(u, v).length()
+			var core := pow(maxf(0.0, 1.0 - r), 3.0)
+			var rays := maxf(maxf(0.0, 1.0 - absf(u) * 14.0), maxf(0.0, 1.0 - absf(v) * 14.0)) * maxf(0.0, 1.0 - r) * 0.7
+			var a := clampf(core + rays, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	_glow_tex = ImageTexture.create_from_image(img)
+	return _glow_tex
+
+
+## A soft round puff: opaque middle fading to a ragged edge, for mist.
+static func _puff_texture() -> ImageTexture:
+	if _puff_tex != null:
+		return _puff_tex
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 32:
+			var r := Vector2((x + 0.5) / 16.0 - 1.0, (y + 0.5) / 16.0 - 1.0).length()
+			img.set_pixel(x, y, Color(1, 1, 1, pow(maxf(0.0, 1.0 - r), 1.6)))
+	_puff_tex = ImageTexture.create_from_image(img)
+	return _puff_tex
+
+
+static var _puff_tex: ImageTexture
+
+
+## A cloud of fine `color` mist bursting out from `at` and drifting as it thins.
+static func mist(parent: Node, at: Vector3, color: Color, size: float) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 8
+	p.lifetime = 0.6
+	p.explosiveness = 1.0
+	p.spread = 180.0
+	p.initial_velocity_min = 0.6 * size
+	p.initial_velocity_max = 1.6 * size
+	p.damping_min = 3.0
+	p.damping_max = 5.0
+	p.gravity = Vector3(0, -0.6, 0)
+	p.scale_amount_min = 0.6 * size
+	p.scale_amount_max = 1.1 * size
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.4))
+	grow.add_point(Vector2(1.0, 1.0))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(color, 0.85))
+	fade.set_color(1, Color(color, 0.0))
+	p.color_ramp = fade
+	var q := QuadMesh.new()
+	q.size = Vector2(0.5, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = _puff_texture()
+	q.material = mat
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
 
 
 static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
@@ -87,13 +170,11 @@ static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	p.angular_velocity_min = -720.0
 	p.angular_velocity_max = 720.0
 	p.angle_max = 360.0
-	var chip := BoxMesh.new()
-	chip.size = Vector3(0.08, 0.05, 0.06)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = 0.8
-	chip.material = mat
-	p.mesh = chip
+	p.mesh = _shard()
+	p.material_override = mat
 	parent.add_child(p)
 	p.global_position = at
 	p.emitting = true
@@ -138,3 +219,124 @@ static func vapour() -> CPUParticles3D:
 	p.mesh = puff
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+
+## A creature opened by a blow: droplets of its `blood` spray out along `along` (the blow's direction) and
+## fall, with a puff of mist. `amount` grows with the blow; `glow` makes it molten (Cinder's kinds).
+static func wound(parent: Node, at: Vector3, along: Vector3, blood: Color, glow: bool, amount: int) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = amount
+	p.lifetime = 0.9
+	p.explosiveness = 0.95
+	# Up and out over the body as well as along the blow, so it shows from behind the striker.
+	p.direction = (along.normalized() * 0.6 + Vector3.UP).normalized()
+	p.spread = 55.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -11.0, 0)
+	# Each drop stretches along its flight, so the spray reads as streaks, not dots.
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.4
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.2))
+	p.scale_amount_curve = shrink
+	var drop := SphereMesh.new()
+	drop.radius = 0.045
+	drop.height = 0.3
+	drop.radial_segments = 5
+	drop.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = blood
+	# Wet: glossy, catching the light.
+	mat.roughness = 0.15
+	mat.metallic_specular = 0.8
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = blood
+		mat.emission_energy_multiplier = 3.0
+	drop.material = mat
+	p.mesh = drop
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("effect", "wound")
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	mist(parent, at, blood, 1.0 + amount * 0.04)
+
+
+## A blow glancing off armour or a guard: bright streaks that fly back along `along` and bounce, and a
+## blink of hot light.
+static func sparks(parent: Node, at: Vector3, along: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 30
+	p.lifetime = 0.5
+	p.explosiveness = 1.0
+	p.direction = (-along.normalized() + Vector3.UP * 0.6).normalized()
+	p.spread = 65.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 10.0
+	p.gravity = Vector3(0, -14.0, 0)
+	p.particle_flag_align_y = true
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = shrink
+	var streak := SphereMesh.new()
+	streak.radius = 0.022
+	streak.height = 0.36
+	streak.radial_segments = 4
+	streak.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.85, 0.5)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.6, 0.2)
+	mat.emission_energy_multiplier = 6.0
+	streak.material = mat
+	p.mesh = streak
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("effect", "sparks")
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.7, 0.35)
+	light.omni_range = 3.5
+	light.shadow_enabled = false
+	parent.add_child(light)
+	light.global_position = at
+	var t := light.create_tween()
+	t.tween_property(light, "light_energy", 0.0, 0.15).from(3.0)
+	t.tween_callback(light.queue_free)
+	flash(parent, at, Color(1.0, 0.9, 0.7))
+
+
+static var _shard_mesh: ArrayMesh
+
+
+## A rough, flat-faced rock flake (an uneven double pyramid), shared by every burst.
+static func _shard() -> ArrayMesh:
+	if _shard_mesh != null:
+		return _shard_mesh
+	var top := Vector3(0.01, 0.045, -0.005)
+	var bottom := Vector3(-0.008, -0.03, 0.01)
+	var ring: Array[Vector3] = [Vector3(0.06, 0.0, 0.0), Vector3(0.015, 0.008, 0.045), Vector3(-0.05, -0.005, 0.02), Vector3(-0.03, 0.004, -0.04), Vector3(0.025, -0.006, -0.05)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i + 1) % ring.size()]
+		for v: Vector3 in [top, b, a, bottom, a, b]:
+			st.add_vertex(v)
+	st.generate_normals()
+	_shard_mesh = st.commit()
+	return _shard_mesh
+
