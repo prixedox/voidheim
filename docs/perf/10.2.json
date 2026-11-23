@@ -1,0 +1,167 @@
+[
+  {
+    "calls": 201,
+    "fps": 71.3,
+    "frameMs": 14.02,
+    "p95Ms": 19.33,
+    "quality": "low",
+    "scene": "landing",
+    "scriptMs": 18.55,
+    "size": "1280x720",
+    "triangles": 353330
+  },
+  {
+    "calls": 293,
+    "fps": 34.0,
+    "frameMs": 29.39,
+    "p95Ms": 38.24,
+    "quality": "medium",
+    "scene": "landing",
+    "scriptMs": 32.88,
+    "size": "1280x720",
+    "triangles": 542979
+  },
+  {
+    "calls": 358,
+    "fps": 18.6,
+    "frameMs": 53.72,
+    "p95Ms": 65.94,
+    "quality": "high",
+    "scene": "landing",
+    "scriptMs": 55.11,
+    "size": "1280x720",
+    "triangles": 661283
+  },
+  {
+    "calls": 205,
+    "fps": 70.9,
+    "frameMs": 14.11,
+    "p95Ms": 19.04,
+    "quality": "low",
+    "scene": "storm",
+    "scriptMs": 18.94,
+    "size": "1280x720",
+    "triangles": 370072
+  },
+  {
+    "calls": 339,
+    "fps": 36.7,
+    "frameMs": 27.27,
+    "p95Ms": 35.74,
+    "quality": "medium",
+    "scene": "storm",
+    "scriptMs": 29.18,
+    "size": "1280x720",
+    "triangles": 647070
+  },
+  {
+    "calls": 499,
+    "fps": 20.0,
+    "frameMs": 50.02,
+    "p95Ms": 64.71,
+    "quality": "high",
+    "scene": "storm",
+    "scriptMs": 53.3,
+    "size": "1280x720",
+    "triangles": 977514
+  },
+  {
+    "calls": 270,
+    "fps": 58.5,
+    "frameMs": 17.1,
+    "p95Ms": 24.17,
+    "quality": "low",
+    "scene": "base",
+    "scriptMs": 25.77,
+    "size": "1280x720",
+    "triangles": 425449
+  },
+  {
+    "calls": 427,
+    "fps": 30.9,
+    "frameMs": 32.33,
+    "p95Ms": 41.86,
+    "quality": "medium",
+    "scene": "base",
+    "scriptMs": 36.04,
+    "size": "1280x720",
+    "triangles": 709659
+  },
+  {
+    "calls": 570,
+    "fps": 19.3,
+    "frameMs": 51.92,
+    "p95Ms": 69.9,
+    "quality": "high",
+    "scene": "base",
+    "scriptMs": 52.57,
+    "size": "1280x720",
+    "triangles": 872662
+  },
+  {
+    "calls": 329,
+    "fps": 59.1,
+    "frameMs": 16.92,
+    "p95Ms": 23.16,
+    "quality": "low",
+    "scene": "factory",
+    "scriptMs": 23.86,
+    "size": "1280x720",
+    "triangles": 418659
+  },
+  {
+    "calls": 561,
+    "fps": 33.7,
+    "frameMs": 29.67,
+    "p95Ms": 39.86,
+    "quality": "medium",
+    "scene": "factory",
+    "scriptMs": 32.42,
+    "size": "1280x720",
+    "triangles": 726405
+  },
+  {
+    "calls": 743,
+    "fps": 17.7,
+    "frameMs": 56.61,
+    "p95Ms": 68.52,
+    "quality": "high",
+    "scene": "factory",
+    "scriptMs": 56.4,
+    "size": "1280x720",
+    "triangles": 895114
+  },
+  {
+    "calls": 263,
+    "fps": 50.6,
+    "frameMs": 19.75,
+    "p95Ms": 24.28,
+    "quality": "low",
+    "scene": "pack",
+    "scriptMs": 23.29,
+    "size": "1280x720",
+    "triangles": 433526
+  },
+  {
+    "calls": 448,
+    "fps": 30.3,
+    "frameMs": 33.04,
+    "p95Ms": 43.1,
+    "quality": "medium",
+    "scene": "pack",
+    "scriptMs": 35.52,
+    "size": "1280x720",
+    "triangles": 766339
+  },
+  {
+    "calls": 498,
+    "fps": 17.5,
+    "frameMs": 57.05,
+    "p95Ms": 69.89,
+    "quality": "high",
+    "scene": "pack",
+    "scriptMs": 52.81,
+    "size": "1280x720",
+    "triangles": 848587
+  }
+]

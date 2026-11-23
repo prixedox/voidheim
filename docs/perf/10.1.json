@@ -1,0 +1,137 @@
+[
+  {
+    "calls": 198,
+    "fps": 51.6,
+    "frameMs": 19.38,
+    "p95Ms": 21.88,
+    "quality": "low",
+    "scene": "landing",
+    "triangles": 353330
+  },
+  {
+    "calls": 290,
+    "fps": 27.3,
+    "frameMs": 36.63,
+    "p95Ms": 47.69,
+    "quality": "medium",
+    "scene": "landing",
+    "triangles": 542979
+  },
+  {
+    "calls": 354,
+    "fps": 17.1,
+    "frameMs": 58.52,
+    "p95Ms": 76.1,
+    "quality": "high",
+    "scene": "landing",
+    "triangles": 661283
+  },
+  {
+    "calls": 205,
+    "fps": 50.8,
+    "frameMs": 19.68,
+    "p95Ms": 23.44,
+    "quality": "low",
+    "scene": "storm",
+    "triangles": 370072
+  },
+  {
+    "calls": 339,
+    "fps": 26.1,
+    "frameMs": 38.32,
+    "p95Ms": 51.46,
+    "quality": "medium",
+    "scene": "storm",
+    "triangles": 647070
+  },
+  {
+    "calls": 495,
+    "fps": 15.3,
+    "frameMs": 65.26,
+    "p95Ms": 81.92,
+    "quality": "high",
+    "scene": "storm",
+    "triangles": 973698
+  },
+  {
+    "calls": 313,
+    "fps": 37.1,
+    "frameMs": 26.93,
+    "p95Ms": 37.46,
+    "quality": "low",
+    "scene": "base",
+    "triangles": 438359
+  },
+  {
+    "calls": 504,
+    "fps": 23.1,
+    "frameMs": 43.25,
+    "p95Ms": 55.43,
+    "quality": "medium",
+    "scene": "base",
+    "triangles": 728917
+  },
+  {
+    "calls": 667,
+    "fps": 14.5,
+    "frameMs": 69.05,
+    "p95Ms": 88.21,
+    "quality": "high",
+    "scene": "base",
+    "triangles": 894716
+  },
+  {
+    "calls": 386,
+    "fps": 32.6,
+    "frameMs": 30.71,
+    "p95Ms": 42.87,
+    "quality": "low",
+    "scene": "factory",
+    "triangles": 431759
+  },
+  {
+    "calls": 637,
+    "fps": 22.0,
+    "frameMs": 45.47,
+    "p95Ms": 61.18,
+    "quality": "medium",
+    "scene": "factory",
+    "triangles": 722295
+  },
+  {
+    "calls": 851,
+    "fps": 14.5,
+    "frameMs": 69.02,
+    "p95Ms": 87.97,
+    "quality": "high",
+    "scene": "factory",
+    "triangles": 912068
+  },
+  {
+    "calls": 263,
+    "fps": 32.7,
+    "frameMs": 30.61,
+    "p95Ms": 38.09,
+    "quality": "low",
+    "scene": "pack",
+    "triangles": 425482
+  },
+  {
+    "calls": 445,
+    "fps": 21.7,
+    "frameMs": 45.98,
+    "p95Ms": 59.19,
+    "quality": "medium",
+    "scene": "pack",
+    "triangles": 765535
+  },
+  {
+    "calls": 491,
+    "fps": 14.4,
+    "frameMs": 69.58,
+    "p95Ms": 89.94,
+    "quality": "high",
+    "scene": "pack",
+    "triangles": 849531
+  }
+]

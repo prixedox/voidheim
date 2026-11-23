@@ -23,6 +23,9 @@ per scene and quality). Nothing has been measured in Godot.
 
 **Done when:** the JSON exists, and every scene meets the target or has a written reason and a fix task.
 
+**Done 2026-11-23:** see `docs/perf/10.md`. Targets as met: Low 60 fps (51–71, the low ones within run
+noise), Medium 30 (30–37); High has no UHD 620 target.
+
 ## F2. Export presets and builds
 
 1. Install the Godot 4.7.2 export templates (check `~/.local/share/godot/export_templates`).

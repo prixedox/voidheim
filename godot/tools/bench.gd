@@ -3,10 +3,13 @@
 ##  [--bench-seconds=20] [--bench-out=res://../docs/perf/10.1.json]`.
 ## Each scene is posed by Main's capture poses ("pack" is the landing pose with a crawler pack closing
 ## in), run at each quality with vsync off, settled, then sampled. Writes one JSON array of
-## {quality, scene, fps, frameMs, p95Ms, calls, triangles} and quits. Does nothing unless asked.
+## {quality, scene, fps, frameMs, p95Ms, calls, triangles, scriptMs (game
+## code: process plus physics), size (window pixels)} and quits. Does nothing unless asked.
 extends Node
 
-const SETTLE_FRAMES := 150
+## Seconds to let streaming and shader compiles finish before sampling; 150 frames left the first scene
+## after a load up to 40% slower than a rerun.
+const SETTLE_SECONDS := 6.0
 
 var _scenes: PackedStringArray = []
 var _qualities: PackedStringArray = ["low", "medium", "high"]
@@ -57,11 +60,11 @@ func _run() -> void:
 			main.set("quality", q)
 			main.call("_apply_quality")
 			_pose(main, scene)
-			for f in SETTLE_FRAMES:
-				await tree.process_frame
+			await tree.create_timer(SETTLE_SECONDS).timeout
 			var frames := PackedFloat32Array()
 			var calls := 0
 			var triangles := 0
+			var cpu_ms := 0.0
 			var start := Time.get_ticks_usec()
 			var last := start
 			while float(last - start) / 1e6 < _seconds:
@@ -71,19 +74,28 @@ func _run() -> void:
 				last = now
 				calls = maxi(calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 				triangles = maxi(triangles, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+				cpu_ms += (Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 			var mean := float(last - start) / 1000.0 / frames.size()
 			var row := {"quality": q, "scene": scene, "fps": snappedf(1000.0 / mean, 0.1), "frameMs": snappedf(mean, 0.01),
-				"p95Ms": snappedf(p95(frames), 0.01), "calls": calls, "triangles": triangles}
+				"p95Ms": snappedf(p95(frames), 0.01), "calls": calls, "triangles": triangles,
+				"scriptMs": snappedf(cpu_ms / frames.size(), 0.01), "size": "%dx%d" % [get_viewport().size.x, get_viewport().size.y]}
 			print("bench ", JSON.stringify(row))
 			rows.append(row)
+			# Written after every row, so a run stopped from outside keeps what it measured.
+			if not _write(rows):
+				tree.quit(1)
+				return
+	print("bench wrote ", ProjectSettings.globalize_path(_out))
+	tree.quit(0)
+
+
+func _write(rows: Array[Dictionary]) -> bool:
 	var f := FileAccess.open(_out, FileAccess.WRITE)
 	if f == null:
 		printerr("bench: could not write %s: %s" % [_out, error_string(FileAccess.get_open_error())])
-		tree.quit(1)
-		return
+		return false
 	f.store_string(JSON.stringify(rows, "  ") + "\n")
-	print("bench wrote ", ProjectSettings.globalize_path(_out))
-	tree.quit(0)
+	return true
 
 
 func _pose(main: Node, scene: String) -> void:

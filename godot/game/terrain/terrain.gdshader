@@ -19,6 +19,9 @@ uniform int life_count = 0;
 uniform float life_everywhere = 0.0;
 uniform float moss_open = 0.0;
 uniform float grass_open = 0.0;
+// 0 on Low: skips the close-up layers (pebbles, lichen, frost glints, bump), the costliest fetches on a
+// weak GPU and the least visible at Low's render scale.
+uniform float detail = 1.0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -54,9 +57,11 @@ void fragment() {
 	float broad = texture(grain, world_pos.xz / 410.0 + 0.5).r;
 	col *= 0.78 + 0.44 * smoothstep(0.25, 0.75, broad) * (0.7 + 0.6 * far);
 	// Pebbles up close: scattered dark and pale specks.
-	float speck = texture(grain, world_pos.xz / 0.9 + 0.63).r;
-	float fade = 1.0 - smoothstep(8.0, 30.0, length(VERTEX));
-	col *= 1.0 - fade * (smoothstep(0.72, 0.8, speck) * 0.35 - smoothstep(0.25, 0.18, speck) * 0.2);
+	if (detail > 0.5) {
+		float speck = texture(grain, world_pos.xz / 0.9 + 0.63).r;
+		float fade = 1.0 - smoothstep(8.0, 30.0, length(VERTEX));
+		col *= 1.0 - fade * (smoothstep(0.72, 0.8, speck) * 0.35 - smoothstep(0.25, 0.18, speck) * 0.2);
+	}
 	// Living ground: dark moss first, then grass green, patchy at the edges of each source's reach.
 	float life = life_everywhere;
 	for (int i = 0; i < life_count; i++) {
@@ -68,8 +73,10 @@ void fragment() {
 	float patch = smoothstep(0.35, 0.65, mid + life * 0.6 - 0.3);
 	// Moss grows in cushions: dark in the hollows, with pale lichen rosettes dotted over it.
 	vec3 moss = vec3(0.1, 0.18, 0.07) * (0.55 + 0.8 * smoothstep(0.3, 0.8, near));
-	float lichen = smoothstep(0.78, 0.86, texture(grain, world_pos.xz / 1.3 + 0.41).r);
-	moss = mix(moss, vec3(0.42, 0.45, 0.22), lichen * 0.6);
+	if (detail > 0.5 && life > 0.0) {
+		float lichen = smoothstep(0.78, 0.86, texture(grain, world_pos.xz / 1.3 + 0.41).r);
+		moss = mix(moss, vec3(0.42, 0.45, 0.22), lichen * 0.6);
+	}
 	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);
@@ -79,7 +86,10 @@ void fragment() {
 	col *= 1.0 - smoothstep(0.0, 0.4, vein) * 0.92;
 	EMISSION = vec3(1.0, 0.2, 0.02) * smoothstep(0.45, 1.0, vein) * (1.3 + 0.35 * sin(TIME * 0.8 + world_pos.x * 0.05));
 	// Frost: pale crystals scattered over the flats, catching the light.
-	float glint = smoothstep(0.86, 0.95, texture(grain, world_pos.xz / 0.6 + 0.77).r) * frost * (1.0 - slope);
+	float glint = 0.0;
+	if (detail > 0.5 && frost > 0.0) {
+		glint = smoothstep(0.86, 0.95, texture(grain, world_pos.xz / 0.6 + 0.77).r) * frost * (1.0 - slope);
+	}
 	col = mix(col, vec3(0.9, 0.95, 1.0), frost * 0.15 * (1.0 - slope));
 	col += vec3(0.6, 0.7, 0.8) * glint * 0.5;
 	ALBEDO = col;
@@ -87,13 +97,16 @@ void fragment() {
 	SPECULAR = 0.25 + glint * 0.6;
 	// Bump: the relief's slope in world space tilts the normal; it fades out with distance, where it would
 	// only shimmer.
-	float e = 0.25;
-	vec2 p = world_pos.xz;
-	float h = relief(p);
-	vec2 grad = vec2(relief(p + vec2(e, 0.0)) - h, relief(p + vec2(0.0, e)) - h) / e;
-	// Gentle, and fading where the ground is seen edge-on: a strong bump under a low sun turns to blotches.
-	float facing = dot(world_normal, normalize(CAMERA_POSITION_WORLD - world_pos));
-	float bump = 0.06 * smoothstep(0.08, 0.45, facing) * (1.0 - smoothstep(25.0, 90.0, length(VERTEX))) * (1.0 - life * patch * 0.6);
-	vec3 n = normalize(world_normal - vec3(grad.x, 0.0, grad.y) * bump);
+	vec3 n = world_normal;
+	if (detail > 0.5) {
+		float e = 0.25;
+		vec2 p = world_pos.xz;
+		float h = relief(p);
+		vec2 grad = vec2(relief(p + vec2(e, 0.0)) - h, relief(p + vec2(0.0, e)) - h) / e;
+		// Gentle, and fading where the ground is seen edge-on: a strong bump under a low sun turns to blotches.
+		float facing = dot(world_normal, normalize(CAMERA_POSITION_WORLD - world_pos));
+		float bump = 0.06 * smoothstep(0.08, 0.45, facing) * (1.0 - smoothstep(25.0, 90.0, length(VERTEX))) * (1.0 - life * patch * 0.6);
+		n = normalize(world_normal - vec3(grad.x, 0.0, grad.y) * bump);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

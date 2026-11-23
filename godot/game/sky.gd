@@ -44,9 +44,10 @@ func _ready() -> void:
 	_sky_material.shader = preload("res://game/sky.gdshader")
 	var godot_sky := Sky.new()
 	godot_sky.sky_material = _sky_material
-	# The sky changes every frame with the sun; a small real-time radiance map keeps that cheap.
-	godot_sky.process_mode = Sky.PROCESS_MODE_REALTIME
-	godot_sky.radiance_size = Sky.RADIANCE_SIZE_32
+	# The sky changes every frame with the sun. Real-time radiance is forced to 256 px and cost ~9 ms a
+	# frame on the UHD 620 (docs/perf/10.1.json); incremental spreads a small map over frames instead.
+	godot_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	godot_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = godot_sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY

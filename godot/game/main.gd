@@ -119,6 +119,8 @@ const SHIP_FREEZE_DISTANCE := 90.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
+## The terrain's material, kept so the quality setting can change its detail.
+var _ground := ShaderMaterial.new()
 var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
@@ -184,7 +186,7 @@ const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm
 
 
 func _ready() -> void:
-	var ground := ShaderMaterial.new()
+	var ground := _ground
 	ground.shader = preload("res://game/terrain/terrain.gdshader")
 	ground.set_shader_parameter("grain", _noise_texture(1, 0.02, false))
 	ground.set_shader_parameter("grit", _noise_texture(2, 0.09, true))
@@ -1197,6 +1199,7 @@ func _save_quality() -> void:
 func _apply_quality() -> void:
 	var q: Dictionary = Quality.PRESETS[quality]
 	get_viewport().scaling_3d_scale = q.scale
+	_ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
 	sky.sun.shadow_enabled = q.shadows
 	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
 	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows, q.volumetric)
