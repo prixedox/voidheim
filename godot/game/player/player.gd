@@ -27,6 +27,8 @@ var gravity_scale := 1.0
 var water_level := -INF
 const SWIM_DEPTH := 1.2
 const SWIM_SPEED := 2.6
+## The tallest ledge (metres) the pilot walks up without jumping: a floor slab, a rock lip.
+const STEP_HEIGHT := 0.3
 var _swimming := false
 ## Mouse sensitivity from settings (1 = the default feel).
 var sensitivity := 1.0
@@ -225,6 +227,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * gravity_scale * delta
 	var falling := -velocity.y if not is_on_floor() and not swimming else 0.0
+	StepUp.apply(self, delta, 0.35, STEP_HEIGHT)
 	move_and_slide()
 	if falling > 0.0 and is_on_floor():
 		_land(falling)

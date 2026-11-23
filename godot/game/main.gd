@@ -1141,7 +1141,7 @@ func _load_quality() -> void:
 
 func _apply_settings(s: Dictionary) -> void:
 	quality = s.quality
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(s.volume))))
+	AudioBuses.set_master_volume(float(s.volume))
 	player.sensitivity = float(s.sensitivity)
 	_apply_quality()
 
