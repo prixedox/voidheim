@@ -125,6 +125,14 @@ var wrecks := {}
 var explored := Explore.blank()
 var audio := Audio.new()
 var _step_timer := 0.0
+var tracks := Tracks.new()
+## Which foot steps next (+1 right, -1 left), so prints alternate.
+var _foot := 1.0
+## Where the last boot print went down; one goes down every STRIDE metres walked.
+var _print_from := Vector3.INF
+const STRIDE := 0.75
+## Where each rover last laid tyre track, by ship.
+var _tyre_from := {}
 var rain := VoidRain.new()
 var dust_storm := DustStorm.new()
 var breeze := Breeze.new()
@@ -262,6 +270,7 @@ func _ready() -> void:
 	add_child(rain)
 	add_child(dust_storm)
 	add_child(breeze)
+	add_child(tracks)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	for key: String in save.pieces:
@@ -356,6 +365,7 @@ func _process(delta: float) -> void:
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
+	_lay_tyre_tracks()
 	Explore.reveal(explored, player.global_position.x, player.global_position.z, Explore.SIGHT)
 	_update_power(delta)
 	_update_logistics(delta)
@@ -1635,10 +1645,43 @@ func _map_markers() -> Array[Dictionary]:
 	return out
 
 
+## A boot print beside `p`, the next foot over, on open ground only (not on floors or decks).
+func _press_boot(p: Vector3) -> void:
+	var ground := terrain_gen.height(p.x, p.z)
+	if absf(p.y - ground) > 0.3:
+		return
+	var heading := atan2(player.velocity.x, player.velocity.z)
+	var side := Basis(Vector3.UP, heading).x * 0.12 * _foot
+	_foot = -_foot
+	tracks.boot(Vector3(p.x + side.x, ground, p.z + side.z), heading)
+
+
+## Tyre track behind every rover wheel on the ground, a print each half metre the rover rolls.
+func _lay_tyre_tracks() -> void:
+	for sb: ShipBody in ships:
+		if sb.wheel_contacts.is_empty():
+			_tyre_from.erase(sb)
+			continue
+		var at := sb.global_position
+		if _tyre_from.has(sb) and (at - (_tyre_from[sb] as Vector3)).length() < 0.5:
+			continue
+		var moved := at - (_tyre_from[sb] as Vector3) if _tyre_from.has(sb) else -sb.global_basis.z
+		_tyre_from[sb] = at
+		var heading := atan2(moved.x, moved.z)
+		for c: Vector3 in sb.wheel_contacts:
+			if Flora.life_at(c.x, c.z, _sources_cache, planet) < 0.4 and c.y > player.water_level and absf(c.y - terrain_gen.height(c.x, c.z)) < 0.3:
+				tracks.tyre(c, heading)
+
+
 ## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
 func _update_sound(delta: float) -> void:
 	var moving := player.piloting == null and player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 1.0
 	_step_timer -= delta
+	var here := player.global_position
+	if moving and here.distance_to(_print_from) >= STRIDE:
+		_print_from = here
+		if Flora.life_at(here.x, here.z, _sources_cache, planet) < 0.4 and here.y > player.water_level:
+			_press_boot(here)
 	if moving and _step_timer <= 0.0:
 		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
 		audio.play("step", player.global_position, -10.0)
