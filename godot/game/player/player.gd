@@ -5,8 +5,14 @@ extends CharacterBody3D
 
 ## How fast the body turns to face where it goes (per second).
 const TURN_RATE := 12.0
-const CAMERA_DISTANCE := 6.5
-const MOUSE_SENSITIVITY := 0.0025
+## The view frames you as Come Up's FollowCamera does; that class can't be used whole, since Outhold's
+## camera also locks on and chases ships.
+const CAMERA_DISTANCE := FollowCamera.ARM_LENGTH
+const MOUSE_SENSITIVITY := FollowCamera.MOUSE_RADIANS_PER_PIXEL
+const PITCH_MIN := deg_to_rad(FollowCamera.PITCH_MIN_DEG)
+const PITCH_MAX := deg_to_rad(FollowCamera.PITCH_MAX_DEG)
+## Past this jump in one frame (a respawn, a teleport) the view snaps instead of trailing.
+const CAMERA_SNAP := 5.0
 ## Past this weight, stamina drains even at rest.
 const CARRY_LIMIT := 300.0
 const SWING_COOLDOWN := 0.7
@@ -94,14 +100,13 @@ var meals := {}
 var camera := Camera3D.new()
 ## Camera shake left (0 … 1); see shake().
 var _shake := 0.0
-const FOV := 65.0
-const SPRINT_FOV := 72.0
 ## Yaw and pitch of the view, in radians.
 var view_yaw := 0.0
 var view_pitch := -0.3
 var _yaw_pivot := Node3D.new()
 var _pitch_pivot := Node3D.new()
 var _arm := SpringArm3D.new()
+var _shake_time := 0.0
 var _facing := 0.0
 
 
@@ -119,11 +124,11 @@ func _ready() -> void:
 	add_child(_yaw_pivot)
 	_yaw_pivot.add_child(_pitch_pivot)
 	_arm.spring_length = CAMERA_DISTANCE
-	_arm.margin = 0.3
+	_arm.margin = FollowCamera.ARM_MARGIN
 	_arm.add_excluded_object(get_rid())
 	_pitch_pivot.add_child(_arm)
 	_arm.add_child(camera)
-	camera.fov = FOV
+	camera.fov = FollowCamera.FOV_DEG
 	camera.far = 6000.0
 	camera.current = true
 	floor_snap_length = 0.5
@@ -158,7 +163,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		if lock_target == null:
 			view_yaw -= motion.relative.x * MOUSE_SENSITIVITY * sensitivity
-		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity, -1.2, 0.6)
+		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity, PITCH_MIN, PITCH_MAX)
 
 
 func _physics_process(delta: float) -> void:
@@ -508,7 +513,7 @@ func _process(delta: float) -> void:
 		else:
 			if lock_target == null:
 				view_yaw -= stick.x
-			view_pitch = clampf(view_pitch - stick.y, -1.2, 0.6)
+			view_pitch = clampf(view_pitch - stick.y, PITCH_MIN, PITCH_MAX)
 	if lock_target != null and not _lock_holds():
 		lock_target = null
 	if lock_target != null:
@@ -516,18 +521,24 @@ func _process(delta: float) -> void:
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
+	var goal := global_position + Vector3.UP * FollowCamera.TARGET_HEIGHT
 	if piloting != null:
 		# Chase camera: behind and above the ship, turning with it.
-		_yaw_pivot.global_position = piloting.global_position + Vector3(0, Ship.BLOCK, 0)
+		goal = piloting.global_position + Vector3(0, Ship.BLOCK, 0)
 		view_yaw = lerp_angle(view_yaw, piloting.global_rotation.y, minf(1.0, delta * 4.0))
+	var was := _yaw_pivot.global_position
+	if was.distance_to(goal) > CAMERA_SNAP:
+		_yaw_pivot.global_position = goal
+		was = goal
 	else:
-		_yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
+		_yaw_pivot.global_position = was.lerp(goal, 1.0 - exp(-FollowCamera.FOLLOW_RATE * delta))
 	_yaw_pivot.rotation.y = view_yaw
 	_pitch_pivot.rotation.x = view_pitch
-	# A shake that dies away fast, and the view opening out a little at a full sprint.
-	_shake = maxf(0.0, _shake - delta * 3.0)
-	var s := _shake * _shake * 0.18
-	camera.h_offset = randf_range(-s, s)
-	camera.v_offset = randf_range(-s, s)
-	var sprint := rig.loop == PilotRig.Loop.RUN and piloting == null
-	camera.fov = lerpf(camera.fov, SPRINT_FOV if sprint else FOV, minf(1.0, delta * 4.0))
+	var moved := (_yaw_pivot.global_position - was).length() / delta
+	camera.fov = lerpf(camera.fov, FollowCamera.fov_for_speed(moved), 1.0 - exp(-FollowCamera.FOV_RATE * delta))
+	# FollowCamera's shake: two detuned sines per axis, the offset growing with the square of what's left.
+	_shake = maxf(0.0, _shake - FollowCamera.SHAKE_DECAY * delta)
+	_shake_time += delta
+	var k := _shake * _shake * FollowCamera.SHAKE_METRES
+	camera.h_offset = k * (sin(_shake_time * 37.0) + 0.5 * sin(_shake_time * 61.0))
+	camera.v_offset = k * (sin(_shake_time * 43.0 + 1.3) + 0.5 * sin(_shake_time * 71.0))
