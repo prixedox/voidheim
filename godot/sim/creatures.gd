@@ -85,6 +85,35 @@ const STRIKE_CONE := 0.3
 const MIN_WINDUP := 0.5
 const MIN_BOSS_WINDUP := 0.9
 
+## Feet on uneven ground (see Creature._plant_feet), per unit of size: a body sinks at most this far to
+## reach its lowest foot, and a foot rises at most this far to meet its ground.
+const MAX_SINK := 0.3
+const MAX_RAISE := 0.45
+## The steepest a body leans with the ground (radians).
+const MAX_LEAN := 0.5
+
+
+## How a body `size` big at `at`, facing `forward` with `right` to its right, leans with the ground that
+## `height` (x, z -> y) gives: x is its pitch (positive dips the front), y its roll (positive raises the right).
+static func slope_lean(height: Callable, at: Vector3, forward: Vector3, right: Vector3, size: float) -> Vector2:
+	var reach := 0.6 * size
+	var wide := 0.4 * size
+	var front := at + forward * reach
+	var back := at - forward * reach
+	var r := at + right * wide
+	var l := at - right * wide
+	var pitch := atan2(float(height.call(back.x, back.z)) - float(height.call(front.x, front.z)), 2.0 * reach)
+	var roll := atan2(float(height.call(r.x, r.z)) - float(height.call(l.x, l.z)), 2.0 * wide)
+	return Vector2(clampf(pitch, -MAX_LEAN, MAX_LEAN), clampf(roll, -MAX_LEAN, MAX_LEAN))
+
+
+## An upright two-part leg (thigh `upper`, shin `lower`) folded so its foot hangs `reach` below the hip,
+## straight under it: x is how far the thigh swings forward, y how far the knee bends back (radians).
+static func knee_fold(upper: float, lower: float, reach: float) -> Vector2:
+	var d := clampf(reach, absf(upper - lower) + 0.001, upper + lower)
+	var bend := acos(clampf((d * d - upper * upper - lower * lower) / (2.0 * upper * lower), -1.0, 1.0))
+	return Vector2(atan2(lower * sin(bend), upper + lower * cos(bend)), bend)
+
 
 ## Whether a strike reaches a target `to_target` away (flat) from a creature facing `forward`.
 static func strike_lands(def: Dictionary, to_target: Vector3, forward: Vector3) -> bool:

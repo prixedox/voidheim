@@ -54,6 +54,16 @@ var _flinch := 0.0
 ## A shove from a blow (m/s), dying away quickly.
 var _knock := Vector3.ZERO
 var _body_pivot := Node3D.new()
+## Leans the body with the ground under it, so it stands along a slope rather than level into it.
+var _ground := Node3D.new()
+## Each leg's foot at rest, in _body_pivot space; and how far it is out to the side of its hip (signed),
+## which is the lever a hip's roll raises it with.
+var _foot_rest: Array[Vector3] = []
+var _foot_out: Array[float] = []
+## How far each foot is raised to meet the ground (m, smoothed), and how far the body sinks so the lowest
+## foot reaches its ground.
+var _plant: Array[float] = []
+var _sink := 0.0
 var _flash: ShaderMaterial
 var _eye: StandardMaterial3D
 ## A boss's wind-up paints where its strike will land (see Creatures.strike_lands).
@@ -80,8 +90,11 @@ func _ready() -> void:
 	col.rotation.x = PI / 2
 	col.position.y = 0.5 * size
 	add_child(col)
-	add_child(_body_pivot)
+	add_child(_ground)
+	_ground.add_child(_body_pivot)
 	_build(size)
+	_plant.resize(_legs.size())
+	_plant.fill(0.0)
 	_wander_to = position
 
 
@@ -321,6 +334,8 @@ func _legs_from(table: Array, hip: Vector2, limb: String, radius: float, paint: 
 			_limb(joint, Vector3.ZERO, knee, radius * size, limb + "_upper", paint)
 			_legs.append(joint)
 			_knees.append(_knee(joint, knee, leg[2] * mirror * size, radius * size, limb + "_lower", paint))
+			_foot_rest.append(joint.position + leg[2] * mirror * size)
+			_foot_out.append(leg[2].x * side * size)
 
 
 ## A scythe on the `side` (1 right, -1 left): the `<model>_arm` up from its shoulder at `at` (the right
@@ -368,6 +383,8 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material, 
 			_limb(hip, Vector3.ZERO, knee, 0.12 * size, "grazer_leg_upper", legs)
 			_legs.append(hip)
 			_knees.append(_knee(hip, knee, Vector3(0, -0.62, 0) * size, 0.12 * size, "grazer_leg_lower", legs))
+			_foot_rest.append(hip.position + Vector3(0, -0.62, 0) * size)
+			_foot_out.append(0.0)
 
 
 ## A boss's presence: light in its colour cast on the ground around it, and motes rising off its back.
@@ -626,7 +643,9 @@ func _animate(delta: float, speed: float) -> void:
 		else:
 			_knees[i].rotation.z = side * lift * 0.7
 	_body_pivot.rotation.z = sin(_phase * TAU * 0.5) * 0.04 * stride
-	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed)
+	if not _legs.is_empty():
+		_plant_feet(delta)
+	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed) + _sink
 	if not _segments.is_empty():
 		# A legless body rears and strikes with its front, not its whole length.
 		_slither(delta, speed)
@@ -664,6 +683,31 @@ func _animate(delta: float, speed: float) -> void:
 	_flinch = maxf(0.0, _flinch - delta * 5.0)
 	var f := _flinch * _flinch
 	_body_pivot.scale = Vector3(1.0 + 0.14 * f, 1.0 - 0.18 * f, 1.0 + 0.1 * f)
+
+
+## Feet on uneven ground: the body leans with the slope under it and sinks until its lowest foot touches,
+## and each other foot is raised to its own ground, sprawled legs by rolling at the hip, a grazer's upright
+## legs by folding at the knee. Runs after the gait pose, adding to it, so lifted feet stay lifted.
+func _plant_feet(delta: float) -> void:
+	var size := float(def.size)
+	var rate := minf(1.0, delta * 10.0)
+	var lean := Creatures.slope_lean(gen.height, global_position, global_basis.z, global_basis.x, size)
+	_ground.rotation.x = lerpf(_ground.rotation.x, lean.x, rate)
+	_ground.rotation.z = lerpf(_ground.rotation.z, lean.y, rate)
+	var gaps: Array[float] = []
+	for i in _legs.size():
+		var foot := _ground.global_transform * _foot_rest[i]
+		gaps.append(gen.height(foot.x, foot.z) - foot.y)
+	var sink := clampf(gaps.min(), -Creatures.MAX_SINK * size, 0.0)
+	_sink = lerpf(_sink, sink, rate)
+	for i in _legs.size():
+		_plant[i] = lerpf(_plant[i], clampf(gaps[i] - sink, 0.0, Creatures.MAX_RAISE * size), rate)
+		if kind == "grazer":
+			var fold := Creatures.knee_fold(0.27 * size, 0.35 * size, 0.62 * size - _plant[i])
+			_legs[i].rotation.x -= fold.x
+			_knees[i].rotation.x += fold.y
+		else:
+			_legs[i].rotation.z += asin(clampf(_plant[i] / _foot_out[i], -0.8, 0.8))
 
 
 ## A guest's copy follows what the host says this creature is doing.
