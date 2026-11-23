@@ -298,6 +298,7 @@ func start_patch() -> bool:
 		return false
 	inventory = Inventory.pay(inventory, {"suit_patch": 1})
 	patching = PATCH_SECONDS
+	rig.patch(PATCH_SECONDS)
 	return true
 
 
@@ -317,7 +318,7 @@ func try_dodge() -> bool:
 	# Skidding forward or aside you turn into it; skidding back you keep facing the danger.
 	if steer.y < 0.5:
 		_facing = atan2(_dodge_dir.x, _dodge_dir.z)
-	rig.dash()
+	rig.dash(_dodge_dir, VoidCombat.DODGE_SECONDS)
 	dodged.emit()
 	return true
 

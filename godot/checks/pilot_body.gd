@@ -1,5 +1,6 @@
 ## The pilot in the real game is the suited model on the shared engine's skeleton, moved by its BodyMesh:
-## it carries the engine's 17 bones, walking swings its legs, and a collapse lays it down until it rises.
+## it carries the engine's 17 bones, walking swings its legs, a dodge and a patch play the engine's moves,
+## and a collapse lays it down until it rises.
 extends RefCounted
 
 
@@ -27,6 +28,21 @@ func run(main: Node) -> String:
 	Input.action_release("move_forward")
 	if swing < 0.3:
 		return "running swung the left thigh only %.2f rad" % swing
+	await tree.create_timer(0.5).timeout
+	if not player.try_dodge():
+		return "the pilot couldn't dodge (stamina %.0f)" % player.vitals.stamina
+	await tree.process_frame
+	if not mesh.is_dodging():
+		return "a dodge didn't play the engine's dodge move"
+	await tree.create_timer(1.0).timeout
+	player.vitals.breach = 1
+	player.inventory = Inventory.add(player.inventory, "suit_patch", 1)
+	if not player.start_patch():
+		return "the pilot couldn't start a patch"
+	await tree.process_frame
+	if not mesh.is_patching():
+		return "patching didn't play the engine's patch move"
+	await tree.create_timer(2.0).timeout
 	player.rig.collapse()
 	await tree.create_timer(1.5).timeout
 	if not mesh.is_down():

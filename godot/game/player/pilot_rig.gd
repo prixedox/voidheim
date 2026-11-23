@@ -91,9 +91,15 @@ func rise() -> void:
 	_body.rise()
 
 
-## The boost dodge. The engine has no dodge move yet; the body leans into the skid on its own.
-func dash() -> void:
+## The boost dodge: a low sidestep or lunge into the skid toward `world_dir`, over `seconds`.
+func dash(world_dir: Vector3, seconds: float) -> void:
 	_charged = false
+	_body.dodge(world_dir, seconds)
+
+
+## Sealing a breach: the hands go to the left forearm for `seconds`; the legs keep walking.
+func patch(seconds: float) -> void:
+	_body.patch(seconds)
 
 
 ## Show `suit` (a Gear suit id, or "" for none).
