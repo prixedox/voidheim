@@ -5,12 +5,13 @@ extends RefCounted
 
 const KINDS: Array[StringName] = [
 	&"panel_facade", &"panel_side", &"asphalt", &"pavement", &"concrete", &"grass",
-	&"brick", &"garage_door", &"tracksuit", &"bark", &"leaves", &"shop_sign", &"car_paint", &"coat", &"denim", &"police_paint", &"uniform", &"panel_facade_lit",
+	&"brick", &"garage_door", &"tracksuit", &"bark", &"leaves", &"shop_sign", &"car_paint", &"car_paint_modern", &"coat", &"denim", &"police_paint", &"uniform", &"panel_facade_lit",
 	&"number_plate",
 	&"grass_tuft", &"ground_decals", &"litter", &"worn_path", &"light_pool", &"posters", &"graffiti",
 	&"cobbles", &"gravel", &"rail_bed",
 	&"town_facade", &"town_facade_lit", &"town_plinth", &"roof_tiles", &"town_signs",
 	&"corrugated", &"chain_link",
+	&"modern_facade", &"modern_signs", &"door_numbers",
 ]
 ## Old-town facade tile: 2 bays x 2 floors of TOWN_CELL px, one tall window per cell.
 ## Seeds pick the style: 0 baroque, 1 Art Nouveau, 2 plain classicist.
@@ -46,6 +47,10 @@ const CURTAINS: Array[Color] = [
 ## Period car colours: beige, light blue, red, white, ochre, mint.
 const PAINT_COLORS: Array[Color] = [
 	Color("c9b48a"), Color("8fb0c8"), Color("a8322a"), Color("e0ddd2"), Color("c08a2a"), Color("9cc4a4"),
+]
+## Today's car colours: greys, silver, black, white, dark blue, a deep red; clean, no rust.
+const MODERN_PAINTS: Array[Color] = [
+	Color("8c9094"), Color("c4c8cc"), Color("1c1d20"), Color("eceeee"), Color("1f2d4a"), Color("4a4f56"), Color("6a1820"),
 ]
 const COATS: Array[Color] = [Color("3a3a44"), Color("4a3a2e"), Color("3c4636"), Color("5a5a5a"), Color("6b5440")]
 const TRACKSUITS: Array[Color] = [
@@ -89,6 +94,7 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"leaves": img = _leaves(rng)
 		&"shop_sign": img = _shop_sign(rng, SIGN_TEXTS[seed % SIGN_TEXTS.size()])
 		&"car_paint": img = _car_paint(rng, PAINT_COLORS[seed % PAINT_COLORS.size()])
+		&"car_paint_modern": img = _speckle(rng, 128, MODERN_PAINTS[seed % MODERN_PAINTS.size()], 0.012, 0.01)
 		&"coat": img = _coat(rng, COATS[seed % COATS.size()])
 		&"denim": img = _denim(rng)
 		&"police_paint": img = _police_paint(rng)
@@ -112,6 +118,9 @@ static func make(kind: StringName, seed: int) -> Image:
 		&"town_signs": img = _town_signs()
 		&"corrugated": img = _corrugated(rng)
 		&"chain_link": img = _chain_link()
+		&"modern_facade": img = _modern_facade(rng)
+		&"modern_signs": img = _modern_signs()
+		&"door_numbers": img = _door_numbers()
 	img.generate_mipmaps()
 	return img
 
@@ -836,4 +845,94 @@ static func _chain_link() -> Image:
 		for w in 3:
 			img.set_pixel(posmod(i + w - 1, size), i, Color("9a9e98"))
 			img.set_pixel(posmod(size - 1 - i + w - 1, size), i, Color("8a8e88"))
+	return img
+
+
+## Today's facade tile, like town_facade 2 bays x 2 floors of TOWN_CELL px: smooth pale render
+## (buildings tint it through vertex colour) with one wide window per cell in a dark frame.
+## Its windows cover the town lit mask's, so town_facade_lit lights them at night.
+const MODERN_WINDOW_RECT := Rect2i(14, 20, 100, 84)
+## Lettering on today's shops and businesses, one per 32 px row of the modern_signs atlas, top down.
+const MODERN_SIGNS: Array[String] = [
+	"CAFE", "PIZZA", "MARKET", "BAKERY", "KEBAB", "PHARMACY", "BARBER", "FLOWERS",
+	"BOOKS", "STUDIO", "MOTEL", "VACANCY", "CAR WASH", "AUTO REPAIR", "SCRAP METAL", "CAR SALES",
+]
+## Rows of MODERN_SIGNS that are shop fronts, for a block to pick from.
+const MODERN_SHOP_SIGNS := 10
+## Letters the period GLYPHS lack. Kept apart: graffiti draws from GLYPHS, and a new letter there
+## would change every tag already painted.
+const MODERN_GLYPHS := {"W": [17, 17, 17, 21, 21, 21, 10], "G": [14, 17, 16, 23, 17, 17, 15]}
+## Door numbers 1 to DOOR_NUMBERS, DOOR_NUMBER_COLUMNS to a row of the door_numbers atlas.
+const DOOR_NUMBERS := 32
+const DOOR_NUMBER_COLUMNS := 8
+
+
+static func _modern_facade(rng: RandomNumberGenerator) -> Image:
+	var size := TOWN_CELL * 2
+	var img := _speckle(rng, size, Color("eeebe4"), 0.012, 0.02)
+	img.convert(Image.FORMAT_RGBA8)
+	var frame := Color("3a3d40")
+	for cy in 2:
+		for cx in 2:
+			var o := Vector2i(cx * TOWN_CELL, cy * TOWN_CELL)
+			var win := Rect2i(o + MODERN_WINDOW_RECT.position, MODERN_WINDOW_RECT.size)
+			# A slim render reveal round the opening, then glass with the sky caught in its top.
+			img.fill_rect(win.grow(3), Color("d8d4cc"))
+			img.fill_rect(win, Color("26303a"))
+			img.fill_rect(Rect2i(win.position, Vector2i(win.size.x, win.size.y / 3)), Color("3e5060"))
+			if rng.randf() < 0.5:
+				var blind := int(win.size.y * rng.randf_range(0.1, 0.5))
+				img.fill_rect(Rect2i(win.position, Vector2i(win.size.x, blind)), Color("b8b2a6").darkened(rng.randf_range(0.0, 0.25)))
+			img.fill_rect(Rect2i(win.position, Vector2i(win.size.x, 4)), frame)
+			img.fill_rect(Rect2i(win.position.x, win.end.y - 4, win.size.x, 4), frame)
+			img.fill_rect(Rect2i(win.position.x, win.position.y, 4, win.size.y), frame)
+			img.fill_rect(Rect2i(win.end.x - 4, win.position.y, 4, win.size.y), frame)
+			img.fill_rect(Rect2i(win.get_center().x - 2, win.position.y, 4, win.size.y), frame)
+			# A metal sill, and a faint floor joint across the cell's foot.
+			img.fill_rect(Rect2i(win.position.x - 4, win.end.y, win.size.x + 8, 3), Color("9aa0a4"))
+			img.fill_rect(Rect2i(o.x, o.y + TOWN_CELL - 2, TOWN_CELL, 1), Color("d4d0c8"))
+	return img
+
+
+static func _modern_signs() -> Image:
+	var img := Image.create(256, 512, false, Image.FORMAT_RGB8)
+	var boards: Array[Color] = [Color("1e2a3a"), Color("6a1e22"), Color("1c1c1e"), Color("1f4a3c"), Color("f0ece4")]
+	var glyphs := GLYPHS.merged(MODERN_GLYPHS)
+	for row in MODERN_SIGNS.size():
+		var text := MODERN_SIGNS[row]
+		var board := boards[row % boards.size()]
+		var band := Rect2i(0, row * 32, 256, 32)
+		img.fill_rect(band, board)
+		var ink := Color("1c1c1e") if board.get_luminance() > 0.5 else Color("f4f2ec")
+		var scale := mini(3, 250 / (text.length() * 6))
+		var x := (256 - text.length() * 6 * scale) / 2
+		for ch in text:
+			if ch != " ":
+				var rows: Array = glyphs[ch]
+				for r in 7:
+					for c in 5:
+						if rows[r] & (16 >> c):
+							img.fill_rect(Rect2i(x + c * scale, band.position.y + 16 - 7 * scale / 2 + r * scale, scale, scale), ink)
+			x += 6 * scale
+	return img
+
+
+static func _door_numbers() -> Image:
+	var cell := 32
+	var rows := DOOR_NUMBERS / DOOR_NUMBER_COLUMNS
+	var img := Image.create(cell * DOOR_NUMBER_COLUMNS, cell * rows, false, Image.FORMAT_RGB8)
+	img.fill(Color("e8e2d0"))
+	for n in DOOR_NUMBERS:
+		var o := Vector2i(n % DOOR_NUMBER_COLUMNS, n / DOOR_NUMBER_COLUMNS) * cell
+		img.fill_rect(Rect2i(o, Vector2i(cell, 2)), Color("6a5a40"))
+		img.fill_rect(Rect2i(o, Vector2i(2, cell)), Color("6a5a40"))
+		var text := str(n + 1)
+		var x := o.x + (cell - text.length() * 6 * 2 + 2) / 2
+		for ch in text:
+			var glyph: Array = PLATE_GLYPHS[ch]
+			for r in 7:
+				for c in 5:
+					if glyph[r] & (16 >> c):
+						img.fill_rect(Rect2i(x + c * 2, o.y + 9 + r * 2, 2, 2), Color("1c1a18"))
+			x += 12
 	return img

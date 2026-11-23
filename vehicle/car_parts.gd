@@ -44,12 +44,6 @@ const HEAD_LENS := Color("f2ecd0")
 const TAIL_LENS := Color("9a1c18")
 const REVERSE_LENS := Color("e8e8e0")
 
-## Per kind: bumper finish, headlamp shape, whether rear doors are drawn, and wheel colours.
-const STYLES := {
-	&"lidovka": {bumper = &"chrome", head = &"round", rear_doors = true, rim = Color("b4b6b8"), hub = Color("e0e2e4"), holes = 6},
-	&"hranatka": {bumper = &"black", head = &"rect", rear_doors = true, rim = Color("8e9092"), hub = Color("1e1e1e"), holes = 4},
-	&"dvoutaktka": {bumper = &"chrome", head = &"round", rear_doors = false, rim = Color("d6cfb8"), hub = Color("c8cacc"), holes = 4},
-}
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -201,7 +195,7 @@ static func pool_material() -> StandardMaterial3D:
 ## Dims of `kind` in car space that every part lines up on.
 static func _dims(kind: StringName) -> Dictionary:
 	var spec := CarSpecs.get_spec(kind)
-	var shape: Dictionary = CarBuilder.SHAPES[kind]
+	var shape: Dictionary = spec.shape
 	var body: Vector3 = spec.body
 	var cabin: Vector3 = spec.cabin
 	var y0 := CarBuilder.CLEARANCE
@@ -247,14 +241,14 @@ static func _commit(sts: Array[SurfaceTool], mats: Array) -> ArrayMesh:
 
 static func _build_trim(kind: StringName) -> ArrayMesh:
 	var d := _dims(kind)
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var sts := _surfaces(3)
 	_add_bumpers(sts, d, style)
-	_add_front(sts, d, style, kind)
-	_add_rear(sts, d, kind)
+	_add_front(sts, d, style)
+	_add_rear(sts, d, style)
 	_add_plates(sts, d, style)
 	_add_mirrors(sts[Trim.MATTE], d)
-	_add_wipers(sts[Trim.MATTE], d, kind)
+	_add_wipers(sts[Trim.MATTE], d, CarSpecs.get_spec(kind).style)
 	_add_arches(sts[Trim.MATTE], d)
 	_add_mud_flaps(sts[Trim.MATTE], d)
 	_add_exhaust(sts, d)
@@ -264,6 +258,13 @@ static func _build_trim(kind: StringName) -> ArrayMesh:
 
 
 static func _add_bumpers(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
+	if style.bumper == &"body":
+		# Painted bumpers are their own mesh (body_bumpers); here only the black lip under each.
+		var lip_half: float = d.hw * 0.9
+		for end: float in [-1.0, 1.0]:
+			var face: float = d.front if end < 0.0 else d.rear
+			_box(sts[Trim.MATTE], _at(Vector3(0, d.y0 + 0.02, face + end * 0.05)), Vector3(lip_half * 2.0, 0.05, 0.06), PLASTIC)
+		return
 	var black: bool = style.bumper == &"black"
 	var st := sts[Trim.MATTE] if black else sts[Trim.CHROME]
 	var colour := PLASTIC if black else CHROME
@@ -287,61 +288,79 @@ static func _add_bumpers(sts: Array[SurfaceTool], d: Dictionary, style: Dictiona
 				_box(st, _at(Vector3(side * 0.36, y + 0.02, z + end * 0.015)), Vector3(0.06, 0.17, 0.07), colour)
 
 
-static func _head_y(d: Dictionary) -> float:
+static func _head_y(d: Dictionary, style: Dictionary) -> float:
+	if style.head == &"slim":
+		return maxf(d.nose_top - 0.08, d.y0 + 0.36)
 	return maxf(d.nose_top - 0.15, d.y0 + 0.3)
 
 
 static func _head_x(d: Dictionary, style: Dictionary) -> float:
-	return d.fw - (0.22 if style.head == &"rect" else 0.19)
+	return d.fw - {&"rect": 0.22, &"slim": 0.26}.get(style.head, 0.19)
+
+
+## Painted bumpers wrapping the lower front and rear, one mesh for the car's paint (vertex colour white).
+static func body_bumpers(kind: StringName) -> ArrayMesh:
+	var key := "bumpers:%s" % kind
+	if not _meshes.has(key):
+		var d := _dims(kind)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var half: float = d.hw * 0.98
+		var tall := 0.24
+		var depth := 0.07
+		var wrap := 0.32
+		var y: float = d.y0 + 0.05 + tall / 2.0
+		for end: float in [-1.0, 1.0]:
+			var face: float = d.front if end < 0.0 else d.rear
+			_box(st, _at(Vector3(0, y, face + end * depth / 2.0)), Vector3(half * 2.0, tall, depth), Color.WHITE)
+			for side: float in [-1.0, 1.0]:
+				_box(st, _at(Vector3(side * (half - depth / 2.0), y, face - end * (wrap / 2.0 - depth))), Vector3(depth, tall, wrap), Color.WHITE)
+		st.generate_normals()
+		_meshes[key] = st.commit()
+	return _meshes[key]
 
 
 static func _tail_y(d: Dictionary) -> float:
 	return maxf(d.tail_top - 0.16, d.y0 + 0.32)
 
 
-## Per kind: tail lamp lens size and how far in from the rear corner its outer edge sits.
-static func _tail_size(kind: StringName) -> Vector2:
-	match kind:
-		&"lidovka": return Vector2(0.12, 0.2)
-		&"hranatka": return Vector2(0.32, 0.12)
-	return Vector2(0.17, 0.1)
-
-
-static func _add_front(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary, kind: StringName) -> void:
+static func _add_front(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
 	var matte_st := sts[Trim.MATTE]
 	var chrome_st := sts[Trim.CHROME]
-	var y := _head_y(d)
+	var y := _head_y(d, style)
 	var x := _head_x(d, style)
 	var z: float = d.front
 	for side: float in [-1.0, 1.0]:
-		if style.head == &"round":
+		if style.head == &"slim":
+			_box(matte_st, _at(Vector3(side * x, y, z - 0.008)), Vector3(0.48, 0.1, 0.02), DARK)
+		elif style.head == &"round":
 			# Chrome bezel round the lens.
 			_lathe(chrome_st, _facing_forward(Vector3(side * x, y, z)), [Vector2(-0.01, 0.1), Vector2(0.014, 0.1), Vector2(0.014, 0.084)], 16, CHROME)
 			_box(matte_st, _at(Vector3(side * (d.fw - 0.05), y - 0.1, z - 0.01)), Vector3(0.08, 0.05, 0.03), AMBER)
 		else:
 			_box(matte_st, _at(Vector3(side * x, y, z - 0.008)), Vector3(0.34, 0.18, 0.02), DARK)
 			_box(matte_st, _at(Vector3(side * (d.fw - 0.03), y, z - 0.01)), Vector3(0.05, 0.15, 0.03), AMBER)
-	match kind:
-		&"hranatka":
+	match style.grille:
+		&"slats":
 			var w := (x - 0.17) * 2.0 - 0.04
 			_box(matte_st, _at(Vector3(0, y, z - 0.01)), Vector3(w, 0.15, 0.02), DARK)
 			for i in 3:
 				_box(matte_st, _at(Vector3(0, y - 0.045 + i * 0.045, z - 0.022)), Vector3(w - 0.02, 0.014, 0.008), PLASTIC)
 			_box(chrome_st, _at(Vector3(0, y, z - 0.03)), Vector3(0.07, 0.05, 0.01), CHROME)
-		&"dvoutaktka":
+		&"bars":
 			var w := (x - 0.11) * 2.0 - 0.04
 			_box(matte_st, _at(Vector3(0, y - 0.01, z - 0.008)), Vector3(w, 0.11, 0.02), DARK)
 			for i in 4:
 				_box(chrome_st, _at(Vector3(0, y - 0.05 + i * 0.027, z - 0.02)), Vector3(w - 0.02, 0.008, 0.006), CHROME)
-		&"lidovka":
+		&"badge":
 			# No radiator up front on a rear-engined car: a chrome strip and a badge.
 			_box(chrome_st, _at(Vector3(0, y - 0.03, z - 0.008)), Vector3((x - 0.11) * 2.0, 0.018, 0.012), CHROME)
 			_box(chrome_st, _at(Vector3(0, y + 0.04, z - 0.008)), Vector3(0.12, 0.035, 0.012), CHROME)
 
 
-static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, kind: StringName) -> void:
+static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
 	var matte_st := sts[Trim.MATTE]
-	var size := _tail_size(kind)
+	var size: Vector2 = style.tail
 	var y := _tail_y(d)
 	var z: float = d.rear
 	for side: float in [-1.0, 1.0]:
@@ -349,7 +368,7 @@ static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, kind: StringName) 
 		# A black housing round the lenses, with the amber indicator on its outer end.
 		_box(matte_st, _at(Vector3(side * (x - 0.04), y, z + 0.008)), Vector3(size.x + 0.17, size.y + 0.04, 0.016), DARK)
 		_box(matte_st, _at(Vector3(side * (x + size.x / 2.0 + 0.025), y, z + 0.012)), Vector3(0.04, size.y, 0.02), AMBER)
-	if kind == &"lidovka":
+	if style.deck_louvres:
 		# Engine louvres on the rear deck.
 		for i in 4:
 			var lz: float = d.rear - 0.3 - i * 0.14
@@ -357,8 +376,8 @@ static func _add_rear(sts: Array[SurfaceTool], d: Dictionary, kind: StringName) 
 
 
 static func _add_plates(sts: Array[SurfaceTool], d: Dictionary, style: Dictionary) -> void:
-	var front_y: float = d.y0 + 0.12 if style.bumper == &"black" else d.y0 + 0.04
-	var front_z: float = d.front - (0.112 if style.bumper == &"black" else 0.03)
+	var front_y: float = {&"black": d.y0 + 0.12, &"body": d.y0 + 0.17}.get(style.bumper, d.y0 + 0.04)
+	var front_z: float = d.front - {&"black": 0.112, &"body": 0.082}.get(style.bumper, 0.03)
 	var rear_y: float = d.y0 + 0.31
 	var rear_z: float = d.rear + 0.012
 	_box(sts[Trim.MATTE], _at(Vector3(0, front_y, front_z + 0.006)), Vector3(PLATE_SIZE.x + 0.02, PLATE_SIZE.y + 0.02, 0.01), DARK)
@@ -398,14 +417,14 @@ static func _screen_point(d: Dictionary, t: float, rear: bool) -> Array:
 	return [base.lerp(top, t), out]
 
 
-static func _add_wipers(st: SurfaceTool, d: Dictionary, kind: StringName) -> void:
+static func _add_wipers(st: SurfaceTool, d: Dictionary, style: Dictionary) -> void:
 	var at: Array = _screen_point(d, 0.1, false)
 	var n: Vector3 = at[1]
 	for x: float in [-0.14, 0.36]:
 		var across := (Basis(n, 0.12) * Vector3.RIGHT).normalized()
 		var basis := Basis(across, n, across.cross(n))
 		_box(st, Transform3D(basis, at[0] + Vector3(x, 0, 0) + n * 0.012), Vector3(0.44, 0.012, 0.02), DARK)
-	if kind == &"hranatka":
+	if style.rear_wiper:
 		var back: Array = _screen_point(d, 0.2, true)
 		var bn: Vector3 = back[1]
 		var across := (Basis(bn, 0.35) * Vector3.RIGHT).normalized()
@@ -512,14 +531,16 @@ static func seat_point(kind: StringName, side: int) -> Vector3:
 
 static func _build_lamps(kind: StringName) -> ArrayMesh:
 	var d := _dims(kind)
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var sts := _surfaces(3)
-	var y := _head_y(d)
+	var y := _head_y(d, style)
 	var x := _head_x(d, style)
-	var tail := _tail_size(kind)
+	var tail: Vector2 = style.tail
 	var ty := _tail_y(d)
 	for side: float in [-1.0, 1.0]:
-		if style.head == &"round":
+		if style.head == &"slim":
+			_box(sts[Lamp.HEAD], _at(Vector3(side * x, y, d.front - 0.02)), Vector3(0.42, 0.06, 0.02), Color.WHITE)
+		elif style.head == &"round":
 			_lathe(sts[Lamp.HEAD], _facing_forward(Vector3(side * x, y, d.front)), [Vector2(0.0, 0.086), Vector2(0.016, 0.07), Vector2(0.024, 0.0)], 16, Color.WHITE)
 		else:
 			_box(sts[Lamp.HEAD], _at(Vector3(side * x, y, d.front - 0.02)), Vector3(0.3, 0.15, 0.02), Color.WHITE)
@@ -530,22 +551,23 @@ static func _build_lamps(kind: StringName) -> ArrayMesh:
 
 
 static func _build_wheel(kind: StringName) -> ArrayMesh:
-	var style: Dictionary = STYLES[kind]
+	var style: Dictionary = CarSpecs.get_spec(kind).style
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := TYRE_RADIUS
 	var w := TYRE_WIDTH / 2.0
 	var at := Transform3D.IDENTITY
 	_lathe(st, at, [Vector2(-w, 0.0), Vector2(-w, r - 0.03), Vector2(-w + 0.02, r), Vector2(w - 0.02, r), Vector2(w, r - 0.03)], 20, RUBBER)
-	_lathe(st, at, [Vector2(w, r - 0.03), Vector2(w, 0.205)], 20, TYRE_WALL)
+	var rr: float = style.rim_radius
+	_lathe(st, at, [Vector2(w, r - 0.03), Vector2(w, rr)], 20, TYRE_WALL)
 	var rim: Color = style.rim
-	_lathe(st, at, [Vector2(w, 0.205), Vector2(w - 0.012, 0.195), Vector2(w - 0.015, 0.19), Vector2(w - 0.015, 0.09)], 20, rim)
+	_lathe(st, at, [Vector2(w, rr), Vector2(w - 0.012, rr - 0.01), Vector2(w - 0.015, rr - 0.015), Vector2(w - 0.015, 0.09)], 20, rim)
 	_lathe(st, at, [Vector2(w - 0.015, 0.09), Vector2(w + 0.004, 0.08), Vector2(w + 0.014, 0.0)], 12, style.hub)
 	# Holes round the rim, so the eye catches the wheel turning.
 	var holes: int = style.holes
 	for i in holes:
 		var a := TAU * i / holes
-		var hole := Transform3D(Basis.IDENTITY, Vector3(w - 0.0145, 0.14 * cos(a), 0.14 * sin(a)))
+		var hole := Transform3D(Basis.IDENTITY, Vector3(w - 0.0145, 0.14 * rr / 0.205 * cos(a), 0.14 * rr / 0.205 * sin(a)))
 		_lathe(st, hole, [Vector2(0.0, 0.026), Vector2(0.0, 0.0)], 8, DARK)
 	var mesh := st.commit()
 	mesh.surface_set_material(0, wheel_material())

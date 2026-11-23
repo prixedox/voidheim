@@ -16,13 +16,6 @@ const SCREEN_INSET := 0.08
 const PILLAR := 0.07
 ## The front door swings this far open (radians) and back while someone gets in or out.
 const DOOR_OPEN := 1.05
-## Per kind: how far the nose and tail drop (fraction of body height) and over what
-## length, and how far the windscreen and rear window rake forward and back, in metres.
-const SHAPES := {
-	&"lidovka": {nose_drop = 0.3, nose_len = 0.55, tail_drop = 0.25, tail_len = 0.5, screen = 0.45, rear_screen = 0.4},
-	&"hranatka": {nose_drop = 0.22, nose_len = 0.3, tail_drop = 0.12, tail_len = 0.2, screen = 0.5, rear_screen = 0.12},
-	&"dvoutaktka": {nose_drop = 0.35, nose_len = 0.6, tail_drop = 0.3, tail_len = 0.45, screen = 0.4, rear_screen = 0.3},
-}
 
 
 ## The car for `kind` with paint chosen by `seed`, or null after a CarSpecs error.
@@ -52,7 +45,7 @@ static func build(kind: StringName, seed: int) -> Car:
 	_add_wheels(car, spec)
 	_add_smoke(car, spec)
 	CarAudio.attach(car, CarFx.attach(car))
-	apply_paint(car, _paint(seed))
+	apply_paint(car, _paint(spec.style.paint, seed))
 	return car
 
 
@@ -75,19 +68,21 @@ static func build_police(seed: int) -> Car:
 ## Puts `mat` on every painted part of `car`: body, doors and (bar a white roof) the roof.
 static func apply_paint(car: Car, mat: Material) -> void:
 	car.body_mesh.set_surface_override_material(0, mat)
+	if car.has_node("Bumpers"):
+		(car.get_node("Bumpers") as MeshInstance3D).material_override = mat
 	for door in car.doors:
 		door.set_surface_override_material(CarParts.DoorSurface.PAINT, mat)
-	if car.kind != &"dvoutaktka":
+	if not car.spec.style.white_roof:
 		(car.get_node("Cabin") as MeshInstance3D).set_surface_override_material(1, mat)
 
 
 ## Gives `car` the paint chosen by `seed`, as the paint shop does.
 static func repaint(car: Car, seed: int) -> void:
-	apply_paint(car, _paint(seed))
+	apply_paint(car, _paint(car.spec.style.paint, seed))
 
 
-static func _paint(seed: int) -> StandardMaterial3D:
-	var mat := TexCache.material(&"car_paint", seed)
+static func _paint(kind: StringName, seed: int) -> StandardMaterial3D:
+	var mat := TexCache.material(kind, seed)
 	mat.roughness = 0.35
 	mat.metallic_specular = 0.7
 	return mat
@@ -101,8 +96,8 @@ static func _add_body(car: Car, spec: Dictionary) -> void:
 	var cabin: Vector3 = spec.cabin
 	var kind := car.kind
 	if not _shared.has(kind):
-		var shape: Dictionary = SHAPES[kind]
-		var roof: Material = MeshKit.flat(WHITE_ROOF) if kind == &"dvoutaktka" else null
+		var shape: Dictionary = spec.shape
+		var roof: Material = MeshKit.flat(WHITE_ROOF) if spec.style.white_roof else null
 		_shared[kind] = {body = _body_mesh(body, shape), cabin = _cabin_mesh(cabin, shape, glass(), roof)}
 	car.body_mesh = MeshKit.add_mesh(car, "Body", _shared[kind].body, Vector3(0, CLEARANCE, 0))
 	var cabin_pos := Vector3(0, CLEARANCE + body.y, spec.cabin_offset)
@@ -121,6 +116,8 @@ static func _add_doors(car: Car) -> void:
 
 static func _add_trim(car: Car, seed: int) -> void:
 	var trim := MeshKit.add_mesh(car, "Trim", CarParts.trim(car.kind), Vector3.ZERO)
+	if car.spec.style.bumper == &"body":
+		MeshKit.add_mesh(car, "Bumpers", CarParts.body_bumpers(car.kind), Vector3.ZERO)
 	trim.set_surface_override_material(CarParts.Trim.PLATE, CarParts.plate(seed))
 	CarParts.register_lamps()
 	car.lamps = MeshKit.add_mesh(car, "Lamps", CarParts.lamps(car.kind), Vector3.ZERO)
@@ -164,8 +161,8 @@ static func _body_mesh(body: Vector3, shape: Dictionary) -> ArrayMesh:
 		var w: float = body.x / 2.0 * st[1]
 		var h: float = body.y * st[2]
 		sections.append([st[0], [
-			Vector2(-w * 0.9, h), Vector2(w * 0.9, h), Vector2(w, h - minf(0.12, h * 0.25)), Vector2(w, 0.18),
-			Vector2(w * 0.92, 0.0), Vector2(-w * 0.92, 0.0), Vector2(-w, 0.18), Vector2(-w, h - minf(0.12, h * 0.25)),
+			Vector2(-w * 0.9, h), Vector2(w * 0.9, h), Vector2(w, h - minf(shape.shoulder, h * 0.25)), Vector2(w, 0.18),
+			Vector2(w * 0.92, 0.0), Vector2(-w * 0.92, 0.0), Vector2(-w, 0.18), Vector2(-w, h - minf(shape.shoulder, h * 0.25)),
 		]])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
