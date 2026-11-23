@@ -118,6 +118,48 @@ static func knee_fold(upper: float, lower: float, reach: float) -> Vector2:
 	var bend := acos(clampf((d * d - upper * upper - lower * lower) / (2.0 * upper * lower), -1.0, 1.0))
 	return Vector2(atan2(lower * sin(bend), upper + lower * cos(bend)), bend)
 
+## How hard a blow rocks a body: the most it tips (radians) and is shoved (per unit of size) at full power.
+const RECOIL_TIP := 0.38
+const RECOIL_SHOVE := 0.16
+## Below this share of its health a creature limps, moving at LIMP_SPEED of its pace.
+const LIMP_BELOW := 0.35
+const LIMP_SPEED := 0.85
+
+
+## How a body recoils from a blow from `from` (in its own frame: x to its right, y ahead, unit length) at
+## `power` (0 … 1): x is the pitch (negative rears back), y the roll (negative leans to its right), z the
+## shove away from the blow. A blow from the left leans it right; one from ahead rears it back.
+static func recoil(from: Vector2, power: float) -> Vector3:
+	return Vector3(-from.y * RECOIL_TIP * power, from.x * RECOIL_TIP * power, RECOIL_SHOVE * power)
+
+
+## How hard a blow of `damage` rocks a creature of `max_hp` (0.4 … 1, more for a big share of its
+## health), doubled-ish by a heavy swing (`stagger_scale` above 1).
+static func recoil_power(damage: float, max_hp: float, stagger_scale: float) -> float:
+	return minf(1.0, clampf(damage / maxf(max_hp, 1.0) * 5.0, 0.4, 1.0) * (1.6 if stagger_scale > 1.0 else 1.0))
+
+
+## How far forward a body throws itself `t` seconds into its strike (per unit of size): a snap out to the
+## full lunge in LUNGE_SNAP, then a pull back that dips just behind rest before it settles at LUNGE_END.
+const LUNGE := 0.45
+const LUNGE_SNAP := 0.12
+const LUNGE_END := 0.45
+
+
+static func lunge(t: float) -> float:
+	if t <= 0.0 or t >= LUNGE_END:
+		return 0.0
+	if t < LUNGE_SNAP:
+		return LUNGE * ease(t / LUNGE_SNAP, 0.4)
+	var back := (t - LUNGE_SNAP) / (LUNGE_END - LUNGE_SNAP)
+	return LUNGE * (1.0 - back) * (1.0 - back) - 0.08 * sin(back * PI)
+
+
+## Whether a creature at `hp` of `max_hp` is hurt enough to limp (and still alive).
+static func limping(hp: float, max_hp: float) -> bool:
+	return hp > 0.0 and hp < max_hp * LIMP_BELOW
+
+
 ## Packs: crawlers come two or three together (more at night), grazers in herds; the rest alone. A pack
 ## circles its prey this far out (per unit of size) and sends one in at a time, DART_GAP seconds apart.
 const CIRCLE_RADIUS := 5.0

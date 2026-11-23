@@ -41,6 +41,8 @@ var _spin := 1.0
 var _idle_left := 0.0
 var _dust_wait := 0.0
 var hp: float
+## Its health when whole (the world may toughen it past its kind's own).
+var max_hp: float
 ## Share of its sight it has now, set by the world: a dust storm blinds it as it blinds you.
 var sight_scale := 1.0
 var state := State.WANDER
@@ -72,6 +74,11 @@ var _knock := Vector3.ZERO
 var _body_pivot := Node3D.new()
 ## Leans the body with the ground under it, so it stands along a slope rather than level into it.
 var _ground := Node3D.new()
+## Between the ground lean and the body: rocks the body back from blows and sways it while staggered.
+var _recoil := Node3D.new()
+## Where the last blow came from in its own frame (x right, y ahead), and how hard it rocked it.
+var _hit_from := Vector2(0, 1)
+var _hit_power := 0.0
 ## Each leg's foot at rest, in _body_pivot space; and how far it is out to the side of its hip (signed),
 ## which is the lever a hip's roll raises it with.
 var _foot_rest: Array[Vector3] = []
@@ -92,6 +99,7 @@ func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
 	gen = terrain
 	target = hunting
 	hp = def.hp
+	max_hp = hp
 	collision_layer = LAYER
 	collision_mask = 1
 
@@ -107,7 +115,8 @@ func _ready() -> void:
 	col.position.y = 0.5 * size
 	add_child(col)
 	add_child(_ground)
-	_ground.add_child(_body_pivot)
+	_ground.add_child(_recoil)
+	_recoil.add_child(_body_pivot)
 	_build(size)
 	_plant.resize(_legs.size())
 	_plant.fill(0.0)
@@ -544,7 +553,10 @@ func _physics_process(delta: float) -> void:
 	if state == State.WINDUP:
 		_show_windup()
 	if puppet:
-		_animate(delta, _puppet_speed)
+		if state == State.DEAD:
+			_die_pose(delta)
+		else:
+			_animate(delta, _puppet_speed)
 		return
 	_stagger = maxf(0.0, _stagger - delta * 8.0)
 	var to_target := target.global_position - global_position
@@ -582,7 +594,7 @@ func _physics_process(delta: float) -> void:
 				_enter(State.WINDUP)
 				telegraphed.emit(self)
 			else:
-				move = to_target / dist * float(def.speed)
+				move = to_target / dist * float(def.speed) * (Creatures.LIMP_SPEED if Creatures.limping(hp, max_hp) else 1.0)
 		State.WINDUP:
 			_face(to_target, delta * 6.0)
 			if _state_time >= float(def.windup):
@@ -613,16 +625,7 @@ func _physics_process(delta: float) -> void:
 					_enter(State.WINDUP)
 					telegraphed.emit(self)
 		State.DEAD:
-			# It rolls over, its legs curl in, lies there a while, and in the last second and a half sinks out of
-			# sight.
-			_body_pivot.rotation.z = minf(PI * 0.9, _body_pivot.rotation.z + delta * 5.0)
-			var curl := minf(1.0, _state_time * 1.5)
-			for i in _legs.size():
-				var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
-				_legs[i].rotation = _legs[i].rotation.lerp(Vector3(-0.4, 0.0, -side * 0.9), curl * delta * 4.0)
-				if kind != "grazer":
-					_knees[i].rotation.z = lerpf(_knees[i].rotation.z, -side * 1.2, curl * delta * 4.0)
-			_body_pivot.position.y = -maxf(0.0, _state_time - (Creatures.CORPSE_SECONDS - 1.5)) * 0.8 * float(def.size)
+			_die_pose(delta)
 			if _state_time > Creatures.CORPSE_SECONDS:
 				queue_free()
 			return
@@ -683,10 +686,14 @@ func _animate(delta: float, speed: float) -> void:
 	# Big creatures step slower.
 	_phase += delta * (2.0 + speed * 2.2) / maxf(1.0, sqrt(size))
 	var stride := minf(1.0, speed / 3.0)
+	var limp := Creatures.limping(hp, max_hp)
 	for i in _legs.size():
 		# Alternate tripods: legs 0, 3, 4 with each other, 1, 2, 5 the other half-step.
 		var group := 0.0 if (i % 2 == 0) == ((i / 2) % 2 == 0) else PI
 		var swing := sin(_phase * TAU * 0.5 + group)
+		if limp and i == 1:
+			# Badly hurt: one leg dragged, barely lifted.
+			swing *= 0.3
 		var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
 		# Forward and back about the hip, and lifted (knee up) while swinging forward.
 		_legs[i].rotation = Vector3(-maxf(0.0, swing) * 0.35 * stride, swing * 0.4 * stride, side * maxf(0.0, swing) * 0.25 * stride)
@@ -697,6 +704,9 @@ func _animate(delta: float, speed: float) -> void:
 		else:
 			_knees[i].rotation.z = side * lift * 0.7
 	_body_pivot.rotation.z = sin(_phase * TAU * 0.5) * 0.04 * stride
+	if limp:
+		# It lurches onto the good side each step.
+		_body_pivot.rotation.z += absf(sin(_phase * PI)) * 0.08 * stride
 	if not _legs.is_empty():
 		_plant_feet(delta)
 	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed) + _sink
@@ -715,18 +725,17 @@ func _animate(delta: float, speed: float) -> void:
 			# Sniffing the ground, or a grazer cropping it: the head dips and bobs.
 			rear = 0.32 + 0.05 * sin(_state_time * 2.0) if kind == "grazer" else 0.1 + 0.07 * maxf(0.0, sin(_state_time * 5.0))
 		elif state == State.WINDUP:
-			rear = -0.5 * _state_time / float(def.windup)
-		elif state == State.RECOVER and _state_time < 0.2:
-			rear = 0.35
-		elif state == State.STAGGER:
-			rear = sin(_state_time * 20.0) * 0.15
+			# Rearing up to throw itself: crawlers rear high, as a pounce.
+			rear = (-0.65 if _is_crawler() else -0.5) * ease(_state_time / float(def.windup), 0.6)
+		elif state == State.RECOVER and _state_time < 0.25:
+			rear = 0.45
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
 		# It draws back through the wind-up and throws its weight forward with the strike.
 		var reach := 0.0
 		if state == State.WINDUP:
-			reach = -0.18 * size * ease(_state_time / float(def.windup), 0.5)
-		elif state == State.RECOVER and _state_time < 0.3:
-			reach = sin(_state_time / 0.3 * PI) * 0.35 * size
+			reach = -0.28 * size * ease(_state_time / float(def.windup), 0.5)
+		elif state == State.RECOVER:
+			reach = Creatures.lunge(_state_time) * size
 		_body_pivot.position.z = lerpf(_body_pivot.position.z, reach, minf(1.0, delta * 18.0))
 	# Scythes rise and fold back through the wind-up, and slash down and out with the strike.
 	var lift := 0.0
@@ -743,9 +752,43 @@ func _animate(delta: float, speed: float) -> void:
 		var side := signf(_arms[i].position.x)
 		_arms[i].rotation = _arms[i].rotation.lerp(_arm_rest * Vector3(1.0, side, side) + Vector3(lift, 0.0, 0.0), minf(1.0, delta * 14.0))
 		_elbows[i].rotation.x = lerpf(_elbows[i].rotation.x, _elbow_rest + fold, minf(1.0, delta * 14.0))
-	_flinch = maxf(0.0, _flinch - delta * 5.0)
+	_flinch = maxf(0.0, _flinch - delta * 4.0)
 	var f := _flinch * _flinch
-	_body_pivot.scale = Vector3(1.0 + 0.14 * f, 1.0 - 0.18 * f, 1.0 + 0.1 * f)
+	var r := Creatures.recoil(_hit_from, _hit_power * f)
+	var tip := Vector3(r.x, 0.0, r.y)
+	var shift := Vector3(-_hit_from.x, 0.0, -_hit_from.y) * r.z * size
+	if state == State.STAGGER:
+		# Dazed: swaying on splayed legs, head hanging, sunk low: the opening to punish shows.
+		tip += Vector3(0.2 + 0.08 * sin(_state_time * 3.1), 0.0, 0.22 * sin(_state_time * 4.2))
+		shift.y = -0.1 * size
+		for i in _legs.size():
+			_legs[i].rotation.z += signf(_legs[i].position.x) * 0.25
+	_recoil.rotation = _recoil.rotation.lerp(tip, minf(1.0, delta * 25.0))
+	_recoil.position = _recoil.position.lerp(shift, minf(1.0, delta * 25.0))
+	if kind != "grazer":
+		# The struck side's legs buckle for an instant.
+		for i in _knees.size():
+			if signf(_legs[i].position.x) == signf(_hit_from.x):
+				_knees[i].rotation.z += signf(_legs[i].position.x) * 0.5 * f * _hit_power
+	_body_pivot.scale = Vector3(1.0 + 0.06 * f, 1.0 - 0.08 * f, 1.0 + 0.04 * f)
+
+
+## Dead: a crawler flips onto its back, the rest fall on the side away from the killing blow; the legs
+## twitch and curl in, it lies there a while, and in the last second and a half sinks out of sight.
+func _die_pose(delta: float) -> void:
+	var roll := PI * 0.9 if _is_crawler() else PI * 0.5 * (1.0 if _hit_from.x >= 0.0 else -1.0)
+	_body_pivot.rotation.z = move_toward(_body_pivot.rotation.z, roll, delta * 5.0)
+	_recoil.rotation = _recoil.rotation.lerp(Vector3.ZERO, minf(1.0, delta * 6.0))
+	_recoil.position = _recoil.position.lerp(Vector3.ZERO, minf(1.0, delta * 6.0))
+	var curl := minf(1.0, _state_time * 1.5)
+	var twitch := maxf(0.0, 1.0 - _state_time / 1.6) * 0.3 * sin(_state_time * 31.0)
+	for i in _legs.size():
+		var side := 1.0 if _legs[i].position.x > 0.0 else -1.0
+		var jerk := twitch * (1.0 if i % 2 == 0 else -1.0)
+		_legs[i].rotation = _legs[i].rotation.lerp(Vector3(-0.4 + jerk, 0.0, -side * 0.9), curl * delta * 4.0)
+		if kind != "grazer":
+			_knees[i].rotation.z = lerpf(_knees[i].rotation.z, -side * 1.2 + jerk, curl * delta * 4.0)
+	_body_pivot.position.y = -maxf(0.0, _state_time - (Creatures.CORPSE_SECONDS - 1.5)) * 0.8 * float(def.size)
 
 
 ## Tunnelling: hidden under the ground with a trail of dust above it, then heaving up out of it in a cloud
@@ -820,8 +863,7 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 		return
 	var b := VoidCombat.blow(damage, stagger_scale, float(def.get("armor", 0.0)))
 	hp -= float(b.damage)
-	_flinch = 1.0
-	flash_hit()
+	rock(from, Creatures.recoil_power(float(b.damage), max_hp, stagger_scale))
 	var away := global_position - from
 	away.y = 0.0
 	if away.length() > 0.01:
@@ -839,6 +881,17 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	if _stagger >= float(def.stagger):
 		_stagger = 0.0
 		stun(1.2)
+
+
+## A blow from `from` (world) lands: the body blinks and rocks back away from it at `power` (0 … 1, see
+## Creatures.recoil_power). Guests' copies get it too, from their own blows.
+func rock(from: Vector3, power: float) -> void:
+	_flinch = 1.0
+	flash_hit()
+	var local := to_local(from)
+	if Vector2(local.x, local.z).length() > 0.01:
+		_hit_from = Vector2(local.x, local.z).normalized()
+	_hit_power = power
 
 
 ## The body blinks white for an instant where a blow lands: an overlay on every part, removed once it has
@@ -859,10 +912,11 @@ func flash_hit() -> void:
 	# The tree's tween, not the body's: it must fade even on a body that isn't processing.
 	_hit_tween = get_tree().create_tween()
 	_hit_tween.tween_property(_hit_overlay, "albedo_color:a", 0.0, HIT_FLASH_S)
+	# Untyped: the body may be freed before the fade ends, and a typed loop would choke on its parts.
 	_hit_tween.tween_callback(func() -> void:
-		for m: MeshInstance3D in parts:
+		for m: Variant in parts:
 			if is_instance_valid(m):
-				m.material_overlay = null)
+				(m as MeshInstance3D).material_overlay = null)
 
 
 ## Whether the hit flash is showing now.
