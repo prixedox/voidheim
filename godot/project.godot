@@ -14,6 +14,7 @@ Capture="*res://tools/capture.gd"
 Checks="*res://tools/checks.gd"
 Net="*res://tools/net.gd"
 Gamepad="*res://tools/gamepad.gd"
+Bench="*res://tools/bench.gd"
 
 [debug]
 

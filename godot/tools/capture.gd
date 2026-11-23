@@ -14,10 +14,10 @@ var _gap := 30
 var _busy := false
 
 
-## Whether this run is a screenshot or play-check run, which must never touch the player's save.
+## Whether this run is a screenshot, play-check or benchmark run, which must never touch the player's save.
 ## Read from the command line itself: Main asks before this node is ready, and after the last shot.
 func active() -> bool:
-	return Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture=") or a.begins_with("--check="))
+	return Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture=") or a.begins_with("--check=") or a.begins_with("--bench="))
 
 
 func _ready() -> void:
