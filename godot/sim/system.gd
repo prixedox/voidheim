@@ -6,17 +6,29 @@ extends RefCounted
 
 ## id -> {name, seed offset, orbit (AU-ish, for trip costs), gravity (m/s² for ships; walking scales by
 ## it), heat (how warm it starts, for terraforming), tint [basalt, craters, ice, dunes, canyons] scale,
-## unique resources}
+## unique resources, night {drop: how far the sun's path sits lower, so nights run longer; glow: how much
+## of the usual starlight and ambient light the night keeps} on worlds of long dark nights}
 const BODIES := {
 	"outhold": {"name": "Outhold", "seed": 0, "orbit": 1.0, "gravity": 3.6, "palette": Color(1.0, 1.0, 1.0), "landable": true,
 		"blurb": "The moon you crashed on. Basalt, iron, ice."},
 	"cinder": {"name": "Cinder", "seed": 7101, "orbit": 0.55, "gravity": 6.2, "palette": Color(1.25, 0.8, 0.6), "landable": true, "ground": "lava",
 		"blurb": "Hot inner world. Sulphur, copper and uranium; heat-loving things that bite."},
 	"rime": {"name": "Rime", "seed": 9203, "orbit": 1.8, "gravity": 2.4, "palette": Color(0.8, 0.95, 1.2), "landable": true, "ground": "frost",
+		"night": {"drop": 0.45, "glow": 0.1},
 		"blurb": "Frozen outer moon. Ice, aluminium, deuterium; the cold is the enemy."},
 	"ring_station": {"name": "Ring Station", "seed": 0, "orbit": 1.25, "gravity": 0.0, "palette": Color(1, 1, 1), "landable": false,
 		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},
 }
+
+## The night rule of `body`: {drop, glow}; a plain day and night where it has none.
+static func night(body: String) -> Dictionary:
+	return BODIES[body].get("night", {"drop": 0.0, "glow": 1.0})
+
+
+## Whether `body` has long dark nights, where lights decide where you can go.
+static func long_night(body: String) -> bool:
+	return BODIES[body].has("night")
+
 
 ## A ship must climb this high above the ground to leave a body (metres).
 const ESCAPE_ALTITUDE := 400.0

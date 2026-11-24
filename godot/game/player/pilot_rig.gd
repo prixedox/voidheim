@@ -19,6 +19,10 @@ var vertical_speed := 0.0
 var blocking := false
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
+## The suit lamp on the chest, shining ahead and a little down; no shadows, for the frame time.
+var lamp := SpotLight3D.new()
+## How far the suit lamp reaches (m).
+const LAMP_RANGE := 20.0
 
 ## The suit's light panels (the "Shell" material) are tinted by the suit worn; no suit leaves the texture as painted.
 const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
@@ -54,6 +58,16 @@ func _ready() -> void:
 	tool_socket.position = Vector3(0, -0.08, 0)
 	tool_socket.rotation.x = PI / 2 + 0.25
 	_body.right_hand().add_child(tool_socket)
+	lamp.position = Vector3(0, 1.35, 0.25)
+	# A spot shines down its -z; the rig faces +z.
+	lamp.rotation = Vector3(-0.2, PI, 0)
+	lamp.spot_range = LAMP_RANGE
+	lamp.spot_angle = 30.0
+	lamp.spot_attenuation = 0.6
+	lamp.light_energy = 5.0
+	lamp.light_color = Color(1.0, 0.95, 0.86)
+	lamp.visible = false
+	add_child(lamp)
 
 
 ## Hit from `from` (world): the body jolts away from it, to the side or forward for a blow from behind.

@@ -14,6 +14,12 @@ var working := {}
 var _clock := 0.0
 var rooms: Array[Dictionary] = []
 var _mats := {}
+## Floodlights cast shadows (Quality light_shadows); set before pieces are made, or through set_floodlights.
+var light_shadows := false
+const FLOOD_COLOR := Color(1.0, 0.94, 0.82)
+## How bright a floodlight is with its power fully met.
+const FLOOD_ENERGY := 6.0
+var _floods: Array[SpotLight3D] = []
 
 
 func _ready() -> void:
@@ -293,6 +299,23 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 			var tall := 1.4 if kind == "vegetube" else 2.4
 			body.add_child(_habitat_part(kind, ghost))
 			_shape(body, Vector3(0.9, tall + 0.3, 0.9), Vector3(0, (tall + 0.3) / 2, 0), ghost)
+		"floodlight":
+			body.add_child(_habitat_part("floodlight", ghost, FLOOD_COLOR))
+			_shape(body, Vector3(0.5, VoidBuild.FLOODLIGHT_HEIGHT, 0.5), Vector3(0, VoidBuild.FLOODLIGHT_HEIGHT / 2, 0), ghost)
+			if not ghost:
+				# Straight down from the lamp head, wide enough to light FLOODLIGHT_REACH all round.
+				var flood := SpotLight3D.new()
+				flood.name = "Flood"
+				flood.light_color = FLOOD_COLOR
+				flood.position.y = VoidBuild.FLOODLIGHT_HEIGHT - 0.15
+				flood.rotation.x = -PI / 2
+				flood.spot_angle = rad_to_deg(atan(VoidBuild.FLOODLIGHT_REACH / flood.position.y)) + 4.0
+				flood.spot_range = Vector2(VoidBuild.FLOODLIGHT_REACH, flood.position.y).length() + 2.0
+				flood.spot_attenuation = 0.5
+				flood.spot_angle_attenuation = 0.4
+				flood.shadow_enabled = light_shadows
+				body.add_child(flood)
+				_floods.append(flood)
 		"o2_relay":
 			# A slim oxygen mast with a blue beacon, and a faint ring on the ground where it reaches.
 			var mast := _habitat_part("o2_generator", ghost)
@@ -621,6 +644,16 @@ func _process(delta: float) -> void:
 			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
 			if rotor:
 				rotor.rotation.z += delta * 1.5
+
+
+## Floodlights shine as brightly as their power is met (0 … 1), shadowed when `shadows`.
+func set_floodlights(share: float, shadows: bool) -> void:
+	light_shadows = shadows
+	_floods = _floods.filter(func(f: Variant) -> bool: return is_instance_valid(f))
+	for f: SpotLight3D in _floods:
+		f.light_energy = FLOOD_ENERGY * share
+		f.visible = share > 0.0
+		f.shadow_enabled = shadows
 
 
 func _refresh_rooms() -> void:

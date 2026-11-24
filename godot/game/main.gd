@@ -86,7 +86,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -168,6 +168,8 @@ var _told_turn_back := false
 ## Heater kinds, and where they stand (refreshed with the compass).
 const HEATERS := ["heater", "heater_2", "fusion_heater"]
 var _heaters: Array[Vector2] = []
+## Where floodlights stand (refreshed with the compass).
+var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
@@ -420,6 +422,7 @@ func _process(delta: float) -> void:
 		_heaters = _heater_spots()
 		_wake_lairs()
 		_relays = _spots_of(["o2_relay"])
+		_floodlights = _spots_of(["floodlight"])
 		_air_spots = _spots_of(["o2_relay", "o2_generator"])
 		_air_spots.append(Vector2(pod.global_position.x, pod.global_position.z))
 	hud.show_compass(player.view_yaw, player.global_position, _compass_markers)
@@ -839,6 +842,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.message("Climb above %d m to leave %s (now %d m)." % [int(SolarSystem.ESCAPE_ALTITUDE), SolarSystem.BODIES[save.body].name, int(_altitude(player.piloting))])
 		else:
 			system_map.open(save.body, player.piloting.h2)
+	elif event.is_action_pressed("lamp") and not player.dead:
+		player.set_lamp(not player.lamp_on())
+		audio.ui("ui_tick")
+		hud.message("Suit lamp on: it uses a little more air (T puts it out)." if player.lamp_on() else "Suit lamp off.")
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
 		log_panel.toggle(save.logs, _ending())
 	elif event.is_action_pressed("production"):
@@ -872,12 +879,13 @@ func _stage_name(id: String) -> String:
 
 
 ## A dust storm: warned of once, 30 s ahead; while it blows the suit uses air faster outside and
-## creatures lose sight of you.
+## creatures lose sight of you. Creatures' sight also follows the light on long-night worlds.
 func _update_storm() -> void:
 	var blow := VoidWeather.storm(save.world_seed, sky.time, planet)
 	player.vitals.air_scale = lerpf(1.0, VoidWeather.STORM_AIR, blow)
+	var light := Creatures.light_sight(sky.daylight(), _lit(), SolarSystem.long_night(save.body))
 	for c: Creature in creatures:
-		c.sight_scale = lerpf(1.0, VoidWeather.STORM_CREATURE_SIGHT, blow)
+		c.sight_scale = lerpf(1.0, VoidWeather.STORM_CREATURE_SIGHT, blow) * light
 	var lead := VoidWeather.storm_in(save.world_seed, sky.time, planet)
 	var coming := floori(sky.time / VoidWeather.WINDOW) + (0 if lead == 0.0 else 1)
 	if lead != INF and coming != _storm_warned:
@@ -967,6 +975,12 @@ func _update_expedition() -> float:
 	return spare
 
 
+## Whether you stand in light at night: your suit lamp, or within a powered floodlight's reach.
+func _lit() -> bool:
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	return player.lamp_on() or (power_share > 0.0 and _floodlights.any(func(f: Vector2) -> bool: return f.distance_to(here) <= VoidBuild.FLOODLIGHT_REACH))
+
+
 ## Whether a powered oxygen relay reaches `at` (x, z).
 func _relay_near(at: Vector2) -> bool:
 	return life_share >= 1.0 and _relays.any(func(r: Vector2) -> bool: return r.distance_to(at) <= Expedition.RELAY_REACH)
@@ -1051,7 +1065,7 @@ func _update_meteors() -> void:
 		return
 	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
-		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW) < 0.05):
+		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05):
 			continue
 		for h: Dictionary in Meteors.impacts(save.world_seed, w):
 			var warn := float(h.at) - Meteors.LEAD
@@ -1848,7 +1862,7 @@ func _update_net(delta: float) -> void:
 		Net.send_world_tick(delta, world_tick_state())
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
-		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking()})
+		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on()})
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			(_puppets[id] as Node).queue_free()
@@ -1875,6 +1889,7 @@ func _update_net(delta: float) -> void:
 		r.loop = st.loop as PilotRig.Loop
 		r.airborne = st.air
 		r.blocking = st.guard
+		r.lamp.visible = st.lamp
 		_play_move(id, r, st.mv)
 		# Their boots print the ground for you as yours do.
 		var walked: Dictionary = _puppet_prints.get(id, {"from": r.global_position, "foot": 1.0})
@@ -2514,6 +2529,7 @@ func _update_power(delta: float) -> void:
 	var tf := base.count_of(Terraform.MACHINES)
 	for kind: String in tf:
 		other += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
+	other += VoidBuild.FLOODLIGHT_KW * _floodlights.size()
 	var life := LifeSupport.demand(base.count_of(LifeSupport.POWER))
 	var life_grid := LifeSupport.from_grid(life)
 	_demanded = other + life_grid
@@ -2522,6 +2538,7 @@ func _update_power(delta: float) -> void:
 	battery_charge = b.charge
 	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
 	power_share = shares.other
+	base.set_floodlights(power_share, Quality.PRESETS[quality].light_shadows)
 	_battery_capacity = capacity
 	_update_life_support(float(shares.life), delta)
 	# A guest's factory and planet are the host's, sent every second; only the host runs them.
@@ -3238,6 +3255,7 @@ func _on_player_died() -> void:
 	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
 	player.velocity = Vector3.ZERO
 	player.vitals = Vitals.new()
+	player.set_lamp(false)
 	player.dead = false
 	player.rig.rise()
 	if int(player.trauma.stacks) > 0:

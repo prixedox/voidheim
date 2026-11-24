@@ -13,6 +13,8 @@ const ENCUMBERED_DRAIN := 6.0
 ## Air alarms: low below this many seconds left, critical below the next.
 const AIR_LOW := 30.0
 const AIR_CRITICAL := 10.0
+## The suit lamp's power comes from the suit: it uses this much more air outside, as a share of breathing.
+const LAMP_DRAIN := 0.15
 enum Air { FINE, LOW, CRITICAL }
 const BREACH_MAX := 3
 
@@ -29,6 +31,8 @@ var breach := 0
 var heat := Cold.MAX
 ## Air used outside is scaled by this, set by the world: a dust storm clogs the suit's filters.
 var air_scale := 1.0
+## The suit lamp is lit (VoidPlayer.set_lamp), costing LAMP_DRAIN.
+var lamp := false
 
 
 func copy() -> Vitals:
@@ -41,6 +45,7 @@ func copy() -> Vitals:
 	v.max_oxygen = max_oxygen
 	v.breach = breach
 	v.air_scale = air_scale
+	v.lamp = lamp
 	v.heat = heat
 	return v
 
@@ -95,9 +100,10 @@ func air_seconds(breathable: bool, sprinting: bool) -> float:
 	return oxygen / drain(sprinting)
 
 
-## Air used per second outside: breathing (harder sprinting), and every crack leaking as much again.
+## Air used per second outside: breathing (harder sprinting), every crack leaking as much again, and the
+## suit lamp a little more.
 func drain(sprinting: bool) -> float:
-	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach) * air_scale
+	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach + (LAMP_DRAIN if lamp else 0.0)) * air_scale
 
 
 static func air_alarm(seconds: float) -> Air:

@@ -9,6 +9,10 @@ const CELL := 2.0
 const WALL_HEIGHT := 2.6
 ## You build only this close to a fabricator (metres).
 const FABRICATOR_RANGE := 25.0
+## A floodlight lights the ground this far round its mast (m), from a lamp this high, and draws this (kW).
+const FLOODLIGHT_REACH := 12.0
+const FLOODLIGHT_HEIGHT := 3.3
+const FLOODLIGHT_KW := 2.0
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device", cost, closes (edges only)}
 const PIECES := {
@@ -20,6 +24,8 @@ const PIECES := {
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
 	# Refills suits nearby (Expedition.RELAY_REACH): a chain of them pushes how far you can go.
 	"o2_relay": {"name": "Oxygen Relay", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 1, "ice": 2}},
+	# Lights a wide circle of ground at night (FLOODLIGHT_REACH), drawing FLOODLIGHT_KW.
+	"floodlight": {"name": "Floodlight", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 2}},
 	# Terraforming machines: placed on bare ground or a floor; some open only at a stage.
 	"heater": {"name": "Heater", "place": "device", "cost": {"iron_ingot": 4, "copper_ingot": 2, "stone": 6}},
 	"vent": {"name": "Pressure Vent", "place": "device", "cost": {"iron_ingot": 5, "plate": 2, "sulphur": 4}, "stage": "haze"},

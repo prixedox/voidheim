@@ -509,6 +509,17 @@ func _fly() -> void:
 	velocity = Vector3.ZERO
 
 
+## Light or put out the suit lamp; lit, it costs air (Vitals.LAMP_DRAIN).
+func set_lamp(on: bool) -> void:
+	rig.lamp.visible = on
+	vitals.lamp = on
+
+
+## Whether the suit lamp is lit.
+func lamp_on() -> bool:
+	return rig.lamp.visible
+
+
 ## Take the controls of a ship, or let go of them.
 func board(ship: ShipBody) -> void:
 	piloting = ship

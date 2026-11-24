@@ -199,6 +199,20 @@ static func band_size(kind: String, night: bool, roll: float) -> int:
 	return 1
 
 
+## On worlds of long dark nights (SolarSystem.long_night) creatures see this far by night, as a share of
+## their sight, in the dark; and this far when you stand in light (a suit lamp, a floodlight).
+const DARK_SIGHT := 0.55
+const LIT_SIGHT := 1.35
+
+
+## Creatures' sight scale by the light: by day as ever; at night on a long-night world short in the dark
+## and long toward light, so lights are both safety and bait.
+static func light_sight(daylight: float, lit: bool, long_night: bool) -> float:
+	if not long_night:
+		return 1.0
+	return lerpf(LIT_SIGHT if lit else DARK_SIGHT, 1.0, daylight)
+
+
 ## Whether a crawler that just noticed prey `dist` away dives to tunnel at it, from a roll in 0..1.
 static func burrows(kind: String, dist: float, roll: float) -> bool:
 	return is_crawler(kind) and dist >= BURROW_MIN_DIST and roll < BURROW_CHANCE

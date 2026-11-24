@@ -5,10 +5,12 @@
 # (glowing coils in a bar cage under a lit cap), the vent stack (a panelled stack railed at its corners
 # and braced to the base) and the vegetube and tree spreader (a leafy plant in a glass tube under
 # a finned lamp cap); and the algae generator (lit green water and coils behind framed windows between
-# off-white panel bands, strapped at its corners, under the same finned cap).
+# off-white panel bands, strapped at its corners, under the same finned cap); and the floodlight (a dark
+# mast on the base unit, scaled down, with a lamp head looking straight down from the top).
 # Each sits on its 2 m cell in its own frame (y up, z toward the front); the game scales the bigger tiers
 # and paints by material slot: "Panel", "Dark", "Trim", "Glow", "Coil" (a heater's glowing coils),
 # "Glass", "Leaf" and "Tank" (lit algae water).
+# The floodlight's lamp face is painted "Coil", which the game lights warm white.
 # Run: blender -b -P tools/blender/habitat.py -- [--preview out.png]
 import math
 import os
@@ -481,14 +483,46 @@ def algae_generator():
     join("algae_generator", p)
 
 
+def floodlight():
+    """The base unit at 0.55 scale, a dark mast with an off-white sleeve and orange band partway up, braced
+    by four struts, a dark collar at its top carrying a square lamp head with a cut-cornered hood, cooling
+    fins on its back and a lit face looking straight down; bolts on the collar and a cable down the mast.
+    The lamp's face sits just under 3.3 m (VoidBuild.FLOODLIGHT_HEIGHT)."""
+    s = 0.55
+    p = unit_base(s)
+    foot, top = BASE_H * s, 3.12
+    p.append(cyl((0, foot - 0.02, 0), (0, top, 0), 0.065, DARK, 12))
+    p.append(cyl((0, foot + 0.25, 0), (0, foot + 0.95, 0), 0.085, PANEL, 12, bevel=0.01))
+    p.append(cyl((0, foot + 0.7, 0), (0, foot + 0.8, 0), 0.09, TRIM, 12))
+    for k in range(4):
+        d = Vector(turned((0, 0, 1), math.pi / 4 + k * math.pi / 2))
+        p.append(bar([d * 0.3 + Vector((0, foot - 0.01, 0)), d * 0.07 + Vector((0, foot + 0.55, 0))], (0.02, 0.02), DARK,
+                     up=(0, 1, 0), sides=6, r=0))
+    p.append(cyl((0, top - 0.06, 0), (0, top + 0.06, 0), 0.11, DARK, 12, bevel=0.01))
+    for k in range(4):
+        p.append(bolt(turned((0, top, 0.112), k * math.pi / 2), turned((0, 0, 1), k * math.pi / 2), DARK, 0.012))
+    # The head: a hood with cut corners, fins along its top, a lit face set into its underside.
+    p.append(prism(chamfered(0.3, 0.3, 0.08), [(top + 0.04, 0.92), (top + 0.08, 1.0), (top + 0.2, 1.0), (top + 0.24, 0.9)], DARK, 0.01))
+    for i in range(5):
+        x = -0.2 + i * 0.1
+        p.append(box((x, top + 0.27, 0.0), (0.02, 0.06, 0.48), DARK, bevel=0.0))
+    p.append(prism(chamfered(0.26, 0.26, 0.06), [(top + 0.02, 1.0), (top + 0.045, 1.0)], COIL))
+    p.append(prism(chamfered(0.3, 0.3, 0.08), [(top + 0.035, 1.0), (top + 0.05, 1.0)], PANEL))
+    # A cable from the head down the mast into the base.
+    p.append(bar([(0.09, top - 0.1, 0.0), (0.09, foot + 1.0, 0.0), (0.1, foot + 0.1, 0.05), (0.2, foot - 0.02, 0.12)], (0.014, 0.014),
+                 DARK, up=(0, 0, 1), sides=6, r=0.05))
+    join("floodlight", p)
+
+
 o2_generator()
 heater()
 vent()
 tube("vegetube", 1.4)
 tube("tree_spreader", 2.4)
 algae_generator()
+floodlight()
 
 if PREVIEW:
-    names = ["o2_generator", "heater", "vent", "vegetube", "tree_spreader", "algae_generator"]
+    names = ["o2_generator", "heater", "vent", "vegetube", "tree_spreader", "algae_generator", "floodlight"]
     preview(PREVIEW, [bpy.data.objects[n] for n in names], 2.0, camera=(2.0, -11.0, 4.5), target=(0, 0, 1.3), lens=35)
 export(OUT)

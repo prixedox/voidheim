@@ -7,6 +7,8 @@ const DAY_SECONDS := 1200.0
 
 ## Seconds since the first dawn; time of day is its fraction of a day.
 var time := DAY_SECONDS * 0.3
+## The body whose day this is (set_body): its night rule (SolarSystem.night) sets the sun's path.
+var body := "outhold"
 var sun := DirectionalLight3D.new()
 ## By night the gas giant and the stars light the ground: a dim cool light from high in the sky.
 var night_light := DirectionalLight3D.new()
@@ -82,16 +84,17 @@ func _ready() -> void:
 
 
 ## The worlds seen from `body`: every other landable one; and the body's colour grade.
-func set_body(body: String) -> void:
+func set_body(on: String) -> void:
+	body = on
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	g.colors = PackedColorArray(GRADES[body])
+	g.colors = PackedColorArray(GRADES[on])
 	var curve := GradientTexture1D.new()
 	curve.gradient = g
 	environment.adjustment_color_correction = curve
 	_worlds = []
 	for id: String in WORLD_LOOKS:
-		if id != body:
+		if id != on:
 			_worlds.append(WORLD_LOOKS[id])
 
 
@@ -131,13 +134,14 @@ func snap_atmosphere() -> void:
 
 ## 0 at night … 1 in full day.
 func daylight() -> float:
-	return daylight_at(time)
+	return daylight_at(time, body)
 
 
-## How light it is at `t` seconds since the first dawn, 0 (night) … 1.
-static func daylight_at(t: float) -> float:
+## How light it is on `on` at `t` seconds since the first dawn, 0 (night) … 1. A world whose sun runs
+## lower (SolarSystem.night) has longer nights.
+static func daylight_at(t: float, on: String) -> float:
 	var angle := (fmod(t, DAY_SECONDS) / DAY_SECONDS - 0.25) * TAU
-	return clampf(sin(angle) * 4.0 + 0.2, 0.0, 1.0)
+	return clampf((sin(angle) - float(SolarSystem.night(on).drop)) * 4.0 + 0.2, 0.0, 1.0)
 
 
 ## 0 at midnight … 0.5 at noon.
@@ -149,7 +153,8 @@ func _process(delta: float) -> void:
 	time += delta
 	var angle := (day_fraction() - 0.25) * TAU
 	# The sun rises in the east (+x), crosses high to the south, and sets in the west.
-	var dir := Vector3(cos(angle), sin(angle), -0.35).normalized()
+	var night := SolarSystem.night(body)
+	var dir := Vector3(cos(angle), sin(angle) - float(night.drop), -0.35).normalized()
 	sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
 	var daylight := clampf(dir.y * 4.0 + 0.2, 0.0, 1.0)
 	# Under rain clouds the sun goes dim and shadows soften to almost nothing.
@@ -159,8 +164,8 @@ func _process(delta: float) -> void:
 	# By night the sky gives no light; a dim blue starlight takes over so the ground still reads.
 	environment.ambient_light_color = Color(0.3, 0.36, 0.55)
 	environment.ambient_light_sky_contribution = 0.35 + 0.65 * daylight
-	environment.ambient_light_energy = 0.55 + 0.1 * daylight
-	night_light.light_energy = 0.35 * (1.0 - daylight) * (1.0 - 0.6 * _overcast)
+	environment.ambient_light_energy = lerpf(0.55 * float(night.glow), 0.65, daylight)
+	night_light.light_energy = 0.35 * float(night.glow) * (1.0 - daylight) * (1.0 - 0.6 * _overcast)
 	night_light.visible = daylight < 0.98
 	var k := minf(1.0, delta * 0.5)
 	_top = _top.lerp(_air.sky_top, k)
