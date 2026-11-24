@@ -76,12 +76,14 @@ func run(main: Node) -> String:
 		return "an empty rover tank still fed the suit (air 30 -> %.1f)" % player.vitals.oxygen
 	# Out of it and 30 m off, the parked rover counts as air to get back to, while its tank holds any.
 	main.call("do_op", {"op": "unboard", "sid": sb.sid})
-	# Same frame: stepping out lands inside this rover's outer wheel (a known exit-spot bug, B plan).
+	await tree.create_timer(0.5).timeout
+	if hud.rover_tank_text() != "":
+		return "out of the rover, the HUD still shows its tank"
+	if sb.ship.blocks.size() != 14 or not sb.ship.is_rover():
+		return "stepping out broke the rover: %d blocks left, rover %s" % [sb.ship.blocks.size(), sb.ship.is_rover()]
 	var off := out + Vector3(0, 0, 30)
 	player.global_position = Vector3(off.x, gen.height(off.x, off.z) + 0.3, off.z)
 	await tree.create_timer(0.1).timeout
-	if hud.rover_tank_text() != "":
-		return "out of the rover, the HUD still shows its tank"
 	player.vitals.oxygen = 40.0
 	await tree.create_timer(0.2).timeout
 	var without: float = main.call("_update_expedition")

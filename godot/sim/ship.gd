@@ -145,6 +145,15 @@ func wheels() -> Array[Vector3i]:
 	return out
 
 
+## How far along the ship's x axis a pilot stepping out stands (m): clear of its widest block on that side,
+## wheels included, with room for the pilot's capsule.
+func exit_x() -> float:
+	var widest := 0
+	for c: Vector3i in blocks:
+		widest = maxi(widest, c.x)
+	return (widest + 0.5) * BLOCK + 0.8
+
+
 ## A rover: on wheels, with no thrusters to fly.
 func is_rover() -> bool:
 	return not wheels().is_empty() and not blocks.values().any(func(b: Dictionary) -> bool: return BLOCKS[b.kind].has("thrust"))

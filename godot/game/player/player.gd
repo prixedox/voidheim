@@ -97,6 +97,9 @@ var dead := false
 var building := false
 ## The ship you're flying, or null.
 var piloting: ShipBody = null
+## Physics frames left before a pilot who just stepped out of a ship turns solid again (see leave_ship).
+var _ghost_frames := 0
+const GHOST_FRAMES := 3
 ## How far the camera sits behind a ship you fly (metres).
 const SHIP_CAMERA_DISTANCE := 16.0
 ## The meals you're on: {food id: seconds left} (see Food).
@@ -177,6 +180,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _ghost_frames > 0:
+		_ghost_frames -= 1
+		if _ghost_frames == 0:
+			(get_child(0) as CollisionShape3D).disabled = false
 	if piloting != null:
 		_fly()
 		return
@@ -522,6 +529,7 @@ func lamp_on() -> bool:
 
 ## Take the controls of a ship, or let go of them.
 func board(ship: ShipBody) -> void:
+	_ghost_frames = 0
 	piloting = ship
 	ship.piloted = true
 	rig.visible = false
@@ -537,11 +545,14 @@ func leave_ship() -> void:
 	ship.turn_input = Vector2.ZERO
 	piloting = null
 	rig.visible = true
-	(get_child(0) as CollisionShape3D).disabled = false
 	_arm.spring_length = CAMERA_DISTANCE
 	_arm.remove_excluded_object(ship.get_rid())
-	# Step out beside the ship.
-	global_position = ship.global_position + ship.global_basis.x * (Ship.BLOCK * 2.0) + Vector3(0, 1.0, 0)
+	# Step out beside the ship, clear of its widest block, and become solid only once the physics server
+	# has the move (_physics_process): it takes the jump a frame or two late, and a solid capsule jumping
+	# out of the hull is swept through it and flings the ship away.
+	global_position = ship.global_position + ship.global_basis.x * ship.ship.exit_x() + Vector3(0, 1.0, 0)
+	velocity = Vector3.ZERO
+	_ghost_frames = GHOST_FRAMES
 
 
 func _process(delta: float) -> void:

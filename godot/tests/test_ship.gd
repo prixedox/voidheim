@@ -81,3 +81,13 @@ func test_wheels_are_found_and_cost_items() -> void:
 		s.add(c, "wheel")
 	check(s.wheels().size() == 4, "wheels: %s" % [s.wheels()])
 	check(s.thrust(0.0)[2] == 0.0, "wheels give thrust")
+
+
+func test_stepping_out_clears_the_widest_block() -> void:
+	var s := Ship.new()
+	s.add(Vector3i(0, 0, 0), "cockpit")
+	check(s.exit_x() > 0.5 * Ship.BLOCK + 0.35, "a pilot steps out inside a one-block ship")
+	for c: Vector3i in [Vector3i(-2, 0, -1), Vector3i(2, 0, -1), Vector3i(-2, 0, 1), Vector3i(2, 0, 1)]:
+		s.add(c, "wheel")
+	check(s.exit_x() > 2.5 * Ship.BLOCK + 0.35, "a pilot steps out inside a five-wide rover's wheel (x %.1f)" % s.exit_x())
+	check(s.exit_x() < 2.5 * Ship.BLOCK + 2.0, "a pilot steps out %.1f m off a five-wide rover" % s.exit_x())
