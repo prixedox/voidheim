@@ -1,19 +1,30 @@
-## Plays the synthesised sounds: one-shots placed in the world, and loops (wind, rain, a storm's howl, the
-## thruster, the suit's breathing) whose loudness the world sets every frame.
+## Outhold's sounds on the shared engine: VoidSynth's sounds are registered with SoundBank (made once,
+## shared) and played as one-shots through an Sfx of its own (pooled, positional, limited per sound);
+## footsteps are the engine's, by what's underfoot (setup_footing). The loops (wind, rain, a storm's howl,
+## the thruster, the suit's breathing) stay here: the world sets their loudness and rate every frame,
+## which Sfx doesn't do.
 class_name Audio
 extends Node
 
-var _streams := {}
+## How Outhold's one-shots carry: heard out to 80 m, full within 6, a few of each at once.
+const PROFILE := {"range": 80.0, "unit": 6.0, "db": 0.0, "limit": 4}
+
 var _loops := {}
-## How many times each one-shot has played, so the checks can hear what the world did.
+var _sfx := Sfx.new()
+## How many times each one-shot has played, so the checks can hear what the world did; footsteps count
+## as "step".
 var heard := {}
+
+static var _registered := false
 
 
 func _ready() -> void:
 	AudioBuses.ensure()
+	register()
+	add_child(_sfx)
 	for name: String in VoidSynth.LOOPS:
 		var p := AudioStreamPlayer.new()
-		p.stream = _stream(name)
+		p.stream = SoundBank.stream(name)
 		p.bus = AudioBuses.SFX if name in ["thruster", "breath"] else AudioBuses.AMBIENCE
 		p.volume_db = -80.0
 		add_child(p)
@@ -21,31 +32,44 @@ func _ready() -> void:
 		_loops[name] = p
 
 
+## Every VoidSynth sound into SoundBank, and the one-shots' carry into Sfx. Once per run.
+static func register() -> void:
+	if _registered:
+		return
+	_registered = true
+	for name: String in VoidSynth.NAMES:
+		# VoidSynth renders one take of each, so the seed SoundBank passes goes unused.
+		SoundBank.register(name, func(_seed: int) -> PackedFloat32Array: return VoidSynth.make(name), 1, name in VoidSynth.LOOPS)
+		if not name in VoidSynth.LOOPS:
+			Sfx.register(name, PROFILE)
+
+
+## `footing_at(point) -> &"dirt", &"rock", &"snow", &"metal" or &"water"`: what a foot at a point stands on.
+func setup_footing(footing_at: Callable) -> void:
+	_sfx.setup(footing_at)
+
+
 ## A sound at a place in the world, a little different in pitch each time.
 func play(name: String, at: Vector3, volume_db: float = 0.0) -> void:
 	heard[name] = int(heard.get(name, 0)) + 1
-	var p := AudioStreamPlayer3D.new()
-	p.stream = _stream(name)
-	p.bus = AudioBuses.SFX
-	p.volume_db = volume_db
-	p.pitch_scale = randf_range(0.9, 1.1)
-	p.unit_size = 6.0
-	p.max_distance = 80.0
-	add_child(p)
-	p.global_position = at
-	p.finished.connect(p.queue_free)
-	p.play()
+	_sfx.play(name, at, volume_db)
+
+
+## A footstep at `at` (the feet), sounding of whatever is underfoot.
+func footstep(at: Vector3) -> void:
+	heard["step"] = int(heard.get("step", 0)) + 1
+	_sfx.step(at, 0.0)
+
+
+## The sounds playing now, one entry per voice; read by checks.
+func sounding() -> Array[StringName]:
+	return _sfx.sounding()
 
 
 ## An interface sound, not placed in the world: menu ticks and confirmations.
 func ui(name: String) -> void:
 	heard[name] = int(heard.get(name, 0)) + 1
-	var p := AudioStreamPlayer.new()
-	p.stream = _stream(name)
-	p.bus = AudioBuses.SFX
-	add_child(p)
-	p.finished.connect(p.queue_free)
-	p.play()
+	_sfx.play_ui(name)
 
 
 ## Set a loop's loudness, 0 (silent) … 1.
@@ -64,9 +88,3 @@ func loop_now(name: String) -> float:
 ## Set how fast a loop plays (1 as made): the suit's breathing quickens with effort.
 func loop_rate(name: String, rate: float) -> void:
 	(_loops[name] as AudioStreamPlayer).pitch_scale = rate
-
-
-func _stream(name: String) -> AudioStreamWAV:
-	if not _streams.has(name):
-		_streams[name] = Synth.to_stream(VoidSynth.make(name), VoidSynth.LOOPS.has(name))
-	return _streams[name]

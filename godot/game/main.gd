@@ -268,6 +268,7 @@ func _ready() -> void:
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
 	add_child(audio)
+	audio.setup_footing(footing)
 	pause.resume.connect(pause.toggle)
 	pause.to_title.connect(func() -> void:
 		write_save()
@@ -1819,6 +1820,25 @@ func _lay_tyre_tracks() -> void:
 				tracks.tyre(c, heading)
 
 
+## What a foot at `at` stands on, for its footstep: water when wading, metal on base floors and ships,
+## rock on landmarks and boulders, snow on Rime and the ice fields, dirt anywhere else.
+func footing(at: Vector3) -> StringName:
+	if at.y < player.water_level:
+		return &"water"
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.4, 0), at - Vector3(0, 0.6, 0))
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var under: Object = hit.collider
+		if under is ShipBody or base.key_of(under) != "":
+			return &"metal"
+		if under is Node and ((under as Node).get_parent() is LandmarkField or rocks.is_ancestor_of(under as Node)):
+			return &"rock"
+	if save.body == "rime" or terrain_gen.region(at.x, at.z) == TerrainGen.Region.ICE:
+		return &"snow"
+	return &"dirt"
+
+
 ## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
 func _update_sound(delta: float) -> void:
 	var moving := player.piloting == null and player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 1.0
@@ -1830,7 +1850,7 @@ func _update_sound(delta: float) -> void:
 		_foot = -_foot
 	if moving and _step_timer <= 0.0:
 		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
-		audio.play("step", player.global_position, -10.0)
+		audio.footstep(player.global_position)
 		# Bare ground kicks up a puff at each step; grass and wet ground don't.
 		var p := player.global_position
 		if Flora.life_at(p.x, p.z, _sources_cache, planet) < 0.4 and p.y > player.water_level:
