@@ -57,6 +57,10 @@ var sprinting := false
 var _swing_cooldown := 0.0
 ## The light combo: the step the last swing played (-1 for none) and how long ago it started.
 var _combo_step := -1
+## The last move other players' copies of you should show: its name ("swing", "hold", "heavy", "cancel",
+## "dodge", "patch"), a count that changes with every move so a lost update can't replay or drop one, and
+## the combo step or the dodge's direction it needs.
+var move := {"name": "", "n": 0, "step": 0, "dir": Vector3.ZERO}
 var _since_swing := INF
 ## The creature locked onto, or null: the camera keeps turning to it and you face it, strafing as you
 ## move. It lets go when the creature dies or gets past Combat.LOCK_BREAK.
@@ -311,6 +315,7 @@ func start_patch() -> bool:
 	inventory = Inventory.pay(inventory, {"suit_patch": 1})
 	patching = PATCH_SECONDS
 	rig.patch(PATCH_SECONDS)
+	_moved("patch", 0, Vector3.ZERO)
 	return true
 
 
@@ -331,6 +336,7 @@ func try_dodge() -> bool:
 	if steer.y < 0.5:
 		_facing = atan2(_dodge_dir.x, _dodge_dir.z)
 	rig.dash(_dodge_dir, VoidCombat.DODGE_SECONDS)
+	_moved("dodge", 0, _dodge_dir)
 	dodged.emit()
 	return true
 
@@ -415,6 +421,7 @@ func _try_swing() -> void:
 	# Face where the camera looks, so the blow goes where you aim.
 	_facing = view_yaw + PI
 	var contact := rig.swing(step)
+	_moved("swing", step, Vector3.ZERO)
 	swing_started.emit()
 	# The blow lands when the tool does in the clip.
 	await get_tree().create_timer(contact).timeout
@@ -425,16 +432,19 @@ func _try_swing() -> void:
 func _try_heavy() -> void:
 	if not _can_swing():
 		rig.release_charge()
+		_moved("cancel", 0, Vector3.ZERO)
 		return
 	var spent := vitals.spend_stamina(VoidCombat.HEAVY_STAMINA)
 	if spent == null:
 		rig.release_charge()
+		_moved("cancel", 0, Vector3.ZERO)
 		return
 	vitals = spent
 	_swing_cooldown = VoidCombat.HEAVY_COOLDOWN
 	_combo_step = -1
 	_facing = view_yaw + PI
 	var contact := rig.heavy_swing()
+	_moved("heavy", 0, Vector3.ZERO)
 	swing_started.emit()
 	await get_tree().create_timer(contact).timeout
 	swung.emit(camera.global_position, -camera.global_basis.z, true, 0)
@@ -444,6 +454,7 @@ func _try_heavy() -> void:
 func _cancel_charge() -> void:
 	if _charging >= VoidCombat.HEAVY_HOLD:
 		rig.release_charge()
+		_moved("cancel", 0, Vector3.ZERO)
 	_charging = -1.0
 
 
@@ -451,6 +462,10 @@ func _cancel_charge() -> void:
 func _lock_holds() -> bool:
 	return is_instance_valid(lock_target) and lock_target.state != Creature.State.DEAD and not dead and piloting == null \
 		and lock_target.global_position.distance_to(global_position) <= VoidCombat.LOCK_BREAK
+
+
+func _moved(name: String, step: int, dir: Vector3) -> void:
+	move = {"name": name, "n": int(move.n) + 1, "step": step, "dir": dir}
 
 
 ## Whether a held strike is wound up for a heavy swing.
@@ -529,6 +544,7 @@ func _process(delta: float) -> void:
 			_charging += delta
 			if was < VoidCombat.HEAVY_HOLD and _charging >= VoidCombat.HEAVY_HOLD:
 				rig.charge()
+				_moved("hold", 0, Vector3.ZERO)
 				charged.emit()
 	# The right stick looks about (or steers the ship you fly), like the mouse.
 	var stick := Gamepad.look(delta) * sensitivity

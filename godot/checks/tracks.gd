@@ -54,7 +54,7 @@ func run(main: Node) -> String:
 	await tree.create_timer(3.0).timeout
 	Input.action_release("move_forward")
 	if tracks.showing() < 12:
-		return "three seconds' drive left %d tyre prints (rover wheels touching: %d)" % [tracks.showing(), sb.wheel_contacts.size()]
+		return "three seconds' drive left %d tyre prints (rover wheels touching: %d)" % [tracks.showing(), sb.wheels_down(main.get("terrain_gen")).size()]
 	if walk == Vector3.ZERO:
 		return "the pilot never walked"
 	return ""

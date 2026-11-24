@@ -21,11 +21,22 @@ func run(main: Node) -> String:
 			break
 	if not seen:
 		return "no guest showed up within 60 s (others %s)" % [Net.others]
+	# The guest dodges and walks first: its copy here must boost and leave boot prints.
+	var copy: PilotRig = (tree.current_scene.get("_puppets") as Dictionary).values()[0]
+	var copy_body: BodyMesh = copy.get("_body")
+	var tracks: Tracks = main.get("tracks")
+	var dodge_seen := false
 	# The guest builds a floor beside itself; it must appear here.
 	for i in 400:
 		await tree.create_timer(0.05).timeout
+		dodge_seen = dodge_seen or copy_body.is_dodging()
 		if (main.get("base") as Base).pieces.has("cell:40:40"):
 			break
+	if not dodge_seen:
+		return "the guest's dodge never showed on its copy"
+	if tracks.showing() == 0:
+		return "the guest walked but its copy left no boot prints"
+
 	if not (main.get("base") as Base).pieces.has("cell:40:40"):
 		return "the guest's floor never reached the host (pieces %s)" % [(main.get("base") as Base).pieces.keys()]
 	# A crawler beside the guest: it strikes them once, then the guest fights it.

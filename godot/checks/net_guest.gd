@@ -27,6 +27,18 @@ func run(main: Node) -> String:
 			break
 	if not drawn:
 		return "the host isn't drawn (others %s)" % [Net.others]
+	# Dodge, then walk a few strides: the host's copy of me must boost and print the ground.
+	var walker: VoidPlayer = world.get("player")
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if walker.process_mode != Node.PROCESS_MODE_DISABLED and walker.is_on_floor():
+			break
+	if not walker.try_dodge():
+		return "couldn't dodge for the host to see"
+	await tree.create_timer(1.0).timeout
+	Input.action_press("move_forward")
+	await tree.create_timer(2.5).timeout
+	Input.action_release("move_forward")
 	# The host's planet arrives every second.
 	for i in 100:
 		await tree.create_timer(0.05).timeout

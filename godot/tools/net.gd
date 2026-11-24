@@ -234,16 +234,27 @@ func send_state(delta: float, state: Dictionary) -> void:
 	if _send_timer > 0.0:
 		return
 	_send_timer = 1.0 / SEND_RATE
-	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body)
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard)
+
+
+## The moves a peer's copy can be told to play (see VoidPlayer.move).
+const MOVES := ["", "swing", "hold", "heavy", "cancel", "dodge", "patch"]
+
+
+## Whether `mv` is a well-formed move: [name, count, combo step, dodge x, dodge z].
+static func valid_move(mv: Array) -> bool:
+	return mv.size() == 5 and mv[0] is String and MOVES.has(mv[0]) and mv[1] is int and mv[2] is int \
+		and int(mv[2]) >= 0 and int(mv[2]) < VoidCombat.COMBO_DAMAGE.size() and (mv[3] is float or mv[3] is int) \
+		and (mv[4] is float or mv[4] is int) and Vector2(float(mv[3]), float(mv[4])).length() <= 1.01
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String) -> void:
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool) -> void:
 	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
-	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body):
+	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv):
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var fresh := not others.has(id)
-	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body}
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard}
 	if fresh:
 		peers_changed.emit()

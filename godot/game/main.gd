@@ -15,6 +15,10 @@ static var carried: SaveData = null
 var _travelling := false
 ## Other players, drawn as pilots: peer id -> PilotRig.
 var _puppets := {}
+## Per other player: the count of the last move shown on their copy, and where their copy last printed a
+## boot and on which foot.
+var _puppet_moves := {}
+var _puppet_prints := {}
 
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
@@ -1727,21 +1731,21 @@ func _map_markers() -> Array[Dictionary]:
 	return out
 
 
-## A boot print beside `p`, the next foot over, on open ground only (not on floors or decks).
-func _press_boot(p: Vector3) -> void:
+## A boot print beside `p` for a walker heading `heading`, on the `foot` side (1 or -1), on open, lifeless,
+## dry ground only (not on floors, decks, grass or under water).
+func _press_boot(p: Vector3, heading: float, foot: float) -> void:
 	var ground := terrain_gen.height(p.x, p.z)
-	if absf(p.y - ground) > 0.3:
+	if absf(p.y - ground) > 0.3 or Flora.life_at(p.x, p.z, _sources_cache, planet) >= 0.4 or p.y <= player.water_level:
 		return
-	var heading := atan2(player.velocity.x, player.velocity.z)
-	var side := Basis(Vector3.UP, heading).x * 0.12 * _foot
-	_foot = -_foot
+	var side := Basis(Vector3.UP, heading).x * 0.12 * foot
 	tracks.boot(Vector3(p.x + side.x, ground, p.z + side.z), heading)
 
 
 ## Tyre track behind every rover wheel on the ground, a print each half metre the rover rolls.
 func _lay_tyre_tracks() -> void:
 	for sb: ShipBody in ships:
-		if sb.wheel_contacts.is_empty():
+		var down := sb.wheels_down(terrain_gen)
+		if down.is_empty():
 			_tyre_from.erase(sb)
 			continue
 		var at := sb.global_position
@@ -1750,7 +1754,7 @@ func _lay_tyre_tracks() -> void:
 		var moved := at - (_tyre_from[sb] as Vector3) if _tyre_from.has(sb) else -sb.global_basis.z
 		_tyre_from[sb] = at
 		var heading := atan2(moved.x, moved.z)
-		for c: Vector3 in sb.wheel_contacts:
+		for c: Vector3 in down:
 			if Flora.life_at(c.x, c.z, _sources_cache, planet) < 0.4 and c.y > player.water_level and absf(c.y - terrain_gen.height(c.x, c.z)) < 0.3:
 				tracks.tyre(c, heading)
 
@@ -1762,8 +1766,8 @@ func _update_sound(delta: float) -> void:
 	var here := player.global_position
 	if moving and here.distance_to(_print_from) >= STRIDE:
 		_print_from = here
-		if Flora.life_at(here.x, here.z, _sources_cache, planet) < 0.4 and here.y > player.water_level:
-			_press_boot(here)
+		_press_boot(here, atan2(player.velocity.x, player.velocity.z), _foot)
+		_foot = -_foot
 	if moving and _step_timer <= 0.0:
 		_step_timer = 0.3 if player.rig.loop == PilotRig.Loop.RUN else 0.45
 		audio.play("step", player.global_position, -10.0)
@@ -1811,11 +1815,15 @@ func _on_world_received(world: SaveData) -> void:
 func _update_net(delta: float) -> void:
 	if Net.role == Net.Role.HOST and not Net.others.is_empty():
 		Net.send_world_tick(delta, world_tick_state())
-	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body})
+	var mv := player.move
+	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
+		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking()})
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			(_puppets[id] as Node).queue_free()
 			_puppets.erase(id)
+			_puppet_moves.erase(id)
+			_puppet_prints.erase(id)
 	for id: int in Net.others:
 		var st: Dictionary = Net.others[id]
 		if st.body != save.body:
@@ -1835,6 +1843,38 @@ func _update_net(delta: float) -> void:
 		r.rotation.y = lerp_angle(r.rotation.y, st.yaw, minf(1.0, delta * 12.0))
 		r.loop = st.loop as PilotRig.Loop
 		r.airborne = st.air
+		r.blocking = st.guard
+		_play_move(id, r, st.mv)
+		# Their boots print the ground for you as yours do.
+		var walked: Dictionary = _puppet_prints.get(id, {"from": r.global_position, "foot": 1.0})
+		if not st.air and r.speed > 1.0 and r.global_position.distance_to(walked.from) >= STRIDE:
+			var step := r.global_position - (walked.from as Vector3)
+			_press_boot(r.global_position, atan2(step.x, step.z), walked.foot)
+			walked = {"from": r.global_position, "foot": -float(walked.foot)}
+		_puppet_prints[id] = walked
+
+
+## Play on player `id`'s copy `r` the move their state names (`mv`: [name, count, step, dir x, dir z],
+## already checked by Net.valid_move) if it is new since the last one shown.
+func _play_move(id: int, r: PilotRig, mv: Array) -> void:
+	if int(mv[1]) == int(_puppet_moves.get(id, 0)):
+		return
+	_puppet_moves[id] = int(mv[1])
+	match String(mv[0]):
+		"swing":
+			r.swing(int(mv[2]))
+		"hold":
+			r.charge()
+		"heavy":
+			# A copy that missed the wind-up still chops.
+			r.charge()
+			r.heavy_swing()
+		"cancel":
+			r.release_charge()
+		"dodge":
+			r.dash(Vector3(float(mv[3]), 0.0, float(mv[4])), VoidCombat.DODGE_SECONDS)
+		"patch":
+			r.patch(VoidPlayer.PATCH_SECONDS)
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).

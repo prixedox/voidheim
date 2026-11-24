@@ -114,9 +114,20 @@ func gear_on_ground() -> bool:
 	return false
 
 
+## Where each wheel within reach of the ground on `gen` meets it, for tyre tracks. Read from the ground's
+## height, not the physics, so guests' frozen copies of a rover lay tracks too.
+func wheels_down(gen: TerrainGen) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for cell in ship.wheels():
+		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
+		var ground := gen.height(origin.x, origin.z)
+		if origin.y - ground <= Ship.WHEEL_REACH:
+			out.append(Vector3(origin.x, ground, origin.z))
+	return out
+
+
 func _drive(_delta: float, basis_now: Basis) -> void:
 	var wheels := ship.wheels()
-	wheel_contacts.clear()
 	if wheels.is_empty():
 		return
 	var space := get_world_3d().direct_space_state
@@ -132,7 +143,6 @@ func _drive(_delta: float, basis_now: Basis) -> void:
 			continue
 		grounded += 1
 		var at: Vector3 = hit.position
-		wheel_contacts.append(at)
 		var offset := at - global_position
 		var compression := Ship.WHEEL_REACH - origin.distance_to(at)
 		var v := linear_velocity + angular_velocity.cross(offset)
@@ -182,8 +192,6 @@ func damage(cell: Vector3i, amount: float) -> bool:
 
 ## Share of wheels on the ground this step (0 with none, or no wheels).
 var _grip := 0.0
-## Where each wheel on the ground touched it this step, for tyre tracks.
-var wheel_contacts: Array[Vector3] = []
 
 
 ## Hard contacts break the block nearest where they hit, more the harder the hit. On the ground, tyres
