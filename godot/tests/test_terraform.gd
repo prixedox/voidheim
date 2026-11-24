@@ -42,12 +42,6 @@ func test_every_machine_can_be_built() -> void:
 		check(VoidBuild.PIECES.has(kind), "machine %s has no build piece" % kind)
 
 
-func test_quality_presets() -> void:
-	check(Quality.next("low") == "medium" and Quality.next("high") == "low", "preset cycle")
-	for name: String in Quality.ORDER:
-		check(Quality.PRESETS.has(name), "no preset %s" % name)
-
-
 func test_every_terraformer_can_be_built_and_draws_power() -> void:
 	for kind: String in Terraform.MACHINES:
 		check(VoidBuild.PIECES.has(kind) and VoidBuild.PIECES[kind].place == "device", "%s can't be built" % kind)

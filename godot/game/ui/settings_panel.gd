@@ -22,10 +22,10 @@ func _ready() -> void:
 	settings = load_settings()
 	add_theme_constant_override("separation", 10)
 	var q := OptionButton.new()
-	for name: String in Quality.ORDER:
+	for name: String in Scenery.NAMES:
 		q.add_item(name.capitalize())
-	q.selected = Quality.ORDER.find(settings.quality)
-	q.item_selected.connect(func(i: int) -> void: _store("quality", Quality.ORDER[i]))
+	q.selected = Scenery.NAMES.find(settings.quality)
+	q.item_selected.connect(func(i: int) -> void: _store("quality", Scenery.NAMES[i]))
 	add_child(_row("Graphics", q))
 	var s := HSlider.new()
 	s.min_value = VoidSettings.SENSITIVITY_RANGE.x

@@ -53,8 +53,8 @@ func _run() -> void:
 	var rows: Array[Dictionary] = []
 	for scene in _scenes:
 		for q in _qualities:
-			if not Quality.PRESETS.has(q):
-				printerr("bench: no quality %s; use %s" % [q, ", ".join(Quality.ORDER)])
+			if not Scenery.NAMES.has(q):
+				printerr("bench: no quality %s; use %s" % [q, ", ".join(Scenery.NAMES)])
 				tree.quit(1)
 				return
 			main.set("quality", q)

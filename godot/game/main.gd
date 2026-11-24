@@ -837,7 +837,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif ship_build and event.is_action_pressed("remove"):
 		remove_ship_block()
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F2:
-		quality = Quality.next(quality)
+		quality = Scenery.next(quality)
 		_apply_quality()
 		_save_quality()
 		hud.message("Graphics: %s" % quality.capitalize())
@@ -1261,12 +1261,12 @@ func _save_quality() -> void:
 
 
 func _apply_quality() -> void:
-	var q: Dictionary = Quality.PRESETS[quality]
-	get_viewport().scaling_3d_scale = q.scale
+	var level := Scenery.quality(quality)
+	GraphicsQuality.apply(level, get_viewport(), sky.environment, sky.sun)
+	var look := GraphicsQuality.level(level)
+	sky.set_look(look.glow, look.volumetric_fog, look.soft_shadows)
+	var q := Scenery.of(quality)
 	_ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
-	sky.sun.shadow_enabled = q.shadows
-	sky.sun.directional_shadow_max_distance = maxf(1.0, q.shadow_distance)
-	sky.set_effects(q.ssao, q.glow, q.ssil, q.soft_shadows, q.volumetric)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
@@ -2573,7 +2573,7 @@ func _update_power(delta: float) -> void:
 	battery_charge = b.charge
 	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
 	power_share = shares.other
-	base.set_floodlights(power_share, Quality.PRESETS[quality].light_shadows)
+	base.set_floodlights(power_share, Scenery.of(quality).light_shadows)
 	_battery_capacity = capacity
 	_update_life_support(float(shares.life), delta)
 	# A guest's factory and planet are the host's, sent every second; only the host runs them.

@@ -22,7 +22,7 @@ static func parse(text: String) -> Dictionary:
 		var value := line.get_slice("=", 1).strip_edges()
 		match key:
 			"quality":
-				if Quality.PRESETS.has(value):
+				if Scenery.NAMES.has(value):
 					out.quality = value
 				else:
 					errors.append("unknown graphics quality '%s'; using %s" % [value, DEFAULTS.quality])

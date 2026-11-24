@@ -38,5 +38,5 @@ func test_creatures_see_by_the_light_on_long_night_worlds() -> void:
 
 
 func test_floodlight_shadows_only_on_high() -> void:
-	check(Quality.PRESETS.high.light_shadows and not Quality.PRESETS.medium.light_shadows and not Quality.PRESETS.low.light_shadows, "floodlight shadows on the wrong presets")
+	check(Scenery.of("high").light_shadows and not Scenery.of("medium").light_shadows and not Scenery.of("low").light_shadows, "floodlight shadows on the wrong levels")
 	check(VoidBuild.PIECES.has("floodlight"), "no floodlight to build")

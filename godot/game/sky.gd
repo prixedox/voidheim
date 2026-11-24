@@ -98,12 +98,11 @@ func set_body(on: String) -> void:
 			_worlds.append(WORLD_LOOKS[id])
 
 
-## Screen effects by the graphics preset (see Quality).
-func set_effects(ssao: bool, glow: bool, ssil: bool, soft_shadows: bool, volumetric: bool) -> void:
-	environment.ssao_enabled = ssao
+## The look the graphics level decides (GraphicsQuality.level): glow, volumetric fog, and a sun with soft
+## shadows. GraphicsQuality.apply sets the rest.
+func set_look(glow: bool, volumetric: bool, soft_shadows: bool) -> void:
 	environment.volumetric_fog_enabled = volumetric
 	environment.glow_enabled = glow
-	environment.ssil_enabled = ssil
 	# A sun half a degree across: shadows sharp at the foot, softer further from what casts them.
 	sun.light_angular_distance = 0.5 if soft_shadows else 0.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if soft_shadows else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

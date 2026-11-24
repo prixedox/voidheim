@@ -26,9 +26,13 @@ func _ready() -> void:
 	add_child(_sky)
 	_sky.set_body(BODY)
 	_sky.time = SkyCycle.DAY_SECONDS * 0.725
-	var q: Dictionary = Quality.PRESETS[SettingsPanel.load_settings().quality]
-	_sky.sun.shadow_enabled = q.shadows
-	_sky.set_effects(q.ssao, q.glow, false, q.soft_shadows, false)
+	var name: String = SettingsPanel.load_settings().quality
+	var level := Scenery.quality(name)
+	GraphicsQuality.apply(level, get_viewport(), _sky.environment, _sky.sun)
+	# The backdrop goes without bounced light and volumetric fog, to keep the menu light.
+	_sky.environment.ssil_enabled = false
+	_sky.set_look(GraphicsQuality.level(level).glow, false, GraphicsQuality.level(level).soft_shadows)
+	var q := Scenery.of(name)
 	var ground := TerrainField.ground_material(SEED, BODY)
 	ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
 	_terrain = TerrainField.new(_gen, ground)
