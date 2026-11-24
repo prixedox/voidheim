@@ -29,7 +29,8 @@ func run(main: Node) -> String:
 		return "the host isn't drawn (others %s)" % [Net.others]
 	# Dodge, then walk a few strides: the host's copy of me must boost and print the ground.
 	var walker: VoidPlayer = world.get("player")
-	for i in 100:
+	# The ground under a joining guest took 6.1 s to build on 2026-11-24; allow a slow machine plenty.
+	for i in 400:
 		await tree.create_timer(0.05).timeout
 		if walker.process_mode != Node.PROCESS_MODE_DISABLED and walker.is_on_floor():
 			break
