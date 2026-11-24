@@ -16,6 +16,13 @@ func run(main: Node) -> String:
 	# Far out on the dead moon, a little air left.
 	var far := Vector3(400, gen.height(400.0, 0.0) + 0.3, 0)
 	player.global_position = far
+	# The player waits, unstepped, until the ground out here has collision (main looks each frame).
+	await tree.process_frame
+	await tree.process_frame
+	for i in 900:
+		await tree.physics_frame
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
 	player.inventory = {"oxygen_canister": 1, "iron_ingot": 10, "copper_ingot": 10, "glass": 4, "ice": 10}
 	player.vitals.oxygen = 30.0
 	main.set("_compass_left", 0.0)
