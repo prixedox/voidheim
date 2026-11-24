@@ -11,8 +11,8 @@ const TYRE_SIZE := Vector2(0.32, 0.6)
 var _decals: Array[Decal] = []
 var _ages: PackedFloat32Array = []
 var _next := 0
-var _boot := _sole_texture()
-var _tyre := _tread_texture()
+var _boot := _cached("boot_print", _sole)
+var _tyre := _cached("tyre_print", _tread)
 
 
 func _ready() -> void:
@@ -66,8 +66,15 @@ func _process(delta: float) -> void:
 		_decals[i].modulate.a = s
 
 
-## A boot sole: a rounded toe and heel, darker where the cleats bite.
-static func _sole_texture() -> ImageTexture:
+## A print drawn through the engine's TexCache (registering again redraws it, once per world).
+static func _cached(kind: StringName, make: Callable) -> ImageTexture:
+	TexCache.register(kind, make)
+	return TexCache.texture(kind, 0)
+
+
+## A boot sole: a rounded toe and heel, darker where the cleats bite. Every boot is the same; `_seed` is
+## TexCache's.
+static func _sole(_seed: int) -> Image:
 	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
 	for y in 64:
 		for x in 32:
@@ -82,15 +89,15 @@ static func _sole_texture() -> ImageTexture:
 			var inside := edge < 1.0 and ends > 0.0 and edge * edge + maxf(0.0, 1.0 - ends) ** 2 < 1.0
 			var cleat := 1.0 if int(y / 5) % 2 == 0 else 0.7
 			img.set_pixel(x, y, Color(0.07, 0.06, 0.05, 0.85 * cleat) if inside else Color(0, 0, 0, 0))
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 ## A tyre's tread: dark bars across, soft at the sides.
-static func _tread_texture() -> ImageTexture:
+static func _tread(_seed: int) -> Image:
 	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
 	for y in 64:
 		for x in 32:
 			var side := 1.0 - absf((x + 0.5) / 16.0 - 1.0)
 			var bar := 1.0 if int(y / 6) % 2 == 0 else 0.55
 			img.set_pixel(x, y, Color(0.07, 0.06, 0.05, clampf(side * 3.0, 0.0, 1.0) * 0.75 * bar))
-	return ImageTexture.create_from_image(img)
+	return img
