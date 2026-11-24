@@ -36,11 +36,6 @@ var _beep_left := 0.0
 var _cold_beep_left := 0.0
 var _compass_left := 0.0
 var _hiss_left := 0.0
-var _told_dodge := false
-## Whether the game has said that heavy blows get through plates.
-var _told_heavy := false
-## The body whose thermal rule the game has explained, so each world's is told once on arriving.
-var _told_cold_on := ""
 var _vapour: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
@@ -157,15 +152,14 @@ var _storm_warned := -1
 var _meteor_clock := -1.0
 var _shower_told := -1
 var _meteor_chunks: Array[MeshInstance3D] = []
-## Sky time lightning was last looked at (-1 before the first look), and whether the game has said
-## lightning seeks high ground.
+## Sky time lightning was last looked at (-1 before the first look).
 var _bolt_clock := -1.0
-var _told_lightning := false
 ## Where oxygen relays stand, and every place air can be had (relays, base generators, the pod), x and z,
-## refreshed with the compass; and whether the game has said to turn back.
+## refreshed with the compass; and whether the game has said to turn back on this walk out (it says so
+## again on the next).
 var _relays: Array[Vector2] = []
 var _air_spots: Array[Vector2] = []
-var _told_turn_back := false
+var _turn_back_warned := false
 ## Heater kinds, and where they stand (refreshed with the compass).
 const HEATERS := ["heater", "heater_2", "fusion_heater"]
 var _heaters: Array[Vector2] = []
@@ -347,14 +341,16 @@ func _ready() -> void:
 	player.breached.connect(func(level: int) -> void:
 		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), 0.0)
 		audio.play("alarm_breach", player.global_position + Vector3(0, 1.6, 0), -4.0)
-		hud.message("Suit breached! Air leaking ×%d — patch it (H)." % (level + 1)))
+		hud.message("Suit breached! Air leaking ×%d — patch it (H)." % (level + 1))
+		_hint("breach"))
 	player.patched.connect(func() -> void:
 		audio.play("clunk", player.global_position + Vector3(0, 1.4, 0), -6.0)
 		hud.message("Suit sealed."))
 	player.landed_hard.connect(func(damage: float) -> void:
 		audio.play("hurt", player.global_position + Vector3(0, 1.0, 0), -2.0)
 		Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.6)
-		hud.message("Hard landing (-%d)." % roundi(damage)))
+		hud.message("Hard landing (-%d)." % roundi(damage))
+		_hint("fall"))
 	for id in save.defeated:
 		defeated[id] = true
 	for b: String in Bosses.DEFS:
@@ -426,6 +422,8 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
+	if not player.dead and player.vitals.health < player.vitals.max_health * 0.3 and Hardship.MODES[save.difficulty].trauma:
+		_hint("trauma")
 	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.ease), _update_expedition())
 	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
 	_compass_left -= delta
@@ -718,9 +716,8 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	if landed:
 		if striking != "":
 			_wear(striking)
-		if plated and not heavy and not _told_heavy:
-			_told_heavy = true
-			hud.message("Its plates blunt light blows. Hold left mouse to wind up a heavy one.")
+		if plated and not heavy:
+			_hint("heavy")
 		player.punch(facing, 1.0 if heavy else 0.35)
 		hit_stop(VoidCombat.HEAVY_HIT_STOP if heavy else VoidCombat.HIT_STOP)
 		return
@@ -752,6 +749,9 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 func _wear(id: String) -> void:
 	var was := Gear.is_worn(player.condition, id)
 	player.condition = Gear.worn(player.condition, id)
+	# Told halfway, well before it turns worn.
+	if Gear.condition(player.condition, id) < 0.5:
+		_hint("wear")
 	if not was and Gear.is_worn(player.condition, id):
 		hud.message("Your %s is worn and hits softer. Repair it at a fabricator (Tab)." % Items.display_name(id))
 
@@ -976,7 +976,7 @@ func _update_expedition() -> float:
 		hud.message("Switched in a spare oxygen canister (%d left)." % (canisters - 1))
 		canisters -= 1
 	if not outside:
-		_told_turn_back = false
+		_turn_back_warned = false
 		return INF
 	var home := INF
 	for s: Vector2 in _air_spots:
@@ -985,8 +985,10 @@ func _update_expedition() -> float:
 		if sb.tank > 0.0:
 			home = minf(home, Vector2(sb.global_position.x, sb.global_position.z).distance_to(here))
 	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), FootMotor.RUN_SPEED, home)
-	if spare < Expedition.TURN_BACK and not _told_turn_back:
-		_told_turn_back = true
+	if spare != INF:
+		_hint("air_range")
+	if spare < Expedition.TURN_BACK and not _turn_back_warned:
+		_turn_back_warned = true
 		hud.message("Turn back! Your air barely reaches the nearest air (pod, base or relay). Oxygen relays and canisters let you go further.")
 	return spare
 
@@ -1025,9 +1027,8 @@ func _update_cold() -> void:
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH))
 	hud.set_gauge_name(Cold.BODY[save.body].gauge)
-	if _told_cold_on != save.body and not player.warm and player.vitals.heat < Cold.MAX * 0.8:
-		_told_cold_on = save.body
-		hud.message(Cold.BODY[save.body].danger)
+	if not player.warm and player.vitals.heat < Cold.MAX * 0.8:
+		_hint("cold_" + save.body)
 
 
 ## The nearest machine knocked offline within reach of `at` (see LifeSupport), or "".
@@ -1118,9 +1119,8 @@ func _update_lightning() -> void:
 			if warn <= since or warn > t or VoidWeather.rain(save.world_seed, warn, planet) < Hazards.BOLT_RAIN:
 				continue
 			var off: Vector2 = Vector2.ZERO if Hazards.seeks(_above_surroundings(here)) else b.offset
-			if off == Vector2.ZERO and not _told_lightning:
-				_told_lightning = true
-				hud.message("Lightning seeks the highest ground: get down off the ridge, or under a roof.")
+			if off == Vector2.ZERO:
+				_hint("lightning")
 			var x := here.x + off.x
 			var z := here.z + off.y
 			var bolt := LightningStrike.new()
@@ -2595,6 +2595,8 @@ func _update_life_support(share: float, delta: float) -> void:
 	var has_rooms := not base.count_of({"o2_generator": 0}).is_empty()
 	room_air = LifeSupport.step(room_air, share, delta) if has_rooms else LifeSupport.ROOM_AIR
 	var failing := has_rooms and share < 1.0
+	if has_rooms:
+		_hint("base_air")
 	hud.show_room_air(LifeSupport.seconds_left(room_air, share) if failing else INF)
 	if failing and not _rooms_failing:
 		audio.play("alarm", player.global_position, -2.0)
@@ -3317,9 +3319,18 @@ func _collect_caches() -> void:
 ## out of the way.
 func _on_telegraphed(c: Creature) -> void:
 	audio.play(Creatures.windup_sound(c.kind), c.global_position + Vector3(0, 0.6, 0), -2.0)
-	if not _told_dodge and c.global_position.distance_to(player.global_position) < 12.0:
-		_told_dodge = true
-		hud.message("It's winding up! C boosts you clear; right mouse blocks, just in time parries.")
+	if c.global_position.distance_to(player.global_position) < 12.0:
+		_hint("dodge")
+
+
+## Explain rule `id` (see Hints) the first time it matters for your character; once told, never again,
+## in any world or after a reload.
+func _hint(id: String) -> void:
+	var text := Hints.tell(save.told, id)
+	if text == "":
+		return
+	save.told.append(id)
+	hud.tip(text)
 
 
 func _on_surfacing(c: Creature) -> void:
@@ -3391,6 +3402,7 @@ func _update_air_alarm(delta: float) -> void:
 	if every == INF or player.dead:
 		_beep_left = 0.0
 		return
+	_hint("air")
 	_beep_left -= delta
 	if _beep_left <= 0.0:
 		_beep_left = every

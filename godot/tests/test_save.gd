@@ -108,12 +108,13 @@ func test_every_field_round_trips() -> void:
 	s.trauma = {"stacks": 2, "left": 140.0}
 	s.condition = {"iron_blade": 0.2}
 	s.heat = 40.0
+	s.told = PackedStringArray(["dodge", "cold_rime"])
 	var r: Dictionary = SaveData.parse(s.to_json())
 	check(r.error == "", "full save rejected: %s" % r.error)
 	if r.data == null:
 		return
 	var b := r.data as SaveData
-	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "room_air", "goal", "difficulty", "trauma", "breach", "condition", "heat"]:
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "room_air", "goal", "difficulty", "trauma", "breach", "condition", "heat", "told"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 	check(b.ships[0].tank == Expedition.ROVER_TANK, "a ship saved without air didn't load with a full tank: %s" % [b.ships[0]])
@@ -122,6 +123,9 @@ func test_every_field_round_trips() -> void:
 	check(again.data != null and (again.data as SaveData).ships[0].tank == 37.5, "rover air lost in a save: %s" % [again])
 	s.ships[0].tank = -1.0
 	check(SaveData.parse(s.to_json()).data == null, "a tank below empty loaded")
+	s.ships[0].tank = 37.5
+	s.told = PackedStringArray(["no_such_hint"])
+	check(SaveData.parse(s.to_json()).data == null, "a save with an unknown hint loaded")
 
 
 func test_travel_keeps_each_world() -> void:

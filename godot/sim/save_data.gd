@@ -50,6 +50,8 @@ var worlds := {}
 var looted := PackedStringArray()
 ## The Holders' logs you've found (yours, not a world's).
 var logs := PackedStringArray()
+## The one-time hints already given (Hints ids; yours, not a world's).
+var told := PackedStringArray()
 ## The goal you're on (an index into Goals.LIST; its size once all are done).
 var goal := 0
 ## What of this world you've seen, packed (see Explore).
@@ -87,6 +89,7 @@ func to_dict() -> Dictionary:
 		"explored": explored,
 		"looted": looted,
 		"logs": logs,
+		"told": told,
 		"goal": goal,
 		"difficulty": difficulty,
 		"trauma": trauma,
@@ -117,7 +120,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "trauma", "condition"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -384,13 +387,15 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ex) != TYPE_STRING or Explore.decode(ex) == null:
 		return {"data": null, "error": "save explored map is damaged"}
 	s.explored = str(ex)
-	for field: String in ["looted", "logs"]:
+	for field: String in ["looted", "logs", "told"]:
 		var list: Variant = d.get(field, [])
 		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
 			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
 		s.set(field, PackedStringArray(list as Array))
 	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x)):
 		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
+	if Array(s.told).any(func(x: String) -> bool: return not Hints.known(x)):
+		return {"data": null, "error": "save has an unknown hint in %s" % [s.told]}
 	var gl: Variant = d.get("goal", 0.0)
 	if typeof(gl) != TYPE_FLOAT or float(gl) != floorf(float(gl)) or float(gl) < 0.0 or float(gl) > Goals.LIST.size():
 		return {"data": null, "error": "save goal must be a whole number 0–%d, got %s" % [Goals.LIST.size(), gl]}

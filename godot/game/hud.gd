@@ -5,6 +5,8 @@ class_name Hud
 extends CanvasLayer
 
 const MESSAGE_SECONDS := 4.0
+## A one-time hint (see Hints) stays this long, in its own panel, so a pickup's message can't wipe it.
+const TIP_SECONDS := 9.0
 ## A hit's red mark fades over this long (seconds).
 const HIT_MARK_SECONDS := 0.9
 
@@ -17,6 +19,8 @@ var _bars := {}
 var _tags := {}
 var _values := {}
 var _message := Label.new()
+var _tip := Label.new()
+var _tip_left := 0.0
 var _hint := Label.new()
 var _planet := Label.new()
 var _goal := Label.new()
@@ -196,6 +200,18 @@ void fragment() {
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 6)
 	add_child(_message)
+	_tip.anchor_left = 0.5
+	_tip.anchor_right = 0.5
+	_tip.anchor_top = 0.6
+	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_tip.custom_minimum_size.x = 620
+	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip.add_theme_font_size_override("font_size", 17)
+	_tip.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.72), 3))
+	_tip.modulate.a = 0.0
+	add_child(_tip)
 
 
 ## Above the bars: Trauma if you're weakened, and the meals you're on, each with the minutes it has left.
@@ -339,9 +355,24 @@ func message(text: String) -> void:
 	t.tween_property(_message, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
+## Show a one-time hint for TIP_SECONDS.
+func tip(text: String) -> void:
+	_tip.text = text
+	_tip_left = TIP_SECONDS
+	var t := _tip.create_tween()
+	t.tween_property(_tip, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+
+## The hint on screen now, or "".
+func tip_showing() -> String:
+	return _tip.text if _tip_left > 0.0 else ""
+
+
 func _process(delta: float) -> void:
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
+	_tip_left -= delta
+	_tip.modulate.a = clampf(_tip_left, 0.0, 1.0)
 
 
 func _set_bar(bar_name: String, value: float, max_value: float, text: String) -> void:
