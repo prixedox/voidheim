@@ -26,7 +26,9 @@ const LOOT := {
 }
 
 
-## The points of the world `gen` makes: [{id, kind, x, z, yaw, guarded}]. `keep_clear` are (x, z, room)
+## The points of the world `gen` makes: [{id, kind, x, z, yaw, guarded, note}], `note` the field note
+## (HolderLogs.NOTES) a probe or beacon holds, or "": the body's notes go to its probes and beacons
+## nearest the landing site first, so they are found in reading order. `keep_clear` are (x, z, room)
 ## spots nothing may stand within `room` metres of.
 static func of(gen: TerrainGen, keep_clear: Array[Vector3]) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
@@ -45,7 +47,12 @@ static func of(gen: TerrainGen, keep_clear: Array[Vector3]) -> Array[Dictionary]
 				continue
 			if keep_clear.any(func(p: Vector3) -> bool: return Vector2(p.x, p.y).distance_to(at) < p.z):
 				continue
-			out.append({"id": "%s:point:%d:%d" % [gen.body, i, j], "kind": kind, "x": at.x, "z": at.y, "yaw": yaw, "guarded": guarded})
+			out.append({"id": "%s:point:%d:%d" % [gen.body, i, j], "kind": kind, "x": at.x, "z": at.y, "yaw": yaw, "guarded": guarded, "note": ""})
+	var holders := out.filter(func(p: Dictionary) -> bool: return p.kind in ["probe", "beacon"])
+	holders.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
+	var notes := HolderLogs.notes_for(gen.body)
+	for k in mini(notes.size(), holders.size()):
+		holders[k].note = notes[k]
 	return out
 
 

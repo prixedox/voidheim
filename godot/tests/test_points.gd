@@ -41,3 +41,22 @@ func test_every_kind_holds_real_loot_fixed_per_point() -> void:
 		check(a == Points.loot("x:point:1:2", kind), "%s loot changed between searches" % kind)
 		for item: String in Points.LOOT[kind]:
 			check(Items.exists(item), "%s holds unknown %s" % [kind, item])
+
+
+## Every field note of a world sits at one of its probes or beacons, for any seed, each at most once, and
+## the nearest holder has the first note.
+func test_every_field_note_can_be_found() -> void:
+	for seed: int in [3, 11, 42]:
+		for body: String in ["outhold", "cinder", "rime"]:
+			var gen := TerrainGen.new(seed, body)
+			var pts := Points.of(gen, [])
+			var held := pts.filter(func(p: Dictionary) -> bool: return p.note != "")
+			var ids := held.map(func(p: Dictionary) -> String: return p.note)
+			for id: String in HolderLogs.notes_for(body):
+				check(ids.count(id) == 1, "seed %d %s: note %s is held %d times" % [seed, body, id, ids.count(id)])
+			check(held.all(func(p: Dictionary) -> bool: return p.kind in ["probe", "beacon"]), "a note at something other than a probe or beacon")
+			var nearest: Dictionary = held[0]
+			for p: Dictionary in held:
+				if Vector2(p.x, p.z).length() < Vector2(nearest.x, nearest.z).length():
+					nearest = p
+			check(nearest.note == HolderLogs.notes_for(body)[0], "seed %d %s: the nearest note is %s" % [seed, body, nearest.note])

@@ -43,6 +43,15 @@ func refresh(at: Vector3) -> void:
 
 
 ## The point `id` has been searched (here or by anyone in the world).
+## The field note point `id` holds (see Points.of), or "".
+func note_of(id: String) -> String:
+	for p in points:
+		if p.id == id:
+			return p.note
+	push_error("PointField.note_of: no point %s" % id)
+	return ""
+
+
 func mark_searched(id: String) -> void:
 	if not _searched.has(id):
 		_searched.append(id)

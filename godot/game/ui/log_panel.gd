@@ -37,12 +37,22 @@ func show_ending(found: PackedStringArray, ending: String) -> void:
 
 
 static func _logs(found: PackedStringArray) -> String:
-	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — logs of the Holders (%d of %d found)\n" % [found.size(), HolderLogs.LOGS.size()]]
+	var logs := Array(found).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id))
+	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — logs of the Holders (%d of %d found)\n" % [logs.size(), HolderLogs.LOGS.size()]]
 	for id: String in HolderLogs.LOGS:
 		if not found.has(id):
 			continue
 		var l: Array = HolderLogs.LOGS[id]
 		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[l[0]].name, l[1], l[2]])
-	if found.is_empty():
+	if not Array(found).any(func(id: String) -> bool: return HolderLogs.LOGS.has(id)):
 		parts.append("Nothing yet. The Holders' wrecks lie across every world; their beacons still glow.")
+	var notes := Array(found).filter(func(id: String) -> bool: return HolderLogs.NOTES.has(id))
+	parts.append("\n[color=#f2be59][b]FIELD NOTES[/b][/color] — from crashed probes and signal beacons (%d of %d found)\n" % [notes.size(), HolderLogs.NOTES.size()])
+	for id: String in HolderLogs.NOTES:
+		if not found.has(id):
+			continue
+		var n: Array = HolderLogs.NOTES[id]
+		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[n[0]].name, n[1], n[2]])
+	if notes.is_empty():
+		parts.append("None yet. Search the crashed probes and signal beacons.")
 	return "\n".join(parts)

@@ -508,7 +508,7 @@ func _ending() -> String:
 	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n" % [
 		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
 		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
-		bosses, save.logs.size(), HolderLogs.LOGS.size()]
+		bosses, Array(save.logs).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id)).size(), HolderLogs.LOGS.size()]
 
 
 ## What the goals look at (see Goals.met).
@@ -1742,7 +1742,12 @@ func apply_op(op: Dictionary) -> void:
 			if mine:
 				var found := Points.loot(op.id, op.kind)
 				player.inventory = Inventory.merge(player.inventory, found)
-				hud.message("%s: %s." % [Points.label(op.kind), _items_text(found)])
+				var note := points.note_of(op.id)
+				if note != "" and not save.logs.has(note):
+					save.logs.append(note)
+					hud.message("%s: %s, and a field note: \"%s\" (L to read)." % [Points.label(op.kind), _items_text(found), HolderLogs.NOTES[note][1]])
+				else:
+					hud.message("%s: %s." % [Points.label(op.kind), _items_text(found)])
 				audio.play("chime", player.global_position, -8.0)
 		"loot_wreck":
 			if save.looted.has(op.id):

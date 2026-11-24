@@ -48,7 +48,7 @@ var body := "outhold"
 var worlds := {}
 ## Wrecks of this world already searched.
 var looted := PackedStringArray()
-## The Holders' logs you've found (yours, not a world's).
+## The Holders' logs and field notes you've found (yours, not a world's).
 var logs := PackedStringArray()
 ## The one-time hints already given (Hints ids; yours, not a world's).
 var told := PackedStringArray()
@@ -392,7 +392,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
 			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
 		s.set(field, PackedStringArray(list as Array))
-	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x)):
+	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x) and not HolderLogs.NOTES.has(x)):
 		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
 	if Array(s.told).any(func(x: String) -> bool: return not Hints.known(x)):
 		return {"data": null, "error": "save has an unknown hint in %s" % [s.told]}

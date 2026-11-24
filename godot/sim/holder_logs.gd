@@ -17,6 +17,32 @@ const LOGS := {
 }
 
 
+## Field notes, found at crashed probes and signal beacons, nearest the landing site first: who Ilse and
+## Vey were, why the Holders left, what the machines were for. id -> [world, title, text]
+const NOTES := {
+	"n01": ["outhold", "Ilse's Pod", "Ilse built the first heater out of the wreck of her own pod. She said a machine that warms a world should start with the thing that nearly killed you."],
+	"n02": ["outhold", "Survey Probe 7", "Probe 7: crust rich in iron, ice under the basalt, no magnetic field worth the name. In the margin, in Vey's hand: \"So we make the air faster than the sun strips it. Simple.\""],
+	"n03": ["outhold", "Why We Came", "Home ran out of room before it ran out of people. We signed up to hold three dead moons until they were worth living on. Holding, not owning. That was the word on the contract."],
+	"n04": ["outhold", "Beacon Loop", "Beacon set to repeat until somebody answers. If you can hear this: the pods came down east of the craters, the air isn't ours yet, and the coffee is terrible."],
+	"n05": ["cinder", "Refit", "Every suit had to be refitted for Cinder. Vey cut the cooling loops out of the dead suits and ran them through the live ones. Nobody asked whose suits they had been."],
+	"n06": ["cinder", "Reactor Notes", "Cinder's rods kept the Outhold heaters burning through the long nights. Without the furnace moon the blue sky would have taken a hundred years, not forty days."],
+	"n07": ["cinder", "Ilse and Vey", "Ilse wants to go home. Vey says there is no home to go to: it's all here now, on three moons, in a hundred machines. They didn't speak for a week."],
+	"n08": ["cinder", "Recall", "The recall came on the long band today. Funding withdrawn, every crew to the pickup at Rime. Six weeks. The machines can't come with us."],
+	"n09": ["rime", "Pickup", "The ship that came for us at Rime was smaller than promised. Forty seats, and fifty-one of us. Vey gave up hers before anyone could argue."],
+	"n10": ["rime", "Ice Core", "The fusion people wanted Rime's heavy ice to light a dozen worlds. All that's here is us, the ice, and a beacon nobody is listening to."],
+	"n11": ["rime", "Vey's Beacon", "This is Vey. I'm staying with the machines. Someone has to keep Rime's vents open until whoever comes next. Tell Ilse the coffee is still terrible."],
+	"n12": ["rime", "Last Probe", "Last probe away, toward Outhold, with every map we made. Whoever finds it: the machines remember what to do. You only have to keep them fed."],
+}
+
+
+## The field notes of a body, in reading order.
+static func notes_for(body: String) -> Array[String]:
+	var out: Array[String] = []
+	for id: String in NOTES:
+		if NOTES[id][0] == body:
+			out.append(id)
+	return out
+
 ## The logs found on a body, in order.
 static func for_body(body: String) -> Array[String]:
 	var out: Array[String] = []
