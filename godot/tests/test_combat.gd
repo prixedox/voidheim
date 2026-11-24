@@ -89,7 +89,7 @@ func test_heavy_blows_get_through_plates_and_stagger() -> void:
 	check(VoidCombat.HEAVY_STAMINA * 0.5 > SWING_STAMINA, "a heavy blow costs barely more than a light one")
 
 
-## Player.SWING_STAMINA, copied: the pure suite can't load Player, which needs the Gamepad autoload.
+## Player.SWING_STAMINA, copied: the pure suite can't load Player, which needs the Controls autoload.
 const SWING_STAMINA := 6.0
 
 

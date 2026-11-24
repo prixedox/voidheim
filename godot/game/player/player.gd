@@ -569,7 +569,7 @@ func _process(delta: float) -> void:
 				_moved("hold", 0, Vector3.ZERO)
 				charged.emit()
 	# The right stick looks about (or steers the ship you fly), like the mouse.
-	var stick := Gamepad.look(delta) * sensitivity
+	var stick := Controls.look(delta) * sensitivity
 	if stick != Vector2.ZERO:
 		if piloting != null:
 			piloting.turn_input = (piloting.turn_input + Vector2(-stick.y, -stick.x) * 2.0).limit_length(1.0)
