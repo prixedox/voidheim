@@ -104,6 +104,9 @@ var _guard_up := -1.0
 var _dodge_time := -1.0
 var _dodge_dir := Vector3.ZERO
 var dead := false
+## What last hurt you (see Hints.DEATHS): a creature kind, "creature", "fall", "meteor", "lightning",
+## "air", "breach" or "cold"; the death message names it.
+var hurt_by := ""
 ## In build mode the mouse places pieces instead of swinging.
 var building := false
 ## The ship you're flying, or null.
@@ -191,7 +194,12 @@ func _physics_process(delta: float) -> void:
 	var weak := Hardship.max_scale(trauma)
 	vitals.max_health = (100.0 + float(fed.health)) * weak
 	vitals.max_stamina = (100.0 + float(fed.stamina)) * weak
+	var was := vitals.health
 	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen), "refill": refill, "chill": chill, "warm": warm, "ease": ease})
+	if vitals.health < was:
+		hurt_by = ("breach" if vitals.breach > 0 else "air") if vitals.oxygen <= 0.0 else "cold"
+	if vitals.health <= 0.0 and not dead:
+		_die()
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
@@ -290,14 +298,14 @@ func _land(speed: float) -> void:
 	if hurt <= 0.0 or dead:
 		return
 	vitals.health = maxf(0.0, vitals.health - hurt)
+	hurt_by = "fall"
 	if speed >= VoidCombat.FALL_BREACH:
 		_crack()
 	rig.flinch(rig.front())
 	shake(0.5 + hurt / 60.0)
 	landed_hard.emit(hurt)
 	if vitals.health <= 0.0:
-		dead = true
-		died.emit()
+		_die()
 
 
 func _crack() -> void:
@@ -352,13 +360,16 @@ func blocking() -> bool:
 
 ## A creature's strike from `from` (where it stands) reaches you: block, parry or take it. Returns the
 ## outcome.
-func receive_hit(raw: float, from: Vector3) -> VoidCombat.Outcome:
+## `by` is the creature's kind, for the death message.
+func receive_hit(raw: float, from: Vector3, by: String = "creature") -> VoidCombat.Outcome:
 	var result := VoidCombat.incoming(raw * damage_scale, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= VoidCombat.PARRY_WINDOW, "dodging": dodging(),
 		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))
+	if float(result.damage) > 0.0:
+		hurt_by = by
 	if result.outcome == VoidCombat.Outcome.PARRIED:
 		rig.deflect()
 	elif result.outcome == VoidCombat.Outcome.GUARD_BREAK:
@@ -370,9 +381,13 @@ func receive_hit(raw: float, from: Vector3) -> VoidCombat.Outcome:
 		if _rng.randf() < VoidCombat.breach_chance(float(result.damage)):
 			_crack()
 	if vitals.health <= 0.0 and not dead:
-		dead = true
-		died.emit()
+		_die()
 	return result.outcome
+
+
+func _die() -> void:
+	dead = true
+	died.emit()
 
 
 ## A meteor's blast reaches you: no guard stops it and it always cracks the suit, but a boost dodge in
@@ -382,12 +397,12 @@ func take_impact(raw: float) -> void:
 		return
 	var hurt := VoidCombat.apply_armor(raw * damage_scale, Gear.armor(inventory))
 	vitals.health = maxf(0.0, vitals.health - hurt)
+	hurt_by = "meteor"
 	rig.stagger()
 	shake(0.8)
 	_crack()
 	if vitals.health <= 0.0:
-		dead = true
-		died.emit()
+		_die()
 
 
 ## A lightning bolt: no guard or armour stops it (the suit is metal), but a boost dodge in time does.
@@ -395,11 +410,11 @@ func take_shock(raw: float) -> void:
 	if dead or dodging() or raw <= 0.0:
 		return
 	vitals.health = maxf(0.0, vitals.health - raw * damage_scale)
+	hurt_by = "lightning"
 	rig.stagger()
 	shake(0.9)
 	if vitals.health <= 0.0:
-		dead = true
-		died.emit()
+		_die()
 
 
 func _can_swing() -> bool:

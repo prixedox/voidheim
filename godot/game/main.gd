@@ -163,6 +163,9 @@ var _turn_back_warned := false
 ## Heater kinds, and where they stand (refreshed with the compass).
 const HEATERS := ["heater", "heater_2", "fusion_heater"]
 var _heaters: Array[Vector2] = []
+## Set at the first dusk when you have no heater or room: until you're warm (or it's day again) the goal
+## panel tells you to get warm.
+var _night_nudge := false
 ## Where floodlights stand (refreshed with the compass).
 var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
@@ -486,7 +489,9 @@ func _update_goal(delta: float) -> void:
 		save.goal = next
 		if next == Goals.LIST.size():
 			log_panel.show_ending(save.logs, _ending())
-	if save.goal >= Goals.LIST.size():
+	if _night_nudge:
+		hud.show_goal("NIGHT  Get warm before the suit's HEAT runs out\nStand by a heater (B), or get inside the pod.")
+	elif save.goal >= Goals.LIST.size():
 		hud.show_goal("")
 	else:
 		hud.show_goal("GOAL  %s\n%s" % [Goals.LIST[save.goal][1], Goals.LIST[save.goal][2]])
@@ -1029,6 +1034,22 @@ func _update_cold() -> void:
 	hud.set_gauge_name(Cold.BODY[save.body].gauge)
 	if not player.warm and player.vitals.heat < Cold.MAX * 0.8:
 		_hint("cold_" + save.body)
+	_update_first_night()
+
+
+## The first night: at dusk on a world whose nights chill, a warning (not in Ironman, which explains
+## nothing); with no heater or room to go to, the goal panel nudges you to warmth until you reach it.
+func _update_first_night() -> void:
+	if _night_nudge and (player.warm or (sky.daylight() >= 1.0 and not SkyCycle.is_dusk(sky.time))):
+		_night_nudge = false
+		_goal_timer = 0.0
+	if save.difficulty == "ironman" or float(Cold.BODY[save.body].night) <= 0.0 or not SkyCycle.is_dusk(sky.time):
+		return
+	if save.told.has("night"):
+		return
+	_hint("night")
+	_night_nudge = not player.warm and _heaters.is_empty() and base.count_of({"o2_generator": 0}).is_empty()
+	_goal_timer = 0.0
 
 
 ## The nearest machine knocked offline within reach of `at` (see LifeSupport), or "".
@@ -3161,7 +3182,7 @@ func on_struck(cid: int, damage: float) -> void:
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
 	# A creature gone before its blow lands still struck from in front of you.
-	var outcome := player.receive_hit(damage, c.global_position if c != null else player.rig.front())
+	var outcome := player.receive_hit(damage, c.global_position if c != null else player.rig.front(), c.kind if c != null else "creature")
 	if c != null and (outcome == VoidCombat.Outcome.HIT or outcome == VoidCombat.Outcome.GUARD_BREAK):
 		var to := c.global_position - player.global_position
 		hud.hit_from(wrapf(atan2(to.x, -to.z) + player.view_yaw, -PI, PI))
@@ -3287,6 +3308,11 @@ func _on_player_died() -> void:
 		player.inventory = kept
 	player.trauma = Hardship.after_death(player.trauma, save.difficulty)
 	hud.message(told)
+	if player.hurt_by == "":
+		push_error("the pilot died with nothing recorded as hurting it; set hurt_by where the damage is dealt")
+	else:
+		hud.tip(Hints.death(player.hurt_by, save.body))
+	player.hurt_by = ""
 	await get_tree().create_timer(2.5).timeout
 	var home := pod.global_position + Vector3(4, 0, 4)
 	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)

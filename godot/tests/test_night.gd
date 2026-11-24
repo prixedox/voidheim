@@ -40,3 +40,11 @@ func test_creatures_see_by_the_light_on_long_night_worlds() -> void:
 func test_floodlight_shadows_only_on_high() -> void:
 	check(Scenery.of("high").light_shadows and not Scenery.of("medium").light_shadows and not Scenery.of("low").light_shadows, "floodlight shadows on the wrong levels")
 	check(VoidBuild.PIECES.has("floodlight"), "no floodlight to build")
+
+
+## Dusk is the stretch just before sunset, every day, and never at noon or night.
+func test_dusk() -> void:
+	var day := SkyCycle.DAY_SECONDS
+	check(SkyCycle.is_dusk(day * 0.74) and SkyCycle.is_dusk(day * 3.74), "just before sunset isn't dusk")
+	check(not SkyCycle.is_dusk(day * 0.5) and not SkyCycle.is_dusk(day * 0.76) and not SkyCycle.is_dusk(0.0), "noon, night or midnight counted as dusk")
+	check(SkyCycle.daylight_at(day * (0.75 - SkyCycle.DUSK), "outhold") >= 1.0, "dusk starts after the light has begun to fail")

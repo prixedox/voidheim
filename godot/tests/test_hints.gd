@@ -18,3 +18,15 @@ func test_known() -> void:
 	for body: String in Cold.BODY:
 		check(Hints.known("cold_" + body), "cold_%s isn't known" % body)
 	check(not Hints.known("cold_nowhere") and not Hints.known("nope"), "made-up hints pass as known")
+
+
+## Every way to die has a text naming it: each creature by name (plated ones say how to break plates),
+## and the cold by the world's own gauge.
+func test_every_death_is_explained() -> void:
+	for kind: String in Creatures.DEFS:
+		var said := Hints.death(kind, "outhold")
+		check(said.contains(Creatures.DEFS[kind].name), "dying to a %s doesn't name it: %s" % [kind, said])
+		check(said.contains("plates") == Creatures.DEFS[kind].has("armor"), "%s's death text gets its plates wrong" % kind)
+	for cause: String in ["creature", "fall", "meteor", "lightning", "air", "breach"]:
+		check(Hints.death(cause, "outhold") != "", "dying of %s says nothing" % cause)
+	check(Hints.death("cold", "outhold").contains("HEAT") and Hints.death("cold", "cinder").contains("COOL"), "the cold's death text ignores the world's gauge")

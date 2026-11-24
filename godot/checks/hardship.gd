@@ -1,6 +1,7 @@
 ## Hardship in the real game. On Frontier, a fall drops the pack, collapses the pilot and wakes them at
 ## the pod weakened, and the weakness wears off. On Ironman, a second fall loses the first pack. On
-## Pioneer, a fall keeps everything, and blows land at half strength.
+## Pioneer, a fall keeps everything, and blows land at half strength. Dying of the cold kills (it once left
+## the pilot walking at 0 health) and the death message says how to stay warm.
 extends RefCounted
 
 
@@ -49,6 +50,27 @@ func run(main: Node) -> String:
 	await _die(main, player, 90.0)
 	if player.inventory != {"hand_drill": 1, "glass": 2} or int(player.trauma.stacks) != 0:
 		return "Pioneer fall: pack %s, trauma %s" % [player.inventory, player.trauma]
+	var sky: SkyCycle = main.get("sky")
+	sky.time = SkyCycle.DAY_SECONDS * 3.0
+	player.global_position = Vector3(60, gen.height(60.0, 120.0) + 0.3, 120)
+	await tree.create_timer(0.3).timeout
+	var hud: Hud = main.get("hud")
+	# Already told how the cold works, so the death message is the hint showing.
+	if not save.told.has("cold_" + save.body):
+		save.told.append("cold_" + save.body)
+	hud.clear_tips()
+	player.vitals.heat = 0.0
+	player.vitals.health = 1.0
+	for i in 60:
+		await tree.create_timer(0.05).timeout
+		if player.dead:
+			break
+	if not player.dead:
+		return "out of heat at midnight with 1 health, the pilot is still up (health %.2f, heat %.1f)" % [player.vitals.health, player.vitals.heat]
+	await tree.process_frame
+	if hud.tip_showing() != Hints.death("cold", save.body):
+		return "dying of the cold said \"%s\", not how to keep warm" % hud.tip_showing()
+	await tree.create_timer(3.2).timeout
 	return ""
 
 

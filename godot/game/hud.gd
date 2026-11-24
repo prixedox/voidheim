@@ -21,6 +21,8 @@ var _values := {}
 var _message := Label.new()
 var _tip := Label.new()
 var _tip_left := 0.0
+## Hints waiting their turn: two can come due in the same moment, and neither may be lost.
+var _tips: Array[String] = []
 var _hint := Label.new()
 var _planet := Label.new()
 var _goal := Label.new()
@@ -355,9 +357,22 @@ func message(text: String) -> void:
 	t.tween_property(_message, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
-## Show a one-time hint for TIP_SECONDS.
+## Show a one-time hint for TIP_SECONDS, after any already showing or waiting.
 func tip(text: String) -> void:
-	_tip.text = text
+	_tips.append(text)
+	if _tip_left <= 0.0:
+		_next_tip()
+
+
+## Drop the hint showing and any waiting.
+func clear_tips() -> void:
+	_tips.clear()
+	_tip_left = 0.0
+	_tip.modulate.a = 0.0
+
+
+func _next_tip() -> void:
+	_tip.text = _tips.pop_front()
 	_tip_left = TIP_SECONDS
 	var t := _tip.create_tween()
 	t.tween_property(_tip, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -372,6 +387,8 @@ func _process(delta: float) -> void:
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
 	_tip_left -= delta
+	if _tip_left <= 0.0 and not _tips.is_empty():
+		_next_tip()
 	_tip.modulate.a = clampf(_tip_left, 0.0, 1.0)
 
 

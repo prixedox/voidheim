@@ -4,6 +4,8 @@ class_name SkyCycle
 extends Node3D
 
 const DAY_SECONDS := 1200.0
+## Dusk, as a share of the day: the last 84 s of a 20-minute day before sunset.
+const DUSK := 0.07
 
 ## Seconds since the first dawn; time of day is its fraction of a day.
 var time := DAY_SECONDS * 0.3
@@ -141,6 +143,13 @@ func daylight() -> float:
 static func daylight_at(t: float, on: String) -> float:
 	var angle := (fmod(t, DAY_SECONDS) / DAY_SECONDS - 0.25) * TAU
 	return clampf((sin(angle) - float(SolarSystem.night(on).drop)) * 4.0 + 0.2, 0.0, 1.0)
+
+
+## Whether `t` seconds since the first dawn falls in the last stretch of daylight before the sun sets
+## (DUSK of a day long), the warning time before the night.
+static func is_dusk(t: float) -> bool:
+	var f := fmod(t, DAY_SECONDS) / DAY_SECONDS
+	return f >= 0.75 - DUSK and f < 0.75
 
 
 ## 0 at midnight … 0.5 at noon.

@@ -20,7 +20,7 @@ func run(main: Node) -> String:
 		return "the first crack showed hint \"%s\", not the breach hint" % hud.tip_showing()
 	if not save.told.has("breach"):
 		return "the breach hint wasn't kept as told"
-	hud.tip("")
+	hud.clear_tips()
 	await tree.create_timer(Hud.TIP_SECONDS + 0.2).timeout
 	player.call("_crack")
 	await tree.process_frame

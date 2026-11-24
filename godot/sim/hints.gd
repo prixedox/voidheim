@@ -14,7 +14,22 @@ const TEXTS := {
 	"fall": "Falls hurt, the harder the landing the more, and a very hard one cracks the suit.",
 	"wear": "Every blow wears your tool a little, and worn it hits softer. A fabricator repairs it (Tab).",
 	"base_air": "Your rooms' air comes from the oxygen generator, and it needs power: short of power, the air runs down (BASE AIR).",
+	"night": "Night is coming. The suit loses heat outside: build a heater (B), or stay near the pod.",
 	"trauma": "Careful: if you fall, you wake at the pod weakened for a while (Trauma), less health and stamina.",
+}
+
+## What killed you -> how not to die of it next time. Creatures share one text (see death); the cold
+## has one per world's gauge.
+const DEATHS := {
+	"creature": "Killed by a %s. Watch for its wind-up: C boosts you clear, right mouse blocks, and just in time it parries.",
+	"plated": "Killed by a %s. Dodge (C) as it winds up, and hold left mouse for a heavy blow through its plates.",
+	"fall": "The fall killed you. Climb down slopes rather than drop off them; a very hard landing also cracks the suit.",
+	"meteor": "A meteor struck you. When the rings glow, keep moving or get indoors; a boost dodge (C) skids you clear.",
+	"lightning": "Lightning struck you. In a storm get off high ground or under a roof; a boost dodge (C) in time saves you.",
+	"air": "Your air ran out. Watch the metres beside O2 and turn back early; oxygen relays and canisters take you further.",
+	"breach": "Your air leaked out through the cracked suit. Patch cracks at once (H), and carry Suit Patches.",
+	"HEAT": "The cold got you. At night stand by a heater or get indoors before HEAT runs out.",
+	"COOL": "Cinder's sun cooked you. Work at night, or get under a roof before COOL runs out.",
 }
 
 
@@ -33,3 +48,16 @@ static func known(id: String) -> bool:
 ## What to say for `id` given the hints already `told`: its text the first time, "" once told.
 static func tell(told: PackedStringArray, id: String) -> String:
 	return "" if told.has(id) else text(id)
+
+
+## What the death message says for dying of `cause` (Player.hurt_by) on `body`: what did it and the answer.
+static func death(cause: String, body: String) -> String:
+	if Creatures.DEFS.has(cause):
+		var def: Dictionary = Creatures.DEFS[cause]
+		return DEATHS["plated" if def.has("armor") else "creature"] % def.name
+	match cause:
+		"creature":
+			return DEATHS.creature % "creature"
+		"cold":
+			return DEATHS[Cold.BODY[body].gauge]
+	return DEATHS[cause]
