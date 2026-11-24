@@ -67,4 +67,27 @@ tells them how to avoid the next one.
 
 ## Audit
 
-(filled in by D1)
+Done 2026-11-24 from `game/main.gd`, `game/player/player.gd` and `sim/vitals.gd`. "Told" is the first
+time the game explains the rule. Every `_told_*` flag lives only for the session: it is not saved, so a
+reloaded world tells it again, and a new world in the same session does not.
+
+| Loss | Where it happens | First told | Gap |
+|---|---|---|---|
+| Air drains outside | `Vitals.step` (O2_DRAIN) | Oxygen bar, time left beside it, `alarm_air` beeps as it runs low | None for the gauge; nothing says *why* air runs down before the first walk out |
+| Suffocation | `Vitals.step` (SUFFOCATION_DPS at 0 air) | Nothing beyond the beeps | Never said that empty air hurts, or where air comes from (pod, base, relay) before it matters |
+| Air range (metres to spare) | `main._update_expedition`, HUD "N m spare" | `_told_turn_back` message once below TURN_BACK | The readout appears with no explanation; told only when already short |
+| Suit breach | `player._crack` (hard fall, meteor) | `breached` message "Suit breached! … patch it (H)" at the moment | Told after it happens; nothing says Suit Patches exist or how to make one |
+| Fall damage | `player._land` (VoidCombat.fall_damage) | "Hard landing (-N)" after the fall | Told only after the damage; the breach threshold is never said |
+| Creature blows | `player.receive_hit` | `_told_dodge` on the first wind-up within 12 m | Fine on first fight; a blow from an unseen creature (no wind-up near) comes untold |
+| Plated creatures | combat in `main._on_swung` | `_told_heavy` on the first blunted blow | Fine |
+| Gear wear | `main._wear` | Message when a tool turns worn | Told only once it already hits softer; wear itself is never mentioned |
+| Cold / heat reserve | `Cold.dps` via `Vitals.step` | `_told_cold_on` per body, `Cold.BODY.danger`, when the reserve drops below 80% outside | Fine; told before it hurts |
+| Lightning | `player.take_shock` | `_told_lightning` the first time a bolt seeks you | Told in the same moment it lands (BOLT_LEAD seconds); fair |
+| Meteors | `player.take_impact` (always cracks) | Alarm and message at every shower start ("glowing ring …") | Fine; the ring is explained before the first rock |
+| Machines knocked out by meteors | `main._on_meteor_landed` | Message naming the piece and repair cost | Fine |
+| Base air (room air) | `LifeSupport.step`, `room_air` | Message when life support is short of power, with time left | Told only once failing; nothing says rooms need power to stay breathable |
+| Trauma (after death) | `Hardship.after_death` | Message on waking ("You wake weakened…") | Told only after the first death; difficulty choice does not mention it |
+| Hunger (max health) | `player` (`fed.health`, `fed.regen`) | Meals panel | No loss, only a missing bonus; not a hurt rule |
+
+Confirmed gaps, all told only after they hurt: suffocation, air range, breaches and patches, fall
+damage, gear wear, base air, Trauma. Meteors are already told in advance and are not a gap.
