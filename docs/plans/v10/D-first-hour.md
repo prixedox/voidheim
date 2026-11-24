@@ -89,5 +89,13 @@ reloaded world tells it again, and a new world in the same session does not.
 | Trauma (after death) | `Hardship.after_death` | Message on waking ("You wake weakened…") | Told only after the first death; difficulty choice does not mention it |
 | Hunger (max health) | `player` (`fed.health`, `fed.regen`) | Meals panel | No loss, only a missing bonus; not a hurt rule |
 
-Confirmed gaps, all told only after they hurt: suffocation, air range, breaches and patches, fall
+**After D2–D5 (2026-11-24):** every gap above now has a one-time hint (`sim/hints.gd`, saved per
+character in `SaveData.told`), shown before or at the moment the rule first matters: `air` when the air
+alarm starts, `air_range` the first time the metres-to-spare readout shows, `breach` at the first crack,
+`fall` at the first hard landing, `wear` when a tool is halfway to worn, `base_air` when the first room
+has an oxygen generator, `trauma` when health first drops below 30% in a mode with Trauma, and `night` at
+the first dusk (D3). Every death names its cause and the answer (D5). D5 also found that running out of
+air or heat drained health to 0 without killing the pilot; it now kills. No row is left at "nothing".
+
+Confirmed gaps at the audit, all told only after they hurt: suffocation, air range, breaches and patches, fall
 damage, gear wear, base air, Trauma. Meteors are already told in advance and are not a gap.
