@@ -3,34 +3,34 @@
 ## right stick's look, which is read as an axis rather than an action.
 extends Node
 
-## action -> {key: physical keys (a QWERTZ or AZERTY layout doesn't move them), mouse: buttons, pad:
+## action -> {name: what the controls page calls it, key: physical keys (a QWERTZ or AZERTY layout doesn't move them), mouse: buttons, pad:
 ## buttons, axis: [[axis, direction]]}.
 const ACTIONS := {
-	"move_forward": {"key": [KEY_W], "axis": [[JOY_AXIS_LEFT_Y, -1.0]]},
-	"move_back": {"key": [KEY_S], "axis": [[JOY_AXIS_LEFT_Y, 1.0]]},
-	"move_left": {"key": [KEY_A], "axis": [[JOY_AXIS_LEFT_X, -1.0]]},
-	"move_right": {"key": [KEY_D], "axis": [[JOY_AXIS_LEFT_X, 1.0]]},
-	"jump": {"key": [KEY_SPACE], "pad": [JOY_BUTTON_A]},
-	"sprint": {"key": [KEY_SHIFT], "pad": [JOY_BUTTON_LEFT_STICK]},
-	"walk": {"key": [KEY_ALT]},
-	"use": {"mouse": [MOUSE_BUTTON_LEFT], "axis": [[JOY_AXIS_TRIGGER_RIGHT, 1.0]]},
-	"block": {"mouse": [MOUSE_BUTTON_RIGHT], "axis": [[JOY_AXIS_TRIGGER_LEFT, 1.0]]},
-	"dodge": {"key": [KEY_C], "pad": [JOY_BUTTON_LEFT_SHOULDER]},
-	"lock_on": {"key": [KEY_Q], "mouse": [MOUSE_BUTTON_MIDDLE], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
-	"interact": {"key": [KEY_E], "pad": [JOY_BUTTON_X]},
-	"eat": {"key": [KEY_F], "pad": [JOY_BUTTON_Y]},
-	"patch": {"key": [KEY_H], "pad": [JOY_BUTTON_RIGHT_STICK]},
-	"lamp": {"key": [KEY_T]},
-	"inventory": {"key": [KEY_TAB], "pad": [JOY_BUTTON_BACK]},
-	"build": {"key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
-	"remove": {"key": [KEY_X], "pad": [JOY_BUTTON_B]},
-	"blueprint": {"key": [KEY_K]},
+	"move_forward": {"name": "Move forward", "key": [KEY_W], "axis": [[JOY_AXIS_LEFT_Y, -1.0]]},
+	"move_back": {"name": "Move back", "key": [KEY_S], "axis": [[JOY_AXIS_LEFT_Y, 1.0]]},
+	"move_left": {"name": "Move left", "key": [KEY_A], "axis": [[JOY_AXIS_LEFT_X, -1.0]]},
+	"move_right": {"name": "Move right", "key": [KEY_D], "axis": [[JOY_AXIS_LEFT_X, 1.0]]},
+	"jump": {"name": "Jump", "key": [KEY_SPACE], "pad": [JOY_BUTTON_A]},
+	"sprint": {"name": "Sprint", "key": [KEY_SHIFT], "pad": [JOY_BUTTON_LEFT_STICK]},
+	"walk": {"name": "Walk", "key": [KEY_ALT]},
+	"use": {"name": "Swing, mine, place (hold: heavy blow)", "mouse": [MOUSE_BUTTON_LEFT], "axis": [[JOY_AXIS_TRIGGER_RIGHT, 1.0]]},
+	"block": {"name": "Block (just in time: parry)", "mouse": [MOUSE_BUTTON_RIGHT], "axis": [[JOY_AXIS_TRIGGER_LEFT, 1.0]]},
+	"dodge": {"name": "Boost dodge", "key": [KEY_C], "pad": [JOY_BUTTON_LEFT_SHOULDER]},
+	"lock_on": {"name": "Lock on", "key": [KEY_Q], "mouse": [MOUSE_BUTTON_MIDDLE], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
+	"interact": {"name": "Use, board, talk", "key": [KEY_E], "pad": [JOY_BUTTON_X]},
+	"eat": {"name": "Eat", "key": [KEY_F], "pad": [JOY_BUTTON_Y]},
+	"patch": {"name": "Patch the suit", "key": [KEY_H], "pad": [JOY_BUTTON_RIGHT_STICK]},
+	"lamp": {"name": "Suit lamp", "key": [KEY_T]},
+	"inventory": {"name": "Pack and crafting", "key": [KEY_TAB], "pad": [JOY_BUTTON_BACK]},
+	"build": {"name": "Build", "key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
+	"remove": {"name": "Take down", "key": [KEY_X], "pad": [JOY_BUTTON_B]},
+	"blueprint": {"name": "Blueprint", "key": [KEY_K]},
 	# Shares the bumper with lock_on, which build modes don't read.
-	"rotate": {"key": [KEY_R], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
-	"production": {"key": [KEY_P], "pad": [JOY_BUTTON_DPAD_RIGHT]},
-	"ship_build": {"key": [KEY_G], "pad": [JOY_BUTTON_DPAD_DOWN]},
-	"system_map": {"key": [KEY_M], "pad": [JOY_BUTTON_DPAD_LEFT]},
-	"pause": {"key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
+	"rotate": {"name": "Rotate", "key": [KEY_R], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
+	"production": {"name": "Production", "key": [KEY_P], "pad": [JOY_BUTTON_DPAD_RIGHT]},
+	"ship_build": {"name": "Build ships", "key": [KEY_G], "pad": [JOY_BUTTON_DPAD_DOWN]},
+	"system_map": {"name": "System map", "key": [KEY_M], "pad": [JOY_BUTTON_DPAD_LEFT]},
+	"pause": {"name": "Pause", "key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
 }
 ## Actions with no pad control: every standard button is taken. Walking is the stick's tilt; the
 ## blueprint tool and the suit lamp wait for a radial menu.
@@ -38,6 +38,22 @@ const KEYBOARD_ONLY := ["walk", "blueprint", "lamp"]
 ## Right-stick look speed (radians per second at full tilt), and the stick's dead zone.
 const LOOK_RATE := 2.6
 const DEADZONE := 0.15
+
+## How the controls page names mouse buttons, pad buttons and stick directions.
+const MOUSE_NAMES := {MOUSE_BUTTON_LEFT: "Left mouse", MOUSE_BUTTON_RIGHT: "Right mouse", MOUSE_BUTTON_MIDDLE: "Middle mouse"}
+const PAD_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "L3",
+	JOY_BUTTON_RIGHT_STICK: "R3", JOY_BUTTON_BACK: "Back", JOY_BUTTON_START: "Start",
+	JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_DPAD_LEFT: "D-pad left",
+	JOY_BUTTON_DPAD_RIGHT: "D-pad right",
+}
+## Keyed by (axis, direction).
+const AXIS_NAMES := {
+	Vector2i(JOY_AXIS_LEFT_Y, -1): "Left stick up", Vector2i(JOY_AXIS_LEFT_Y, 1): "Left stick down",
+	Vector2i(JOY_AXIS_LEFT_X, -1): "Left stick left", Vector2i(JOY_AXIS_LEFT_X, 1): "Left stick right",
+	Vector2i(JOY_AXIS_TRIGGER_LEFT, 1): "LT", Vector2i(JOY_AXIS_TRIGGER_RIGHT, 1): "RT",
+}
 
 
 func _ready() -> void:
@@ -65,6 +81,37 @@ static func events() -> Dictionary:
 			list.append(m)
 		out[action] = list
 	return out
+
+
+## The controls page's rows, in ACTIONS order: [name, keys and mouse buttons, pad controls], read from the
+## bindings in force (InputMap), so the page shows what the game really answers to.
+static func rows() -> Array[PackedStringArray]:
+	var out: Array[PackedStringArray] = []
+	for action: String in ACTIONS:
+		var desk := PackedStringArray()
+		var pad := PackedStringArray()
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey or e is InputEventMouseButton:
+				desk.append(event_text(e))
+			else:
+				pad.append(event_text(e))
+		out.append(PackedStringArray([ACTIONS[action].name, ", ".join(desk), ", ".join(pad)]))
+	return out
+
+
+## One binding as the controls page writes it: the key on this keyboard's layout, a mouse button, or a pad
+## control.
+static func event_text(e: InputEvent) -> String:
+	if e is InputEventKey:
+		var physical := (e as InputEventKey).physical_keycode
+		var on_layout := DisplayServer.keyboard_get_keycode_from_physical(physical)
+		return OS.get_keycode_string(on_layout if on_layout != KEY_NONE else physical)
+	if e is InputEventMouseButton:
+		return MOUSE_NAMES[(e as InputEventMouseButton).button_index]
+	if e is InputEventJoypadButton:
+		return PAD_NAMES[(e as InputEventJoypadButton).button_index]
+	var m := e as InputEventJoypadMotion
+	return AXIS_NAMES[Vector2i(m.axis, signi(roundi(m.axis_value)))]
 
 
 ## The right stick, as a look delta for this frame (yaw, pitch), with a dead zone.

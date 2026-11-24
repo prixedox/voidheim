@@ -24,3 +24,13 @@ func test_no_key_does_two_things() -> void:
 			check(not seen.has(k), "%s and %s share key %s" % [seen.get(k), action, OS.get_keycode_string(k)])
 			seen[k] = action
 	check(not seen.has(KEY_L), "L is taken by an action, but it opens the log")
+
+
+## Every action has a name for the controls page, and every binding a way to write it there.
+func test_controls_page_names_everything() -> void:
+	var events: Dictionary = CONTROLS.events()
+	for action: String in CONTROLS.ACTIONS:
+		check(str((CONTROLS.ACTIONS[action] as Dictionary).get("name", "")) != "", "%s has no name" % action)
+		for e: InputEvent in events[action]:
+			check(CONTROLS.event_text(e) != "", "%s: a binding writes as nothing" % action)
+	check(CONTROLS.event_text(InputBindings.key(KEY_E)) == "E", "key E wrote as %s" % CONTROLS.event_text(InputBindings.key(KEY_E)))
