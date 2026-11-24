@@ -28,6 +28,8 @@ var piloted := false
 var gravity := Ship.MOON_GRAVITY
 ## Hydrogen aboard.
 var h2 := 0.0
+## Air in the tank, used only when the ship is a rover (Ship.is_rover).
+var tank := Expedition.ROVER_TANK
 ## Damage taken per block (cells missing here are whole).
 var wear := {}
 ## Impacts harder than this (change in speed, m/s) break blocks where they hit.

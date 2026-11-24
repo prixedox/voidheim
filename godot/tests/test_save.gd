@@ -100,6 +100,12 @@ func test_every_field_round_trips() -> void:
 	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal", "difficulty", "trauma", "breach", "condition", "heat"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
+	check(b.ships[0].tank == Expedition.ROVER_TANK, "a ship saved without air didn't load with a full tank: %s" % [b.ships[0]])
+	s.ships[0].tank = 37.5
+	var again: Dictionary = SaveData.parse(s.to_json())
+	check(again.data != null and (again.data as SaveData).ships[0].tank == 37.5, "rover air lost in a save: %s" % [again])
+	s.ships[0].tank = -1.0
+	check(SaveData.parse(s.to_json()).data == null, "a tank below empty loaded")
 
 
 func test_travel_keeps_each_world() -> void:

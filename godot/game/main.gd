@@ -278,6 +278,7 @@ func _ready() -> void:
 		for b: Array in sd.blocks:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
+		sb.tank = sd.tank
 		sb.sid = int(sd.get("sid", 0))
 		for w: Array in sd.get("wear", []):
 			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
@@ -546,7 +547,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "sid": sb.sid, "wear": wear})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear})
 	save.meals = player.meals.duplicate()
 	save.trauma = player.trauma.duplicate()
 	save.condition = player.condition.duplicate()
@@ -934,7 +935,14 @@ func _spots_of(kinds: Array) -> Array[Vector2]:
 ## isn't running down).
 func _update_expedition() -> float:
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	player.refill = life_share >= 1.0 and _relays.any(func(r: Vector2) -> bool: return r.distance_to(here) <= Expedition.RELAY_REACH)
+	var rovers := _update_rover_tanks()
+	player.refill = _relay_near(here)
+	var riding: ShipBody = player.piloting if player.piloting in rovers else null
+	if riding != null:
+		var given := Expedition.tank_gives(riding.tank, player.vitals.max_oxygen - player.vitals.oxygen, get_process_delta_time())
+		riding.tank -= given
+		player.vitals.oxygen += given
+	hud.show_rover_tank(riding.tank / Expedition.ROVER_TANK if riding != null else -1.0)
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
 	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
@@ -949,11 +957,34 @@ func _update_expedition() -> float:
 	var home := INF
 	for s: Vector2 in _air_spots:
 		home = minf(home, s.distance_to(here))
+	for sb: ShipBody in rovers:
+		if sb.tank > 0.0:
+			home = minf(home, Vector2(sb.global_position.x, sb.global_position.z).distance_to(here))
 	var spare := Expedition.spare(Expedition.air_with_spares(player.vitals.oxygen, canisters, player.vitals.drain(false)), FootMotor.RUN_SPEED, home)
 	if spare < Expedition.TURN_BACK and not _told_turn_back:
 		_told_turn_back = true
 		hud.message("Turn back! Your air barely reaches the nearest air (pod, base or relay). Oxygen relays and canisters let you go further.")
 	return spare
+
+
+## Whether a powered oxygen relay reaches `at` (x, z).
+func _relay_near(at: Vector2) -> bool:
+	return life_share >= 1.0 and _relays.any(func(r: Vector2) -> bool: return r.distance_to(at) <= Expedition.RELAY_REACH)
+
+
+## Rovers top their air tanks up parked by a relay or the pod. Returns the rovers.
+## shortcut: each instance keeps its own tanks, like hydrogen, so a guest's rover air isn't shared; sync it with the ship state if co-op rovers need it.
+func _update_rover_tanks() -> Array[ShipBody]:
+	var rovers: Array[ShipBody] = []
+	var pod_at := Vector2(pod.global_position.x, pod.global_position.z)
+	for sb: ShipBody in ships:
+		if not is_instance_valid(sb) or not sb.ship.is_rover():
+			continue
+		rovers.append(sb)
+		var at := Vector2(sb.global_position.x, sb.global_position.z)
+		if _relay_near(at) or at.distance_to(pod_at) <= Expedition.RELAY_REACH:
+			sb.tank = Expedition.tank_topped(sb.tank, get_process_delta_time())
+	return rovers
 
 
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.

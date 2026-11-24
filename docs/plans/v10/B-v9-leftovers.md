@@ -119,3 +119,15 @@ slides up when opened, re-export, and check the close-up capture.
 
 The uncommitted task 19 clips are unused since `BodyMesh` took over. Martin chooses: commit them as
 reference, or drop them. Until then they stay stashed around every engine pull.
+
+## B9. Stepping out of a wide rover breaks it
+
+**Found during B3.** `VoidPlayer.leave_ship` puts the pilot two blocks along the ship's x axis. On a
+rover five blocks wide, that spot is inside an outer wheel. The pilot's collision comes back inside the
+wheel, shoves it off, and the rover splits.
+
+**Steps:**
+1. Step out beside the ship's real extent: one block beyond the widest block on the side, or the
+   nearest open cell next to the cockpit.
+2. Check: board a five-wide rover, step out, and the ship still holds all its blocks with the pilot
+   standing clear. Then remove the same-frame move that works around this in `checks/expedition.gd`.

@@ -145,6 +145,11 @@ func wheels() -> Array[Vector3i]:
 	return out
 
 
+## A rover: on wheels, with no thrusters to fly.
+func is_rover() -> bool:
+	return not wheels().is_empty() and not blocks.values().any(func(b: Dictionary) -> bool: return BLOCKS[b.kind].has("thrust"))
+
+
 func has_cockpit() -> bool:
 	for c: Vector3i in blocks:
 		if blocks[c].kind == "cockpit":

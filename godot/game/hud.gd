@@ -29,6 +29,7 @@ var _compass := Compass.new()
 var _hits := HitMarks.new()
 var _lock := LockMark.new()
 var _room_air := Label.new()
+var _rover_tank := Label.new()
 var _vignette := ColorRect.new()
 
 
@@ -102,6 +103,17 @@ void fragment() {
 	_room_air.add_theme_font_size_override("font_size", 18)
 	_room_air.visible = false
 	add_child(_room_air)
+	_rover_tank.anchor_left = 1.0
+	_rover_tank.anchor_right = 1.0
+	_rover_tank.offset_left = -360
+	_rover_tank.offset_right = -24
+	_rover_tank.offset_top = 226
+	_rover_tank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rover_tank.add_theme_color_override("font_outline_color", Color.BLACK)
+	_rover_tank.add_theme_constant_override("outline_size", 5)
+	_rover_tank.add_theme_font_size_override("font_size", 18)
+	_rover_tank.visible = false
+	add_child(_rover_tank)
 	_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lock.visible = false
 	add_child(_lock)
@@ -252,6 +264,19 @@ func show_room_air(seconds: float) -> void:
 	_room_air.visible = seconds != INF
 	if _room_air.visible:
 		_room_air.text = "BASE AIR %d:%02d  POWER SHORT" % [int(seconds) / 60, int(seconds) % 60]
+
+
+## The rover's air tank while you ride one, as a share of full (0 … 1); below 0 hides it.
+func show_rover_tank(share: float) -> void:
+	_rover_tank.visible = share >= 0.0
+	if _rover_tank.visible:
+		_rover_tank.text = "ROVER AIR %d%%" % roundi(share * 100.0) if share > 0.0 else "ROVER AIR EMPTY"
+		_rover_tank.add_theme_color_override("font_color", SuitTheme.TRIM if share > 0.2 else Color(1.0, 0.4, 0.3))
+
+
+## The rover tank readout's text, empty while hidden; read by checks.
+func rover_tank_text() -> String:
+	return _rover_tank.text if _rover_tank.visible else ""
 
 
 ## Whether the base-air countdown shows; read by checks.
