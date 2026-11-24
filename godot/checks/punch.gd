@@ -25,14 +25,14 @@ func run(main: Node) -> String:
 	await tree.physics_frame
 	var clangs := int(audio.heard.get("hit_plate", 0))
 	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z, false, 0)
-	var light: float = player.get("_fov_kick")
+	var light: float = player.view.get("_fov_kick")
 	if light <= 0.0:
 		return "a light blow didn't kick the view"
 	if int(audio.heard.get("hit_plate", 0)) <= clangs:
 		return "a light blow on plates didn't clang"
 	await tree.create_timer(0.6, true, false, true).timeout
 	main.call("_on_swung", player.camera.global_position, -player.camera.global_basis.z, true, 0)
-	var heavy: float = player.get("_fov_kick")
+	var heavy: float = player.view.get("_fov_kick")
 	if heavy <= light:
 		return "a heavy blow kicked the view %.2f, no more than a light one's %.2f" % [heavy, light]
 	var stop_started := Time.get_ticks_msec()
@@ -42,8 +42,8 @@ func run(main: Node) -> String:
 	if stopped < VoidCombat.HEAVY_HIT_STOP * 0.8:
 		return "a heavy blow froze the frame only %.3f s" % stopped
 	await tree.create_timer(0.5, true, false, true).timeout
-	if player.get("_fov_kick") > 0.5:
-		return "the view's kick never sprang back: %.2f" % player.get("_fov_kick")
+	if player.view.get("_fov_kick") > 0.5:
+		return "the view's kick never sprang back: %.2f" % player.view.get("_fov_kick")
 	var crawler: Creature = main.call("spawn_creature", "crawler", player.global_position + Vector3(2, 0, -2))
 	await tree.physics_frame
 	var kills := int(audio.heard.get("kill", 0))

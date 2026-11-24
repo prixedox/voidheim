@@ -19,8 +19,9 @@ func run(main: Node) -> String:
 	main.set("build_mode", true)
 	main.set("_build_kind", "vent")
 	player.view_pitch = -1.0
+	# The view settles on physics steps (FollowCamera), which headless drawn frames can outrun.
 	for f in 10:
-		await tree.process_frame
+		await tree.physics_frame
 	if main.call("place_aimed"):
 		return "built a vent on a dead moon"
 	var why: String = (main.get("hud") as Hud).get("_message").text

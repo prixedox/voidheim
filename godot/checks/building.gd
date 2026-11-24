@@ -21,8 +21,9 @@ func run(main: Node) -> String:
 	main.set("_build_kind", "floor")
 	player.view_yaw = 0.0
 	player.view_pitch = -1.0
+	# The view settles on physics steps (FollowCamera), which headless drawn frames can outrun.
 	for f in 10:
-		await tree.process_frame
+		await tree.physics_frame
 	if main.call("place_aimed"):
 		return "placed with no fabricator near"
 	main.call("_on_craft", "fabricator_kit")
@@ -30,7 +31,7 @@ func run(main: Node) -> String:
 	main.call("_on_place", "fabricator_kit")
 	player.view_yaw = 0.0
 	for f in 10:
-		await tree.process_frame
+		await tree.physics_frame
 	# Step so the aim falls in the middle of a cell, not on a boundary.
 	var aim: Dictionary = main.call("_aim_point")
 	var mid := VoidBuild.cell_centre(VoidBuild.cell_of(aim.position))

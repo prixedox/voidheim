@@ -5,10 +5,8 @@ extends CharacterBody3D
 
 ## How fast the body turns to face where it goes (per second).
 const TURN_RATE := 12.0
-## The view frames you as Come Up's FollowCamera does; that class can't be used whole, since Outhold's
-## camera also locks on and chases ships.
+## The view's arm on foot (see FollowCamera, which frames, locks on and chases ships).
 const CAMERA_DISTANCE := FollowCamera.ARM_LENGTH
-const MOUSE_SENSITIVITY := FollowCamera.MOUSE_RADIANS_PER_PIXEL
 const PITCH_MIN := deg_to_rad(FollowCamera.PITCH_MIN_DEG)
 const PITCH_MAX := deg_to_rad(FollowCamera.PITCH_MAX_DEG)
 ## Past this jump in one frame (a respawn, a teleport) the view snaps instead of trailing.
@@ -29,8 +27,15 @@ const SWIM_SPEED := 2.6
 ## The tallest ledge (metres) the pilot walks up without jumping: a floor slab, a rock lip.
 const STEP_HEIGHT := 0.3
 var _swimming := false
+## The engine's follow camera: the mouse turns it (FollowCamera reads it), the right stick through
+## view_yaw and view_pitch.
+var view := FollowCamera.new()
+var camera: Camera3D = view.camera
 ## Mouse sensitivity from settings (1 = the default feel).
-var sensitivity := 1.0
+var sensitivity := 1.0:
+	set(v):
+		sensitivity = v
+		view.sensitivity = v
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
@@ -64,7 +69,13 @@ var move := {"name": "", "n": 0, "step": 0, "dir": Vector3.ZERO}
 var _since_swing := INF
 ## The creature locked onto, or null: the camera keeps turning to it and you face it, strafing as you
 ## move. It lets go when the creature dies or gets past Combat.LOCK_BREAK.
-var lock_target: Creature = null
+var lock_target: Creature = null:
+	set(c):
+		lock_target = c
+		if c == null:
+			view.release_lock()
+		else:
+			view.lock_on(c)
 ## Seconds the strike has been held down, or -1 when it isn't: released early it is a light swing, held
 ## past Combat.HEAVY_HOLD a heavy one.
 var _charging := -1.0
@@ -104,22 +115,17 @@ const GHOST_FRAMES := 3
 const SHIP_CAMERA_DISTANCE := 16.0
 ## The meals you're on: {food id: seconds left} (see Food).
 var meals := {}
-var camera := Camera3D.new()
-## Camera shake left (0 … 1); see shake().
-var _shake := 0.0
-## Yaw and pitch of the view, in radians.
-var view_yaw := 0.0
-var view_pitch := -0.3
-var _yaw_pivot := Node3D.new()
-var _pitch_pivot := Node3D.new()
-var _arm := SpringArm3D.new()
-var _shake_time := 0.0
-## A landed blow's punch on the view: a nudge sideways along it (m) and a quick zoom in (degrees), both
-## springing back.
-var _nudge := 0.0
-## The view's angle before the punch: widening with speed.
-var _base_fov := FollowCamera.FOV_DEG
-var _fov_kick := 0.0
+## Yaw and pitch of the view, in radians (pitch kept within PITCH_MIN … PITCH_MAX).
+var view_yaw: float:
+	get:
+		return view.yaw
+	set(v):
+		view.yaw = v
+var view_pitch: float:
+	get:
+		return view.pitch
+	set(v):
+		view.pitch = v
 var _facing := 0.0
 
 
@@ -132,16 +138,9 @@ func _ready() -> void:
 	col.position.y = 0.9
 	add_child(col)
 	add_child(rig)
-	# The view rig follows the body without inheriting its turns.
-	_yaw_pivot.top_level = true
-	add_child(_yaw_pivot)
-	_yaw_pivot.add_child(_pitch_pivot)
-	_arm.spring_length = CAMERA_DISTANCE
-	_arm.margin = FollowCamera.ARM_MARGIN
-	_arm.add_excluded_object(get_rid())
-	_pitch_pivot.add_child(_arm)
-	_arm.add_child(camera)
-	camera.fov = FollowCamera.FOV_DEG
+	add_child(view)
+	view.follow(self)
+	view.pitch = -0.3
 	camera.far = 6000.0
 	camera.current = true
 	floor_snap_length = 0.5
@@ -172,11 +171,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Flying, the mouse steers the ship: pitch and yaw rates, eased back to zero each frame.
 		var m := event as InputEventMouseMotion
 		piloting.turn_input = (piloting.turn_input + Vector2(-m.relative.y, -m.relative.x) * 0.02).limit_length(1.0)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var motion := event as InputEventMouseMotion
-		if lock_target == null:
-			view_yaw -= motion.relative.x * MOUSE_SENSITIVITY * sensitivity
-		view_pitch = clampf(view_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity, PITCH_MIN, PITCH_MAX)
 
 
 func _physics_process(delta: float) -> void:
@@ -282,13 +276,12 @@ func eat() -> String:
 
 ## A blow you land along `along` (world) at `amount` (0 … 1): the view nudges with it and zooms in a touch.
 func punch(along: Vector3, amount: float) -> void:
-	_nudge = along.dot(camera.global_basis.x) * 0.12 * amount
-	_fov_kick = 5.0 * amount
+	view.punch(along.dot(camera.global_basis.x) * 0.12 * amount, 5.0 * amount)
 
 
 ## Shake the view by `amount` (0 … 1): a hit taken or landed, a hard landing.
 func shake(amount: float) -> void:
-	_shake = maxf(_shake, clampf(amount, 0.0, 1.0))
+	view.shake(clampf(amount, 0.0, 1.0))
 
 
 ## Touched down at `speed` m/s: a hard landing hurts (armour doesn't help; your legs take it).
@@ -534,8 +527,7 @@ func board(ship: ShipBody) -> void:
 	ship.piloted = true
 	rig.visible = false
 	(get_child(0) as CollisionShape3D).disabled = true
-	_arm.spring_length = SHIP_CAMERA_DISTANCE
-	_arm.add_excluded_object(ship.get_rid())
+	view.chase(ship, Ship.BLOCK, SHIP_CAMERA_DISTANCE)
 
 
 func leave_ship() -> void:
@@ -545,8 +537,9 @@ func leave_ship() -> void:
 	ship.turn_input = Vector2.ZERO
 	piloting = null
 	rig.visible = true
-	_arm.spring_length = CAMERA_DISTANCE
-	_arm.remove_excluded_object(ship.get_rid())
+	view.stop_chase()
+	view.follow(self)
+	view.set_profile(FollowCamera.TARGET_HEIGHT, CAMERA_DISTANCE)
 	# Step out beside the ship, clear of its widest block, and become solid only once the physics server
 	# has the move (_physics_process): it takes the jump a frame or two late, and a solid capsule jumping
 	# out of the hull is swept through it and flings the ship away.
@@ -579,32 +572,10 @@ func _process(delta: float) -> void:
 			view_pitch = clampf(view_pitch - stick.y, PITCH_MIN, PITCH_MAX)
 	if lock_target != null and not _lock_holds():
 		lock_target = null
-	if lock_target != null:
-		view_yaw = lerp_angle(view_yaw, VoidCombat.yaw_toward(global_position, lock_target.global_position), minf(1.0, delta * 8.0))
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
-	var goal := global_position + Vector3.UP * FollowCamera.TARGET_HEIGHT
-	if piloting != null:
-		# Chase camera: behind and above the ship, turning with it.
-		goal = piloting.global_position + Vector3(0, Ship.BLOCK, 0)
-		view_yaw = lerp_angle(view_yaw, piloting.global_rotation.y, minf(1.0, delta * 4.0))
-	var was := _yaw_pivot.global_position
-	if was.distance_to(goal) > CAMERA_SNAP:
-		_yaw_pivot.global_position = goal
-		was = goal
-	else:
-		_yaw_pivot.global_position = was.lerp(goal, 1.0 - exp(-FollowCamera.FOLLOW_RATE * delta))
-	_yaw_pivot.rotation.y = view_yaw
-	_pitch_pivot.rotation.x = view_pitch
-	var moved := (_yaw_pivot.global_position - was).length() / delta
-	_base_fov = lerpf(_base_fov, FollowCamera.fov_for_speed(moved), 1.0 - exp(-FollowCamera.FOV_RATE * delta))
-	# FollowCamera's shake: two detuned sines per axis, the offset growing with the square of what's left.
-	_shake = maxf(0.0, _shake - FollowCamera.SHAKE_DECAY * delta)
-	_shake_time += delta
-	var k := _shake * _shake * FollowCamera.SHAKE_METRES
-	_nudge = lerpf(_nudge, 0.0, 1.0 - exp(-12.0 * delta))
-	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-10.0 * delta))
-	camera.fov = _base_fov - _fov_kick
-	camera.h_offset = k * (sin(_shake_time * 37.0) + 0.5 * sin(_shake_time * 61.0)) + _nudge
-	camera.v_offset = k * (sin(_shake_time * 43.0 + 1.3) + 0.5 * sin(_shake_time * 71.0))
+	# FollowCamera trails a step behind; across a respawn or teleport it jumps instead of sweeping.
+	var followed: Node3D = piloting if piloting != null else self
+	if view.global_position.distance_to(followed.global_position + Vector3.UP * view.target_height) > CAMERA_SNAP:
+		view.follow(followed)

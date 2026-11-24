@@ -3504,7 +3504,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = 0.3
 			player.view_pitch = -0.05
 			player.set("_facing", player.view_yaw)
-			(player.get("_arm") as SpringArm3D).spring_length = 2.4
+			player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.4)
 		"hand_drill", "plasma_drill", "cobalt_drill":
 			# The pilot shot with that drill in hand (the best one carried is the one held).
 			_pose_for_shot("pilot")
@@ -3516,7 +3516,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = 0.0
 			player.view_pitch = -0.5
 			player.rig.visible = false
-			(player.get("_arm") as SpringArm3D).spring_length = 1.0
+			player.view.set_profile(FollowCamera.TARGET_HEIGHT, 1.0)
 			if creatures.is_empty():
 				var c := spawn_creature("crawler", player.global_position + Vector3(0, 0, -2.2))
 				c.rotation.y = -0.61
@@ -3529,7 +3529,7 @@ func _pose_for_shot(shot: String) -> void:
 			player.view_yaw = 0.0
 			player.view_pitch = -0.12 if shot == "titan" else -0.6
 			player.rig.visible = false
-			(player.get("_arm") as SpringArm3D).spring_length = 2.0 if shot == "titan" else 7.0
+			player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.0 if shot == "titan" else 7.0)
 			if creatures.is_empty():
 				var c := spawn_creature("ember_titan" if shot == "titan" else "rime_wyrm", player.global_position + Vector3(0, 0, -17 if shot == "titan" else -6))
 				c.rotation.y = -0.3 if shot == "titan" else 1.15
