@@ -130,6 +130,8 @@ var log_panel := LogPanel.new()
 var wrecks := {}
 ## The world's points of interest, standing as you near them; and those whose guards came out this visit.
 var points: PointField
+## Boulder fields and rock faces, built round the player.
+var rocks: RockField
 var _guarded := {}
 var explored := Explore.blank()
 var audio := Audio.new()
@@ -256,6 +258,12 @@ func _ready() -> void:
 		room.append(Vector3(m.x, m.z, Landmarks.footprint(m.kind, float(m.size)) + 8.0))
 	points = PointField.new(terrain_gen, Points.of(terrain_gen, room), save.looted)
 	add_child(points)
+	# Boulder fields keep off all of those and the points too.
+	var rock_room := room.duplicate()
+	for p in points.points:
+		rock_room.append(Vector3(p.x, p.z, 10.0))
+	rocks = RockField.new(terrain_gen, rock_room, SolarSystem.BODIES[save.body].palette)
+	add_child(rocks)
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
@@ -388,6 +396,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
+	rocks.update_focus(player.global_position)
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or Terraform.reached(planet, "breathable")
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
