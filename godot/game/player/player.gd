@@ -9,8 +9,6 @@ const TURN_RATE := 12.0
 const CAMERA_DISTANCE := FollowCamera.ARM_LENGTH
 const PITCH_MIN := deg_to_rad(FollowCamera.PITCH_MIN_DEG)
 const PITCH_MAX := deg_to_rad(FollowCamera.PITCH_MAX_DEG)
-## Past this jump in one frame (a respawn, a teleport) the view snaps instead of trailing.
-const CAMERA_SNAP := 5.0
 ## Past this weight, stamina drains even at rest.
 const CARRY_LIMIT := 300.0
 const SWING_STAMINA := 6.0
@@ -590,7 +588,3 @@ func _process(delta: float) -> void:
 	if _guard_up >= 0.0:
 		_guard_up += delta
 	rig.blocking = blocking()
-	# FollowCamera trails a step behind; across a respawn or teleport it jumps instead of sweeping.
-	var followed: Node3D = piloting if piloting != null else self
-	if view.global_position.distance_to(followed.global_position + Vector3.UP * view.target_height) > CAMERA_SNAP:
-		view.follow(followed)
