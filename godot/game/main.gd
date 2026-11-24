@@ -397,6 +397,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
 	rocks.update_focus(player.global_position)
+	var people: Array[Vector3] = [player.global_position]
+	for id: int in _puppets:
+		if (_puppets[id] as Node3D).visible:
+			people.append((_puppets[id] as Node3D).global_position)
+	base.people = people
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or Terraform.reached(planet, "breathable")
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]

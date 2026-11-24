@@ -20,6 +20,13 @@ const FLOOD_COLOR := Color(1.0, 0.94, 0.82)
 ## How bright a floodlight is with its power fully met.
 const FLOOD_ENERGY := 6.0
 var _floods: Array[SpotLight3D] = []
+## Where people stand (the world sets it each frame): airlock doors open for them.
+var people: Array[Vector3] = []
+## Airlock doors open for anyone this close to the doorway (m), sliding each leaf this far, this fast (s).
+const DOOR_REACH := 2.4
+const DOOR_SLIDE := 0.6
+const DOOR_SECONDS := 0.45
+var _doors: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -256,13 +263,14 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 					for s: float in [-1.0, 1.0]:
 						_shape(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
 					_shape(body, Vector3(c, 0.35, 0.3), Vector3(0, h - 0.175, 0), ghost)
-					# The door itself lets you through: no collision, a lit membrane.
-					var door := _mat(Color(0.3, 1.0, 0.8, 0.25), 0.2, 0.0)
-					door.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					door.emission_enabled = true
-					door.emission = Color(0.3, 1.0, 0.8)
-					door.emission_energy_multiplier = 0.6
-					_box(body, Vector3(c - 0.7, h - 0.35, 0.05), Vector3(0, (h - 0.35) / 2, 0), door, ghost, false)
+					# The door: two leaves that part into the wall's core as someone comes near (_process). They
+					# have no collision, so a door caught shut never traps anyone.
+					for leaf: String in ["airlock_leaf_l", "airlock_leaf_r"]:
+						var part := _wall_part(leaf, ghost)
+						part.name = "LeafL" if leaf.ends_with("l") else "LeafR"
+						body.add_child(part)
+					if not ghost:
+						_doors.append(body)
 	return body
 
 
@@ -621,9 +629,10 @@ func count_of(table: Dictionary) -> Dictionary:
 	return out
 
 
-## Wind turbines turn.
+## Wind turbines turn; airlock doors open and close.
 func _process(delta: float) -> void:
 	_clock += delta
+	_slide_doors(delta)
 	for key: String in working:
 		if not _nodes.has(key):
 			continue
@@ -644,6 +653,22 @@ func _process(delta: float) -> void:
 			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
 			if rotor:
 				rotor.rotation.z += delta * 1.5
+
+
+## Each airlock door eases open while someone stands within DOOR_REACH of it, and shut once they've gone.
+func _slide_doors(delta: float) -> void:
+	_doors = _doors.filter(func(d: Variant) -> bool: return is_instance_valid(d))
+	for door: Node3D in _doors:
+		var near := people.any(func(p: Vector3) -> bool: return door.global_position.distance_to(p) <= DOOR_REACH)
+		var left := door.get_node("LeafL") as Node3D
+		var open := move_toward(-left.position.x / DOOR_SLIDE, 1.0 if near else 0.0, delta / DOOR_SECONDS)
+		left.position.x = -open * DOOR_SLIDE
+		(door.get_node("LeafR") as Node3D).position.x = open * DOOR_SLIDE
+
+
+## How far open the airlock door at `key` is (0 shut … 1 open); read by checks.
+func door_open(key: String) -> float:
+	return -((_nodes[key] as Node).get_node("LeafL") as Node3D).position.x / DOOR_SLIDE
 
 
 ## Floodlights shine as brightly as their power is met (0 … 1), shadowed when `shadows`.

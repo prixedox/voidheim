@@ -11,7 +11,9 @@
 # tall from its foot at y = 0 and 0.2 m through along z (only bolts, clamps and the keypad stand out of
 # that). The game keeps its own collision boxes and paints it by material slot: "Panel", "Dark", "Trim"
 # (the orange band), "Glow" (lights) and "Glass".
-# Also the floor plate, the roof panel and its ceiling lamp ("Lamp", a warm light), one cell each.
+# Also the floor plate, the roof panel and its ceiling lamp ("Lamp", a warm light), one cell each, and the
+# airlock's two door leaves ("airlock_leaf_l", "airlock_leaf_r"): each half the doorway wide, its meeting
+# edge at x = 0, so the game slides them apart into the wall's core.
 # Run: blender -b -P tools/blender/base_pieces.py -- [--preview out_dir]
 import math
 import os
@@ -356,6 +358,58 @@ def door_surround():
     return out
 
 
+LEAF = 0.03  # a door leaf's half thickness
+
+
+def airlock_leaf(side):
+    """One leaf of the airlock's door, reaching from its meeting edge at x = 0 to `side` (-1 left, +1 right)
+    across half the doorway: a charcoal frame round off-white plates, a window high up beside the meeting
+    edge, orange hazard stripes slanting across its foot, a pull handle and a dark seal down the meeting
+    edge, the same on both faces."""
+    w, h = DOOR[0] - 0.01, DOOR[1] - 0.01
+    def xs(a, b):
+        return sorted((side * a, side * b))
+    x0, x1 = xs(0.0, w)
+    win = (0.09, 1.42, 0.34, 1.98)
+    wx0, wx1 = xs(win[0], win[2])
+    parts = []
+    for s in (1, -1):
+        parts.append(slab(rect(x0, 0.0, x1, h), "z", 0.0, s * (LEAF - 0.006), DARK, 0.0))
+        hole = rect(x0 + 0.05, 0.05, x1 - 0.05, h - 0.05)
+        parts.append(slab(rect(x0, 0.0, x1, h), "z", s * (LEAF - 0.008), s * LEAF, DARK, 0.008, holes=[hole]))
+        # Plates round the window, and one long one below, over the stripes.
+        ex0, ex1 = xs(0.05, w - 0.05)
+        cells = [(ex0, 0.42, ex1, 1.36),
+                 (ex0, win[3] + 0.04, ex1, h - 0.05),
+                 (ex0, 1.36, ex1, win[1] - 0.04)]
+        cells += [(ex0, win[1] - 0.04, wx0 - 0.03, win[3] + 0.04), (wx1 + 0.03, win[1] - 0.04, ex1, win[3] + 0.04)]
+        for c in cells:
+            if c[2] - c[0] > 0.03:
+                parts.append(slab(rect(c[0] + 0.005, c[1] + 0.005, c[2] - 0.005, c[3] - 0.005), "z", s * (LEAF - 0.01), s * (LEAF - 0.002), PANEL, 0.006))
+        # The window: a dark frame standing proud round a pane.
+        parts.append(slab(rect(wx0 - 0.03, win[1] - 0.03, wx1 + 0.03, win[3] + 0.03), "z", s * (LEAF - 0.008), s * (LEAF + 0.006), DARK, 0.006,
+                          holes=[rect(wx0, win[1], wx1, win[3])]))
+        # Hazard stripes slanting across the foot on a dark band.
+        parts.append(slab(rect(ex0, 0.05, ex1, 0.4), "z", s * (LEAF - 0.01), s * (LEAF - 0.003), DARK, 0.0))
+        for k in range(5):
+            u = 0.02 + k * 0.14
+            a, b = side * u, side * (u + 0.07)
+            stripe = [(a, 0.08), (b, 0.08), (b + side * 0.18, 0.37), (a + side * 0.18, 0.37)]
+            stripe = [(min(max(p, x0 + 0.06), x1 - 0.06), q) for p, q in stripe]
+            if side < 0:
+                stripe = stripe[::-1]
+            parts.append(slab(stripe, "z", s * (LEAF - 0.004), s * (LEAF + 0.001), TRIM, 0.0))
+        # A pull handle beside the meeting edge, on stand-offs.
+        hx = side * 0.06
+        parts.append(slab(rect(hx - 0.014, 0.95, hx + 0.014, 1.32), "z", s * (LEAF + 0.025), s * (LEAF + 0.04), PANEL, 0.006))
+        for y in (0.98, 1.29):
+            parts.append(slab(rect(hx - 0.01, y - 0.01, hx + 0.01, y + 0.01), "z", s * LEAF, s * (LEAF + 0.026), DARK, 0.0))
+    sx0, sx1 = xs(0.0, 0.018)
+    parts.append(slab(rect(sx0, 0.02, sx1, h - 0.02), "z", -(LEAF + 0.004), LEAF + 0.004, DARK, 0.0))
+    parts.append(slab(rect(wx0, win[1], wx1, win[3]), "z", -0.006, 0.006, GLASS, 0.0))
+    return finish("airlock_leaf_" + ("l" if side < 0 else "r"), parts)
+
+
 def airlock():
     w, h = DOOR
     parts = core([(-W, 0, -w, H), (w, 0, W, H), (-w, h, w, H)]) + clamps() + door_surround()
@@ -398,7 +452,7 @@ def roof_lamp():
     return finish("roof_lamp", [box((0, -0.025, 0), (0.5, 0.05, 0.5), DARK, bevel=0.01), box((0, -0.052, 0), (0.42, 0.006, 0.42), LAMP, bevel=0.0)])
 
 
-build = [wall(), window(), airlock(), floor(), roof(), roof_lamp()]
+build = [wall(), window(), airlock(), airlock_leaf(-1), airlock_leaf(1), floor(), roof(), roof_lamp()]
 for o in build:
     print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
 
