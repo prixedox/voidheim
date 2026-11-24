@@ -13,6 +13,13 @@ func run(main: Node) -> String:
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
 	player.global_position = Vector3(60, gen.height(60.0, 0.0) + 0.3, 0)
+	# A teleport onto ground whose collision isn't built yet pauses the pilot (and its air) until it is.
+	await tree.process_frame
+	await tree.process_frame
+	for i in 900:
+		await tree.process_frame
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
 	await tree.create_timer(0.3).timeout
 	player.inventory = {"hand_drill": 1, "suit_patch": 1}
 	# Hard blows until one cracks it (each 70-damage blow does 0.8 of the time).
