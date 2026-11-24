@@ -97,8 +97,7 @@ var production := ProductionPanel.new()
 var factory := Factory.new()
 ## The share of power demand met this frame (0 … 1).
 var power_share := 1.0
-## Life support's share of its power (see LifeSupport.split), and the rooms' air it keeps up.
-## shortcut: room air isn't saved, so a load starts the rooms full; save it if loads mid-outage matter.
+## Life support's share of its power (see LifeSupport.split), and the rooms' air it keeps up (saved).
 var life_share := 1.0
 var room_air := LifeSupport.ROOM_AIR
 var _build_dir := 0
@@ -215,6 +214,7 @@ func _ready() -> void:
 	system_map.travel_requested.connect(travel)
 	player.gravity_scale = SolarSystem.gravity_scale(save.body)
 	battery_charge = save.battery
+	room_air = save.room_air
 	add_child(base)
 	planet = save.planet.duplicate()
 	water = _water_plane()
@@ -541,6 +541,7 @@ func _gather_save() -> void:
 	save.explored = Explore.encode(explored)
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
+	save.room_air = room_air
 	save.ships = []
 	save.aboard = ships.find(player.piloting) if player.piloting != null else -1
 	for sb in ships:

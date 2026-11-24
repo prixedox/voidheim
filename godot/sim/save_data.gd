@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "ships", "left_at", "explored", "looted"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -39,6 +39,8 @@ var planet := {}
 var factory_items := {}
 ## Energy in the batteries (kJ).
 var battery := 0.0
+## The base rooms' air reserve (LifeSupport.ROOM_AIR when full).
+var room_air := LifeSupport.ROOM_AIR
 ## Ships: [{transform: Transform3D, blocks: [[x, y, z, kind, dir]]}]
 var ships: Array[Dictionary] = []
 ## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
@@ -106,6 +108,7 @@ func to_dict() -> Dictionary:
 		"planet": planet,
 		"factory_items": factory_items,
 		"battery": battery,
+		"room_air": room_air,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
 			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", [])}),
@@ -315,6 +318,11 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(bat) != TYPE_FLOAT or not is_finite(float(bat)) or float(bat) < 0.0:
 		return {"data": null, "error": "save battery must be 0 or more, got %s" % [bat]}
 	s.battery = float(bat)
+	# Saves from before the rooms' air was kept load with it full.
+	var ra: Variant = d.get("room_air", LifeSupport.ROOM_AIR)
+	if typeof(ra) != TYPE_FLOAT or not is_finite(float(ra)) or float(ra) < 0.0 or float(ra) > LifeSupport.ROOM_AIR:
+		return {"data": null, "error": "save room_air must be 0 to %d, got %s" % [int(LifeSupport.ROOM_AIR), ra]}
+	s.room_air = float(ra)
 	var shs: Variant = d.get("ships", [])
 	if typeof(shs) != TYPE_ARRAY:
 		return {"data": null, "error": "save ships must be a list, got %s" % [shs]}

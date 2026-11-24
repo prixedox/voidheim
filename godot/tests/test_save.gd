@@ -66,6 +66,21 @@ func test_battery_charge_survives_a_save() -> void:
 	check((SaveData.parse(s.to_json()).data as SaveData).battery == 1234.5, "battery charge lost in a save")
 
 
+func test_room_air_is_kept_and_old_saves_load_it_full() -> void:
+	var s := SaveData.new()
+	s.room_air = 37.0
+	check((SaveData.parse(s.to_json()).data as SaveData).room_air == 37.0, "the rooms' air lost in a save")
+	var old: Dictionary = JSON.parse_string(s.to_json())
+	old.erase("room_air")
+	check((SaveData.parse(JSON.stringify(old)).data as SaveData).room_air == LifeSupport.ROOM_AIR, "a save without room air didn't load it full")
+	old["room_air"] = LifeSupport.ROOM_AIR + 1.0
+	check(SaveData.parse(JSON.stringify(old)).data == null, "room air over full loaded")
+	s.switch_to("cinder", 10.0)
+	check(s.room_air == LifeSupport.ROOM_AIR, "Cinder's rooms started with the dead moon's air: %s" % s.room_air)
+	s.switch_to("outhold", 20.0)
+	check(s.room_air == 37.0, "the dead moon's rooms lost their air on a trip: %s" % s.room_air)
+
+
 ## Every field set away from its default comes back unchanged: catches a field written but never read.
 func test_every_field_round_trips() -> void:
 	var s := SaveData.new()
@@ -86,6 +101,7 @@ func test_every_field_round_trips() -> void:
 	s.planet = {"heat": 10.0, "pressure": 20.0}
 	s.factory_items = {"fac:2:0": {"input": {"stone": 1}, "output": {}, "belt": []}}
 	s.battery = 99.0
+	s.room_air = 42.5
 	s.ships = [{"transform": Transform3D(Basis(), Vector3(9, 9, 9)), "blocks": [[0, 0, 0, "cockpit", 0]], "h2": 250.0}]
 	s.difficulty = "ironman"
 	s.breach = 2
@@ -97,7 +113,7 @@ func test_every_field_round_trips() -> void:
 	if r.data == null:
 		return
 	var b := r.data as SaveData
-	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "goal", "difficulty", "trauma", "breach", "condition", "heat"]:
+	for field: String in ["world_seed", "player_position", "view_yaw", "time", "health", "stamina", "oxygen", "inventory", "mined", "stations", "caches", "defeated", "meals", "pieces", "planet", "factory_items", "battery", "room_air", "goal", "difficulty", "trauma", "breach", "condition", "heat"]:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 	check(b.ships[0].tank == Expedition.ROVER_TANK, "a ship saved without air didn't load with a full tank: %s" % [b.ships[0]])
