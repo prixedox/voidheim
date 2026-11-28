@@ -58,6 +58,13 @@ GPU, or the menu's own New/Load buttons by hand.
 2. `tests/test_save_compat.gd` loads each and asserts the world comes up: items present, no error.
 3. Every later save format change adds a migration and a saved example.
 
+**Done 2026-11-28:** `godot/tests/saves/` holds `8.1.0.save` (from `v8-p9`, before v9: `fed`, crawler
+specimens in the pack, a dropped pack, a chest, a beaten queen) and `9-mid.save` (from `0794b2e`), each
+written by that commit's own `SaveData` in a temporary worktree (the README says how).
+`tests/test_save_compat.gd` loads both and checks the pack, base, chest, dropped pack, bosses and
+stations, then saves and loads again. Both already loaded; no migration was needed (the specimen items
+are still defined, and the old `fed` key is ignored).
+
 ## F4. Merge into `master`
 
 1. Once A has had at least one session and F1 is measured, merge `v9-frontier` into `master` (no
