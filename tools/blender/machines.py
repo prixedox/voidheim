@@ -383,6 +383,30 @@ def geothermal():
     join("geothermal", p)
 
 
+def big_chest():
+    """The storage container: the housing with ribbed side walls, a hinged lid of heavy plates over the
+    deck and a lifting eye at each corner."""
+    p = housing(BAND_Y, (front_wall, side_wall, front_wall, side_wall))
+    p += [plate((0, DECK + 0.08, 0), (1.5, 0.16, 1.5), DARK, cut=0.04), plate((0, DECK + 0.2, 0), (1.3, 0.08, 1.3), PANEL, cut=0.02)]
+    p += [box((0, DECK + 0.25, z), (1.2, 0.03, 0.06), BAND, bevel=0.0) for z in (-0.4, 0.0, 0.4)]
+    for x in (-0.66, 0.66):
+        for z in (-0.66, 0.66):
+            p.append(cyl((x, DECK + 0.2, z), (x, DECK + 0.34, z), 0.06, DARK, 12, bevel=0.01))
+    join("big_chest", p)
+
+
+def sink():
+    """The sink: the housing under a wide funnel that swallows what the belts bring, a glowing ring at its
+    throat, and two pipes down its back."""
+    p = housing(BAND_Y, (front_wall, side_wall, front_wall, side_wall))
+    p.append(lathe([(0.25, DECK), (0.3, DECK + 0.3), (0.78, 2.4), (0.84, 2.46), (0.78, 2.48), (0.25, DECK + 0.38)], PANEL, steps=32))
+    p.append(lathe([(0.31, DECK + 0.32), (0.36, DECK + 0.34), (0.36, DECK + 0.4), (0.31, DECK + 0.42)], GLOW, steps=32))
+    p.append(lathe([(0.79, 2.38), (0.86, 2.4), (0.86, 2.46), (0.8, 2.47)], BAND, steps=32))
+    for x in (-0.4, 0.4):
+        p.append(cyl((x, PLINTH, -0.86), (x, 2.0, -0.86), 0.07, DARK, 12, bevel=0.01))
+    join("sink", p)
+
+
 def ring(u0, u1, y0, y1, t, z, mat):
     """A thin rectangular line `t` wide round u0..u1, y0..y1 on a face at depth `z` facing +z."""
     u, y = (u0 + u1) / 2, (y0 + y1) / 2
@@ -851,6 +875,8 @@ foundry()
 manufacturer()
 fuel_generator()
 fission_plant()
+big_chest()
+sink()
 geothermal()
 battery()
 solar_panel()

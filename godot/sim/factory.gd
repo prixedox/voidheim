@@ -10,7 +10,7 @@ const STEP := 0.05
 const BELT_SPEED := 0.5
 const BELT_GAP := 0.5
 ## Belt tiers: kind -> speed (cells per second); the gap stays, so a fast belt carries twice as much.
-const BELT_SPEEDS := {"belt": BELT_SPEED, "fast_belt": BELT_SPEED * 2.0}
+const BELT_SPEEDS := {"belt": BELT_SPEED, "fast_belt": BELT_SPEED * 2.0, "rapid_belt": BELT_SPEED * 4.0}
 ## Directions a piece can face: north (-z), east (+x), south (+z), west (-x).
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## A machine holds at most this many of an item waiting to go out.
@@ -30,6 +30,9 @@ const MACHINES := {
 	"foundry": {"recipes": ["steel", "titanium_ingot"], "seconds": 1.0, "power": 16.0},
 	"manufacturer": {"recipes": ["motor", "computer"], "seconds": 6.0, "power": 30.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	"big_chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# Takes anything off the belts and pays credits for it (see Sink).
+	"sink": {"recipes": [], "seconds": 0.0, "power": 15.0},
 	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
 	"terminal": {"recipes": [], "seconds": 0.0, "power": 1.0},
 	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
@@ -48,6 +51,8 @@ const GENERATORS := {
 	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0}},
 	"fission_plant": {"kw": 400.0, "fuels": {"fuel_rod": 600.0}, "waste": "spent_rod"},
 }
+## Stores (chests) and how many items each holds.
+const STORE_CAP := {"chest": 200, "big_chest": 1000}
 ## A generator holds this many of each fuel waiting.
 const FUEL_CAP := 10
 ## Routers hold this many items in passing.
@@ -109,6 +114,8 @@ var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
 var machines := {}
 var _carry := 0.0
+## Credits the sink has paid since they were last collected (Main adds them to the save).
+var credits := 0
 ## Items made or dug since the counter was last read: {id: n}.
 var produced := {}
 
@@ -202,7 +209,12 @@ func _tick(dt: float, power: float) -> void:
 
 func _work(m: Dictionary, dt: float) -> void:
 	var def: Dictionary = MACHINES[m.kind]
-	if m.kind in ["chest", "landing_pad", "terminal"]:
+	if is_store(m.kind) or m.kind in ["landing_pad", "terminal"]:
+		return
+	if m.kind == "sink":
+		for id: String in m.input:
+			credits += Sink.value(id) * int(m.input[id])
+		m.input = {}
 		return
 	if m.kind in ["splitter", "merger"]:
 		# Routers pass what they took straight to their way out.
@@ -321,7 +333,9 @@ func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
 
 
 func _accepts(m: Dictionary, id: String) -> bool:
-	if m.kind == "chest":
+	if is_store(m.kind):
+		return _held(m.input) < int(STORE_CAP[m.kind])
+	if m.kind == "sink":
 		return true
 	# A pad set to load one item still takes the hydrogen cells it flies on.
 	if m.kind == "landing_pad":
@@ -335,6 +349,10 @@ func _accepts(m: Dictionary, id: String) -> bool:
 		return false
 	var need: Dictionary = Recipes.DEFS[m.recipe].in
 	return need.has(id) and Inventory.count(m.input, id) < int(need[id]) * 2 + 2
+
+
+static func is_store(kind: String) -> bool:
+	return STORE_CAP.has(kind)
 
 
 static func takes_fuel(kind: String, id: String) -> bool:
@@ -387,7 +405,7 @@ func catch_up(seconds: float, power: float = 1.0) -> void:
 func _stored() -> Dictionary:
 	var out := {}
 	for cell: Vector2i in machines:
-		if machines[cell].kind in ["chest", "landing_pad"]:
+		if is_store(machines[cell].kind) or machines[cell].kind == "landing_pad":
 			out[cell] = (machines[cell].input as Dictionary).duplicate()
 	return out
 

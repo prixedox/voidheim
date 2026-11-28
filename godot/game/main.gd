@@ -1575,9 +1575,18 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			# Two players handing in at once: the later one's delivery may be for a tier already closed.
 			if int(op.get("tier", -1)) != save.milestone or Milestones.takes(save.milestone, save.milestone_paid, op.items) != op.items:
 				return "the milestone doesn't take that"
+		"buy":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "terminal":
+				return "no such terminal"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			if typeof(op.get("item")) != TYPE_STRING or not Sink.SHOP.has(op.item):
+				return "the terminal doesn't sell that"
+			if save.credits < int(Sink.SHOP[op.item]):
+				return "not enough credits"
 		"draw", "store":
 			var fuelling := kind == "store" and typeof(op.get("key")) == TYPE_STRING and base.pieces.has(op.key) and Factory.GENERATORS.has(base.pieces[op.key].kind)
-			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or (base.pieces[op.key].kind != "chest" and not fuelling):
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or (not Factory.is_store(base.pieces[op.key].kind) and not fuelling):
 				return "no such chest"
 			if fuelling and typeof(op.get("items")) == TYPE_DICTIONARY and (op.items as Dictionary).keys().any(func(id: Variant) -> bool: return not Factory.takes_fuel(base.pieces[op.key].kind, str(id))):
 				return "that generator doesn't burn that"
@@ -1907,6 +1916,12 @@ func apply_op(op: Dictionary) -> void:
 			if mine:
 				player.inventory = Inventory.merge(player.inventory, got)
 				hud.message("Harvested %s." % _items_text(got))
+		"buy":
+			save.credits = maxi(0, save.credits - int(Sink.SHOP[op.item]))
+			if mine:
+				player.inventory = Inventory.add(player.inventory, op.item, 1)
+				hud.message("Bought %s; %d credits left." % [Items.display_name(op.item), save.credits])
+				audio.play("chime", player.global_position)
 		"deliver":
 			var items := Storage.clamp_to(op.items, Milestones.remaining(save.milestone, save.milestone_paid))
 			if int(op.get("tier", -1)) != save.milestone or items.is_empty():
@@ -1959,13 +1974,14 @@ func apply_op(op: Dictionary) -> void:
 
 ## Host, once a second: the planet, the batteries and what the factory holds, so guests see the same.
 func world_tick_state() -> Dictionary:
-	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time}
+	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time, "credits": save.credits}
 
 
 ## Guest: take the host's latest planet and factory state.
 func apply_world_tick(state: Dictionary) -> void:
 	planet = state.planet
 	battery_charge = state.battery
+	save.credits = int(state.get("credits", save.credits))
 	sky.time = state.time
 	for cell: Vector2i in factory.machines:
 		factory.machines[cell].input = {}
@@ -2859,6 +2875,8 @@ func _update_power(delta: float) -> void:
 	if Net.is_guest():
 		return
 	factory.run(delta, power_share)
+	save.credits += factory.credits
+	factory.credits = 0
 	_count_production(delta)
 
 
@@ -2920,7 +2938,7 @@ func _use_factory(key: String) -> bool:
 	if m.kind == "terminal":
 		_use_terminal(key)
 		return true
-	if m.kind == "chest":
+	if Factory.is_store(m.kind):
 		var held: Dictionary = m.input
 		var stack := Storage.matching(player.inventory, held)
 		var unload := Storage.unload(player.inventory)
@@ -2935,7 +2953,7 @@ func _use_factory(key: String) -> bool:
 			hud.message("The chest is empty, and you carry nothing to store.")
 			return true
 		_choice_key = key
-		choices.open("Storage chest", [["", options]])
+		choices.open("%s (%d / %d)" % [VoidBuild.PIECES[m.kind].name, Factory._held(held), Factory.STORE_CAP[m.kind]], [["", options]])
 		return true
 	if m.kind == "landing_pad":
 		var dest: String = base.pieces[key].get("dest", "")
@@ -2993,8 +3011,13 @@ func _use_generator(key: String, m: Dictionary) -> void:
 ## The milestone terminal: say what the next tier needs and opens, and offer to hand in what the pack and
 ## the chests in reach hold towards it.
 func _use_terminal(key: String) -> void:
+	var shop := []
+	for id: String in Sink.SHOP:
+		shop.append(["%s for %d credits" % [Items.display_name(id), Sink.SHOP[id]], "buy:" + id, false])
+	var spend := ["Spend credits (%d, paid by the sink)" % save.credits, shop]
 	if save.milestone >= Milestones.TIERS.size():
-		hud.message("Every milestone is done.")
+		_choice_key = key
+		choices.open("Every milestone is done", [spend])
 		return
 	var tier: Dictionary = Milestones.TIERS[save.milestone]
 	var need := Milestones.remaining(save.milestone, save.milestone_paid)
@@ -3003,12 +3026,9 @@ func _use_terminal(key: String) -> void:
 		opens.append(VoidBuild.PIECES[kind].name)
 	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
 	var title := "Milestone %d: %s" % [save.milestone + 1, tier.name]
-	if offer.is_empty():
-		hud.message("%s needs %s; opens %s. You carry none of it." % [title, _items_text(need), ", ".join(opens)])
-		return
+	var hand_in := [] if offer.is_empty() else [["Hand in from pack and chests: %s" % _items_text(offer), "terminal:hand_in", false]]
 	_choice_key = key
-	choices.open(title, [["Still needed: %s. Opens %s." % [_items_text(need), ", ".join(opens)],
-		[["Hand in from pack and chests: %s" % _items_text(offer), "terminal:hand_in", false]]]])
+	choices.open(title, [["Still needed: %s. Opens %s.%s" % [_items_text(need), ", ".join(opens), " You carry none of it." if offer.is_empty() else ""], hand_in], spend])
 
 
 ## Hand in what the next tier takes, fetching from chests first if the pack lacks it.
@@ -3049,6 +3069,11 @@ func _on_choice_picked(value: String) -> void:
 			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
 		"terminal":
 			_hand_in()
+		"buy":
+			if save.credits < int(Sink.SHOP[id]):
+				hud.message("%s costs %d credits; you have %d. Sink surplus to earn more." % [Items.display_name(id), Sink.SHOP[id], save.credits])
+			else:
+				do_op({"op": "buy", "key": _choice_key, "item": id})
 		"plant":
 			var paid: Variant = Inventory.pay(player.inventory, {id: 1})
 			if paid != null:
@@ -3353,7 +3378,7 @@ func _on_craft(recipe: String) -> void:
 func _chests_near(at: Vector3) -> Array:
 	var found := []
 	for cell: Vector2i in factory.machines:
-		if factory.machines[cell].kind == "chest":
+		if Factory.is_store(factory.machines[cell].kind):
 			var c := VoidBuild.cell_centre(cell)
 			var d := Vector2(c.x - at.x, c.y - at.z).length()
 			if d <= Storage.REACH:

@@ -517,12 +517,12 @@ func _habitat_part(mesh_name: String, ghost: bool, coil := Color(1.0, 0.35, 0.1)
 func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 	var c := VoidBuild.CELL
 	match kind:
-		"belt", "fast_belt":
+		"belt", "fast_belt", "rapid_belt":
 			var m := ShaderMaterial.new()
 			m.shader = preload("res://game/belt.gdshader")
 			m.set_shader_parameter("speed", Factory.BELT_SPEEDS[kind])
-			if kind == "fast_belt":
-				m.set_shader_parameter("stripe", Color(0.3, 0.7, 1.0))
+			if kind != "belt":
+				m.set_shader_parameter("stripe", Color(0.3, 0.7, 1.0) if kind == "fast_belt" else Color(0.85, 0.35, 1.0))
 			if turn == 0:
 				body.add_child(_machine_part("belt", _power_paint(), ghost))
 				_shape(body, Vector3(c * 0.9, 0.25, c), Vector3(0, 0.125, 0), ghost)
@@ -572,12 +572,12 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			rotor.position = Vector3(0, 6.7, 0.35)
 			body.add_child(rotor)
 		_:
-			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62),
+			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62), "big_chest": Color(0.35, 0.4, 0.48), "sink": Color(0.95, 0.45, 0.75),
 				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95),
 				"fuel_generator": Color(0.85, 0.2, 0.2), "fission_plant": Color(0.3, 0.9, 0.35)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
-			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mat(band, 0.5, 0.0)}
+			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Glow": _mats.glow, "Band": _mat(band, 0.5, 0.0)}
 			body.add_child(_machine_part("miner" if Factory.is_miner(kind) else kind, paint, ghost))
 			if kind == "fission_plant":
 				# A cooling tower beside the reactor housing, standing over the next cell's corner.

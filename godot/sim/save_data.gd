@@ -83,6 +83,8 @@ var kept_since := -1.0
 ## like kept_since: it follows the save across worlds.
 var milestone := 0
 var milestone_paid := {}
+## Credits the sink has paid and not yet spent (see Sink). The game's.
+var credits := 0
 
 
 func to_json() -> String:
@@ -101,6 +103,7 @@ func to_dict() -> Dictionary:
 		"kept_since": kept_since,
 		"milestone": milestone,
 		"milestone_paid": milestone_paid,
+		"credits": credits,
 		"aboard": aboard,
 		"shipments": shipments,
 		"explored": explored,
@@ -515,6 +518,10 @@ static func _milestones(d: Dictionary, s: SaveData) -> String:
 	if Milestones.takes(s.milestone, {}, paid.items) != paid.items:
 		return "save milestone_paid %s is more than milestone %d takes" % [paid.items, s.milestone + 1]
 	s.milestone_paid = paid.items
+	var cr: Variant = d.get("credits", 0)
+	if not Sink.valid_credits(cr):
+		return "save credits must be a whole number 0 or more, got %s" % [cr]
+	s.credits = int(cr)
 	return ""
 
 

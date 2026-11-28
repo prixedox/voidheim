@@ -15,7 +15,7 @@ const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
 ## The build menu: every piece, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "big_chest", "sink", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device", cost, closes (edges only)}
 const PIECES := {
@@ -68,6 +68,9 @@ const PIECES := {
 	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
 	"assembler": {"name": "Assembler", "place": "factory", "cost": {"plate": 8, "circuit": 4, "wire": 8}},
 	"chest": {"name": "Storage Chest", "place": "factory", "cost": {"plate": 4, "stone": 4}},
+	"big_chest": {"name": "Storage Container", "place": "factory", "cost": {"steel": 6, "plate": 8, "screw": 20}},
+	"sink": {"name": "Sink", "place": "factory", "cost": {"steel": 10, "motor": 2, "circuit": 6, "plate": 10}},
+	"rapid_belt": {"name": "Rapid Belt", "place": "factory", "cost": {"steel": 2, "rotor": 1, "plate": 1}},
 	"terminal": {"name": "Milestone Terminal", "place": "factory", "cost": {"plate": 6, "wire": 8, "glass": 2}},
 	"splitter": {"name": "Splitter", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
