@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -565,6 +565,8 @@ func _gather_save() -> void:
 	save.mined = PackedStringArray(nodes.mined.keys())
 	save.defeated = PackedStringArray(defeated.keys())
 	save.pieces = base.pieces.duplicate(true)
+	if not _bed_ok():
+		save.bed = ""
 	save.planet = planet.duplicate()
 	save.explored = Explore.encode(explored)
 	save.factory_items = _factory_contents()
@@ -3051,6 +3053,9 @@ func interact() -> void:
 		var key := base.key_of((hit as Dictionary).collider)
 		if key.begins_with("fac:") and _use_factory(key):
 			return
+		if key.begins_with("device:") and base.pieces[key].kind == "bed":
+			_use_bed(key)
+			return
 	for b: String in altars:
 		var altar: Altar = altars[b]
 		if altar.global_position.distance_to(player.global_position) > Altar.REACH + 1.0:
@@ -3493,8 +3498,12 @@ func _on_player_died() -> void:
 		hud.tip(Hints.death(player.hurt_by, save.body))
 	player.hurt_by = ""
 	await get_tree().create_timer(2.5).timeout
-	var home := pod.global_position + Vector3(4, 0, 4)
-	player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
+	if _bed_ok():
+		var at := (base.get("_nodes")[save.bed] as Node3D).global_position
+		player.global_position = at + Vector3(0, 0.7, 0)
+	else:
+		var home := pod.global_position + Vector3(4, 0, 4)
+		player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
 	player.velocity = Vector3.ZERO
 	player.vitals = Vitals.new()
 	player.set_lamp(false)
@@ -3502,6 +3511,38 @@ func _on_player_died() -> void:
 	player.rig.rise()
 	if int(player.trauma.stacks) > 0:
 		hud.message("You wake weakened (Trauma ×%d) — %d minutes to shake it off." % [player.trauma.stacks, ceili(float(player.trauma.left) / 60.0)])
+
+
+## Whether the bed you claimed on this world still stands.
+func _bed_ok() -> bool:
+	return save.bed != "" and base.pieces.has(save.bed) and base.pieces[save.bed].kind == "bed"
+
+
+## E on a bed: wake here after a fall, and at night in a room with air, sleep until morning.
+func _use_bed(key: String) -> void:
+	save.bed = key
+	var at := (base.get("_nodes")[key] as Node3D).global_position + Vector3(0, 1.0, 0)
+	# shortcut: in co-op nobody sleeps, since every player would have to agree; add a vote if it's wanted.
+	if Net.role != Net.Role.OFFLINE:
+		hud.message("You'll wake at this bed. Sleeping through the night is for solo worlds.")
+	elif not Rest.can_sleep(sky.time, save.body):
+		hud.message("You'll wake at this bed. You can sleep here once it's dark.")
+	elif not base.breathable(at) or room_air <= 0.0:
+		hud.message("You'll wake at this bed, but you can't sleep in a room without air.")
+	else:
+		_sleep()
+
+
+## Sleep until morning: the base and the planet run on through the hours slept, as after time away.
+func _sleep() -> void:
+	var hours := Rest.wake_at(sky.time, save.body) - sky.time
+	sky.time += hours
+	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), hours, 1.0)
+	factory.catch_up(hours)
+	player.vitals.heat = Cold.MAX
+	player.vitals.stamina = player.vitals.max_stamina
+	hud.message("You sleep until morning.")
+	audio.play("chime", player.global_position)
 
 
 func _add_cache(at: Vector3, items: Dictionary) -> void:

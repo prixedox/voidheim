@@ -284,7 +284,55 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 
 ## Terraforming machines, modelled in Blender: a heater's glowing coils, a vent's stack breathing a
 ## plume, a plant growing in a vegetube, an algae generator's green-lit glass tank.
+## Furniture's solid box per kind: [size, centre], from its model in art/furniture.glb.
+const FURNITURE := {
+	"bed": [Vector3(1.0, 0.6, 1.95), Vector3(0, 0.3, -0.05)], "table": [Vector3(1.14, 0.8, 1.14), Vector3(0, 0.4, 0)],
+	"chair": [Vector3(0.5, 0.55, 0.5), Vector3(0, 0.27, 0)], "shelf": [Vector3(1.5, 1.8, 0.5), Vector3(0, 0.9, -0.65)],
+	"lamp": [Vector3(0.3, 1.7, 0.3), Vector3(0, 0.85, 0)], "rug": [Vector3(1.6, 0.03, 1.2), Vector3(0, 0.015, 0)],
+	"crystal_display": [Vector3(0.66, 1.5, 0.66), Vector3(0, 0.75, 0)], "meteor_display": [Vector3(0.6, 1.3, 0.6), Vector3(0, 0.65, 0)],
+}
+static var _furniture_meshes := {}
+
+
+## A piece of furniture from art/furniture.glb (tools/blender/furniture.py), painted by material slot; the
+## standing lamp also lights the room.
+func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
+	if _furniture_meshes.is_empty():
+		var scene := (preload("res://art/furniture.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_furniture_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+	assert(_furniture_meshes.has(kind), "furniture.glb has no %s" % kind)
+	var lamp := _mat(Color(1.0, 0.8, 0.55), 0.4, 0.0)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.8, 0.55)
+	lamp.emission_energy_multiplier = 2.0
+	var crystal := _mat(Color(0.45, 0.8, 1.0), 0.1, 0.0)
+	crystal.emission_enabled = true
+	crystal.emission = Color(0.2, 0.6, 0.9)
+	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Lamp": lamp,
+		"Cloth": _mat(Color(0.16, 0.24, 0.32), 0.9, 0.0), "Crystal": crystal, "Rock": _mat(Color(0.18, 0.15, 0.13), 0.8, 0.6)}
+	var m := MeshInstance3D.new()
+	m.mesh = _furniture_meshes[kind]
+	for i in m.mesh.get_surface_count():
+		var slot := m.mesh.surface_get_material(i).resource_name
+		assert(paint.has(slot), "no paint for slot %s of %s" % [slot, kind])
+		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
+	body.add_child(m)
+	_shape(body, FURNITURE[kind][0], FURNITURE[kind][1], ghost)
+	if kind == "lamp" and not ghost:
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.8, 0.55)
+		light.light_energy = 1.2
+		light.omni_range = 6.0
+		light.position.y = 1.4
+		body.add_child(light)
+
+
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:
+	if FURNITURE.has(kind):
+		_furniture(body, kind, ghost)
+		return
 	match kind:
 		"heater", "heater_2", "fusion_heater":
 			# Higher tiers are bigger; the fusion heater burns blue-white.

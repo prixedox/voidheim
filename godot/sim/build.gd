@@ -29,6 +29,15 @@ const PIECES := {
 	"glass_roof": {"name": "Skylight", "place": "roof", "cost": {"glass": 3, "plate": 1}},
 	"doorway": {"name": "Doorway", "place": "edge", "cost": {"stone": 3}},
 	"half_wall": {"name": "Railing", "place": "edge", "cost": {"stone": 2}},
+	# Furniture, on a floor like a device: the bed is where you wake, the rest make a room a home (comfort).
+	"bed": {"name": "Bed", "place": "device", "cost": {"plate": 4, "hide": 4, "iron_ingot": 2}},
+	"table": {"name": "Table", "place": "device", "cost": {"plate": 4, "rod": 4}},
+	"chair": {"name": "Chair", "place": "device", "cost": {"plate": 2, "rod": 2, "hide": 1}},
+	"shelf": {"name": "Shelf", "place": "device", "cost": {"plate": 6, "rod": 4}},
+	"lamp": {"name": "Standing Lamp", "place": "device", "cost": {"iron_ingot": 2, "glass": 1, "wire": 2}},
+	"rug": {"name": "Rug", "place": "device", "cost": {"hide": 3}},
+	"crystal_display": {"name": "Crystal Display", "place": "device", "cost": {"frost_crystal": 4, "glass": 2, "plate": 2}},
+	"meteor_display": {"name": "Meteorite Plinth", "place": "device", "cost": {"meteor_iron": 3, "stone": 6}},
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
 	# Refills suits nearby (Expedition.RELAY_REACH): a chain of them pushes how far you can go.
 	"o2_relay": {"name": "Oxygen Relay", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 1, "ice": 2}},

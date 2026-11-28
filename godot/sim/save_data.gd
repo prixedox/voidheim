@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted", "bed"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -46,6 +46,8 @@ var ships: Array[Dictionary] = []
 ## The body you're on, and the worlds of the others you've been to: {body id: SaveData}.
 var body := "outhold"
 var worlds := {}
+## The bed you wake at on this world after a fall (its piece key), or "" for the pod.
+var bed := ""
 ## Wrecks of this world already searched.
 var looted := PackedStringArray()
 ## The Holders' logs and field notes you've found (yours, not a world's).
@@ -99,6 +101,7 @@ func to_dict() -> Dictionary:
 		"shipments": shipments,
 		"explored": explored,
 		"looted": looted,
+		"bed": bed,
 		"logs": logs,
 		"told": told,
 		"goal": goal,
@@ -395,6 +398,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ks) != TYPE_FLOAT or not is_finite(float(ks)) or float(ks) < -1.0:
 		return {"data": null, "error": "save kept_since must be -1 or a sky time, got %s" % [ks]}
 	s.kept_since = float(ks)
+	var bd_key: Variant = d.get("bed", "")
+	if typeof(bd_key) != TYPE_STRING or (bd_key != "" and (not s.pieces.has(bd_key) or s.pieces[bd_key].kind != "bed")):
+		return {"data": null, "error": "save bed must be \"\" or a placed piece, got %s" % [bd_key]}
+	s.bed = str(bd_key)
 	var ab: Variant = d.get("aboard", -1.0)
 	if typeof(ab) != TYPE_FLOAT or float(ab) != floorf(float(ab)) or float(ab) < -1.0 or float(ab) >= float(s.ships.size()):
 		return {"data": null, "error": "save aboard must be -1 or a ship's index, got %s" % [ab]}
