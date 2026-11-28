@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -1476,6 +1476,16 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "unknown body"
 			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
 				return "not cargo"
+		"deliver":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "terminal":
+				return "no such terminal"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
+				return "malformed items"
+			# Two players handing in at once: the later one's delivery may be for a tier already closed.
+			if int(op.get("tier", -1)) != save.milestone or Milestones.takes(save.milestone, save.milestone_paid, op.items) != op.items:
+				return "the milestone doesn't take that"
 		"draw", "store":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "chest":
 				return "no such chest"
@@ -1790,6 +1800,22 @@ func apply_op(op: Dictionary) -> void:
 			audio.play("clunk", joint.global_position, 2.0)
 			if mine:
 				hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
+		"deliver":
+			var items := Storage.clamp_to(op.items, Milestones.remaining(save.milestone, save.milestone_paid))
+			if int(op.get("tier", -1)) != save.milestone or items.is_empty():
+				return
+			var st := Milestones.deliver(save.milestone, save.milestone_paid, items)
+			save.milestone_paid = st.paid
+			if int(st.done) > save.milestone:
+				save.milestone = st.done
+				var tier: Dictionary = Milestones.TIERS[save.milestone - 1]
+				var opens := PackedStringArray()
+				for kind: String in tier.unlocks:
+					opens.append(VoidBuild.PIECES[kind].name)
+				hud.message("Milestone %d, %s, done: %s can be built." % [save.milestone, tier.name, ", ".join(opens)])
+				audio.play("chime", player.global_position)
+			elif mine:
+				hud.message("Handed in %s. Still needed: %s." % [_items_text(items), _items_text(Milestones.remaining(save.milestone, save.milestone_paid))])
 		"loot_point":
 			if save.looted.has(op.id):
 				return
@@ -2382,6 +2408,8 @@ func _show_build_hint() -> void:
 	if not build_mode:
 		hud.hint("")
 		return
+	if Milestones.tier_of(_build_kind) > save.milestone:
+		_hint("milestone")
 	var rows: PackedStringArray = []
 	var page := BUILD_ORDER.find(_build_kind) / 9
 	for i in range(page * 9, mini(page * 9 + 9, BUILD_ORDER.size())):
@@ -2390,8 +2418,8 @@ func _show_build_hint() -> void:
 		var cost: PackedStringArray = []
 		for item: String in d.cost:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
-		var locked: String = d.get("stage", "")
-		var lock := "" if locked == "" or Terraform.reached(planet, locked) else "  [opens at %s]" % _stage_name(locked)
+		var why := _locked(k)
+		var lock := "" if why == "" else "  [%s]" % why
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i % 9 + 1, d.name, ", ".join(cost), lock])
 	if not _chests_near(player.global_position).is_empty():
 		rows.append("Storage chests within %d m pay what your pack lacks." % int(Storage.REACH))
@@ -2402,6 +2430,17 @@ func _show_build_hint() -> void:
 	else:
 		rows.append("Left click place · X remove · R turn (%s) · K copy an area · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
 	hud.hint("\n".join(rows))
+
+
+## Why piece `kind` can't be built yet ("" when it can): the planet's stage, or a milestone tier.
+func _locked(kind: String) -> String:
+	var stage: String = VoidBuild.PIECES[kind].get("stage", "")
+	if stage != "" and not Terraform.reached(planet, stage):
+		return "opens at the %s stage" % _stage_name(stage)
+	var tier := Milestones.tier_of(kind)
+	if tier > save.milestone:
+		return "opens at milestone %d, %s (Milestone Terminal)" % [tier, Milestones.TIERS[tier - 1].name]
+	return ""
 
 
 ## Where the aim meets the world, within reach, or null.
@@ -2451,9 +2490,8 @@ func place_aimed() -> bool:
 	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
 		hud.message("Build within %d m of a fabricator." % int(VoidBuild.FABRICATOR_RANGE))
 		return false
-	var needs: String = VoidBuild.PIECES[_build_kind].get("stage", "")
-	if needs != "" and not Terraform.reached(planet, needs):
-		hud.message("%s opens at the %s stage." % [VoidBuild.PIECES[_build_kind].name, _stage_name(needs)])
+	if _locked(_build_kind) != "":
+		hud.message("%s: %s." % [VoidBuild.PIECES[_build_kind].name, _locked(_build_kind)])
 		return false
 	var paid: Variant = Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost)
 	if paid == null:
@@ -2536,9 +2574,8 @@ func place_blueprint(origin: Vector2i) -> bool:
 			hud.message("Something already built is in the way.")
 			return false
 		var piece: Dictionary = (bp[key] as Dictionary).duplicate()
-		var needs: String = VoidBuild.PIECES[piece.kind].get("stage", "")
-		if needs != "" and not Terraform.reached(planet, needs):
-			hud.message("%s opens at the %s stage." % [VoidBuild.PIECES[piece.kind].name, _stage_name(needs)])
+		if _locked(piece.kind) != "":
+			hud.message("%s: %s." % [VoidBuild.PIECES[piece.kind].name, _locked(piece.kind)])
 			return false
 		if piece.kind == "miner":
 			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
@@ -2724,6 +2761,9 @@ func _use_factory(key: String) -> bool:
 	if not factory.machines.has(cell):
 		return false
 	var m: Dictionary = factory.machines[cell]
+	if m.kind == "terminal":
+		_use_terminal(key)
+		return true
 	if m.kind == "chest":
 		var held: Dictionary = m.input
 		var stack := Storage.matching(player.inventory, held)
@@ -2772,6 +2812,40 @@ func _use_factory(key: String) -> bool:
 
 
 ## The choice panel picked for the machine it was opened on: a recipe, a pad's destination or its load.
+## The milestone terminal: say what the next tier needs and opens, and offer to hand in what the pack and
+## the chests in reach hold towards it.
+func _use_terminal(key: String) -> void:
+	if save.milestone >= Milestones.TIERS.size():
+		hud.message("Every milestone is done.")
+		return
+	var tier: Dictionary = Milestones.TIERS[save.milestone]
+	var need := Milestones.remaining(save.milestone, save.milestone_paid)
+	var opens := PackedStringArray()
+	for kind: String in tier.unlocks:
+		opens.append(VoidBuild.PIECES[kind].name)
+	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
+	var title := "Milestone %d: %s" % [save.milestone + 1, tier.name]
+	if offer.is_empty():
+		hud.message("%s needs %s; opens %s. You carry none of it." % [title, _items_text(need), ", ".join(opens)])
+		return
+	_choice_key = key
+	choices.open(title, [["Still needed: %s. Opens %s." % [_items_text(need), ", ".join(opens)],
+		[["Hand in from pack and chests: %s" % _items_text(offer), "terminal:hand_in", false]]]])
+
+
+## Hand in what the next tier takes, fetching from chests first if the pack lacks it.
+func _hand_in() -> void:
+	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
+	if offer.is_empty():
+		return
+	var paid: Variant = Inventory.pay(player.inventory, offer)
+	if paid == null:
+		_fetch_for(offer, _hand_in)
+		return
+	player.inventory = paid
+	do_op({"op": "deliver", "key": _choice_key, "items": offer, "tier": save.milestone})
+
+
 func _on_choice_picked(value: String) -> void:
 	if not base.pieces.has(_choice_key):
 		hud.message("That machine is gone.")
@@ -2795,6 +2869,8 @@ func _on_choice_picked(value: String) -> void:
 		"filter":
 			do_op({"op": "filter", "key": _choice_key, "filter": id})
 			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
+		"terminal":
+			_hand_in()
 		_:
 			push_error("unknown choice %s" % value)
 

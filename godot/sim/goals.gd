@@ -16,7 +16,7 @@ const LIST := [
 	["boss", "Defeat a guardian", "Warming the moon wakes a guardian; a beam marks its lair (M). Go there ready, and E wakes it."],
 	["ship", "Build a ship that flies", "G builds ships near a fabricator: a cockpit and thrusters on every side."],
 	["travel", "Fly to another world", "Climb above the escape height, then open the system map (M)."],
-	["cargo", "Send cargo by rocket", "A landing pad fed by belts, with hydrogen cells, set to send (E)."],
+	["cargo", "Send cargo by rocket", "Finish the Shipping milestone at a Milestone Terminal, then a landing pad fed by belts, with hydrogen cells, set to send (E)."],
 	["grass", "Grow grass", "Vegetubes seed life once Moss is reached; it spreads into grass."],
 	["breathable", "Make the air breathable", "Keep every machine running: oxygen, heat, pressure and life."],
 ]

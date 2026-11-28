@@ -1,0 +1,69 @@
+## Milestones, Satisfactory's HUB: a terminal you build takes deliveries of parts, tier by tier, and each
+## tier done opens more machines and pieces to build. Terraforming machines stay gated by the planet's
+## stage instead (Build.PIECES "stage"). Progress is the game's, not a world's: tiers done and what has
+## been handed in towards the next. Pure.
+class_name Milestones
+extends RefCounted
+
+## In order: {name, cost {item: n}, unlocks [Build piece kinds]}. Pieces not listed are open from the start.
+const TIERS := [
+	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery"]},
+	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
+	{"name": "Throughput", "cost": {"circuit": 20, "steel": 10, "plate": 60}, "unlocks": ["fast_belt"]},
+	{"name": "Shipping", "cost": {"circuit": 40, "steel": 30, "aluminium_ingot": 20}, "unlocks": ["landing_pad"]},
+]
+
+
+## The tier (1-based) that opens piece `kind`; 0 when it is open from the start.
+static func tier_of(kind: String) -> int:
+	for i in TIERS.size():
+		if (TIERS[i].unlocks as Array).has(kind):
+			return i + 1
+	return 0
+
+
+## Whether `kind` can be built with `done` tiers finished.
+static func open(kind: String, done: int) -> bool:
+	return tier_of(kind) <= done
+
+
+## What tier `done` + 1 still needs after `paid`: {item: n}, empty when every tier is done.
+static func remaining(done: int, paid: Dictionary) -> Dictionary:
+	if done >= TIERS.size():
+		return {}
+	var out := {}
+	var cost: Dictionary = TIERS[done].cost
+	for id: String in cost:
+		var left := int(cost[id]) - int(paid.get(id, 0))
+		if left > 0:
+			out[id] = left
+	return out
+
+
+## The part of `offer` ({item: n}) that the next tier still takes.
+static func takes(done: int, paid: Dictionary, offer: Dictionary) -> Dictionary:
+	var need := remaining(done, paid)
+	var out := {}
+	for id: String in offer:
+		var n := mini(int(offer[id]), int(need.get(id, 0)))
+		if n > 0:
+			out[id] = n
+	return out
+
+
+## Hand `items` in: {done, paid} after, the tier finished (and paid emptied) once nothing remains.
+static func deliver(done: int, paid: Dictionary, items: Dictionary) -> Dictionary:
+	assert(takes(done, paid, items) == items, "milestone %d doesn't take %s" % [done, items])
+	var after := Inventory.merge(paid, items)
+	if remaining(done, after).is_empty():
+		return {"done": done + 1, "paid": {}}
+	return {"done": done, "paid": after}
+
+
+## For a save from before milestones: the tiers whose machines were already built anywhere count as done
+## (and every tier below them), so nobody loses a machine they had.
+static func implied(built_kinds: Array) -> int:
+	var done := 0
+	for kind: String in built_kinds:
+		done = maxi(done, tier_of(kind))
+	return done

@@ -71,6 +71,10 @@ var condition := {}
 var left_at := 0.0
 ## Sky time the last goal was met, from when the world is kept alive (see Pressure); -1 before.
 var kept_since := -1.0
+## Milestone tiers finished, and what has been handed in towards the next (see Milestones). The game's,
+## like kept_since: it follows the save across worlds.
+var milestone := 0
+var milestone_paid := {}
 
 
 func to_json() -> String:
@@ -87,6 +91,8 @@ func to_dict() -> Dictionary:
 		"worlds": other,
 		"left_at": left_at,
 		"kept_since": kept_since,
+		"milestone": milestone,
+		"milestone_paid": milestone_paid,
 		"aboard": aboard,
 		"shipments": shipments,
 		"explored": explored,
@@ -448,7 +454,33 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		if sub.error != "":
 			return {"data": null, "error": "in the stored world of %s: %s" % [id, sub.error]}
 		s.worlds[str(id)] = sub.data
+	if not nested:
+		var mp := _milestones(d, s)
+		if mp != "":
+			return {"data": null, "error": mp}
 	return {"data": s, "error": ""}
+
+
+## Reads the milestone fields into `s`; a save from before them counts the tiers its built machines imply.
+static func _milestones(d: Dictionary, s: SaveData) -> String:
+	if not d.has("milestone"):
+		var kinds := []
+		for w: SaveData in [s] + s.worlds.values():
+			for key: String in w.pieces:
+				kinds.append(w.pieces[key].kind)
+		s.milestone = Milestones.implied(kinds)
+		return ""
+	var m: Variant = d.milestone
+	if typeof(m) != TYPE_FLOAT or float(m) != floorf(float(m)) or float(m) < 0.0 or float(m) > Milestones.TIERS.size():
+		return "save milestone must be a whole number 0–%d, got %s" % [Milestones.TIERS.size(), m]
+	s.milestone = int(m)
+	var paid := _items(d.get("milestone_paid", {}), "milestone_paid")
+	if paid.error != "":
+		return paid.error
+	if Milestones.takes(s.milestone, {}, paid.items) != paid.items:
+		return "save milestone_paid %s is more than milestone %d takes" % [paid.items, s.milestone + 1]
+	s.milestone_paid = paid.items
+	return ""
 
 
 ## A {item id: count} object from a save, checked: known items, whole counts above zero.

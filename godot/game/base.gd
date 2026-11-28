@@ -431,6 +431,9 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 				arm.position = Vector3(turn * c * 0.25, 0.26, 0)
 				arm.rotation.y = -turn * PI / 2
 				body.add_child(arm)
+		"terminal":
+			body.add_child(_machine_part("terminal", _power_paint(), ghost))
+			_shape(body, Vector3(c * 0.8, 1.9, c * 0.8), Vector3(0, 0.95, 0), ghost)
 		"splitter", "merger":
 			body.add_child(_machine_part(kind, _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), ghost)

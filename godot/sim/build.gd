@@ -43,6 +43,7 @@ const PIECES := {
 	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
 	"assembler": {"name": "Assembler", "place": "factory", "cost": {"plate": 8, "circuit": 4, "wire": 8}},
 	"chest": {"name": "Storage Chest", "place": "factory", "cost": {"plate": 4, "stone": 4}},
+	"terminal": {"name": "Milestone Terminal", "place": "factory", "cost": {"plate": 6, "wire": 8, "glass": 2}},
 	"splitter": {"name": "Splitter", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"landing_pad": {"name": "Landing Pad", "place": "factory", "cost": {"steel": 10, "plate": 12, "circuit": 6, "aluminium_ingot": 4}},

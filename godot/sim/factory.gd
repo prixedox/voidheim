@@ -23,6 +23,8 @@ const MACHINES := {
 	"constructor": {"recipes": ["plate", "wire"], "seconds": 2.0, "power": 6.0},
 	"assembler": {"recipes": ["circuit", "ration"], "seconds": 4.0, "power": 12.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
+	"terminal": {"recipes": [], "seconds": 0.0, "power": 1.0},
 	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
 	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
@@ -133,7 +135,7 @@ func _tick(dt: float, power: float) -> void:
 
 func _work(m: Dictionary, dt: float) -> void:
 	var def: Dictionary = MACHINES[m.kind]
-	if m.kind in ["chest", "landing_pad"]:
+	if m.kind in ["chest", "landing_pad", "terminal"]:
 		return
 	if m.kind in ["splitter", "merger"]:
 		# Routers pass what they took straight to their way out.

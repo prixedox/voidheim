@@ -343,6 +343,27 @@ def chest():
     join("chest", p)
 
 
+def terminal():
+    """The milestone terminal (Satisfactory's HUB in spirit): a dark octagonal plinth, an off-white console
+    leaning back with a wide teal screen and a row of keys, a ribbed side tower belted in the band's
+    colour and a mast with a dish and a light on top, for the deliveries' uplink."""
+    p = [prism(octagon(0.92), 0.0, 0.16, DARK, bevel=0.03), prism(octagon(0.84), 0.16, 0.22, PANEL)]
+    # The console: a pedestal, then a desk tilted back toward the operator at the front (+z).
+    p += [plate((0, 0.6, 0.15), (1.1, 0.76, 0.6), PANEL, cut=0.05), plate((0, 0.58, 0.46), (1.0, 0.6, 0.04), DARK, cut=0.015)]
+    desk = [plate((0, 0, 0), (1.3, 0.1, 0.72), DARK, cut=0.03), plate((0, 0.06, 0.02), (1.18, 0.03, 0.6), PANEL, cut=0.01)]
+    desk += [box((-0.45 + i * 0.1, 0.085, 0.24), (0.07, 0.02, 0.07), (BAND if i % 3 else TRIM), bevel=0.004) for i in range(10)]
+    p += tilted(desk, math.radians(-14), (0, 1.03, 0.2))
+    screen = [plate((0, 0, 0), (1.2, 0.72, 0.08), DARK, cut=0.03), box((0, 0.02, 0.045), (1.04, 0.56, 0.01), GLOW, bevel=0.0)]
+    p += tilted(screen, math.radians(18), (0, 1.5, -0.12))
+    p += [strut((-0.5, 1.08, -0.12), (-0.5, 1.2, -0.16), 0.1, 0.1, DARK), strut((0.5, 1.08, -0.12), (0.5, 1.2, -0.16), 0.1, 0.1, DARK)]
+    # The tower at the back: ribbed panels with the band, a mast and a dish.
+    p += [plate((0, 1.0, -0.55), (0.7, 1.6, 0.44), PANEL, cut=0.05), plate((0, 1.25, -0.33), (0.72, 0.16, 0.04), BAND, cut=0.01)]
+    p += [plate((0, y, -0.33), (0.6, 0.05, 0.03), DARK, cut=0.008) for y in (0.5, 0.62, 0.74, 0.86)]
+    p += [cyl((0, 1.8, -0.55), (0, 2.9, -0.55), 0.05, DARK, 12), cyl((0, 2.9, -0.55), (0, 2.98, -0.55), 0.09, GLOW, 12)]
+    p += tilted([lathe([(0.0, 0.0), (0.18, 0.02), (0.32, 0.08), (0.36, 0.11)], PANEL, steps=24, thickness=0.02)], math.radians(-50), (0, 2.45, -0.5))
+    join("terminal", p)
+
+
 def battery():
     """A battery cabinet (art_refs/concepts/battery.jpeg): a padded off-white frame of rounded segments
     round a sunken window lined in orange, three ribbed cells standing in it with their teal charge
@@ -738,6 +759,7 @@ chest()
 battery()
 solar_panel()
 wind_turbine()
+terminal()
 landing_pad()
 rocket()
 
@@ -752,8 +774,15 @@ assert 1.95 + lowest("assembler_arms") > TOP, "the assembler's claws would sweep
 assert 2.3 - 0.45 + lowest("constructor_press") >= DECK + 0.06, "the constructor's press would stamp through its die block"
 assert max(math.hypot(v.co.x, v.co.y) for v in bpy.data.objects["rocket"].data.vertices) < 0.85, "the rocket's feet would miss the pad's deck"
 
-if PREVIEW:
-    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "battery", "solar_panel", "landing_pad", "rocket"]
+if PREVIEW and "--only" in args:
+    only = bpy.data.objects[args[args.index("--only") + 1]]
+    for o in bpy.context.scene.objects:
+        o.hide_render = o.type == "MESH" and o is not only
+    preview(PREVIEW, [only], 2.3, camera=(2.6, -4.2, 2.6), target=(0, 0, 1.2), lens=35)
+    for o in bpy.context.scene.objects:
+        o.hide_render = False
+elif PREVIEW:
+    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "terminal", "battery", "solar_panel", "landing_pad", "rocket"]
     objs = [bpy.data.objects[n] for n in names]
     preview(PREVIEW, objs, 2.3, camera=(3.0, -17.0, 6.5), target=(0, 0, 1.2), lens=32)
 export(OUT)

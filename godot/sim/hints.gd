@@ -15,6 +15,7 @@ const TEXTS := {
 	"wear": "Every blow wears your tool a little, and worn it hits softer. A fabricator repairs it (Tab).",
 	"base_air": "Your rooms' air comes from the oxygen generator, and it needs power: short of power, the air runs down (BASE AIR).",
 	"night": "Night is coming. The suit loses heat outside: build a heater (B), or stay near the pod.",
+	"milestone": "Some machines open at milestones: build a Milestone Terminal (B, factory page) and hand it parts (E) to open the next tier.",
 	"trauma": "Careful: if you fall, you wake at the pod weakened for a while (Trauma), less health and stamina.",
 }
 
