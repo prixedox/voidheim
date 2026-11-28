@@ -15,7 +15,8 @@ func _ready() -> void:
 	panel.add_child(_text)
 
 
-func show_rates(rates: Dictionary, supplied: float, demanded: float, stored: float, capacity: float) -> void:
+## `makers` and `users` are {kind: kW} (a Build piece kind, or a name like "life support").
+func show_rates(rates: Dictionary, supplied: float, demanded: float, stored: float, capacity: float, makers: Dictionary = {}, users: Dictionary = {}) -> void:
 	var lines: PackedStringArray = ["PRODUCTION (per minute)"]
 	var ids := rates.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool: return float(rates[a]) > float(rates[b]))
@@ -27,4 +28,11 @@ func show_rates(rates: Dictionary, supplied: float, demanded: float, stored: flo
 	lines.append("POWER  %d kW made, %d kW used" % [int(supplied), int(demanded)])
 	if capacity > 0.0:
 		lines.append("  batteries %d / %d kJ" % [int(stored), int(capacity)])
+	for side: Array in [["made by", makers], ["used by", users]]:
+		var table: Dictionary = side[1]
+		var kinds := table.keys()
+		kinds.sort_custom(func(a: String, b: String) -> bool: return float(table[a]) > float(table[b]))
+		for kind: String in kinds:
+			var label: String = VoidBuild.PIECES[kind].name if VoidBuild.PIECES.has(kind) else kind.capitalize()
+			lines.append("  %-8s %-20s %5d kW" % [side[0] if kind == kinds[0] else "", label, int(table[kind])])
 	_text.text = "\n".join(lines)

@@ -14,6 +14,9 @@ const FLOODLIGHT_REACH := 12.0
 const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
+## The build menu: every piece, in the order its pages show them, nine to a page.
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device", cost, closes (edges only)}
 const PIECES := {
 	"floor": {"name": "Floor", "place": "cell", "cost": {"stone": 4}},
@@ -70,6 +73,9 @@ const PIECES := {
 	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"landing_pad": {"name": "Landing Pad", "place": "factory", "cost": {"steel": 10, "plate": 12, "circuit": 6, "aluminium_ingot": 4, "motor": 2}},
 	"battery": {"name": "Battery", "place": "factory", "cost": {"plate": 4, "wire": 8, "copper_ingot": 4, "sulphur": 6}},
+	"fuel_generator": {"name": "Fuel Generator", "place": "factory", "cost": {"plate": 8, "rotor": 4, "wire": 10, "steel": 4}},
+	"geothermal": {"name": "Geothermal Generator", "place": "factory", "cost": {"steel": 10, "frame": 4, "heat_sink": 4, "wire": 10}},
+	"fission_plant": {"name": "Fission Plant", "place": "factory", "cost": {"steel": 40, "computer": 6, "heat_sink": 10, "frame": 10, "glass": 10}},
 	"solar_panel": {"name": "Solar Panel", "place": "factory", "cost": {"glass": 4, "wire": 4, "plate": 2}},
 	"wind_turbine": {"name": "Wind Turbine", "place": "factory", "cost": {"plate": 6, "wire": 6, "iron_ingot": 4}, "stage": "haze"},
 }

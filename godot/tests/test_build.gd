@@ -65,3 +65,10 @@ func test_material_pieces_and_open_edges() -> void:
 	check(VoidBuild.rooms(p).size() == 2, "a wall between the cells didn't split them")
 	p["v:1:0"] = "doorway"
 	check(VoidBuild.rooms(p).size() == 1 and VoidBuild.rooms(p)[0].air, "a doorway didn't join the rooms")
+
+
+## Every piece can be picked from the build menu's pages, once.
+func test_build_menu_lists_every_piece() -> void:
+	var order := VoidBuild.MENU
+	for kind: String in VoidBuild.PIECES:
+		check(order.count(kind) == 1, "the build menu lists %s %d times" % [kind, order.count(kind)])

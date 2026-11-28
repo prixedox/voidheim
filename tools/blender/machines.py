@@ -323,6 +323,66 @@ def manufacturer():
     join("manufacturer_head", q)
 
 
+def fuel_generator():
+    """The fuel generator: the housing with a lit firebox front, two fat fuel drums lying on the deck and
+    an exhaust stack with a rain cap at the back."""
+    p = housing(BAND_Y, (furnace_wall, side_wall, front_wall, side_wall))
+    for x in (-0.36, 0.36):
+        p += [cyl((x, DECK + 0.3, -0.5), (x, DECK + 0.3, 0.5), 0.27, PANEL, 24, bevel=0.02)]
+        p += [cyl((x, DECK + 0.3, z - 0.03), (x, DECK + 0.3, z + 0.03), 0.29, BAND, 24) for z in (-0.3, 0.3)]
+        p.append(plate((x, DECK + 0.05, 0), (0.4, 0.1, 0.9), DARK, cut=0.02))
+    p += [cyl((0.55, DECK, -0.62), (0.55, 3.0, -0.62), 0.1, DARK, 16, bevel=0.01),
+          cyl((0.55, 3.05, -0.62), (0.55, 3.12, -0.62), 0.18, DARK, 16, top=0.05)]
+    join("fuel_generator", p)
+
+
+def fission_plant():
+    """The fission plant: the housing under a domed reactor vessel ringed by coolant pipes and banded at
+    its waist, its lit core window on the front, and a small cooling tower on the deck's back corner (a
+    part of its own, cooling_tower, so the game can steam it)."""
+    p = housing(BAND_Y, (furnace_wall, side_wall, front_wall, side_wall))
+    cx, cz = -0.2, 0.2
+    vessel = [lathe([(0.0, DECK), (0.5, DECK), (0.52, 2.15), (0.46, 2.4), (0.33, 2.58), (0.16, 2.66), (0.0, 2.68)], PANEL, steps=32),
+              lathe([(0.51, 1.95), (0.56, 1.97), (0.56, 2.05), (0.51, 2.07)], BAND, steps=32)]
+    for o in vessel:
+        for v in o.data.vertices:
+            v.co.x += cx
+            v.co.y -= cz
+    p += vessel
+    for k in range(4):
+        a = k * math.tau / 4 + math.pi / 4
+        x, z = cx + math.cos(a) * 0.58, cz + math.sin(a) * 0.58
+        p += [cyl((x, DECK, z), (x, 2.2, z), 0.06, DARK, 12), cyl((x, 2.2, z), (cx + (x - cx) * 0.5, 2.48, cz + (z - cz) * 0.5), 0.06, DARK, 12)]
+    join("fission_plant", p)
+    t = [lathe([(0.36, 0.0), (0.3, 0.5), (0.25, 0.95), (0.27, 1.25), (0.3, 1.4)], PANEL, steps=28, thickness=0.03),
+         lathe([(0.255, 0.8), (0.28, 0.8), (0.28, 0.88), (0.255, 0.88)], BAND, steps=28)]
+    o = join("cooling_tower", t)
+    for v in o.data.vertices:
+        v.co.x += 0.5
+        v.co.y += 0.5
+        v.co.z += DECK
+    return o
+
+
+def geothermal():
+    """The geothermal generator: a squat ring of heavy plates over the vent, a wellhead with valves rising
+    from its middle into a domed turbine house, and steam pipes arching down into the ground."""
+    p = [prism(cut_square(1.9, 1.9, 0.2), 0.0, 0.35, DARK, bevel=0.03),
+         cyl((0, 0.35, 0), (0, 0.5, 0), 0.75, PANEL, 32, bevel=0.02),
+         cyl((0, 0.5, 0), (0, 1.3, 0), 0.22, DARK, 20, bevel=0.01)]
+    for y in (0.75, 1.05):
+        p.append(cyl((0, y, 0), (0, y + 0.06, 0), 0.3, BAND, 20))
+    for side in (-1, 1):
+        p += [cyl((side * 0.22, 0.9, 0), (side * 0.42, 0.9, 0), 0.06, DARK, 12), cyl((side * 0.42, 0.82, 0), (side * 0.42, 0.98, 0), 0.1, TRIM, 12)]
+    p.append(lathe([(0.0, 1.3), (0.55, 1.3), (0.6, 1.9), (0.5, 2.25), (0.28, 2.45), (0.0, 2.5)], PANEL, steps=32))
+    p += [box((0, 1.75, 0.58), (0.36, 0.2, 0.04), GLOW, bevel=0.0)]
+    for k in range(3):
+        a = k * math.tau / 3
+        pts = [((math.cos(a) * r, y, math.sin(a) * r), (0.06, 0.06)) for r, y in ((0.45, 1.7), (0.75, 1.65), (0.9, 1.1), (0.95, 0.35))]
+        p.append(sweep(pts, rounded(8, 2.0), DARK))
+    join("geothermal", p)
+
+
 def ring(u0, u1, y0, y1, t, z, mat):
     """A thin rectangular line `t` wide round u0..u1, y0..y1 on a face at depth `z` facing +z."""
     u, y = (u0 + u1) / 2, (y0 + y1) / 2
@@ -789,6 +849,9 @@ assembler()
 chest()
 foundry()
 manufacturer()
+fuel_generator()
+fission_plant()
+geothermal()
 battery()
 solar_panel()
 wind_turbine()

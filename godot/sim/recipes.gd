@@ -52,6 +52,7 @@ const DEFS := {
 	"plate": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"plate": 2}},
 	"wire": {"station": "fabricator", "in": {"copper_ingot": 1}, "out": {"wire": 3}},
 	"circuit": {"station": "fabricator", "in": {"wire": 2, "glass": 1}, "out": {"circuit": 1}},
+	"biofuel": {"station": "fabricator", "in": {"biofiber": 2}, "out": {"biofuel": 1}},
 	"rod": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"rod": 2}},
 	"screw": {"station": "fabricator", "in": {"rod": 1}, "out": {"screw": 4}},
 	"rotor": {"station": "fabricator", "in": {"rod": 4, "screw": 12}, "out": {"rotor": 1}},

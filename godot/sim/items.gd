@@ -69,6 +69,8 @@ const DEFS := {
 	"titanium_blade": ["Titanium Blade", 2.0],
 	"titanium_suit": ["Titanium Suit", 9.0],
 	"bolt_caster": ["Bolt Caster", 3.0],
+	"biofuel": ["Biofuel", 1.0],
+	"spent_rod": ["Spent Fuel Rod", 4.0],
 	"heater_coil": ["Heater Coil", 1.5],
 	"spore_filter": ["Spore Filter", 1.0],
 	"air_recycler": ["Air Recycler", 2.0],
@@ -141,7 +143,7 @@ const BELT_SHAPES := ["ingot", "plate", "chunk"]
 
 ## The shape item `id` rides a belt as: "ingot" for refined bars, "plate" for flat parts, else "chunk".
 static func belt_shape(id: String) -> String:
-	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "rod"]:
+	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod"]:
 		return "ingot"
 	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame"]:
 		return "plate"

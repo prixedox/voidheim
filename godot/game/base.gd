@@ -561,6 +561,9 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 				_shape(body, Vector3(c * 0.7, 1.4, c * 0.5), Vector3(0, 0.7, 0), ghost)
 			else:
 				_shape(body, Vector3(0.2, 1.2, 0.2), Vector3(0, 0.6, 0), ghost)
+		"geothermal":
+			body.add_child(_machine_part("geothermal", _power_paint(), ghost))
+			_shape(body, Vector3(c * 0.8, 2.6, c * 0.8), Vector3(0, 1.3, 0), ghost)
 		"wind_turbine":
 			body.add_child(_machine_part("wind_turbine", _power_paint(), ghost))
 			_shape(body, Vector3(0.5, 7.0, 0.5), Vector3(0, 3.5, 0), ghost)
@@ -570,11 +573,15 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			body.add_child(rotor)
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62),
-				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95)}[kind]
+				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95),
+				"fuel_generator": Color(0.85, 0.2, 0.2), "fission_plant": Color(0.3, 0.9, 0.35)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
 			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mat(band, 0.5, 0.0)}
 			body.add_child(_machine_part("miner" if Factory.is_miner(kind) else kind, paint, ghost))
+			if kind == "fission_plant":
+				# A cooling tower beside the reactor housing, standing over the next cell's corner.
+				body.add_child(_machine_part("cooling_tower", paint, ghost))
 			_shape(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), ghost)
 			if ghost:
 				return
@@ -588,7 +595,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					var auger := _machine_part("miner_drill", paint, false)
 					auger.position.y = h + 0.4
 					spin.add_child(auger)
-				"smelter_m", "foundry":
+				"smelter_m", "foundry", "fuel_generator", "fission_plant":
 					# A furnace mouth under the hood that glows and flickers while it smelts.
 					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
 					glow.emission_enabled = true

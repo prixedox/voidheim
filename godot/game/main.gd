@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER := VoidBuild.MENU
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -957,7 +957,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		log_panel.toggle(save.logs, _ending())
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
-		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
+		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("patch"):
@@ -1576,8 +1576,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			if int(op.get("tier", -1)) != save.milestone or Milestones.takes(save.milestone, save.milestone_paid, op.items) != op.items:
 				return "the milestone doesn't take that"
 		"draw", "store":
-			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "chest":
+			var fuelling := kind == "store" and typeof(op.get("key")) == TYPE_STRING and base.pieces.has(op.key) and Factory.GENERATORS.has(base.pieces[op.key].kind)
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or (base.pieces[op.key].kind != "chest" and not fuelling):
 				return "no such chest"
+			if fuelling and typeof(op.get("items")) == TYPE_DICTIONARY and (op.items as Dictionary).keys().any(func(id: Variant) -> bool: return not Factory.takes_fuel(base.pieces[op.key].kind, str(id))):
+				return "that generator doesn't burn that"
 			# Drawing reaches every chest in the base; storing is done standing at one.
 			if _key_distance(op.key, near) > (Storage.REACH if kind == "draw" else BUILD_REACH) + 6.0:
 				return "out of reach"
@@ -2629,6 +2632,9 @@ func place_aimed() -> bool:
 				hud.message("A %s must stand within %d m of a deposit it can dig." % [VoidBuild.PIECES[_build_kind].name, int(Factory.MINER_REACH)])
 				return false
 			extra["ore"] = ore
+		elif _build_kind == "geothermal" and not _vent_near(VoidBuild.cell_centre(VoidBuild._cell_from(key))):
+			hud.message("A geothermal generator must stand within %d m of a sulphur crust, over the heat that feeds it." % int(Factory.MINER_REACH))
+			return false
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
 			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
@@ -2703,6 +2709,9 @@ func place_blueprint(origin: Vector2i) -> bool:
 				left_out += 1
 				continue
 			piece.ore = ore
+		if piece.kind == "geothermal" and not _vent_near(VoidBuild.cell_centre(VoidBuild._cell_from(key))):
+			left_out += 1
+			continue
 		if Flora.SOURCES.has(piece.kind):
 			piece.since = sky.time
 		piece.y = level + float(piece.y)
@@ -2781,6 +2790,18 @@ func _ore_near(at: Vector2, miner := "miner") -> String:
 	return best
 
 
+## Whether a sulphur crust (the heat under it feeds a geothermal generator) lies within reach of `at`.
+func _vent_near(at: Vector2) -> bool:
+	var cx := floori(at.x / Nodes.CELL)
+	var cz := floori(at.y / Nodes.CELL)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for n: Dictionary in Nodes.in_cell(terrain_gen, cx + dx, cz + dz):
+				if n.kind == "sulphur" and at.distance_to(Vector2(n.x, n.z)) < Factory.MINER_REACH:
+					return true
+	return false
+
+
 func _factory_add(key: String, piece: Dictionary) -> void:
 	var cell := VoidBuild._cell_from(key)
 	var kind: String = piece.kind
@@ -2794,6 +2815,9 @@ func _factory_add(key: String, piece: Dictionary) -> void:
 
 var _supplied := 0.0
 var _demanded := 0.0
+## What makes and what draws the power now: {kind: kW}, for the production panel.
+var _makers := {}
+var _users := {}
 
 
 ## Power: sources make it, the factory and terraforming machines draw it; everything runs at the share
@@ -2802,14 +2826,26 @@ func _update_power(delta: float) -> void:
 	var wind := clampf(float(planet.get("pressure", 0.0)) / 20000.0, 0.0, 1.0)
 	# Dust over the panels: a storm cuts solar output.
 	var sun := sky.daylight() * (1.0 - VoidWeather.STORM_SOLAR_LOSS * VoidWeather.storm(save.world_seed, sky.time, planet))
-	_supplied = Factory.supply(base.count_of(Factory.SOURCES), sun, wind)
-	var other := factory.demand()
+	var sources := base.count_of(Factory.SOURCES)
+	_makers = factory.generated()
+	for kind: String in sources:
+		_makers[kind] = Factory.source_kw(kind, sun, wind) * int(sources[kind])
+	_supplied = 0.0
+	for kind: String in _makers:
+		_supplied += float(_makers[kind])
+	_users = factory.demand_by_kind()
 	var tf := base.count_of(Terraform.MACHINES)
 	for kind: String in tf:
-		other += float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
-	other += VoidBuild.FLOODLIGHT_KW * _floodlights.size()
+		_users[kind] = float(Factory.TERRAFORM_POWER[kind]) * int(tf[kind])
+	if not _floodlights.is_empty():
+		_users["floodlight"] = VoidBuild.FLOODLIGHT_KW * _floodlights.size()
+	var other := 0.0
+	for kind: String in _users:
+		other += float(_users[kind])
 	var life := LifeSupport.demand(base.count_of(LifeSupport.POWER))
 	var life_grid := LifeSupport.from_grid(life)
+	if life_grid > 0.0:
+		_users["life support"] = life_grid
 	_demanded = other + life_grid
 	var capacity := Factory.BATTERY_KJ * int(base.count_of({"battery": 0}).get("battery", 0))
 	var b := Factory.batteries(minf(battery_charge, capacity), capacity, _supplied, _demanded, delta)
@@ -2860,7 +2896,7 @@ func _count_production(delta: float) -> void:
 	if _rate_slices.size() > 6:
 		_rate_slices.pop_front()
 	if production.visible:
-		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity)
+		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)
 
 
 ## {item: per minute} over the counted slices.
@@ -2914,6 +2950,9 @@ func _use_factory(key: String) -> bool:
 		_choice_key = key
 		choices.open("Landing pad", [["Send to", sends], ["Load only (hydrogen cells always)", loads]])
 		return true
+	if Factory.GENERATORS.has(m.kind):
+		_use_generator(key, m)
+		return true
 	var options: Array = Factory.MACHINES[m.kind].recipes
 	if options.is_empty():
 		hud.message("Miner digging %s." % Items.display_name(m.ore))
@@ -2929,6 +2968,25 @@ func _use_factory(key: String) -> bool:
 	_choice_key = key
 	choices.open(VoidBuild.PIECES[m.kind].name, [["Makes", makes]])
 	return true
+
+
+## A generator: load it with the fuel it burns from the pack (up to what it holds), or say how it's doing.
+func _use_generator(key: String, m: Dictionary) -> void:
+	var load := {}
+	for fuel: String in Factory.GENERATORS[m.kind].fuels:
+		var n := mini(Inventory.count(player.inventory, fuel), Factory.FUEL_CAP - Inventory.count(m.input, fuel))
+		if n > 0:
+			load[fuel] = n
+	var name: String = VoidBuild.PIECES[m.kind].name
+	if not load.is_empty():
+		do_op({"op": "store", "key": key, "items": load})
+		return
+	var fuels := PackedStringArray()
+	for fuel: String in Factory.GENERATORS[m.kind].fuels:
+		fuels.append(Items.display_name(fuel))
+	var held := _items_text(m.input) if not m.input.is_empty() else "no fuel"
+	var state := "burning, %d kW" % int(Factory.GENERATORS[m.kind].kw) if float(m.get("burn", 0.0)) > 0.0 else "cold"
+	hud.message("%s: %s, holding %s. Burns %s, fed by belt or by hand." % [name, state, held, " or ".join(fuels)])
 
 
 ## The choice panel picked for the machine it was opened on: a recipe, a pad's destination or its load.
@@ -3026,7 +3084,8 @@ func _mark_working() -> void:
 	var now := {}
 	for cell: Vector2i in factory.machines:
 		var p := float(factory.machines[cell].progress)
-		if _last_progress.has(cell) and p != float(_last_progress[cell]):
+		var burning := float(factory.machines[cell].get("burn", 0.0)) > 0.0
+		if burning or _last_progress.has(cell) and p != float(_last_progress[cell]):
 			now["fac:%d:%d" % [cell.x, cell.y]] = true
 		_last_progress[cell] = p
 	for key: String in base.working:

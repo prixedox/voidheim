@@ -23,7 +23,7 @@ const MACHINES := {
 	"miner_2": {"recipes": [], "seconds": 1.0, "power": 15.0},
 	"miner_3": {"recipes": [], "seconds": 0.5, "power": 30.0},
 	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot"], "seconds": 2.0, "power": 8.0},
-	"constructor": {"recipes": ["plate", "wire", "rod", "screw"], "seconds": 2.0, "power": 6.0},
+	"constructor": {"recipes": ["plate", "wire", "rod", "screw", "biofuel"], "seconds": 2.0, "power": 6.0},
 	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink"], "seconds": 4.0, "power": 12.0},
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
@@ -37,7 +37,19 @@ const MACHINES := {
 	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes in from belts what it will send away; puts out in front what arrived from other worlds.
 	"landing_pad": {"recipes": [], "seconds": 0.0, "power": 2.0},
+	# Generators make power instead (GENERATORS).
+	"fuel_generator": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	"fission_plant": {"recipes": [], "seconds": 0.0, "power": 0.0},
 }
+## Generators burn fuel fed by belt or by hand: kind -> {kw while burning, fuels {item: seconds one
+## burns}, waste: what each fuel leaves behind, which must be carried off or the plant stops}.
+## shortcut: a generator burns at full rate whatever the demand; throttle by load if fuel runs short too fast.
+const GENERATORS := {
+	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0}},
+	"fission_plant": {"kw": 400.0, "fuels": {"fuel_rod": 600.0}, "waste": "spent_rod"},
+}
+## A generator holds this many of each fuel waiting.
+const FUEL_CAP := 10
 ## Routers hold this many items in passing.
 const ROUTER_CAP := 2
 ## Catching up runs the real factory this long, then goes by its measured rate (seconds); at most a
@@ -47,8 +59,9 @@ const CATCH_UP_MAX := 86400.0
 ## One battery stores this much energy (kJ, i.e. kW·s): a small base through a night.
 const BATTERY_KJ := 3000.0
 
-## Power sources: kind -> kW at full output (solar by daylight, wind by the air's pressure).
-const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
+## Power sources: kind -> kW at full output (solar by daylight, wind by the air's pressure, geothermal
+## always, standing on a sulphur vent).
+const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0, "geothermal": 45.0}
 ## Terraforming machines draw power too (kW), and work at the share that's met.
 const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0, "heater_2": 40.0, "vent_2": 50.0, "fusion_heater": 120.0}
 ## Which ore a miner digs beside each kind of deposit.
@@ -71,8 +84,20 @@ const MINER_REACH := 6.0
 
 ## kW from the sources built ({kind: count}), at a daylight (0 … 1) and pressure share (0 … 1).
 static func supply(sources: Dictionary, daylight: float, wind: float) -> float:
-	return float(sources.get("solar_panel", 0)) * SOURCES.solar_panel * daylight \
-		+ float(sources.get("wind_turbine", 0)) * SOURCES.wind_turbine * (0.25 + 0.75 * wind)
+	var kw := 0.0
+	for kind: String in sources:
+		kw += source_kw(kind, daylight, wind) * int(sources[kind])
+	return kw
+
+
+## kW one source of `kind` makes now.
+static func source_kw(kind: String, daylight: float, wind: float) -> float:
+	match kind:
+		"solar_panel":
+			return SOURCES.solar_panel * daylight
+		"wind_turbine":
+			return SOURCES.wind_turbine * (0.25 + 0.75 * wind)
+	return float(SOURCES[kind])
 
 
 ## The share of demand met: 1 with enough power (or none needed), less when short.
@@ -128,6 +153,26 @@ func remove(cell: Vector2i) -> Dictionary:
 	return held
 
 
+## Power the burning generators make (kW), by kind.
+func generated() -> Dictionary:
+	var out := {}
+	for cell: Vector2i in machines:
+		var m: Dictionary = machines[cell]
+		if GENERATORS.has(m.kind) and float(m.get("burn", 0.0)) > 0.0:
+			out[m.kind] = float(out.get(m.kind, 0.0)) + float(GENERATORS[m.kind].kw)
+	return out
+
+
+## Power the machines draw (kW), by kind.
+func demand_by_kind() -> Dictionary:
+	var out := {}
+	for cell: Vector2i in machines:
+		var kind: String = machines[cell].kind
+		if float(MACHINES[kind].power) > 0.0:
+			out[kind] = float(out.get(kind, 0.0)) + float(MACHINES[kind].power)
+	return out
+
+
 ## Total power the running machines draw (kW).
 func demand() -> float:
 	var kw := 0.0
@@ -146,7 +191,10 @@ func run(dt: float, power: float = 1.0) -> void:
 
 func _tick(dt: float, power: float) -> void:
 	for cell: Vector2i in machines:
-		_work(machines[cell], dt * power)
+		if GENERATORS.has(machines[cell].kind):
+			_burn(machines[cell], dt)
+		else:
+			_work(machines[cell], dt * power)
 		_push_out(cell, machines[cell])
 	for cell: Vector2i in belts:
 		_move(cell, belts[cell], dt)
@@ -182,6 +230,26 @@ func _work(m: Dictionary, dt: float) -> void:
 		m.input = Inventory.pay(m.input, r.in)
 		m.output = Inventory.merge(m.output, r.out)
 		produced = Inventory.merge(produced, r.out)
+
+
+## A generator burns down its fuel, then takes the next from its input (leaving waste, if it makes any);
+## with its waste backed up it stops.
+func _burn(m: Dictionary, dt: float) -> void:
+	m["burn"] = maxf(0.0, float(m.get("burn", 0.0)) - dt)
+	if float(m.burn) > 0.0:
+		return
+	var g: Dictionary = GENERATORS[m.kind]
+	var waste: String = g.get("waste", "")
+	if waste != "" and Inventory.count(m.output, waste) >= OUT_CAP:
+		return
+	for fuel: String in g.fuels:
+		if Inventory.count(m.input, fuel) > 0:
+			m.input = Inventory.pay(m.input, {fuel: 1})
+			m.burn = float(g.fuels[fuel])
+			if waste != "":
+				m.output = Inventory.add(m.output, waste, 1)
+				produced[waste] = int(produced.get(waste, 0)) + 1
+			return
 
 
 ## One finished item at a time onto the belt in front (a splitter tries front, left, right in turn), if
@@ -261,10 +329,16 @@ func _accepts(m: Dictionary, id: String) -> bool:
 		return only == "" or id == only or id == "hydrogen_cell"
 	if m.kind in ["splitter", "merger"]:
 		return _held(m.input) + _held(m.output) < ROUTER_CAP
+	if GENERATORS.has(m.kind):
+		return takes_fuel(m.kind, id) and Inventory.count(m.input, id) < FUEL_CAP
 	if m.recipe == "":
 		return false
 	var need: Dictionary = Recipes.DEFS[m.recipe].in
 	return need.has(id) and Inventory.count(m.input, id) < int(need[id]) * 2 + 2
+
+
+static func takes_fuel(kind: String, id: String) -> bool:
+	return GENERATORS.has(kind) and (GENERATORS[kind].fuels as Dictionary).has(id)
 
 
 static func _held(inv: Dictionary) -> int:
