@@ -44,9 +44,13 @@ PALETTES = {
     "plasma_drill": {"body": material("White", (0.66, 0.66, 0.62), 0.5), "grip": CHARCOAL, "handle": GRAPHITE, "skid": None,
                      "panel": None, "small_panel": CHARCOAL, "collar": GRAPHITE, "trim": material("Amber", (0.6, 0.18, 0.03), 0.5),
                      "crystal": material("Crystal", (0.005, 0.2, 0.17), 0.25, emit=(0.004, 0.07, 0.06))},
+    # Verdance's titanium: the cobalt drill's twin bit on a pale titanium body, dark panels, resin-amber trim.
+    "titanium_drill": {"body": material("Titanium", (0.42, 0.44, 0.46), 0.35, 0.7), "grip": CHARCOAL, "handle": GRAPHITE, "skid": CHARCOAL,
+                       "panel": GRAPHITE, "small_panel": CHARCOAL, "collar": GRAPHITE, "trim": material("Resin", (0.7, 0.35, 0.04), 0.3),
+                       "bit": material("DarkSteel", (0.08, 0.08, 0.09), 0.35, 0.9)},
 }
 # How big each drill is held, against the size it is modelled at (the cobalt drill is the bigger one).
-SIZES = {"hand_drill": 0.82, "cobalt_drill": 0.92, "plasma_drill": 0.85}
+SIZES = {"hand_drill": 0.82, "cobalt_drill": 0.92, "plasma_drill": 0.85, "titanium_drill": 0.97}
 
 # The body's stations from its back to its front: (z, bottom, top, half width, top chamfer, bottom chamfer).
 # A case under the handle at the back; forward of the trigger the bottom drops into the motor housing,
@@ -390,7 +394,8 @@ def studio(out_dir, drills):
         bpy.ops.render.render(write_still=True)
 
 
-drills = [build("hand_drill", basic_front), build("cobalt_drill", cobalt_front), build("plasma_drill", plasma_front)]
+drills = [build("hand_drill", basic_front), build("cobalt_drill", cobalt_front), build("plasma_drill", plasma_front),
+          build("titanium_drill", cobalt_front)]
 for d in drills:
     print(d.name, sum(len(f.vertices) - 2 for f in d.data.polygons), "triangles")
 if PREVIEW:

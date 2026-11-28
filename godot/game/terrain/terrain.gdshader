@@ -11,6 +11,8 @@ uniform float ice = 1.0;
 // 1 on a world whose ground is split by molten fissures; 1 on one whose ground glitters with frost.
 uniform float lava = 0.0;
 uniform float frost = 0.0;
+// 1 on a world grown over with fungus: its moss and grass violet and teal, dotted with glowing spore caps.
+uniform float spore = 0.0;
 // Each body's ground has its own cast (Cinder's ochre, Rime's blue).
 uniform vec3 palette = vec3(1.0);
 // Life: up to 32 sources (x, z, reach), life everywhere (0 … 1), and which layers can grow.
@@ -78,6 +80,8 @@ void fragment() {
 		moss = mix(moss, vec3(0.42, 0.45, 0.22), lichen * 0.6);
 	}
 	vec3 grass = vec3(0.14, 0.3, 0.07) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid);
+	moss = mix(moss, vec3(0.16, 0.08, 0.18) * (0.6 + 0.8 * near), spore);
+	grass = mix(grass, vec3(0.1, 0.2, 0.18) * (0.8 + 0.4 * near) * (0.85 + 0.3 * mid), spore);
 	vec3 green = mix(moss, grass, grass_open * smoothstep(0.4, 0.9, life));
 	col = mix(col, green, life * patch);
 	// Molten fissures: thin winding cracks, charred at the lips, glowing and slowly pulsing in the low ground.
@@ -92,6 +96,11 @@ void fragment() {
 	}
 	col = mix(col, vec3(0.9, 0.95, 1.0), frost * 0.15 * (1.0 - slope));
 	col += vec3(0.6, 0.7, 0.8) * glint * 0.5;
+	if (detail > 0.5 && spore > 0.0) {
+		float cap = smoothstep(0.9, 0.95, texture(grain, world_pos.xz / 2.1 + 0.29).r) * spore * life * (1.0 - slope);
+		col = mix(col, vec3(0.4, 0.9, 0.7), cap * 0.6);
+		EMISSION += vec3(0.1, 0.5, 0.35) * cap * 0.8;
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(0.92, 0.75, icy * ice), 0.25, glint);
 	SPECULAR = 0.25 + glint * 0.6;

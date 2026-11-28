@@ -27,7 +27,7 @@ const MACHINES := {
 	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink"], "seconds": 4.0, "power": 12.0},
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
-	"foundry": {"recipes": ["steel"], "seconds": 1.0, "power": 16.0},
+	"foundry": {"recipes": ["steel", "titanium_ingot"], "seconds": 1.0, "power": 16.0},
 	"manufacturer": {"recipes": ["motor", "computer"], "seconds": 6.0, "power": 30.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
@@ -53,7 +53,7 @@ const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
 const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0, "heater_2": 40.0, "vent_2": 50.0, "fusion_heater": 120.0}
 ## Which ore a miner digs beside each kind of deposit.
 const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore",
-	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal"}
+	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal", "titanium": "titanium_ore", "resin": "resin", "fungus": "biofiber"}
 ## Each miner's tier: it digs deposits up to that tool tier (Nodes.KINDS tier).
 const MINER_TIER := {"miner": 1, "miner_2": 2, "miner_3": 3}
 

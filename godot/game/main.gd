@@ -189,7 +189,7 @@ var _summon_timer := 0.0
 ## The Queen calls crawlers to her side this often while she fights (seconds).
 const QUEEN_SUMMON_EVERY := 14.0
 ## Each boss calls its world's small fry to its side.
-const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm": "ice_crawler"}
+const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm": "ice_crawler", "bloom_mother": "bloat_crawler"}
 
 
 func _ready() -> void:
@@ -221,7 +221,9 @@ func _ready() -> void:
 	water = _water_plane()
 	add_child(water)
 	add_child(clouds)
-	vegetation = Vegetation.new(terrain_gen)
+	_native = SolarSystem.native_life(save.body)
+	vegetation = Vegetation.new(terrain_gen, save.body)
+	vegetation.native = _native
 	vegetation.stone_color = Color(0.42, 0.4, 0.4) * (SolarSystem.BODIES[save.body].palette as Color)
 	add_child(vegetation)
 	fauna = Fauna.new(terrain_gen)
@@ -655,6 +657,7 @@ func _load_save() -> SaveData:
 			var body := arg.trim_prefix("--capture-body=")
 			assert(SolarSystem.BODIES.has(body) and SolarSystem.BODIES[body].landable, "no landable body %s" % body)
 			fresh.body = body
+			fresh.planet = SolarSystem.first_planet(body)
 	return fresh
 
 
@@ -1308,7 +1311,7 @@ func _update_planet(delta: float) -> void:
 	rain.follow(player.camera.global_position, wet)
 	dust_storm.follow(player.camera.global_position, VoidWeather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
 	# Ribbons blow over bare ground; grass and moss hold the dust down.
-	var bare := 1.0 - Flora.life_at(player.global_position.x, player.global_position.z, _sources_cache, planet)
+	var bare := 1.0 - Flora.life_at(player.global_position.x, player.global_position.z, _sources_cache, planet, _native)
 	breeze.follow(player.global_position, terrain_gen.height(player.global_position.x, player.global_position.z), bare * (1.0 - float(wet)), (grit * cast).clamp())
 	sky.set_basin_level(maxf(_basin, float(air.water_level) + 3.0))
 	motes.follow(player.camera.global_position)
@@ -1940,7 +1943,7 @@ func _map_markers() -> Array[Dictionary]:
 ## dry ground only (not on floors, decks, grass or under water).
 func _press_boot(p: Vector3, heading: float, foot: float) -> void:
 	var ground := terrain_gen.height(p.x, p.z)
-	if absf(p.y - ground) > 0.3 or Flora.life_at(p.x, p.z, _sources_cache, planet) >= 0.4 or p.y <= player.water_level:
+	if absf(p.y - ground) > 0.3 or Flora.life_at(p.x, p.z, _sources_cache, planet, _native) >= 0.4 or p.y <= player.water_level:
 		return
 	var side := Basis(Vector3.UP, heading).x * 0.12 * foot
 	tracks.boot(Vector3(p.x + side.x, ground, p.z + side.z), heading)
@@ -1960,7 +1963,7 @@ func _lay_tyre_tracks() -> void:
 		_tyre_from[sb] = at
 		var heading := atan2(moved.x, moved.z)
 		for c: Vector3 in down:
-			if Flora.life_at(c.x, c.z, _sources_cache, planet) < 0.4 and c.y > player.water_level and absf(c.y - terrain_gen.height(c.x, c.z)) < 0.3:
+			if Flora.life_at(c.x, c.z, _sources_cache, planet, _native) < 0.4 and c.y > player.water_level and absf(c.y - terrain_gen.height(c.x, c.z)) < 0.3:
 				tracks.tyre(c, heading)
 
 
@@ -1997,7 +2000,7 @@ func _update_sound(delta: float) -> void:
 		audio.footstep(player.global_position)
 		# Bare ground kicks up a puff at each step; grass and wet ground don't.
 		var p := player.global_position
-		if Flora.life_at(p.x, p.z, _sources_cache, planet) < 0.4 and p.y > player.water_level:
+		if Flora.life_at(p.x, p.z, _sources_cache, planet, _native) < 0.4 and p.y > player.water_level:
 			Effects.dust(self, p + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0 if player.rig.loop == PilotRig.Loop.RUN else 0.6)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
 	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
@@ -2405,7 +2408,7 @@ var _sources_cache: Array = []
 func _update_life() -> void:
 	# Plants get a couple of patches built every frame; where life is, is worked out once a second.
 	vegetation.build_some()
-	fauna.step(get_process_delta_time(), player.global_position, player.water_level, _sources_cache, planet)
+	fauna.step(get_process_delta_time(), player.global_position, player.water_level, _sources_cache, planet, _native)
 	_life_timer -= get_process_delta_time()
 	if _life_timer > 0.0:
 		return
@@ -2422,7 +2425,7 @@ func _update_life() -> void:
 	var m := terrain.material
 	m.set_shader_parameter("life_sources", packed)
 	m.set_shader_parameter("life_count", sources.size())
-	m.set_shader_parameter("life_everywhere", Flora.everywhere(planet))
+	m.set_shader_parameter("life_everywhere", maxf(Flora.everywhere(planet), _native * 0.8))
 	m.set_shader_parameter("moss_open", 1.0 if Flora.layer_open("moss", planet) else 0.0)
 	m.set_shader_parameter("grass_open", 1.0 if Flora.layer_open("grass", planet) else 0.0)
 	vegetation.update_focus(player.global_position, sources, planet)
@@ -3323,7 +3326,7 @@ func _update_creatures(delta: float) -> void:
 		return
 	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night(), save.body)
 	# Where the ground is alive and trees have come, grazers come with them.
-	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet) > 0.5 and _rng.randf() < 0.6:
+	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet, _native) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
 	var kind: String = kinds[_rng.randi() % kinds.size()]
 	var room := (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) - living
@@ -3494,6 +3497,8 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
 	splats.splat(Vector3(at.x, terrain_gen.height(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
+	if def.has("burst"):
+		_burst(at, def)
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
@@ -3503,6 +3508,18 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 		Net.broadcast_op({"op": "loot", "kind": kind, "by": c.last_hit_by})
 		return
 	_loot(kind)
+
+
+## A bursting kind dies in a cloud of its spores: everyone near is hurt, less the further off, and
+## a boost dodge in time skids clear.
+func _burst(at: Vector3, def: Dictionary) -> void:
+	var b: Dictionary = def.burst
+	Effects.wound(self, at + Vector3(0, 0.8, 0), Vector3.UP, def.blood, true, 60)
+	Effects.dust(self, at + Vector3(0, 0.5, 0), def.blood, float(b.radius))
+	audio.play("hiss", at + Vector3(0, 0.5, 0), 3.0)
+	var d := player.global_position.distance_to(at)
+	if d < float(b.radius) and not player.dead:
+		player.receive_hit(float(b.damage) * (1.0 - 0.5 * d / float(b.radius)), at, def.name)
 
 
 func _loot(kind: String) -> void:
@@ -3564,6 +3581,8 @@ func _on_player_died() -> void:
 
 
 var _resting := 0.0
+## This world's own growth (SolarSystem.native_life).
+var _native := 0.0
 var _crop_clock := 0.0
 
 

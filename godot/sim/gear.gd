@@ -11,11 +11,14 @@ const DEFS := {
 	"iron_blade": {"slot": "weapon", "tier": 1, "damage": 18.0},
 	"copper_mace": {"slot": "weapon", "tier": 2, "damage": 30.0},
 	"cobalt_blade": {"slot": "weapon", "tier": 3, "damage": 48.0},
+	"titanium_drill": {"slot": "drill", "tier": 4, "damage": 80.0},
+	"titanium_blade": {"slot": "weapon", "tier": 4, "damage": 68.0},
 	# Suits: armour against blows (see Combat.apply_armor), worn just by carrying them.
 	# Insulation: the share of the cold or the heat outside a suit keeps out (see Cold.chill).
 	"hide_suit": {"slot": "suit", "tier": 1, "armor": 4.0, "insulation": 0.15},
 	"plated_suit": {"slot": "suit", "tier": 2, "armor": 10.0, "insulation": 0.3},
 	"cobalt_suit": {"slot": "suit", "tier": 3, "armor": 20.0, "insulation": 0.5},
+	"titanium_suit": {"slot": "suit", "tier": 4, "armor": 32.0, "insulation": 0.6},
 }
 
 

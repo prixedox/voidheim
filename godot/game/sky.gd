@@ -27,10 +27,11 @@ const GRADES := {
 	"outhold": [Color(0.04, 0.045, 0.06), Color(0.5, 0.47, 0.42), Color(1.0, 0.97, 0.9)],
 	"cinder": [Color(0.07, 0.025, 0.02), Color(0.58, 0.38, 0.28), Color(1.0, 0.9, 0.75)],
 	"rime": [Color(0.02, 0.04, 0.08), Color(0.42, 0.5, 0.6), Color(0.93, 0.98, 1.0)],
+	"verdance": [Color(0.03, 0.05, 0.04), Color(0.4, 0.5, 0.42), Color(0.95, 1.0, 0.9)],
 }
 ## Fog this much thicker below the basin level, thinning out over the ten metres above it.
 const BASIN_FOG := 0.035
-const WORLD_LOOKS := {"outhold": [0.0, 0.3, 0.03, Color(0.72, 0.66, 0.6)], "cinder": [2.1, 0.18, 0.04, Color(0.95, 0.5, 0.3)], "rime": [4.0, 0.42, 0.024, Color(0.75, 0.86, 1.0)]}
+const WORLD_LOOKS := {"outhold": [0.0, 0.3, 0.03, Color(0.72, 0.66, 0.6)], "cinder": [2.1, 0.18, 0.04, Color(0.95, 0.5, 0.3)], "rime": [4.0, 0.42, 0.024, Color(0.75, 0.86, 1.0)], "verdance": [5.2, 0.24, 0.035, Color(0.55, 0.85, 0.6)]}
 
 
 func _ready() -> void:

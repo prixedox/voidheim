@@ -9,7 +9,9 @@ const CORPSE_SECONDS := 30.0
 ## kind -> {name, hp, damage, speed (m/s), reach (m), windup (s), cooldown (s), sight (m), stagger
 ## (damage that staggers), regions, night_only, drops {item: [min, max]}, size, armor (optional: plates
 ## that blunt every blow, see Combat.blow; light swings barely get through, heavy ones do), blood (the
-## colour it bleeds), glow (optional: molten blood that glows)}
+## colour it bleeds), glow (optional: molten blood that glows), model (optional: the kind whose body it
+## wears), burst (optional: {damage, radius}: it bursts as it dies, hurting all near), lurk (optional: it
+## waits hidden in the ground until prey comes within LURK_REACH, then heaves up to strike)}
 const DEFS := {
 	"crawler": {
 		"blood": Color(0.42, 0.62, 0.08), "name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
@@ -64,6 +66,26 @@ const DEFS := {
 		"cooldown": 2.2, "sight": 50.0, "stagger": 320.0, "size": 3.4, "night_only": false, "boss": true, "body": "rime",
 		"regions": [],
 		"drops": {"wyrm_scale": [1, 2], "deuterium": [4, 6]},
+	},
+	"bloat_crawler": {
+		"blood": Color(0.55, 0.85, 0.3), "name": "Spore Bloater", "hp": 90.0, "damage": 18.0, "speed": 3.6, "reach": 1.9, "windup": 0.6,
+		"cooldown": 1.7, "sight": 18.0, "stagger": 35.0, "size": 1.15, "night_only": false, "body": "verdance",
+		"burst": {"damage": 22.0, "radius": 4.5},
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.ICE, TerrainGen.Region.CANYONS],
+		"drops": {"biofiber": [1, 3], "resin": [0, 1], "crawler_meat": [1, 2]},
+	},
+	"vine_stalker": {
+		"blood": Color(0.35, 0.75, 0.55), "armor": 16.0, "name": "Vine Lurker", "hp": 300.0, "damage": 42.0, "speed": 5.4, "reach": 2.6, "windup": 0.75,
+		"cooldown": 2.0, "sight": 26.0, "stagger": 90.0, "size": 1.5, "night_only": false, "body": "verdance", "lurk": true,
+		"regions": [TerrainGen.Region.CRATERS, TerrainGen.Region.CANYONS, TerrainGen.Region.DUNES],
+		"drops": {"biofiber": [2, 4], "chitin": [2, 3], "titanium_ore": [0, 1]},
+	},
+	"bloom_mother": {
+		"blood": Color(0.6, 0.95, 0.4), "name": "Bloom Mother", "hp": 2400.0, "damage": 62.0, "speed": 3.6, "reach": 4.0, "windup": 1.0,
+		"cooldown": 2.2, "sight": 50.0, "stagger": 420.0, "size": 3.3, "night_only": false, "boss": true, "body": "verdance", "model": "queen",
+		"burst": {"damage": 40.0, "radius": 8.0},
+		"regions": [],
+		"drops": {"bloom_core": [1, 1], "resin": [6, 10], "titanium_ore": [4, 6]},
 	},
 	"grazer": {
 		"blood": Color(0.55, 0.05, 0.04), "name": "Meadow Grazer", "hp": 60.0, "damage": 0.0, "speed": 5.5, "reach": 0.0, "windup": 1.0,
@@ -171,6 +193,8 @@ const BURROW_CHANCE := 0.35
 const BURROW_MIN_DIST := 7.0
 const EMERGE_TIME := 1.2
 const BURROW_LIMIT := 8.0
+## A lurker heaves up when prey comes this close (m).
+const LURK_REACH := 9.0
 
 
 ## The sound a `kind` makes as it winds up to strike, so you can tell what's coming by ear; "" for those

@@ -163,6 +163,7 @@ func switch_to(dest: String, now: float) -> void:
 		set(f, _copy(there.get(f)))
 	if there == fresh:
 		left_at = now
+		planet = SolarSystem.first_planet(dest)
 	worlds.erase(dest)
 	body = dest
 

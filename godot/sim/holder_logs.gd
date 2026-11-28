@@ -32,6 +32,10 @@ const NOTES := {
 	"n10": ["rime", "Ice Core", "The fusion people wanted Rime's heavy ice to light a dozen worlds. All that's here is us, the ice, and a beacon nobody is listening to."],
 	"n11": ["rime", "Vey's Beacon", "This is Vey. I'm staying with the machines. Someone has to keep Rime's vents open until whoever comes next. Tell Ilse the coffee is still terrible."],
 	"n12": ["rime", "Last Probe", "Last probe away, toward Outhold, with every map we made. Whoever finds it: the machines remember what to do. You only have to keep them fed."],
+	"n13": ["verdance", "Seed Vault", "Verdance was the seed vault: every spore and cutting we meant to plant on the three moons, kept warm under glass. Ilse ran it. She said a vault is a promise you keep in the dark."],
+	"n14": ["verdance", "Breach", "The glass cracked in the quake and the vault breathed out. Fourteen years of growth in four months. The filters on the suits were never meant for air that is mostly spores."],
+	"n15": ["verdance", "The Mother", "Something in the swamp is gathering the growth to itself, the way a hive gathers to a queen. When Outhold greened, it woke. Ilse called it the Bloom Mother and would not go near it."],
+	"n16": ["verdance", "Ilse's Choice", "Ilse took the last seat off Verdance. She left a note for Vey on the vault door: keep the moons, I'll keep the seeds. I don't know if she meant to come back. The seeds are still here."],
 }
 
 

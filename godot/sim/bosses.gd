@@ -29,6 +29,13 @@ const DEFS := {
 		"min_distance": 300.0,
 		"body": "rime",
 	},
+	"bloom_mother": {
+		"name": "Bloom Mother",
+		"region": TerrainGen.Region.DUNES,
+		"wakes": "grass",
+		"min_distance": 320.0,
+		"body": "verdance",
+	},
 }
 
 

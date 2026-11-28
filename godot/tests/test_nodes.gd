@@ -8,7 +8,7 @@ func test_placement_is_stable() -> void:
 
 func test_every_kind_appears_on_some_world_and_items_exist() -> void:
 	var kinds := {}
-	for body: String in ["outhold", "cinder", "rime"]:
+	for body: String in Nodes.BY_BODY:
 		var gen := TerrainGen.new(SolarSystem.body_seed(20261029, body), body)
 		for cx in range(-60, 60, 3):
 			for cz in range(-60, 60, 3):

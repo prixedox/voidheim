@@ -34,14 +34,22 @@ var _sources: Array = []
 ## Patches waiting to be built: [[patch, near, signature]], nearest first.
 var _queue: Array[Array] = []
 var _values := {}
+## This world's own growth (SolarSystem.native_life); a world that has it grows fungus, not trees.
+var native := 0.0
+## Trunk radii (m at unit scale) of the tall and the broad kind, for their colliders.
+var _trunks := [0.35, 0.55]
 
 
-func _init(terrain: TerrainGen) -> void:
+func _init(terrain: TerrainGen, body := "outhold") -> void:
 	gen = terrain
-	_grass_mesh = _blades()
+	var fungal := SolarSystem.native_life(body) > 0.0
+	# Fungal worlds: violet moss in place of grass, giant mushrooms and glowing spore stalks in place of trees.
+	_grass_mesh = _blades(Color(0.16, 0.1, 0.2), Color(0.55, 0.4, 0.7)) if fungal else _blades()
 	_shrub_mesh = _shrub()
-	_tree_mesh = _tree_model("conifer")
-	_broad_mesh = _tree_model("alien_tree")
+	_tree_mesh = _tree_model("giant_mushroom" if fungal else "conifer")
+	_broad_mesh = _tree_model("spore_stalk" if fungal else "alien_tree")
+	if fungal:
+		_trunks = [0.7, 0.15]
 	_pebble_mesh = _pebble()
 
 
@@ -91,7 +99,7 @@ func _signature(p: Vector2i, near: bool) -> String:
 	for layer: String in Flora.LAYERS:
 		parts.append("1" if Flora.layer_open(layer, _values) else "0")
 	for corner: Vector2 in [Vector2(0.2, 0.2), Vector2(0.8, 0.2), Vector2(0.2, 0.8), Vector2(0.8, 0.8), Vector2(0.5, 0.5)]:
-		parts.append(str(snappedf(Flora.life_at((p.x + corner.x) * PATCH, (p.y + corner.y) * PATCH, _sources, _values), 0.1)))
+		parts.append(str(snappedf(Flora.life_at((p.x + corner.x) * PATCH, (p.y + corner.y) * PATCH, _sources, _values, native), 0.1)))
 	return ",".join(parts)
 
 
@@ -109,7 +117,7 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 	if Flora.layer_open("trees", _values):
 		# Two kinds: tall layered conifers, and fewer round-crowned alien trees among them, thicker in the trunk.
 		var body := StaticBody3D.new()
-		for kind: Array in [[_tree_mesh, TREE_GRID, 0.9, 0.35], [_broad_mesh, TREE_GRID - 1, 1.0, 0.55]]:
+		for kind: Array in [[_tree_mesh, TREE_GRID, 0.9, _trunks[0]], [_broad_mesh, TREE_GRID - 1, 1.0, _trunks[1]]]:
 			var trees := _scatter(p, kind[1], kind[0], rng, kind[2], Vector2(0.8, 1.5), 0.0)
 			trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			holder.add_child(trees)
@@ -198,7 +206,7 @@ func _scatter(p: Vector2i, grid: int, mesh: Mesh, rng: RandomNumberGenerator, th
 			var x := (p.x * PATCH) + (i + rng.randf()) * cell
 			var z := (p.y * PATCH) + (j + rng.randf()) * cell
 			var keep := rng.randf()
-			var life := Flora.life_at(x, z, _sources, _values)
+			var life := Flora.life_at(x, z, _sources, _values, native)
 			if life + keep * 0.35 < threshold + 0.1:
 				continue
 			if gen.normal(x, z).y < 0.85:
@@ -230,7 +238,7 @@ static func _material() -> ShaderMaterial:
 
 
 ## A clump of seven bent blades, dark at the root and bright at the tip.
-static func _blades() -> Mesh:
+static func _blades(root := Color(0.12, 0.22, 0.08), tip := Color(0.45, 0.7, 0.25)) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -241,8 +249,6 @@ static func _blades() -> Mesh:
 		var h := rng.randf_range(0.25, 0.75)
 		var side := Vector3(-sin(a), 0, cos(a)) * 0.07
 		var base := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.3)
-		var root := Color(0.12, 0.22, 0.08)
-		var tip := Color(0.45, 0.7, 0.25)
 		for tri: Array in [[base - side, root], [base + side, root], [base + lean + Vector3(0, h, 0), tip]]:
 			st.set_color(tri[1])
 			st.add_vertex(tri[0])

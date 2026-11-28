@@ -182,7 +182,65 @@ def conifer():
     return o
 
 
-build = [alien_tree(), conifer()]
+CAP = ((0.28, 0.1, 0.32), (0.75, 0.45, 0.62))
+STALK = ((0.55, 0.5, 0.42), (0.82, 0.78, 0.68))
+GLOW_BULB = ((0.2, 0.55, 0.45), (0.55, 1.0, 0.8))
+
+
+def giant_mushroom():
+    """Verdance's forest tree: a pale, ridged stalk leaning up 6 m to a broad violet cap, its underside
+    darker gills, spotted paler on top."""
+    rng = random.Random(77)
+    stalk = [(0.0, -0.2, 0.0), (0.1, 1.5, 0.05), (0.25, 3.2, -0.05), (0.3, 4.8, 0.08), (0.28, 5.6, 0.05)]
+    parts = [paint(tube(stalk, (0.75, 0.55, 0.48, 0.46, 0.5), 0.8, 7, rng), lambda p, n: mix(*STALK, p.y / 6.0))]
+    bm = bmesh.new()
+    rings, n = [], 24
+    profile = [(0.0, 6.9), (1.2, 6.8), (2.2, 6.45), (2.9, 5.9), (3.1, 5.55), (2.6, 5.5), (1.4, 5.62), (0.45, 5.7)]
+    for r, y in profile:
+        ring = []
+        for k in range(n):
+            a = math.tau * k / n
+            wob = 1.0 + 0.06 * math.sin(a * 5 + r)
+            ring.append(bm.verts.new(g(0.28 + math.cos(a) * r * wob, y, 0.05 + math.sin(a) * r * wob)))
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(n):
+            bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    cap = obj(bm, "Cap")
+    centre = Vector((0.28, 6.0, 0.05))
+
+    def cap_colour(p, nrm):
+        if nrm.y < -0.2:
+            return mix(*CAP, 0.05)
+        spot = 0.5 + 0.5 * math.sin(p.x * 3.1) * math.cos(p.z * 2.7)
+        return mix(*CAP, 0.45 + 0.4 * nrm.y + (0.35 if spot > 0.92 else 0.0))
+    paint(cap, cap_colour)
+    o = join("giant_mushroom", parts + [cap])
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+def spore_stalk():
+    """A cluster of three tall thin stalks, each crowned with a glowing bulb, for Verdance's undergrowth."""
+    rng = random.Random(5)
+    parts = []
+    for k, (x, z, h) in enumerate(((0.0, 0.0, 3.2), (0.6, 0.3, 2.4), (-0.4, 0.5, 2.0))):
+        path = [(x, -0.1, z), (x + 0.1, h * 0.5, z - 0.05), (x + 0.2, h, z + 0.05)]
+        parts.append(paint(tube(path, (0.12, 0.09, 0.07), 0.5, 4, rng), lambda p, n: mix(*STALK, p.y / 3.0)))
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.28 if k == 0 else 0.2)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(g(x + 0.2, h + 0.15, z + 0.05)))
+        bulb = obj(bm, "Bulb")
+        paint(bulb, lambda p, n: mix(*GLOW_BULB, 0.5 + 0.5 * n.y))
+        parts.append(bulb)
+    o = join("spore_stalk", parts)
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+build = [alien_tree(), conifer(), giant_mushroom(), spore_stalk()]
 for o in build:
     top = max(v.co.z for v in o.data.vertices)
     low = min(v.co.z for v in o.data.vertices)

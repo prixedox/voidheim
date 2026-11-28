@@ -16,6 +16,9 @@ const COLORS := {
 	"uranium": Color(0.45, 0.9, 0.35),
 	"aluminium": Color(0.75, 0.55, 0.45),
 	"deuterium": Color(0.55, 0.75, 0.95),
+	"titanium": Color(0.5, 0.52, 0.55),
+	"resin": Color(0.95, 0.55, 0.12),
+	"fungus": Color(0.55, 0.35, 0.6),
 }
 
 
@@ -24,6 +27,7 @@ const SHAPES := {
 	"rock": "boulder", "meteor": "boulder", "silica": "mound",
 	"iron": "outcrop", "copper": "outcrop", "aluminium": "outcrop", "sulphur": "outcrop",
 	"ice": "cluster", "deuterium": "cluster", "crystal": "cluster", "cobalt": "cluster", "uranium": "cluster",
+	"titanium": "outcrop", "resin": "cluster", "fungus": "mound",
 }
 ## The ore showing in an outcrop's veins and nuggets, brighter than the kind's own colour so it reads.
 const VEINS := {
@@ -31,6 +35,7 @@ const VEINS := {
 	"copper": Color(0.25, 0.62, 0.48),
 	"aluminium": Color(0.8, 0.46, 0.32),
 	"sulphur": Color(0.92, 0.8, 0.22),
+	"titanium": Color(0.82, 0.85, 0.9),
 }
 
 static var _shapes := {}
@@ -47,7 +52,7 @@ static func mesh(kind: String) -> Mesh:
 		scene.free()
 	assert(SHAPES.has(kind), "no rock shape for node kind %s" % kind)
 	var shape: Mesh = _shapes[SHAPES[kind]]
-	var host := kind if kind in ["meteor", "silica", "ice", "deuterium"] else "rock"
+	var host := kind if kind in ["meteor", "silica", "ice", "deuterium", "fungus"] else "rock"
 	var paint := {"Rock": material(host), "Crystal": material(kind)}
 	if VEINS.has(kind):
 		paint["Vein"] = Surface.material(Surface.Pattern.ROCK, VEINS[kind], 0.55, 0.0 if kind == "sulphur" else 0.35, 1.2)
@@ -62,7 +67,7 @@ static func mesh(kind: String) -> Mesh:
 
 static func material(kind: String) -> Material:
 	# Stone is cracked and lumpy; crystals and ice keep their smooth, lit look.
-	if not kind in ["ice", "crystal", "cobalt", "uranium", "deuterium"]:
+	if not kind in ["ice", "crystal", "cobalt", "uranium", "deuterium", "resin"]:
 		return Surface.material(Surface.Pattern.ROCK, COLORS[kind], 0.85, 0.5 if kind == "meteor" else 0.0, 1.2)
 	# Crystal: glassy and a little see-through, light catching its edges, a faint glow from inside.
 	var m := StandardMaterial3D.new()
@@ -75,7 +80,7 @@ static func material(kind: String) -> Material:
 	m.rim_enabled = true
 	m.rim = 0.5
 	m.rim_tint = 0.8
-	if kind in ["crystal", "cobalt", "uranium"]:
+	if kind in ["crystal", "cobalt", "uranium", "resin"]:
 		m.emission_enabled = true
 		m.emission = COLORS[kind]
 		m.emission_energy_multiplier = 0.15

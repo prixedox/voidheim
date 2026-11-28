@@ -38,7 +38,7 @@ func _init(terrain: TerrainGen) -> void:
 
 ## Move what lives around `focus`; `level` is the water's height, `sources` and `values` say where
 ## the ground is alive (see Flora).
-func step(delta: float, focus: Vector3, level: float, sources: Array, values: Dictionary) -> void:
+func step(delta: float, focus: Vector3, level: float, sources: Array, values: Dictionary, native: float = 0.0) -> void:
 	_time += delta
 	if not Terraform.reached(values, STAGE):
 		fish.clear()
@@ -46,7 +46,7 @@ func step(delta: float, focus: Vector3, level: float, sources: Array, values: Di
 		_draw()
 		return
 	_step_fish(delta, focus, level)
-	_step_insects(focus, level, sources, values)
+	_step_insects(focus, level, sources, values, native)
 	_draw()
 
 
@@ -88,7 +88,7 @@ func _step_fish(delta: float, focus: Vector3, level: float) -> void:
 			fish.append({"pos": at, "heading": _rng.randf() * TAU})
 
 
-func _step_insects(focus: Vector3, level: float, sources: Array, values: Dictionary) -> void:
+func _step_insects(focus: Vector3, level: float, sources: Array, values: Dictionary, native: float) -> void:
 	for b: Dictionary in insects.duplicate():
 		var a: Vector3 = b.anchor
 		if Vector2(a.x - focus.x, a.z - focus.z).length() > INSECT_RANGE * 1.3:
@@ -98,7 +98,7 @@ func _step_insects(focus: Vector3, level: float, sources: Array, values: Diction
 			break
 		var at := focus + Vector3(_rng.randf_range(-INSECT_RANGE, INSECT_RANGE), 0, _rng.randf_range(-INSECT_RANGE, INSECT_RANGE))
 		var ground := gen.height(at.x, at.z)
-		if ground > level and Flora.life_at(at.x, at.z, sources, values) > 0.4:
+		if ground > level and Flora.life_at(at.x, at.z, sources, values, native) > 0.4:
 			at.y = ground + _rng.randf_range(0.4, 1.6)
 			insects.append({"anchor": at, "phase": _rng.randf() * TAU})
 

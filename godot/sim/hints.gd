@@ -30,6 +30,7 @@ const DEATHS := {
 	"air": "Your air ran out. Watch the metres beside O2 and turn back early; oxygen relays and canisters take you further.",
 	"breach": "Your air leaked out through the cracked suit. Patch cracks at once (H), and carry Suit Patches.",
 	"HEAT": "The cold got you. At night stand by a heater or get indoors before HEAT runs out.",
+	"FILTER": "The spores choked you. On Verdance the filter clogs day and night: go roof to roof, and brew a Cold Ward to slow it.",
 	"COOL": "Cinder's sun cooked you. Work at night, or get under a roof before COOL runs out.",
 }
 

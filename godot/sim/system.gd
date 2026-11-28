@@ -6,7 +6,8 @@ extends RefCounted
 
 ## id -> {name, seed offset, orbit (AU-ish, for trip costs), gravity (m/s² for ships; walking scales by
 ## it), heat (how warm it starts, for terraforming), tint [basalt, craters, ice, dunes, canyons] scale,
-## unique resources, night {drop: how far the sun's path sits lower, so nights run longer; glow: how much
+## unique resources, life (how thick native growth stands, 0 on dead worlds), planet (its terraforming
+## values when first landed on, for a world born alive), night {drop: how far the sun's path sits lower, so nights run longer; glow: how much
 ## of the usual starlight and ambient light the night keeps} on worlds of long dark nights}
 const BODIES := {
 	"outhold": {"name": "Outhold", "seed": 0, "orbit": 1.0, "gravity": 3.6, "palette": Color(1.0, 1.0, 1.0), "landable": true,
@@ -16,6 +17,9 @@ const BODIES := {
 	"rime": {"name": "Rime", "seed": 9203, "orbit": 1.8, "gravity": 2.4, "palette": Color(0.8, 0.95, 1.2), "landable": true, "ground": "frost",
 		"night": {"drop": 0.45, "glow": 0.1},
 		"blurb": "Frozen outer moon. Ice, aluminium, deuterium; the cold is the enemy."},
+	"verdance": {"name": "Verdance", "seed": 4417, "orbit": 0.8, "gravity": 4.4, "palette": Color(0.75, 0.95, 0.8), "landable": true, "ground": "spore",
+		"life": 1.0, "planet": {"heat": 20000.0, "pressure": 30000.0, "oxygen": 5000.0, "biomass": 470000.0},
+		"blurb": "A warm, wet moon choked with fungus. Titanium, resin, biofibre; spores clog the suit's filter."},
 	"ring_station": {"name": "Ring Station", "seed": 0, "orbit": 1.25, "gravity": 0.0, "palette": Color(1, 1, 1), "landable": false,
 		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},
 }
@@ -58,3 +62,13 @@ static func body_seed(world_seed: int, body: String) -> int:
 ## How much a body's walking gravity is of the moon's (the player was tuned on Outhold).
 static func gravity_scale(body: String) -> float:
 	return float(BODIES[body].gravity) / float(BODIES.outhold.gravity)
+
+
+## How thick a body's native growth stands (0 … 1): its own forests, terraformed or not.
+static func native_life(body: String) -> float:
+	return float(BODIES[body].get("life", 0.0))
+
+
+## The terraforming values a body has when first landed on.
+static func first_planet(body: String) -> Dictionary:
+	return (BODIES[body].get("planet", {}) as Dictionary).duplicate()

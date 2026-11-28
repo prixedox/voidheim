@@ -25,7 +25,7 @@ var lamp := SpotLight3D.new()
 const LAMP_RANGE := 20.0
 
 ## The suit's light panels (the "Shell" material) are tinted by the suit worn; no suit leaves the texture as painted.
-const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62)}
+const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62), "titanium_suit": Color(0.68, 0.7, 0.72)}
 
 var _body: BodyMesh
 var _shell: StandardMaterial3D
@@ -148,7 +148,7 @@ func wear(suit: String) -> void:
 		return
 	_suit = suit
 	_shell.albedo_color = SUIT_COLORS[suit]
-	_shell.metallic = 0.5 if suit in ["plated_suit", "cobalt_suit"] else 0.15
+	_shell.metallic = 0.5 if suit in ["plated_suit", "cobalt_suit", "titanium_suit"] else 0.15
 
 
 func _process(_delta: float) -> void:

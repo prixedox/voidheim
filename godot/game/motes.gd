@@ -51,6 +51,25 @@ func configure(ground: String) -> void:
 			dot.radius = 0.03
 			dot.height = 0.06
 			pm.color = Color(0.95, 0.97, 1.0, 0.8)
+		"spore":
+			# Spores: pale green-gold specks hanging in the air, drifting slowly up and round, glowing faintly.
+			amount = 420
+			lifetime = 9.0
+			pm.direction = Vector3.UP
+			pm.spread = 60.0
+			pm.initial_velocity_min = 0.05
+			pm.initial_velocity_max = 0.25
+			pm.gravity = Vector3(0.1, 0.05, 0.05)
+			dot.radius = 0.02
+			dot.height = 0.04
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			var glow := Gradient.new()
+			glow.set_color(0, Color(0.7, 1.0, 0.6, 0.0))
+			glow.add_point(0.3, Color(0.7, 1.0, 0.6, 0.7))
+			glow.set_color(glow.get_point_count() - 1, Color(0.9, 0.8, 0.4, 0.0))
+			var spore_ramp := GradientTexture1D.new()
+			spore_ramp.gradient = glow
+			pm.color_ramp = spore_ramp
 		_:
 			emitting = false
 			return

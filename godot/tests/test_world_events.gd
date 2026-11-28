@@ -3,7 +3,7 @@ extends TestCase
 
 func test_wrecks_hold_every_log_once() -> void:
 	var found := {}
-	for body: String in ["outhold", "cinder", "rime"]:
+	for body: String in ["outhold", "cinder", "rime", "verdance"]:
 		var gen := TerrainGen.new(SolarSystem.body_seed(9, body), body)
 		var ws := Wrecks.of(gen)
 		check(ws.size() == Wrecks.PER_WORLD, "%s has %d wrecks" % [body, ws.size()])

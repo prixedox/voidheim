@@ -22,6 +22,11 @@ const DEFS := {
 	"fuel_rod": ["Fuel Rod", 2.0],
 	"ember_heart": ["Ember Heart", 3.0],
 	"wyrm_scale": ["Wyrm Scale", 3.0],
+	"bloom_core": ["Bloom Core", 3.0],
+	"titanium_ore": ["Titanium Ore", 2.5],
+	"titanium_ingot": ["Titanium Ingot", 1.5],
+	"resin": ["Amber Resin", 0.5],
+	"biofiber": ["Biofibre", 0.3],
 	# Specimens no longer drop (bosses wake by terraforming now); kept so saves holding them still load and sell.
 	"trophy_ember": ["Ember Crawler Specimen", 1.0],
 	"trophy_ice": ["Ice Crawler Specimen", 1.0],
@@ -60,6 +65,9 @@ const DEFS := {
 	"hide_suit": ["Hide Suit", 4.0],
 	"plated_suit": ["Plated Suit", 8.0],
 	"cobalt_suit": ["Cobalt Suit", 10.0],
+	"titanium_drill": ["Titanium Drill", 3.0],
+	"titanium_blade": ["Titanium Blade", 2.0],
+	"titanium_suit": ["Titanium Suit", 9.0],
 	"credits": ["Credits", 0.0],
 	# Life.
 	"ration": ["Crawler Ration", 0.3],

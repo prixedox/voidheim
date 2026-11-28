@@ -66,6 +66,10 @@ const DEFS := {
 	"hide_suit": {"station": "fabricator", "in": {"hide": 6, "chitin": 3}, "out": {"hide_suit": 1}},
 	"plated_suit": {"station": "fabricator", "level": 2, "in": {"plate": 10, "steel": 2, "hide": 4}, "out": {"plated_suit": 1}},
 	"cobalt_suit": {"station": "fabricator", "level": 3, "in": {"cobalt_ore": 8, "steel": 6, "aluminium_ingot": 4, "circuit": 2}, "out": {"cobalt_suit": 1}},
+	"titanium_ingot": {"station": "smelter", "in": {"titanium_ore": 3}, "out": {"titanium_ingot": 1}},
+	"titanium_drill": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 6, "steel": 4, "computer": 1, "motor": 1}, "out": {"titanium_drill": 1}},
+	"titanium_blade": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 5, "steel": 2, "resin": 2}, "out": {"titanium_blade": 1}},
+	"titanium_suit": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 8, "biofiber": 10, "resin": 4, "heat_sink": 2}, "out": {"titanium_suit": 1}},
 	"cobalt_blade": {"station": "fabricator", "level": 3, "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
 }
 

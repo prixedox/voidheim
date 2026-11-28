@@ -22,11 +22,22 @@ const KINDS := {
 	"crystal": {"name": "Frost Crystal", "hp": 80.0, "tier": 2, "drops": {"frost_crystal": [1, 3]}, "size": 1.2},
 	"uranium": {"name": "Uranium Seam", "hp": 320.0, "tier": 3, "drops": {"uranium_ore": [1, 3]}, "size": 1.6},
 	"aluminium": {"name": "Bauxite Outcrop", "hp": 160.0, "tier": 2, "drops": {"aluminium_ore": [2, 4], "stone": [1, 2]}, "size": 1.5},
+	"titanium": {"name": "Titanium Vein", "hp": 380.0, "tier": 3, "drops": {"titanium_ore": [2, 3]}, "size": 1.7},
+	"resin": {"name": "Resin Weep", "hp": 70.0, "tier": 2, "drops": {"resin": [1, 3]}, "size": 1.1},
+	"fungus": {"name": "Fibre Shelf", "hp": 45.0, "tier": 1, "drops": {"biofiber": [2, 4]}, "size": 1.2},
 	"deuterium": {"name": "Heavy Ice", "hp": 90.0, "tier": 2, "drops": {"deuterium": [1, 3], "ice": [1, 2]}, "size": 1.3},
 }
 
 ## Body -> region -> [[kind, weight], …]; the weights pick a kind for each slot, "" leaves it empty.
-const BY_BODY := {"outhold": BY_REGION, "cinder": CINDER, "rime": RIME}
+const BY_BODY := {"outhold": BY_REGION, "cinder": CINDER, "rime": RIME, "verdance": VERDANCE}
+## Verdance: fibre shelves everywhere in the growth, resin in the forests, titanium in the canyons.
+const VERDANCE := {
+	TerrainGen.Region.BASALT: [["fungus", 4], ["rock", 2], ["iron", 1], ["", 5]],
+	TerrainGen.Region.CRATERS: [["fungus", 3], ["resin", 3], ["", 5]],
+	TerrainGen.Region.ICE: [["rock", 3], ["titanium", 1], ["copper", 1], ["", 5]],
+	TerrainGen.Region.DUNES: [["fungus", 3], ["silica", 2], ["resin", 1], ["", 5]],
+	TerrainGen.Region.CANYONS: [["titanium", 3], ["rock", 2], ["iron", 1], ["", 5]],
+}
 const CINDER := {
 	TerrainGen.Region.BASALT: [["rock", 4], ["sulphur", 3], ["copper", 1], ["", 5]],
 	TerrainGen.Region.CRATERS: [["rock", 2], ["sulphur", 2], ["meteor", 1], ["", 5]],

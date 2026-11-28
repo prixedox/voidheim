@@ -121,6 +121,9 @@ func _ready() -> void:
 	_plant.resize(_legs.size())
 	_plant.fill(0.0)
 	_wander_to = position
+	# A lurker starts hidden in the ground, waiting.
+	if def.get("lurk", false) and not puppet:
+		_enter(State.BURROW)
 
 
 func _build(size: float) -> void:
@@ -138,6 +141,12 @@ func _build(size: float) -> void:
 		under = Surface.make(_pattern(), tone.darkened(0.6), 0.7, 0.1)
 		under.set_shader_parameter("glow_color", Color(1.0, 0.4, 0.08))
 		under.set_shader_parameter("glow", 0.7)
+	elif world == "verdance":
+		# Verdance's are grown more than hatched: soft violet hide, teal light pulsing in the seams.
+		shell = _shell(tone, 0.75, 0.0)
+		under = Surface.make(_pattern(), tone.darkened(0.35), 0.8, 0.0)
+		under.set_shader_parameter("glow_color", Color(0.3, 1.0, 0.7))
+		under.set_shader_parameter("glow", 0.45)
 	elif world == "rime":
 		# Rime's are rimed: glassy, ice-pale plates over a frost-blue glow.
 		shell = _shell(tone.lightened(0.1), 0.12, 0.35)
@@ -171,7 +180,7 @@ func _build(size: float) -> void:
 		_build_crawler(size, shell, under, eye, limbs)
 	elif kind.ends_with("stalker"):
 		_build_stalker(size, tone, shell, under, eye, limbs)
-	elif kind == "queen":
+	elif def.get("model", kind) == "queen":
 		_build_queen(size, shell, eye, limbs)
 	elif kind == "ember_titan":
 		_build_titan(size, tone, eye, limbs)
@@ -514,8 +523,8 @@ func _is_crawler() -> bool:
 	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false))
 
 
-const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95)}
-const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02)}
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7)}
 
 
 ## The creature parts modelled in Blender (tools/blender/creatures.py), by name, loaded once.
@@ -608,6 +617,10 @@ func _physics_process(delta: float) -> void:
 		State.STAGGER:
 			if _state_time >= _stagger_time:
 				_enter(State.CHASE)
+		State.BURROW when def.get("lurk", false):
+			# Lying in wait: still, until prey comes close.
+			if dist < Creatures.LURK_REACH:
+				_enter(State.EMERGE)
 		State.BURROW:
 			# Tunnelling straight at you under the surface, its dust trail the only sign.
 			move = to_target / maxf(dist, 0.01) * float(def.speed) * 1.1

@@ -47,7 +47,7 @@ func test_every_kind_holds_real_loot_fixed_per_point() -> void:
 ## the nearest holder has the first note.
 func test_every_field_note_can_be_found() -> void:
 	for seed: int in [3, 11, 42]:
-		for body: String in ["outhold", "cinder", "rime"]:
+		for body: String in ["outhold", "cinder", "rime", "verdance"]:
 			var gen := TerrainGen.new(seed, body)
 			var pts := Points.of(gen, [])
 			var held := pts.filter(func(p: Dictionary) -> bool: return p.note != "")
