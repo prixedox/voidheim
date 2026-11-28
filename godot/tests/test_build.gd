@@ -47,3 +47,21 @@ func test_piece_costs_are_items() -> void:
 	for kind: String in VoidBuild.PIECES:
 		for item: String in VoidBuild.PIECES[kind].cost:
 			check(Items.exists(item), "%s costs unknown %s" % [kind, item])
+
+
+## Steel and glass walls, a grated floor and a skylight seal like their stone kin; a railing leaks, and a
+## doorway joins two rooms into one.
+func test_material_pieces_and_open_edges() -> void:
+	var p := {"cell:0:0": "metal_floor", "cell:1:0": "floor", "roof:0:0": "glass_roof", "roof:1:0": "roof", "device:1:0": "o2_generator"}
+	for key: String in ["h:0:0", "h:0:1", "v:0:0"]:
+		p[key] = "metal_wall"
+	for key: String in ["h:1:0", "h:1:1", "v:2:0"]:
+		p[key] = "glass_wall"
+	check(VoidBuild.rooms(p).size() == 1 and VoidBuild.rooms(p)[0].air, "a steel and glass room holds no air: %s" % [VoidBuild.rooms(p)])
+	p["v:2:0"] = "half_wall"
+	check(not VoidBuild.rooms(p)[0].air, "a railing sealed the room")
+	p["v:2:0"] = "glass_wall"
+	p["v:1:0"] = "wall"
+	check(VoidBuild.rooms(p).size() == 2, "a wall between the cells didn't split them")
+	p["v:1:0"] = "doorway"
+	check(VoidBuild.rooms(p).size() == 1 and VoidBuild.rooms(p)[0].air, "a doorway didn't join the rooms")

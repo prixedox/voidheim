@@ -21,6 +21,14 @@ const PIECES := {
 	"window": {"name": "Window", "place": "edge", "cost": {"stone": 2, "glass": 2}, "closes": true},
 	"airlock": {"name": "Airlock", "place": "edge", "cost": {"iron_ingot": 2, "stone": 2}, "closes": true},
 	"roof": {"name": "Roof", "place": "roof", "cost": {"stone": 3}},
+	# The same places in steel and glass: a grated floor, a corrugated wall, a wall of glass, a skylight;
+	# and the open pieces, which join rooms or fence a ledge but don't seal.
+	"metal_floor": {"name": "Grated Floor", "place": "cell", "cost": {"plate": 3}},
+	"metal_wall": {"name": "Steel Wall", "place": "edge", "cost": {"plate": 3, "iron_ingot": 1}, "closes": true},
+	"glass_wall": {"name": "Glass Wall", "place": "edge", "cost": {"glass": 4, "plate": 1}, "closes": true},
+	"glass_roof": {"name": "Skylight", "place": "roof", "cost": {"glass": 3, "plate": 1}},
+	"doorway": {"name": "Doorway", "place": "edge", "cost": {"stone": 3}},
+	"half_wall": {"name": "Railing", "place": "edge", "cost": {"stone": 2}},
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
 	# Refills suits nearby (Expedition.RELAY_REACH): a chain of them pushes how far you can go.
 	"o2_relay": {"name": "Oxygen Relay", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 1, "ice": 2}},

@@ -218,14 +218,14 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 	match parts[0]:
 		"cell":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
-			body.add_child(_wall_part("floor", ghost))
+			body.add_child(_wall_part("metal_floor" if kind == "metal_floor" else "floor", ghost))
 			_shape(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), ghost)
 		"roof":
 			body.position = Vector3((x + 0.5) * c, y + VoidBuild.WALL_HEIGHT, (z + 0.5) * c)
-			body.add_child(_wall_part("roof", ghost))
+			body.add_child(_wall_part("glass_roof" if kind == "glass_roof" else "roof", ghost))
 			_shape(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), ghost)
 			# A warm ceiling lamp over every other cell: a base reads as shelter at night.
-			if not ghost and (x + z) % 2 == 0:
+			if not ghost and kind == "roof" and (x + z) % 2 == 0:
 				body.add_child(_wall_part("roof_lamp", false))
 				var lamp := OmniLight3D.new()
 				lamp.light_color = Color(1.0, 0.78, 0.5)
@@ -250,9 +250,17 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			body.rotation.y = 0.0 if along_x else PI / 2
 			var h := VoidBuild.WALL_HEIGHT
 			match kind:
-				"wall":
-					body.add_child(_wall_part("wall", ghost))
+				"wall", "metal_wall", "glass_wall":
+					body.add_child(_wall_part(kind, ghost))
 					_shape(body, Vector3(c, h, 0.2), Vector3(0, h / 2, 0), ghost)
+				"half_wall":
+					body.add_child(_wall_part("half_wall", ghost))
+					_shape(body, Vector3(c, 1.15, 0.2), Vector3(0, 0.575, 0), ghost)
+				"doorway":
+					body.add_child(_wall_part("doorway", ghost))
+					for s: float in [-1.0, 1.0]:
+						_shape(body, Vector3(0.35, h, 0.2), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
+					_shape(body, Vector3(c, h - 2.2, 0.2), Vector3(0, (h + 2.2) / 2, 0), ghost)
 				"window":
 					body.add_child(_wall_part("window", ghost))
 					_shape(body, Vector3(c, 0.9, 0.2), Vector3(0, 0.45, 0), ghost)

@@ -452,7 +452,95 @@ def roof_lamp():
     return finish("roof_lamp", [box((0, -0.025, 0), (0.5, 0.05, 0.5), DARK, bevel=0.01), box((0, -0.052, 0), (0.42, 0.006, 0.42), LAMP, bevel=0.0)])
 
 
-build = [wall(), window(), airlock(), airlock_leaf(-1), airlock_leaf(1), floor(), roof(), roof_lamp()]
+def metal_wall():
+    """A heavier wall in the same frame: dark-ribbed corrugated steel sheets above and below the bar, a
+    riveted strap across the middle and the orange band high up."""
+    parts = core([(-W, 0, W, H)]) + clamps()
+    x0, x1 = -W + FRAME, W - FRAME
+    for s in (1, -1):
+        parts += frame(s)
+        for y0, y1 in ((FRAME, BAR[0]), (BAR[1], H - FRAME)):
+            parts.append(slab(rect(x0, y0, x1, y1), "z", s * BACK, s * (FACE - 0.03), PANEL, 0.0))
+            n = int((x1 - x0) / 0.12)
+            for i in range(n):
+                x = x0 + 0.06 + i * (x1 - x0 - 0.12) / (n - 1)
+                parts.append(slab(rect(x - 0.025, y0 + 0.01, x + 0.025, y1 - 0.01), "z", s * (FACE - 0.03), s * FACE, PANEL if i % 2 else DARK, 0.006))
+        parts.append(slab(rect(x0 - 0.01, 1.45, x1 + 0.01, 1.55), "z", s * BACK, s * (FACE + 0.01), DARK, 0.01))
+        parts += bolts(s, [(x, 1.5) for x in (-0.7, -0.35, 0.0, 0.35, 0.7)])
+        parts.append(slab(rect(x0 - 0.01, 2.12, x1 + 0.01, 2.19), "z", s * (CORE - 0.005), s * (FACE + 0.006), TRIM, 0.004))
+    return finish("metal_wall", parts)
+
+
+def glass_wall():
+    """A wall that is nearly all window: the frame and bar, a pane above the bar split by thin dark
+    mullions, plates below it."""
+    opening = chamfered_rect(-W + FRAME + 0.04, BAR[1] + 0.04, W - FRAME - 0.04, H - FRAME - 0.04, 0.03)
+    parts = core([(-W, 0, -W + FRAME, H), (W - FRAME, 0, W, H), (-W, 0, W, BAR[1]), (-W, H - FRAME, W, H)]) + clamps()
+    parts.append(slab(rect(-W + FRAME, BAR[1], W - FRAME, H - FRAME), "z", -0.012, 0.012, GLASS, 0.0))
+    for s in (1, -1):
+        parts += frame(s, opening) + lower(s)
+        for x in (-0.28, 0.28):
+            parts.append(slab(rect(x - 0.02, BAR[1], x + 0.02, H - FRAME), "z", s * 0.012, s * 0.05, DARK, 0.004))
+        parts.append(slab(rect(-W + FRAME, 1.65, W - FRAME, 1.69), "z", s * 0.012, s * 0.05, DARK, 0.004))
+    return finish("glass_wall", parts)
+
+
+def half_wall():
+    """A railing on the edge, 1.1 m high: a low plated wall in a dark frame, posts at both ends and a
+    rounded top rail with the orange band under it."""
+    top = 1.1
+    parts = [box((0, top / 2, 0), (2 * W - 0.1, top - 0.1, 2 * CORE), PANEL, bevel=0.0)]
+    for x in (-W + 0.06, W - 0.06):
+        parts.append(box((x, top / 2, 0), (0.12, top, 0.16), DARK, bevel=0.02))
+    parts += [box((0, top, 0), (2 * W, 0.08, 0.18), DARK, bevel=0.03), box((0, top - 0.09, 0), (2 * W - 0.14, 0.05, 0.15), TRIM, bevel=0.005),
+              box((0, 0.05, 0), (2 * W, 0.1, 0.18), DARK, bevel=0.01)]
+    for s in (1, -1):
+        parts += plates(s, [(-W + 0.13, 0.12, -0.3, top - 0.14), (-0.3, 0.12, 0.3, top - 0.14), (0.3, 0.12, W - 0.13, top - 0.14)])
+    return finish("half_wall", parts)
+
+
+def doorway():
+    """An open doorway between rooms: the airlock's surround without its leaves, 1.3 m clear."""
+    parts = core([(-W, 0, -0.65, H), (0.65, 0, W, H), (-W, 2.2, W, H)]) + clamps()
+    for s in (1, -1):
+        parts += [slab(chamfered_rect(-W, 0, -0.65, H, 0.05), "z", s * 0.04, s * RIM, DARK, 0.012),
+                  slab(chamfered_rect(0.65, 0, W, H, 0.05), "z", s * 0.04, s * RIM, DARK, 0.012),
+                  slab(rect(-0.65, 2.2, 0.65, H - 0.02), "z", s * 0.04, s * RIM, DARK, 0.012),
+                  slab(rect(-0.6, 2.25, 0.6, 2.32), "z", s * RIM, s * (RIM + 0.01), TRIM, 0.003)]
+        parts += plates(s, [(-W + 0.06, 0.1, -0.71, 2.1), (0.71, 0.1, W - 0.06, 2.1)])
+        parts += light(s, 0.82, 1.4, 0.14, 0.05)
+    return finish("doorway", parts)
+
+
+def metal_floor():
+    """A grated steel floor: a dark tray under a grid of thin bars, a plated rim round it."""
+    parts = [box((0, -0.11, 0), (2 * C, 0.18, 2 * C), DARK, bevel=0.0)]
+    for side in range(4):
+        q = side % 2
+        size = (2 * C, 0.05, 0.14) if q == 0 else (0.14, 0.05, 2 * C)
+        pos = (0, -0.02, (C - 0.07) * (1 if side < 2 else -1)) if q == 0 else ((C - 0.07) * (1 if side < 2 else -1), -0.02, 0)
+        parts.append(box(pos, size, PANEL, bevel=0.006))
+    for i in range(13):
+        x = -C + 0.2 + i * (2 * C - 0.4) / 12
+        parts.append(box((x, -0.015, 0), (0.025, 0.035, 2 * C - 0.3), PANEL, bevel=0.0))
+    parts += [box((0, -0.03, z), (2 * C - 0.3, 0.02, 0.03), DARK, bevel=0.0) for z in (-0.5, 0.0, 0.5)]
+    return finish("metal_floor", parts)
+
+
+def glass_roof():
+    """A skylight panel: the roof's dark frame round four glass panes split by a cross of ribs."""
+    r = C + 0.05
+    parts = [box((0, 0.075, 0), (2 * r, 0.03, 2 * r), GLASS, bevel=0.0)]
+    for side in (-1, 1):
+        parts += [box((side * (r - 0.06), 0.075, 0), (0.12, 0.15, 2 * r), DARK, bevel=0.01),
+                  box((0, 0.075, side * (r - 0.06)), (2 * r, 0.15, 0.12), DARK, bevel=0.01)]
+    parts += [box((0, 0.09, 0), (0.08, 0.12, 2 * r), DARK, bevel=0.01), box((0, 0.09, 0), (2 * r, 0.12, 0.08), DARK, bevel=0.01),
+              box((0, 0.155, 0), (2 * r - 0.1, 0.02, 0.06), TRIM, bevel=0.004)]
+    return finish("glass_roof", parts)
+
+
+build = [wall(), window(), airlock(), airlock_leaf(-1), airlock_leaf(1), floor(), roof(), roof_lamp(),
+         metal_wall(), glass_wall(), half_wall(), doorway(), metal_floor(), glass_roof()]
 for o in build:
     print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
 
