@@ -1,13 +1,20 @@
 ## Animal life once the moon reaches Grass: fish swimming in the lakes around you, and insects
-## fluttering over living ground. Both are drawn near you only; a fish can be caught while swimming.
+## fluttering over living ground; more of both at the Insects and Fish stages, grazing herds at Animals
+## and flocks of birds wheeling overhead in a Living World. All harmless, drawn near you only; a fish can
+## be caught while swimming.
 class_name Fauna
 extends Node3D
 
-## Fish and insects kept around you, and how far out (metres).
-const FISH := 24
+## The most fish and insects kept around you (see counts), and how far out (metres).
+const FISH := 60
 const FISH_RANGE := 45.0
-const INSECTS := 40
+const INSECTS := 110
 const INSECT_RANGE := 30.0
+const GRAZERS := 16
+const GRAZER_RANGE := 60.0
+const GRAZER_SPEED := 0.8
+const BIRDS := 18
+const BIRD_RANGE := 70.0
 const FISH_SPEED := 1.6
 ## New fish and insects tried per frame, so filling the area costs little.
 const SPAWN_TRIES := 6
@@ -19,6 +26,13 @@ var gen: TerrainGen
 var fish: Array[Dictionary] = []
 ## [{anchor: Vector3, phase: float}]
 var insects: Array[Dictionary] = []
+## [{pos: Vector3, heading: float}]
+var grazers: Array[Dictionary] = []
+## [{centre: Vector3, radius: float, phase: float}]
+var birds: Array[Dictionary] = []
+var _want := {}
+var _grazer_view := MultiMeshInstance3D.new()
+var _bird_view := MultiMeshInstance3D.new()
 var _rng := RandomNumberGenerator.new()
 var _fish_view := MultiMeshInstance3D.new()
 var _insect_view := MultiMeshInstance3D.new()
@@ -34,19 +48,39 @@ func _init(terrain: TerrainGen) -> void:
 	_insect_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fish_view)
 	add_child(_insect_view)
+	_grazer_view.multimesh = _multimesh(_wildlife_mesh("grazer"), GRAZERS)
+	_bird_view.multimesh = _multimesh(_wildlife_mesh("bird"), BIRDS)
+	_bird_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_grazer_view)
+	add_child(_bird_view)
+
+
+## How many of each kind of life live around you at a planet's `values`.
+static func counts(values: Dictionary) -> Dictionary:
+	if not Terraform.reached(values, STAGE):
+		return {"fish": 0, "insects": 0, "grazers": 0, "birds": 0}
+	return {
+		"fish": FISH if Terraform.reached(values, "fish") else 24,
+		"insects": INSECTS if Terraform.reached(values, "insects") else 40,
+		"grazers": GRAZERS if Terraform.reached(values, "living") else 10 if Terraform.reached(values, "animals") else 0,
+		"birds": BIRDS if Terraform.reached(values, "living") else 0,
+	}
 
 
 ## Move what lives around `focus`; `level` is the water's height, `sources` and `values` say where
 ## the ground is alive (see Flora).
 func step(delta: float, focus: Vector3, level: float, sources: Array, values: Dictionary, native: float = 0.0) -> void:
 	_time += delta
-	if not Terraform.reached(values, STAGE):
-		fish.clear()
-		insects.clear()
-		_draw()
-		return
+	_want = counts(values)
+	# Fewer wanted (the planet can't lose a stage, but a world switch can): drop the extras.
+	fish.resize(mini(fish.size(), int(_want.fish)))
+	insects.resize(mini(insects.size(), int(_want.insects)))
+	grazers.resize(mini(grazers.size(), int(_want.grazers)))
+	birds.resize(mini(birds.size(), int(_want.birds)))
 	_step_fish(delta, focus, level)
 	_step_insects(focus, level, sources, values, native)
+	_step_grazers(delta, focus, level, sources, values, native)
+	_step_birds(focus)
 	_draw()
 
 
@@ -79,7 +113,7 @@ func _step_fish(delta: float, focus: Vector3, level: float) -> void:
 		else:
 			f.pos = ahead
 	for i in SPAWN_TRIES:
-		if fish.size() >= FISH:
+		if fish.size() >= int(_want.fish):
 			break
 		var at := focus + Vector3(_rng.randf_range(-FISH_RANGE, FISH_RANGE), 0, _rng.randf_range(-FISH_RANGE, FISH_RANGE))
 		var bottom := gen.height(at.x, at.z)
@@ -94,7 +128,7 @@ func _step_insects(focus: Vector3, level: float, sources: Array, values: Diction
 		if Vector2(a.x - focus.x, a.z - focus.z).length() > INSECT_RANGE * 1.3:
 			insects.erase(b)
 	for i in SPAWN_TRIES:
-		if insects.size() >= INSECTS:
+		if insects.size() >= int(_want.insects):
 			break
 		var at := focus + Vector3(_rng.randf_range(-INSECT_RANGE, INSECT_RANGE), 0, _rng.randf_range(-INSECT_RANGE, INSECT_RANGE))
 		var ground := gen.height(at.x, at.z)
@@ -103,7 +137,59 @@ func _step_insects(focus: Vector3, level: float, sources: Array, values: Diction
 			insects.append({"anchor": at, "phase": _rng.randf() * TAU})
 
 
+## Herds amble over living ground, turning back from water and bare rock.
+func _step_grazers(delta: float, focus: Vector3, level: float, sources: Array, values: Dictionary, native: float) -> void:
+	for g: Dictionary in grazers.duplicate():
+		var p: Vector3 = g.pos
+		if Vector2(p.x - focus.x, p.z - focus.z).length() > GRAZER_RANGE * 1.3:
+			grazers.erase(g)
+			continue
+		g.heading = float(g.heading) + _rng.randf_range(-0.4, 0.4) * delta
+		var ahead := p + Vector3(sin(g.heading), 0, cos(g.heading)) * GRAZER_SPEED * delta
+		var ground := gen.height(ahead.x, ahead.z)
+		if ground < level + 0.3 or Flora.life_at(ahead.x, ahead.z, sources, values, native) < 0.3:
+			g.heading = float(g.heading) + PI * 0.6
+		else:
+			g.pos = Vector3(ahead.x, ground, ahead.z)
+	for i in SPAWN_TRIES:
+		if grazers.size() >= int(_want.grazers):
+			break
+		# A herd: new grazers join near one already here, or start a herd of their own.
+		var near: Vector3 = (grazers[_rng.randi() % grazers.size()].pos as Vector3) if not grazers.is_empty() and _rng.randf() < 0.7 else focus + Vector3(_rng.randf_range(-GRAZER_RANGE, GRAZER_RANGE), 0, _rng.randf_range(-GRAZER_RANGE, GRAZER_RANGE))
+		var at := near + Vector3(_rng.randf_range(-4.0, 4.0), 0, _rng.randf_range(-4.0, 4.0))
+		var ground := gen.height(at.x, at.z)
+		if ground > level + 0.3 and Flora.life_at(at.x, at.z, sources, values, native) >= 0.3 and Vector2(at.x - focus.x, at.z - focus.z).length() > 12.0:
+			grazers.append({"pos": Vector3(at.x, ground, at.z), "heading": _rng.randf() * TAU})
+
+
+## Flocks wheel in wide circles high over you.
+func _step_birds(focus: Vector3) -> void:
+	for b: Dictionary in birds.duplicate():
+		var c: Vector3 = b.centre
+		if Vector2(c.x - focus.x, c.z - focus.z).length() > BIRD_RANGE * 1.3:
+			birds.erase(b)
+	while birds.size() < int(_want.birds):
+		var flock: Vector3 = (birds[_rng.randi() % birds.size()].centre as Vector3) if not birds.is_empty() and _rng.randf() < 0.75 else focus + Vector3(_rng.randf_range(-BIRD_RANGE, BIRD_RANGE), 0, _rng.randf_range(-BIRD_RANGE, BIRD_RANGE))
+		flock.y = gen.height(flock.x, flock.z) + _rng.randf_range(22.0, 38.0)
+		birds.append({"centre": flock, "radius": _rng.randf_range(10.0, 18.0), "phase": _rng.randf() * TAU})
+
+
 func _draw() -> void:
+	var gm := _grazer_view.multimesh
+	gm.visible_instance_count = grazers.size()
+	for i in grazers.size():
+		var g: Dictionary = grazers[i]
+		var bob := absf(sin(_time * 3.0 + i)) * 0.04
+		gm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(g.heading)), (g.pos as Vector3) + Vector3(0, bob, 0)))
+	var bm := _bird_view.multimesh
+	bm.visible_instance_count = birds.size()
+	for i in birds.size():
+		var b: Dictionary = birds[i]
+		var t := _time * 0.35 + float(b.phase)
+		var at: Vector3 = b.centre + Vector3(cos(t), 0.08 * sin(t * 3.0), sin(t)) * float(b.radius)
+		var flap := 0.35 + absf(sin(_time * 7.0 + i))
+		# Flying round the circle: facing along it, wings beating up and down.
+		bm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -t).scaled(Vector3(1.0, flap, 1.0)), at))
 	var fm := _fish_view.multimesh
 	fm.visible_instance_count = fish.size()
 	for i in fish.size():
@@ -151,6 +237,16 @@ static func _fish_mesh() -> Mesh:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mesh := st.commit()
 	mesh.surface_set_material(0, m)
+	return mesh
+
+
+## The grazer and the bird modelled in Blender (tools/blender/wildlife.py, art/wildlife.glb) by name.
+static func _wildlife_mesh(name: String) -> Mesh:
+	var scene := (preload("res://art/wildlife.glb") as PackedScene).instantiate()
+	var found := scene.find_child(name, true, false) as MeshInstance3D
+	assert(found != null, "wildlife.glb has no %s" % name)
+	var mesh := found.mesh
+	scene.free()
 	return mesh
 
 
