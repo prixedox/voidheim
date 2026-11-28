@@ -69,6 +69,8 @@ var trauma := Hardship.none()
 var condition := {}
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
 var left_at := 0.0
+## Sky time the last goal was met, from when the world is kept alive (see Pressure); -1 before.
+var kept_since := -1.0
 
 
 func to_json() -> String:
@@ -84,6 +86,7 @@ func to_dict() -> Dictionary:
 		"body": body,
 		"worlds": other,
 		"left_at": left_at,
+		"kept_since": kept_since,
 		"aboard": aboard,
 		"shipments": shipments,
 		"explored": explored,
@@ -379,6 +382,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(la) != TYPE_FLOAT or not is_finite(float(la)) or float(la) < 0.0:
 		return {"data": null, "error": "save left_at must be 0 or more, got %s" % [la]}
 	s.left_at = float(la)
+	var ks: Variant = d.get("kept_since", -1.0)
+	if typeof(ks) != TYPE_FLOAT or not is_finite(float(ks)) or float(ks) < -1.0:
+		return {"data": null, "error": "save kept_since must be -1 or a sky time, got %s" % [ks]}
+	s.kept_since = float(ks)
 	var ab: Variant = d.get("aboard", -1.0)
 	if typeof(ab) != TYPE_FLOAT or float(ab) != floorf(float(ab)) or float(ab) < -1.0 or float(ab) >= float(s.ships.size()):
 		return {"data": null, "error": "save aboard must be -1 or a ship's index, got %s" % [ab]}

@@ -316,7 +316,8 @@ func show_boss(boss_name: String, hp: float, max_hp: float) -> void:
 
 
 ## The planet's terraforming: index, stage, and each value with its rate per second.
-func show_planet(values: Dictionary, rates: Dictionary, supplied: float, demanded: float, stored: float, capacity: float) -> void:
+## `kept_day` is the day of keeping the finished world alive (see Pressure), 0 before the ending.
+func show_planet(values: Dictionary, rates: Dictionary, supplied: float, demanded: float, stored: float, capacity: float, kept_day: int) -> void:
 	var stage: Array = Terraform.STAGES[Terraform.stage_index(values)]
 	var lines: PackedStringArray = ["TI %s · %s" % [_short(Terraform.ti(values)), stage[1]]]
 	for k: String in ["heat", "pressure", "oxygen", "biomass"]:
@@ -326,6 +327,8 @@ func show_planet(values: Dictionary, rates: Dictionary, supplied: float, demande
 		lines.append("Power %d / %d kW%s" % [int(supplied), int(demanded), "  LOW" if short else ""])
 		if capacity > 0.0:
 			lines.append("Batteries %d%%" % int(100.0 * stored / capacity))
+	if kept_day > 0:
+		lines.append("Kept alive: day %d" % kept_day)
 	_planet.text = "\n".join(lines)
 
 

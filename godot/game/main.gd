@@ -147,6 +147,8 @@ var breeze := Breeze.new()
 var _basin := 0.0
 ## The weather window whose dust storm has been warned of, so the warning comes once.
 var _storm_warned := -1
+## The weather window whose storm has had its chance to wear a machine (see _storm_wear).
+var _storm_worn := -1
 ## Sky time meteors were last looked at (-1 before the first look), the shower last announced, and the
 ## meteoric iron lying where they struck, picked up by walking over it.
 var _meteor_clock := -1.0
@@ -488,7 +490,11 @@ func _update_goal(delta: float) -> void:
 		audio.play("chime", player.global_position + Vector3(0, 1.6, 0), -4.0)
 		save.goal = next
 		if next == Goals.LIST.size():
+			save.kept_since = sky.time
 			log_panel.show_ending(save.logs, _ending())
+	# A world finished before the counter existed starts counting now.
+	if save.goal >= Goals.LIST.size() and save.kept_since < 0.0:
+		save.kept_since = sky.time
 	if _night_nudge:
 		hud.show_goal("NIGHT  Get warm before the suit's HEAT runs out\nStand by a heater (B), or get inside the pod.")
 	elif save.goal >= Goals.LIST.size():
@@ -505,10 +511,12 @@ func _ending() -> String:
 	for w: SaveData in save.worlds.values():
 		bosses += w.defeated.size()
 	var days := int(sky.time / SkyCycle.DAY_SECONDS) + 1
-	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n" % [
+	var kept := Pressure.days(save.kept_since, sky.time)
+	var keep := "" if kept <= 1 else "Kept alive %d days since. The planet pushes back harder; keep the machines running.\n" % kept
+	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n%s" % [
 		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
 		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
-		bosses, Array(save.logs).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id)).size(), HolderLogs.LOGS.size()]
+		bosses, Array(save.logs).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id)).size(), HolderLogs.LOGS.size(), keep]
 
 
 ## What the goals look at (see Goals.met).
@@ -913,6 +921,29 @@ func _update_storm() -> void:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
 		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(VoidWeather.STORM_SIGHT)])
+	var window := floori(sky.time / VoidWeather.WINDOW)
+	if blow > 0.0 and window != _storm_worn and not Net.is_guest():
+		_storm_worn = window
+		_storm_wear(window)
+
+
+## How hard the kept world pushes back now (see Pressure).
+func _pressure() -> float:
+	return Pressure.of(Pressure.days(save.kept_since, sky.time))
+
+
+## A storm on a kept world may knock one power machine offline (see Pressure.storm_wears), the one the
+## seed picks among those running.
+func _storm_wear(window: int) -> void:
+	if not Pressure.storm_wears(save.world_seed, window, _pressure()):
+		return
+	var running := base.pieces.keys().filter(func(k: String) -> bool: return Factory.SOURCES.has(base.pieces[k].kind) and not base.is_offline(k))
+	if running.is_empty():
+		return
+	running.sort()
+	var key: String = running[hash([save.world_seed, window, "worn"]) % running.size()]
+	do_op({"op": "wear", "key": key})
+	hud.message("The storm clogged a %s: it's offline. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
 
 
 ## The home moon's terraforming (Outhold's), which wakes the bosses wherever they lie.
@@ -1103,7 +1134,7 @@ func _update_meteors() -> void:
 		return
 	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
-		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05):
+		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05, _pressure()):
 			continue
 		for h: Dictionary in Meteors.impacts(save.world_seed, w):
 			var warn := float(h.at) - Meteors.LEAD
@@ -1221,7 +1252,7 @@ func _update_planet(delta: float) -> void:
 		hud.message("%s — %s" % [st[1], st[3]])
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
-	hud.show_planet(planet, rates, _supplied, _demanded, battery_charge, _battery_capacity)
+	hud.show_planet(planet, rates, _supplied, _demanded, battery_charge, _battery_capacity, Pressure.days(save.kept_since, sky.time))
 	var air := Terraform.atmosphere(planet)
 	# Rain darkens the sky, thickens the haze and fills in the clouds.
 	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
@@ -1404,6 +1435,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			# A meteor falls anywhere around whoever it fell on.
 			if _key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0:
 				return "out of reach"
+		"wear":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or not Factory.SOURCES.has(base.pieces[op.key].kind):
+				return "nothing a storm can wear"
+			if VoidWeather.storm(save.world_seed, sky.time, planet) <= 0.0:
+				return "no storm blowing"
 		"repair":
 			if typeof(op.get("key")) != TYPE_STRING or not base.is_offline(op.key):
 				return "nothing to repair"
@@ -1604,7 +1640,7 @@ func apply_op(op: Dictionary) -> void:
 			base.pieces[op.key]["recipe"] = op.recipe
 		"dest":
 			base.pieces[op.key]["dest"] = op.dest
-		"knock":
+		"knock", "wear":
 			if base.pieces.has(op.key):
 				base.set_offline(op.key, true)
 		"repair":
@@ -3389,7 +3425,7 @@ func hit_stop(seconds: float) -> void:
 	if Engine.time_scale < 1.0:
 		return
 	Engine.time_scale = 0.05
-	await get_tree().create_timer(seconds, true, false, true).timeout
+	await _real_seconds(seconds)
 	Engine.time_scale = 1.0
 
 
@@ -3398,8 +3434,16 @@ func _slow_beat() -> void:
 	if Engine.time_scale < 1.0:
 		return
 	Engine.time_scale = VoidCombat.KILL_SLOW
-	await get_tree().create_timer(VoidCombat.KILL_SLOW_S, true, false, true).timeout
+	await _real_seconds(VoidCombat.KILL_SLOW_S)
 	Engine.time_scale = 1.0
+
+
+## Waits `seconds` of wall-clock time. A SceneTreeTimer counts whole frame deltas, so after a slow frame
+## it can end most of a frame early, too coarse for a stop a tenth of a second long.
+func _real_seconds(seconds: float) -> void:
+	var end := Time.get_ticks_msec() + roundi(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
 
 
 ## The boost fires from the pack: a flame and a whoosh behind, dust kicked up at the feet.

@@ -21,13 +21,14 @@ const RADIUS := 3.0
 const DAMAGE := 45.0
 
 
-## Whether window number `window` brings a shower; `night` is whether its middle falls at night.
-static func shower(world_seed: int, window: int, night: bool) -> bool:
+## Whether window number `window` brings a shower; `night` is whether its middle falls at night. A kept
+## world's `pressure` (see Pressure) makes showers likelier.
+static func shower(world_seed: int, window: int, night: bool, pressure: float = 1.0) -> bool:
 	if not night or window * VoidWeather.WINDOW < GRACE:
 		return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, window, "meteors"])
-	return rng.randf() < CHANCE
+	return rng.randf() < CHANCE * pressure
 
 
 ## A shower's impacts: [{at (seconds since the first dawn), aimed, offset (Vector2 from you, m)}], in order.
