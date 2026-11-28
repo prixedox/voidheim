@@ -11,6 +11,8 @@ const TIERS := [
 	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
 	{"name": "Throughput", "cost": {"circuit": 20, "steel": 10, "rotor": 10, "frame": 5}, "unlocks": ["fast_belt"]},
 	{"name": "Shipping", "cost": {"computer": 5, "motor": 10, "aluminium_ingot": 20}, "unlocks": ["landing_pad"]},
+	{"name": "Heavy Industry", "cost": {"frame": 20, "motor": 10, "steel": 50}, "unlocks": ["foundry", "manufacturer", "miner_2"]},
+	{"name": "Deep Mining", "cost": {"computer": 20, "heat_sink": 20, "frame": 40}, "unlocks": ["miner_3"]},
 ]
 
 

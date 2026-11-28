@@ -292,6 +292,37 @@ def assembler():
     join("assembler_arms", q)
 
 
+def foundry():
+    """The foundry: the housing under a squat crucible (a dark bowl on a collar, its rim lipped in the
+    band's colour), two short stacks behind it and a furnace mouth on the front that the game lights."""
+    p = housing(BAND_Y, (furnace_wall, side_wall, front_wall, side_wall))
+    p.append(lathe([(0.0, DECK), (0.52, DECK), (0.56, 1.72), (0.62, 2.02), (0.66, 2.1), (0.58, 2.12), (0.5, 1.84), (0.0, 1.84)], DARK, steps=32))
+    p.append(lathe([(0.6, 2.06), (0.69, 2.08), (0.7, 2.14), (0.6, 2.15)], BAND, steps=32))
+    for x in (-0.6, 0.6):
+        p += [cyl((x, DECK, -0.6), (x, 2.55, -0.6), 0.11, DARK, 16, bevel=0.01), cyl((x, 2.55, -0.6), (x, 2.63, -0.6), 0.15, DARK, 16, bevel=0.015),
+              cyl((x, 2.0, -0.6), (x, 2.08, -0.6), 0.14, TRIM, 16)]
+    join("foundry", p)
+
+
+def manufacturer():
+    """The manufacturer: the housing under a raised gantry of four legs and a deck, with a turning tool
+    head (named for the game to spin) hanging from it over a work plate."""
+    p = housing(BAND_Y, (front_wall, side_wall, front_wall, side_wall))
+    for x in (-0.66, 0.66):
+        for z in (-0.66, 0.66):
+            p.append(plate((x, 2.2, z), (0.14, 1.2, 0.14), DARK, cut=0.02))
+    p += [plate((0, 2.82, 0), (1.5, 0.12, 1.5), DARK, cut=0.03), plate((0, 2.9, 0), (1.2, 0.05, 1.2), PANEL, cut=0.01),
+          box((0, 2.82, 0.76), (1.3, 0.1, 0.02), BAND, bevel=0.0), plate((0, DECK + 0.04, 0), (0.9, 0.08, 0.9), DARK, cut=0.015)]
+    p += [box((-0.3 + i * 0.2, DECK + 0.09, 0.3), (0.12, 0.02, 0.12), BAND, bevel=0.0) for i in range(4)]
+    join("manufacturer", p)
+    q = [cyl((0, 0.0, 0), (0, -0.25, 0), 0.22, PANEL, 20, bevel=0.02), cyl((0, -0.25, 0), (0, -0.33, 0), 0.26, DARK, 20, bevel=0.01)]
+    for k in range(3):
+        a = k * math.tau / 3
+        q += [strut((math.cos(a) * 0.15, -0.3, math.sin(a) * 0.15), (math.cos(a) * 0.32, -0.62, math.sin(a) * 0.32), 0.08, 0.08, DARK, cut=0.01),
+              box((math.cos(a) * 0.33, -0.66, math.sin(a) * 0.33), (0.08, 0.08, 0.08), BAND, bevel=0.01)]
+    join("manufacturer_head", q)
+
+
 def ring(u0, u1, y0, y1, t, z, mat):
     """A thin rectangular line `t` wide round u0..u1, y0..y1 on a face at depth `z` facing +z."""
     u, y = (u0 + u1) / 2, (y0 + y1) / 2
@@ -756,6 +787,8 @@ smelter()
 constructor()
 assembler()
 chest()
+foundry()
+manufacturer()
 battery()
 solar_panel()
 wind_turbine()
@@ -770,6 +803,7 @@ def lowest(name):
 
 
 # The game moves these parts from fixed points (game/base.gd); keep them clear of what they pass over.
+assert 2.76 + lowest("manufacturer_head") > DECK + 0.12, "the manufacturer's head would grind its work plate"
 assert 1.95 + lowest("assembler_arms") > TOP, "the assembler's claws would sweep through the housing's corner caps"
 assert 2.3 - 0.45 + lowest("constructor_press") >= DECK + 0.06, "the constructor's press would stamp through its die block"
 assert max(math.hypot(v.co.x, v.co.y) for v in bpy.data.objects["rocket"].data.vertices) < 0.85, "the rocket's feet would miss the pad's deck"

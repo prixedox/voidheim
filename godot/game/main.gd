@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "smelter_m", "constructor", "assembler", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -2503,10 +2503,10 @@ func place_aimed() -> bool:
 		extra = {"since": sky.time}
 	if VoidBuild.PIECES[_build_kind].place == "factory":
 		extra = {"dir": _build_dir}
-		if _build_kind == "miner":
-			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
+		if Factory.is_miner(_build_kind):
+			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)), _build_kind)
 			if ore == "":
-				hud.message("A miner must stand within %d m of a deposit." % int(Factory.MINER_REACH))
+				hud.message("A %s must stand within %d m of a deposit it can dig." % [VoidBuild.PIECES[_build_kind].name, int(Factory.MINER_REACH)])
 				return false
 			extra["ore"] = ore
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
@@ -2577,8 +2577,8 @@ func place_blueprint(origin: Vector2i) -> bool:
 		if _locked(piece.kind) != "":
 			hud.message("%s: %s." % [VoidBuild.PIECES[piece.kind].name, _locked(piece.kind)])
 			return false
-		if piece.kind == "miner":
-			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)))
+		if Factory.is_miner(piece.kind):
+			var ore := _ore_near(VoidBuild.cell_centre(VoidBuild._cell_from(key)), piece.kind)
 			if ore == "":
 				left_out += 1
 				continue
@@ -2646,7 +2646,7 @@ func remove_aimed() -> bool:
 
 ## What a miner here would dig: the ore of the nearest deposit within reach (mined out or not — the
 ## seam runs deeper than the boulder), or "".
-func _ore_near(at: Vector2) -> String:
+func _ore_near(at: Vector2, miner := "miner") -> String:
 	var best := ""
 	var best_d := Factory.MINER_REACH
 	var cx := floori(at.x / Nodes.CELL)
@@ -2655,7 +2655,7 @@ func _ore_near(at: Vector2) -> String:
 		for dz in range(-1, 2):
 			for n: Dictionary in Nodes.in_cell(terrain_gen, cx + dx, cz + dz):
 				var d := at.distance_to(Vector2(n.x, n.z))
-				if d < best_d and Factory.ORE_OF.has(n.kind):
+				if d < best_d and Factory.digs(miner, n.kind):
 					best_d = d
 					best = Factory.ORE_OF[n.kind]
 	return best

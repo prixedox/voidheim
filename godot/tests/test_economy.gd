@@ -70,10 +70,23 @@ func test_machines_make_the_parts() -> void:
 		for r: String in Factory.MACHINES[kind].recipes:
 			check(Recipes.DEFS.has(r), "%s lists unknown recipe %s" % [kind, r])
 	var f := Factory.new()
-	f.add_machine(Vector2i(0, 0), "assembler", 0, "motor")
+	f.add_machine(Vector2i(0, 0), "manufacturer", 0, "motor")
 	f.machines[Vector2i(0, 0)].input = {"rotor": 1, "steel": 2, "wire": 5}
-	f.run(Factory.MACHINES.assembler.seconds + 0.5)
+	f.run(Factory.MACHINES.manufacturer.seconds + 0.5)
 	check(Inventory.count(f.machines[Vector2i(0, 0)].output, "motor") == 0, "a motor made one wire short")
 	f.machines[Vector2i(0, 0)].input.wire = 6
-	f.run(Factory.MACHINES.assembler.seconds + 0.5)
+	f.run(Factory.MACHINES.manufacturer.seconds + 0.5)
 	check(Inventory.count(f.machines[Vector2i(0, 0)].output, "motor") == 1, "no motor from a full set: %s" % [f.machines[Vector2i(0, 0)]])
+
+
+## Better miners dig faster and reach harder deposits; the first miner can't dig a tier-2 vein.
+func test_miner_tiers() -> void:
+	check(Factory.digs("miner", "iron") and not Factory.digs("miner", "cobalt"), "a Mk I miner digs cobalt")
+	check(Factory.digs("miner_2", "cobalt") and Factory.digs("miner_3", "uranium"), "better miners can't reach their tiers")
+	var count := func(kind: String) -> int:
+		var f := Factory.new()
+		f.add_machine(Vector2i.ZERO, kind, 0, "", "iron_ore")
+		f.run(8.0)
+		return Inventory.count(f.machines[Vector2i.ZERO].output, "iron_ore")
+	var one: int = count.call("miner")
+	check(count.call("miner_2") >= one * 2 - 1 and count.call("miner_3") >= count.call("miner_2"), "miner rates: %d / %d / %d" % [one, count.call("miner_2"), count.call("miner_3")])

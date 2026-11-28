@@ -456,16 +456,17 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			rotor.position = Vector3(0, 6.7, 0.35)
 			body.add_child(rotor)
 		_:
-			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62)}[kind]
+			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62),
+				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
 			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Band": _mat(band, 0.5, 0.0)}
-			body.add_child(_machine_part(kind, paint, ghost))
+			body.add_child(_machine_part("miner" if Factory.is_miner(kind) else kind, paint, ghost))
 			_shape(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), ghost)
 			if ghost:
 				return
 			# Working parts, named so _process can move them while the machine runs.
-			match kind:
+			match "miner" if Factory.is_miner(kind) else kind:
 				"miner":
 					# An auger turning in the derrick over the housing: it spins and bobs as it bites.
 					var spin := Node3D.new()
@@ -474,7 +475,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					var auger := _machine_part("miner_drill", paint, false)
 					auger.position.y = h + 0.4
 					spin.add_child(auger)
-				"smelter_m":
+				"smelter_m", "foundry":
 					# A furnace mouth under the hood that glows and flickers while it smelts.
 					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
 					glow.emission_enabled = true
@@ -494,6 +495,12 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					press.name = "Press"
 					press.position = Vector3(0, PRESS_TOP, 0)
 					body.add_child(press)
+				"manufacturer":
+					# The tool head turning under the gantry.
+					var head := _machine_part("manufacturer_head", paint, false)
+					head.name = "Spin"
+					head.position = Vector3(0, 2.76, 0)
+					body.add_child(head)
 				"assembler":
 					# Two arms turning over the top, placing parts.
 					var spin := _machine_part("assembler_arms", paint, false)
@@ -642,8 +649,9 @@ func _process(delta: float) -> void:
 		var n := _nodes[key] as Node
 		var spin := n.get_node_or_null("Spin") as Node3D
 		if spin:
-			spin.rotation.y += delta * (9.0 if pieces[key].kind == "miner" else 1.6)
-			if pieces[key].kind == "miner":
+			var miner := Factory.is_miner(pieces[key].kind)
+			spin.rotation.y += delta * (9.0 * Factory.MINER_TIER.get(pieces[key].kind, 0) if miner else 1.6)
+			if miner:
 				spin.position.y = -0.08 * absf(sin(_clock * 6.0))
 		var press := n.get_node_or_null("Press") as Node3D
 		if press:

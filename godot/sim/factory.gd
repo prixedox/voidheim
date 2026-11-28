@@ -19,9 +19,16 @@ const OUT_CAP := 10
 ## kind -> {recipes (ids it can run; empty for miners and chests), seconds per craft, power kW}
 const MACHINES := {
 	"miner": {"recipes": [], "seconds": 2.0, "power": 6.0},
+	# Faster miners that also reach harder deposits (MINER_TIER).
+	"miner_2": {"recipes": [], "seconds": 1.0, "power": 15.0},
+	"miner_3": {"recipes": [], "seconds": 0.5, "power": 30.0},
 	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot"], "seconds": 2.0, "power": 8.0},
 	"constructor": {"recipes": ["plate", "wire", "rod", "screw"], "seconds": 2.0, "power": 6.0},
-	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink", "motor", "computer"], "seconds": 4.0, "power": 12.0},
+	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink"], "seconds": 4.0, "power": 12.0},
+	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
+	# parts made of parts.
+	"foundry": {"recipes": ["steel"], "seconds": 1.0, "power": 16.0},
+	"manufacturer": {"recipes": ["motor", "computer"], "seconds": 6.0, "power": 30.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
 	"terminal": {"recipes": [], "seconds": 0.0, "power": 1.0},
@@ -45,7 +52,19 @@ const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0}
 ## Terraforming machines draw power too (kW), and work at the share that's met.
 const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0, "heater_2": 40.0, "vent_2": 50.0, "fusion_heater": 120.0}
 ## Which ore a miner digs beside each kind of deposit.
-const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore"}
+const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore",
+	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal"}
+## Each miner's tier: it digs deposits up to that tool tier (Nodes.KINDS tier).
+const MINER_TIER := {"miner": 1, "miner_2": 2, "miner_3": 3}
+
+
+static func is_miner(kind: String) -> bool:
+	return MINER_TIER.has(kind)
+
+
+## Whether miner `kind` can dig a deposit of node kind `node`.
+static func digs(kind: String, node: String) -> bool:
+	return ORE_OF.has(node) and int(Nodes.KINDS[node].tier) <= int(MINER_TIER[kind])
 ## A miner must stand this close to a deposit (metres).
 const MINER_REACH := 6.0
 
@@ -142,7 +161,7 @@ func _work(m: Dictionary, dt: float) -> void:
 		m.output = Inventory.merge(m.output, m.input)
 		m.input = {}
 		return
-	if m.kind == "miner":
+	if is_miner(m.kind):
 		if m.ore == "" or Inventory.count(m.output, m.ore) >= OUT_CAP:
 			return
 		m.progress += dt / float(def.seconds)
