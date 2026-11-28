@@ -1983,9 +1983,9 @@ func _update_net(delta: float) -> void:
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			# Creatures after the one who left turn to you at once, not at the next retarget, by when it is freed.
-			for c: Creature in creatures:
-				if c.target == _puppets[id]:
-					c.target = player
+			for c: Variant in creatures:
+				if is_instance_valid(c) and (c as Creature).target == _puppets[id]:
+					(c as Creature).target = player
 			(_puppets[id] as Node).queue_free()
 			_puppets.erase(id)
 			_puppet_moves.erase(id)

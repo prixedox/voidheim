@@ -20,7 +20,9 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	await tree.process_frame
+	# The view moves on physics steps; drawn frames can come before the first one after the pause.
+	await tree.physics_frame
+	await tree.physics_frame
 	var head := player.global_position + Vector3.UP * FollowCamera.TARGET_HEIGHT
 	if pivot.global_position.distance_to(head) > 0.5:
 		return "after a teleport the view is %.1f m from the pilot" % pivot.global_position.distance_to(head)
