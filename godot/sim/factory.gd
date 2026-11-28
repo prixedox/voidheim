@@ -20,8 +20,8 @@ const OUT_CAP := 10
 const MACHINES := {
 	"miner": {"recipes": [], "seconds": 2.0, "power": 6.0},
 	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot"], "seconds": 2.0, "power": 8.0},
-	"constructor": {"recipes": ["plate", "wire"], "seconds": 2.0, "power": 6.0},
-	"assembler": {"recipes": ["circuit", "ration"], "seconds": 4.0, "power": 12.0},
+	"constructor": {"recipes": ["plate", "wire", "rod", "screw"], "seconds": 2.0, "power": 6.0},
+	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink", "motor", "computer"], "seconds": 4.0, "power": 12.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
 	"terminal": {"recipes": [], "seconds": 0.0, "power": 1.0},

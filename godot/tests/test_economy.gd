@@ -1,0 +1,79 @@
+extends TestCase
+## The whole economy hangs together: everything any recipe, piece, ship block or milestone asks for can be
+## got from what the worlds give (deposits, creatures, fish, points' loot) through recipes, and every
+## item made is wanted by something or useful in itself.
+
+
+## What can be had without trade: raw drops, then every recipe whose inputs are all had, until nothing new.
+static func obtainable() -> Dictionary:
+	var have := {"hand_drill": true, "fish": true}
+	for k: String in Nodes.KINDS:
+		for id: String in Nodes.KINDS[k].drops:
+			have[id] = true
+	for k: String in Creatures.DEFS:
+		for id: String in Creatures.DEFS[k].drops:
+			have[id] = true
+	for k: String in Points.LOOT:
+		for id: String in Points.LOOT[k]:
+			if id != "credits":
+				have[id] = true
+	var grew := true
+	while grew:
+		grew = false
+		for r: String in Recipes.DEFS:
+			var def: Dictionary = Recipes.DEFS[r]
+			if (def.in as Dictionary).keys().all(func(id: String) -> bool: return have.has(id)):
+				for id: String in def.out:
+					if not have.has(id):
+						have[id] = true
+						grew = true
+	return have
+
+
+## Every cost in the game: [what asks, {item: n}].
+static func costs() -> Array:
+	var out := []
+	for r: String in Recipes.DEFS:
+		out.append(["recipe " + r, Recipes.DEFS[r].in])
+	for k: String in VoidBuild.PIECES:
+		out.append(["piece " + k, VoidBuild.PIECES[k].cost])
+	for k: String in Ship.BLOCKS:
+		out.append(["block " + k, Ship.BLOCKS[k].cost])
+	for t: Dictionary in Milestones.TIERS:
+		out.append(["milestone " + str(t.name), t.cost])
+	return out
+
+
+func test_every_cost_can_be_paid() -> void:
+	var have := obtainable()
+	for c: Array in costs():
+		for id: String in c[1]:
+			check(have.has(id), "%s needs %s, which nothing gives" % [c[0], id])
+
+
+## A made item nobody wants is a dead end: each must feed a cost, or be gear, food, a kit, fuel or air.
+func test_nothing_made_is_a_dead_end() -> void:
+	var wanted := {}
+	for c: Array in costs():
+		for id: String in c[1]:
+			wanted[id] = true
+	for r: String in Recipes.DEFS:
+		for id: String in Recipes.DEFS[r].out:
+			var useful := wanted.has(id) or Gear.DEFS.has(id) or Food.DEFS.has(id) or id.ends_with("_kit") \
+				or id in ["oxygen_canister", "suit_patch", "hydrogen_cell"]
+			check(useful, "%s is made but nothing wants it" % id)
+
+
+## Every machine recipe is a real recipe, and a recipe with three inputs runs once they're all in.
+func test_machines_make_the_parts() -> void:
+	for kind: String in Factory.MACHINES:
+		for r: String in Factory.MACHINES[kind].recipes:
+			check(Recipes.DEFS.has(r), "%s lists unknown recipe %s" % [kind, r])
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "assembler", 0, "motor")
+	f.machines[Vector2i(0, 0)].input = {"rotor": 1, "steel": 2, "wire": 5}
+	f.run(Factory.MACHINES.assembler.seconds + 0.5)
+	check(Inventory.count(f.machines[Vector2i(0, 0)].output, "motor") == 0, "a motor made one wire short")
+	f.machines[Vector2i(0, 0)].input.wire = 6
+	f.run(Factory.MACHINES.assembler.seconds + 0.5)
+	check(Inventory.count(f.machines[Vector2i(0, 0)].output, "motor") == 1, "no motor from a full set: %s" % [f.machines[Vector2i(0, 0)]])

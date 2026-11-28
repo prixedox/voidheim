@@ -9,8 +9,8 @@ extends RefCounted
 const TIERS := [
 	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery"]},
 	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
-	{"name": "Throughput", "cost": {"circuit": 20, "steel": 10, "plate": 60}, "unlocks": ["fast_belt"]},
-	{"name": "Shipping", "cost": {"circuit": 40, "steel": 30, "aluminium_ingot": 20}, "unlocks": ["landing_pad"]},
+	{"name": "Throughput", "cost": {"circuit": 20, "steel": 10, "rotor": 10, "frame": 5}, "unlocks": ["fast_belt"]},
+	{"name": "Shipping", "cost": {"computer": 5, "motor": 10, "aluminium_ingot": 20}, "unlocks": ["landing_pad"]},
 ]
 
 

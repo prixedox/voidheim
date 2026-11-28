@@ -36,6 +36,15 @@ const DEFS := {
 	"circuit": ["Circuit", 0.3],
 	"hydrogen_cell": ["Hydrogen Cell", 1.0],
 	"suit_patch": ["Suit Patch", 0.2],
+	# Factory parts, Satisfactory's chain: rods and screws from ingots, then rotors, frames and heat sinks,
+	# then motors and computers from those.
+	"rod": ["Iron Rod", 0.5],
+	"screw": ["Screws", 0.1],
+	"rotor": ["Rotor", 2.0],
+	"frame": ["Modular Frame", 4.0],
+	"heat_sink": ["Heat Sink", 1.5],
+	"motor": ["Motor", 3.0],
+	"computer": ["Computer", 1.0],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],
@@ -83,8 +92,8 @@ const BELT_SHAPES := ["ingot", "plate", "chunk"]
 
 ## The shape item `id` rides a belt as: "ingot" for refined bars, "plate" for flat parts, else "chunk".
 static func belt_shape(id: String) -> String:
-	if id.ends_with("_ingot") or id == "steel" or id == "fuel_rod":
+	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "rod"]:
 		return "ingot"
-	if id in ["plate", "glass", "circuit", "hide"]:
+	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame"]:
 		return "plate"
 	return "chunk"
