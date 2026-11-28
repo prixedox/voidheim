@@ -70,6 +70,10 @@ const DEFS := {
 	"titanium_drill": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 6, "steel": 4, "computer": 1, "motor": 1}, "out": {"titanium_drill": 1}},
 	"titanium_blade": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 5, "steel": 2, "resin": 2}, "out": {"titanium_blade": 1}},
 	"titanium_suit": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 8, "biofiber": 10, "resin": 4, "heat_sink": 2}, "out": {"titanium_suit": 1}},
+	"bolt_caster": {"station": "fabricator", "level": 2, "in": {"rod": 6, "copper_ingot": 4, "circuit": 2, "chitin": 3}, "out": {"bolt_caster": 1}},
+	"rail_caster": {"station": "fabricator", "level": 3, "in": {"titanium_ingot": 6, "computer": 1, "heat_sink": 2, "motor": 1}, "out": {"rail_caster": 1}},
+	"iron_bolt": {"station": "fabricator", "in": {"rod": 1}, "out": {"iron_bolt": 4}},
+	"titanium_bolt": {"station": "fabricator", "in": {"titanium_ingot": 1, "rod": 1}, "out": {"titanium_bolt": 4}},
 	"cobalt_blade": {"station": "fabricator", "level": 3, "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
 }
 

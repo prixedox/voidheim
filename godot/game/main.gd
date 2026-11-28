@@ -691,6 +691,62 @@ func _blow_fx(c: Creature, heavy: bool, from: Vector3) -> void:
 		splats.splat(Vector3(spot.x, terrain_gen.height(spot.x, spot.z), spot.z), blood, _rng.randf_range(0.35, 0.7) * size, _rng.randf() * TAU)
 
 
+var _cast_ready := 0.0
+
+
+## Fire the best caster carried along the aim, spending a bolt and some stamina.
+func fire_caster() -> void:
+	var caster := Gear.best(player.inventory, "ranged")
+	if caster == "":
+		return
+	var bolt := Ranged.best_bolt(player.inventory)
+	if bolt == "":
+		hud.message("No bolts. A fabricator makes them from iron rods.")
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _cast_ready:
+		return
+	var left: Variant = player.vitals.spend_stamina(Ranged.STAMINA)
+	if left == null:
+		return
+	player.vitals = left
+	_cast_ready = now + Ranged.COOLDOWN
+	player.inventory = Inventory.pay(player.inventory, {bolt: 1})
+	# The camera sits behind the shoulder, so the bolt flies from the muzzle to whatever the crosshair is on.
+	var eye := player.camera.global_position
+	var look := -player.camera.global_basis.z
+	var ray := PhysicsRayQueryParameters3D.create(eye, eye + look * Ranged.REACH)
+	ray.exclude = [player.get_rid()]
+	var on := get_world_3d().direct_space_state.intersect_ray(ray)
+	var aim: Vector3 = on.position if not on.is_empty() else eye + look * Ranged.REACH
+	var b := Bolt.new()
+	b.from = player.global_position + Vector3(0, 1.4, 0) + player.camera.global_basis.x * 0.3 + look * 0.6
+	b.dir = (aim - b.from).normalized()
+	b.damage = Gear.damage(player.levels, caster) * float(Ranged.BOLTS[bolt])
+	b.exclude = [player.get_rid()]
+	b.landed.connect(_bolt_landed)
+	add_child(b)
+	audio.play("click", b.from, 2.0)
+
+
+## A bolt struck something: a creature takes it as a blow from where it was fired, anything else sparks.
+func _bolt_landed(b: Bolt, collider: Object, at: Vector3) -> void:
+	Effects.sparks(self, at, b.dir)
+	if collider is Creature:
+		var c := collider as Creature
+		if c.state == Creature.State.DEAD:
+			return
+		if c.puppet:
+			do_op({"op": "hit", "cid": c.cid, "damage": b.damage, "stagger": 1.0, "ranged": true})
+			c.rock(b.from, Creatures.recoil_power(b.damage, c.max_hp, 1.0))
+		else:
+			if Net.role == Net.Role.HOST:
+				c.last_hit_by = multiplayer.get_unique_id()
+			c.take_hit(b.damage, b.from, 1.0)
+		audio.play("hit_plate" if c.def.has("armor") else "hit_flesh", at)
+		_blow_fx(c, false, b.from)
+
+
 ## A blow: creatures in the arc in front of you take it first; otherwise whatever node lies along the
 ## aim, within reach of the body. A heavy one hits harder and staggers more (see Combat.HEAVY_DAMAGE).
 func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) -> void:
@@ -886,6 +942,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.message("Climb above %d m to leave %s (now %d m)." % [int(SolarSystem.ESCAPE_ALTITUDE), SolarSystem.BODIES[save.body].name, int(_altitude(player.piloting))])
 		else:
 			system_map.open(save.body, player.piloting.h2)
+	elif event.is_action_pressed("fire") and not player.dead and player.piloting == null:
+		fire_caster()
 	elif event.is_action_pressed("lamp") and not player.dead:
 		player.set_lamp(not player.lamp_on())
 		audio.ui("ui_tick")
@@ -1530,7 +1588,8 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			var c := _creature(int(op.cid))
 			if c == null:
 				return "no such creature"
-			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
+			var reach := Ranged.REACH + 5.0 if op.get("ranged", false) else MELEE_RANGE + float(c.def.size) + 3.0
+			if c.global_position.distance_to(near) > reach:
 				return "out of reach"
 			# The strongest blade's heavy swing, with room to spare.
 			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > _strongest_blow()):

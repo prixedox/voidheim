@@ -21,6 +21,7 @@ const ACTIONS := {
 	"eat": {"name": "Eat", "key": [KEY_F], "pad": [JOY_BUTTON_Y]},
 	"patch": {"name": "Patch the suit", "key": [KEY_H], "pad": [JOY_BUTTON_RIGHT_STICK]},
 	"lamp": {"name": "Suit lamp", "key": [KEY_T]},
+	"fire": {"name": "Fire caster", "key": [KEY_V]},
 	"inventory": {"name": "Pack and crafting", "key": [KEY_TAB], "pad": [JOY_BUTTON_BACK]},
 	"build": {"name": "Build", "key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
 	"remove": {"name": "Take down", "key": [KEY_X], "pad": [JOY_BUTTON_B]},
@@ -33,8 +34,8 @@ const ACTIONS := {
 	"pause": {"name": "Pause", "key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
 }
 ## Actions with no pad control: every standard button is taken. Walking is the stick's tilt; the
-## blueprint tool and the suit lamp wait for a radial menu.
-const KEYBOARD_ONLY := ["walk", "blueprint", "lamp"]
+## blueprint tool, the suit lamp and the caster wait for a radial menu.
+const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire"]
 ## Right-stick look speed (radians per second at full tilt), and the stick's dead zone.
 const LOOK_RATE := 2.6
 const DEADZONE := 0.15

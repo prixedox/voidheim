@@ -13,6 +13,9 @@ const DEFS := {
 	"cobalt_blade": {"slot": "weapon", "tier": 3, "damage": 48.0},
 	"titanium_drill": {"slot": "drill", "tier": 4, "damage": 80.0},
 	"titanium_blade": {"slot": "weapon", "tier": 4, "damage": 68.0},
+	# Casters fire bolts (see Ranged): a slot of their own, beside the blade.
+	"bolt_caster": {"slot": "ranged", "tier": 2, "damage": 26.0},
+	"rail_caster": {"slot": "ranged", "tier": 4, "damage": 55.0},
 	# Suits: armour against blows (see Combat.apply_armor), worn just by carrying them.
 	# Insulation: the share of the cold or the heat outside a suit keeps out (see Cold.chill).
 	"hide_suit": {"slot": "suit", "tier": 1, "armor": 4.0, "insulation": 0.15},

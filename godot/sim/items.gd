@@ -68,6 +68,10 @@ const DEFS := {
 	"titanium_drill": ["Titanium Drill", 3.0],
 	"titanium_blade": ["Titanium Blade", 2.0],
 	"titanium_suit": ["Titanium Suit", 9.0],
+	"bolt_caster": ["Bolt Caster", 3.0],
+	"rail_caster": ["Rail Caster", 4.0],
+	"iron_bolt": ["Iron Bolt", 0.1],
+	"titanium_bolt": ["Titanium Bolt", 0.1],
 	"credits": ["Credits", 0.0],
 	# Life.
 	"ration": ["Crawler Ration", 0.3],
