@@ -48,6 +48,8 @@ const DEFS := {
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],
+	"tool_rack_kit": ["Tool Rack Kit", 6.0],
+	"lathe_kit": ["Lathe Kit", 9.0],
 	# Gear.
 	"hand_drill": ["Hand Drill", 2.0],
 	"plasma_drill": ["Plasma Drill", 3.0],

@@ -5,6 +5,7 @@ func test_every_recipe_uses_known_items_and_stations() -> void:
 	for id: String in Recipes.DEFS:
 		var r: Dictionary = Recipes.DEFS[id]
 		check(r.station in ["suit", "fabricator", "smelter"], "%s at unknown station %s" % [id, r.station])
+		check(int(r.get("level", 1)) <= 1 + Recipes.EXTENSIONS.size(), "%s needs a level no fabricator reaches" % id)
 		for side: String in ["in", "out"]:
 			for item: String in r[side]:
 				check(Items.exists(item), "%s uses unknown item %s" % [id, item])
@@ -47,7 +48,7 @@ func test_tier_two_drill_is_reachable_from_raw_moon() -> void:
 		steps.append("copper_ingot")
 	steps.append_array(["glass", "wire", "circuit", "plasma_drill"])
 	for step: String in steps:
-		var next: Variant = Recipes.make(step, inv, ["fabricator", "smelter"])
+		var next: Variant = Recipes.make(step, inv, ["fabricator", "smelter", "tool_rack"])
 		check(next != null, "could not make %s from %s" % [step, inv])
 		if next == null:
 			return
@@ -59,3 +60,11 @@ func test_every_suit_shows_on_the_pilot() -> void:
 	for id: String in Gear.DEFS:
 		if Gear.DEFS[id].slot == "suit":
 			check(PilotRig.SUIT_COLORS.has(id), "suit %s has no look" % id)
+
+
+## Extensions raise the fabricator's level, and higher recipes wait for it.
+func test_extensions_gate_recipes() -> void:
+	var inv := {"iron_ingot": 20, "copper_ingot": 20}
+	check(Recipes.level(["fabricator"]) == 1 and Recipes.level(["fabricator", "tool_rack", "lathe"]) == 3, "levels wrong")
+	check(not Recipes.can_make("copper_mace", inv, ["fabricator"]), "a level-2 recipe at a bare fabricator")
+	check(Recipes.can_make("copper_mace", inv, ["fabricator", "tool_rack"]), "the tool rack didn't open the mace")

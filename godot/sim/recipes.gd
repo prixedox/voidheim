@@ -6,18 +6,24 @@ extends RefCounted
 ## You must stand this close to a station to use it (metres).
 const STATION_REACH := 5.0
 
-## recipe id -> {station, in: {item: n}, out: {item: n}}
+## Valheim's workbench extensions: each kind placed in reach of you at a fabricator raises its level by one,
+## and recipes marked "level" need that much.
+const EXTENSIONS: Array[String] = ["tool_rack", "lathe"]
+
+## recipe id -> {station, in: {item: n}, out: {item: n}, level (fabricator level needed, 1 if absent)}
 const DEFS := {
 	"fabricator_kit": {"station": "suit", "in": {"stone": 8, "iron_ore": 3}, "out": {"fabricator_kit": 1}},
 	"oxygen_canister": {"station": "suit", "in": {"ice": 2}, "out": {"oxygen_canister": 1}},
 	# Sealant over a plate: made anywhere, because a cracked suit can't wait for the base.
 	"suit_patch": {"station": "suit", "in": {"plate": 1, "silica": 2}, "out": {"suit_patch": 2}},
 	"smelter_kit": {"station": "fabricator", "in": {"stone": 20, "iron_ore": 6}, "out": {"smelter_kit": 1}},
+	"tool_rack_kit": {"station": "fabricator", "in": {"plate": 6, "iron_ingot": 4, "wire": 4}, "out": {"tool_rack_kit": 1}},
+	"lathe_kit": {"station": "fabricator", "level": 2, "in": {"steel": 4, "rotor": 2, "plate": 6, "circuit": 2}, "out": {"lathe_kit": 1}},
 	"iron_ingot": {"station": "smelter", "in": {"iron_ore": 2}, "out": {"iron_ingot": 1}},
 	"copper_ingot": {"station": "smelter", "in": {"copper_ore": 2}, "out": {"copper_ingot": 1}},
 	"glass": {"station": "smelter", "in": {"silica": 3}, "out": {"glass": 1}},
 	"aluminium_ingot": {"station": "smelter", "in": {"aluminium_ore": 2}, "out": {"aluminium_ingot": 1}},
-	"fuel_rod": {"station": "fabricator", "in": {"uranium_ore": 3, "steel": 1}, "out": {"fuel_rod": 1}},
+	"fuel_rod": {"station": "fabricator", "level": 2, "in": {"uranium_ore": 3, "steel": 1}, "out": {"fuel_rod": 1}},
 	"steel": {"station": "smelter", "in": {"iron_ingot": 2, "meteor_iron": 1}, "out": {"steel": 1}},
 	"ration": {"station": "fabricator", "in": {"crawler_meat": 2, "ice": 1}, "out": {"ration": 1}},
 	"fish_fillet": {"station": "fabricator", "in": {"fish": 1}, "out": {"fish_fillet": 1}},
@@ -31,24 +37,34 @@ const DEFS := {
 	"screw": {"station": "fabricator", "in": {"rod": 1}, "out": {"screw": 4}},
 	"rotor": {"station": "fabricator", "in": {"rod": 4, "screw": 12}, "out": {"rotor": 1}},
 	"frame": {"station": "fabricator", "in": {"plate": 3, "rod": 6}, "out": {"frame": 1}},
-	"heat_sink": {"station": "fabricator", "in": {"aluminium_ingot": 3, "copper_ingot": 2}, "out": {"heat_sink": 1}},
+	"heat_sink": {"station": "fabricator", "level": 3, "in": {"aluminium_ingot": 3, "copper_ingot": 2}, "out": {"heat_sink": 1}},
 	"motor": {"station": "fabricator", "in": {"rotor": 1, "steel": 2, "wire": 6}, "out": {"motor": 1}},
-	"computer": {"station": "fabricator", "in": {"circuit": 4, "wire": 10, "screw": 16, "plate": 2}, "out": {"computer": 1}},
+	"computer": {"station": "fabricator", "level": 3, "in": {"circuit": 4, "wire": 10, "screw": 16, "plate": 2}, "out": {"computer": 1}},
 	"iron_blade": {"station": "fabricator", "in": {"iron_ingot": 4, "stone": 2}, "out": {"iron_blade": 1}},
-	"plasma_drill": {"station": "fabricator", "in": {"iron_ingot": 6, "copper_ingot": 3, "circuit": 1, "queen_gland": 1}, "out": {"plasma_drill": 1}},
-	"copper_mace": {"station": "fabricator", "in": {"copper_ingot": 6, "iron_ingot": 2}, "out": {"copper_mace": 1}},
-	"cobalt_drill": {"station": "fabricator", "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2, "aluminium_ingot": 4}, "out": {"cobalt_drill": 1}},
+	"plasma_drill": {"station": "fabricator", "level": 2, "in": {"iron_ingot": 6, "copper_ingot": 3, "circuit": 1, "queen_gland": 1}, "out": {"plasma_drill": 1}},
+	"copper_mace": {"station": "fabricator", "level": 2, "in": {"copper_ingot": 6, "iron_ingot": 2}, "out": {"copper_mace": 1}},
+	"cobalt_drill": {"station": "fabricator", "level": 3, "in": {"steel": 4, "cobalt_ore": 6, "circuit": 2, "aluminium_ingot": 4}, "out": {"cobalt_drill": 1}},
 	"hide_suit": {"station": "fabricator", "in": {"hide": 6, "chitin": 3}, "out": {"hide_suit": 1}},
-	"plated_suit": {"station": "fabricator", "in": {"plate": 10, "steel": 2, "hide": 4}, "out": {"plated_suit": 1}},
-	"cobalt_suit": {"station": "fabricator", "in": {"cobalt_ore": 8, "steel": 6, "aluminium_ingot": 4, "circuit": 2}, "out": {"cobalt_suit": 1}},
-	"cobalt_blade": {"station": "fabricator", "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
+	"plated_suit": {"station": "fabricator", "level": 2, "in": {"plate": 10, "steel": 2, "hide": 4}, "out": {"plated_suit": 1}},
+	"cobalt_suit": {"station": "fabricator", "level": 3, "in": {"cobalt_ore": 8, "steel": 6, "aluminium_ingot": 4, "circuit": 2}, "out": {"cobalt_suit": 1}},
+	"cobalt_blade": {"station": "fabricator", "level": 3, "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
 }
 
 
 ## Whether a recipe can be made right now: its station is in reach and its inputs are held.
 static func can_make(id: String, inv: Dictionary, stations_near: Array) -> bool:
 	var r: Dictionary = DEFS[id]
-	return (r.station == "suit" or stations_near.has(r.station)) and Inventory.can_afford(inv, r.in)
+	var placed: bool = r.station == "suit" or (stations_near.has(r.station) and level(stations_near) >= int(r.get("level", 1)))
+	return placed and Inventory.can_afford(inv, r.in)
+
+
+## The fabricator's level with `stations_near` in reach: 1 plus each kind of extension.
+static func level(stations_near: Array) -> int:
+	var n := 1
+	for e in EXTENSIONS:
+		if stations_near.has(e):
+			n += 1
+	return n
 
 
 ## The inventory after making a recipe once, or null if it can't be made.

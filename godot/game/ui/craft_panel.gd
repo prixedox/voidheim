@@ -79,8 +79,9 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		var needs: PackedStringArray = []
 		for item: String in r.in:
 			needs.append("%d %s" % [r.in[item], Items.display_name(item)])
-		var where := "" if r.station == "suit" else "  @ %s" % r.station
-		var have: bool = r.station == "suit" or stations_near.has(r.station)
+		var lv := int(r.get("level", 1))
+		var where := "" if r.station == "suit" else "  @ %s%s" % [r.station, " Lv%d" % lv if lv > 1 else ""]
+		var have: bool = r.station == "suit" or (stations_near.has(r.station) and Recipes.level(stations_near) >= lv)
 		row.add_child(_label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45)))
 		_recipe_list.add_child(row)
 

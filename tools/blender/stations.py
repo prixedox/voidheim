@@ -20,8 +20,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from kit import box, cyl, export, g, join, lathe, link, material, preview, rounded, select_only, sweep  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
-OUT = ROOT + "/godot/art/stations.glb"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/stations.glb"
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -354,9 +354,40 @@ def smelter():
     return join("smelter", p)
 
 
+def tool_rack():
+    """The fabricator's first extension: a pegboard on two dark legs hung with tools (a wrench, a hammer, a
+    saw), a bench shelf under it with a vice, and a lit tag on top."""
+    p = [box((x, 0.9, 0), (0.08, 1.8, 0.1), DARK, bevel=0.015) for x in (-0.7, 0.7)]
+    p += [box((0, 1.25, -0.02), (1.4, 0.9, 0.04), METAL, bevel=0.01), box((0, 1.72, -0.02), (1.44, 0.06, 0.08), ACCENT, bevel=0.01),
+          box((0, 0.7, 0.15), (1.36, 0.06, 0.4), METAL, bevel=0.01), box((0, 0.67, 0.36), (1.3, 0.03, 0.01), ACCENT, bevel=0.0)]
+    for x in range(-5, 6):
+        for y in range(4):
+            p.append(cyl((x * 0.12, 0.92 + y * 0.2, 0.0), (x * 0.12, 0.92 + y * 0.2, 0.02), 0.012, DARK, 6))
+    p += [box((-0.45, 1.3, 0.03), (0.06, 0.45, 0.02), DARK, bevel=0.005), box((-0.45, 1.52, 0.03), (0.16, 0.06, 0.02), DARK, bevel=0.005),
+          box((-0.1, 1.25, 0.03), (0.05, 0.4, 0.02), COPPER, bevel=0.005), box((-0.1, 1.46, 0.03), (0.2, 0.08, 0.04), DARK, bevel=0.01),
+          box((0.35, 1.25, 0.03), (0.4, 0.15, 0.01), METAL, bevel=0.002), box((0.35, 1.36, 0.035), (0.42, 0.06, 0.03), DARK, bevel=0.005),
+          box((0.4, 0.82, 0.2), (0.25, 0.18, 0.2), DARK, bevel=0.02), cyl((0.4, 0.82, 0.31), (0.4, 0.82, 0.45), 0.02, METAL, 8),
+          box((0, 1.86, 0.0), (0.3, 0.1, 0.05), DARK, bevel=0.01), box((0, 1.86, 0.026), (0.22, 0.05, 0.005), SCREEN, bevel=0.0)]
+    return join("tool_rack", p)
+
+
+def lathe_station():
+    """The second extension, a precision lathe: a dark bed on two cabinet feet, a headstock with its chuck,
+    a tailstock, a work bar between them, a guard and a screen."""
+    p = [box((x, 0.38, 0), (0.42, 0.76, 0.6), METAL, bevel=0.03) for x in (-0.6, 0.6)]
+    p += [box((x, 0.38, 0.305), (0.3, 0.04, 0.01), ACCENT, bevel=0.0) for x in (-0.6, 0.6)]
+    p += [box((0, 0.84, 0), (1.7, 0.16, 0.4), DARK, bevel=0.02), box((-0.65, 1.1, 0), (0.4, 0.38, 0.44), METAL, bevel=0.04),
+          cyl((-0.44, 1.1, 0), (-0.36, 1.1, 0), 0.14, DARK, 16, bevel=0.01), box((0.55, 1.04, 0), (0.24, 0.26, 0.3), METAL, bevel=0.03),
+          cyl((0.43, 1.08, 0), (0.36, 1.08, 0), 0.04, DARK, 10), cyl((-0.36, 1.1, 0), (0.36, 1.1, 0), 0.035, COPPER, 12),
+          box((0, 1.3, -0.2), (0.7, 0.3, 0.02), METAL, bevel=0.005), box((-0.65, 1.33, 0.225), (0.24, 0.14, 0.01), SCREEN, bevel=0.0)]
+    return join("lathe", p)
+
+
 fab = fabricator()
 smelt = smelter()
+rack = tool_rack()
+lathe_bench = lathe_station()
 
 if PREVIEW:
-    preview(PREVIEW, [fab, smelt], 2.6)
+    preview(PREVIEW, [fab, smelt, rack, lathe_bench], 2.6)
 export(OUT)
