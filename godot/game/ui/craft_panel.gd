@@ -8,6 +8,7 @@ signal place_requested(kit: String)
 signal repair_requested(item: String)
 signal upgrade_requested(item: String)
 signal drink_requested(item: String)
+signal fit_requested(item: String)
 
 var _inventory_list := VBoxContainer.new()
 var _recipe_list := VBoxContainer.new()
@@ -62,6 +63,11 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 			sip.text = "Drink"
 			sip.pressed.connect(func() -> void: drink_requested.emit(id))
 			row.add_child(sip)
+		if Modules.DEFS.has(id):
+			var fit := Button.new()
+			fit.text = "Take out" if equipped.has(id) else "Fit"
+			fit.pressed.connect(func() -> void: fit_requested.emit(id))
+			row.add_child(fit)
 		if Station.KINDS.has(id):
 			var place := Button.new()
 			place.text = "Place"

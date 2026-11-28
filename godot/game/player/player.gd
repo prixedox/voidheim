@@ -55,6 +55,10 @@ var levels := {}
 var rested := 0.0
 ## The stims running (see Stims).
 var stims := {}
+## The suit module fitted (see Modules), "" for none; it comes out when it leaves the pack.
+var module := ""
+## The jump jet has fired since you left the ground.
+var _jetted := false
 var rested_comfort := 0
 var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
@@ -206,6 +210,8 @@ func _physics_process(delta: float) -> void:
 	var was := vitals.health
 	rested = maxf(0.0, rested - delta)
 	stims = Stims.step(stims, delta)
+	module = Modules.fitted(module, inventory)
+	vitals.module_scale = Modules.air(module)
 	vitals.max_oxygen = 100.0 * Stims.effect(stims, "air")
 	vitals.oxygen = minf(vitals.oxygen, vitals.max_oxygen)
 	var rest := rested > 0.0
@@ -259,9 +265,12 @@ func _physics_process(delta: float) -> void:
 			rise = -2.0
 		velocity.y = lerpf(velocity.y, rise, minf(1.0, delta * 4.0))
 	elif is_on_floor():
+		_jetted = false
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = FootMotor.JUMP_SPEED
 	else:
+		if Input.is_action_just_pressed("jump") and not _jetted and Modules.jets(module):
+			jet()
 		velocity.y -= FootMotor.GRAVITY * gravity_scale * delta
 	var falling := -velocity.y if not is_on_floor() and not swimming else 0.0
 	StepUp.apply(self, delta, 0.35, STEP_HEIGHT)
@@ -533,6 +542,16 @@ func _hold(id: String) -> void:
 	_drill_model = MeshInstance3D.new()
 	_drill_model.mesh = _drill_meshes[id]
 	rig.tool_socket.add_child(_drill_model)
+
+
+## The jump jet fires once in the air: a boost upward for some stamina.
+func jet() -> void:
+	var left := vitals.spend_stamina(Modules.JET_STAMINA)
+	if left == null:
+		return
+	vitals = left
+	_jetted = true
+	velocity.y = maxf(velocity.y, 0.0) + Modules.JET_SPEED
 
 
 ## A caster just fired: hold it up in place of the drill for a moment.

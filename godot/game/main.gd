@@ -332,6 +332,7 @@ func _ready() -> void:
 	craft.repair_requested.connect(_on_repair)
 	craft.upgrade_requested.connect(_on_upgrade)
 	craft.drink_requested.connect(_on_drink)
+	craft.fit_requested.connect(_on_fit)
 	for st: Dictionary in save.stations:
 		_add_station(st.kind, Vector3(st.x, 0, st.z), st.yaw)
 	var mined := {}
@@ -393,6 +394,7 @@ func _ready() -> void:
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
 	player.stims = save.stims.duplicate()
+	player.module = save.module
 	player.trauma = save.trauma.duplicate()
 	player.condition = save.condition.duplicate()
 	player.levels = save.levels.duplicate()
@@ -590,6 +592,7 @@ func _gather_save() -> void:
 		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
+	save.module = player.module
 	save.trauma = player.trauma.duplicate()
 	save.condition = player.condition.duplicate()
 	save.levels = player.levels.duplicate()
@@ -613,6 +616,7 @@ func _write_character() -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
 	save.stims = player.stims
+	save.module = player.module
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
@@ -1132,7 +1136,8 @@ func _update_rover_tanks() -> Array[ShipBody]:
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
 func _update_cold() -> void:
 	var daylight := sky.daylight()
-	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory)) * Stims.effect(player.stims, "chill")
+	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory)) * Stims.effect(player.stims, "chill") \
+		* Modules.chill(player.module, Cold.BODY[save.body].gauge)
 	player.ease = Cold.easing(daylight, save.body)
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH))
@@ -2084,6 +2089,7 @@ func _on_world_received(world: SaveData) -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
 	save.stims = player.stims
+	save.module = player.module
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
@@ -3213,7 +3219,7 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
-		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")], player.condition, player.levels)
+		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit"), Gear.best(player.inventory, "shield"), Gear.best(player.inventory, "ranged"), player.module], player.condition, player.levels)
 
 
 ## Make a worn tool whole at a fabricator for part of what it cost, drawing on chests in reach if need be.
@@ -3234,6 +3240,15 @@ func _on_upgrade(id: String) -> void:
 	player.levels = Gear.upgraded(player.levels, id)
 	hud.message("The %s is now level %d." % [Items.display_name(id), to])
 	audio.play("chime", player.global_position)
+	_refresh_craft()
+
+
+## Fit suit module `id` in the module slot (the one there comes out, staying in the pack); fitting the
+## one already there takes it out.
+func _on_fit(id: String) -> void:
+	player.module = "" if player.module == id else id
+	hud.message("%s %s." % [Items.display_name(id), "fitted" if player.module == id else "taken out"])
+	audio.play("click", player.global_position + Vector3(0, 1.5, 0))
 	_refresh_craft()
 
 

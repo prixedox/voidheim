@@ -31,6 +31,8 @@ var breach := 0
 var heat := Cold.MAX
 ## Air used outside is scaled by this, set by the world: a dust storm clogs the suit's filters.
 var air_scale := 1.0
+## Air used outside is scaled by this too, set by the suit module fitted (see Modules.air).
+var module_scale := 1.0
 ## The suit lamp is lit (VoidPlayer.set_lamp), costing LAMP_DRAIN.
 var lamp := false
 
@@ -45,6 +47,7 @@ func copy() -> Vitals:
 	v.max_oxygen = max_oxygen
 	v.breach = breach
 	v.air_scale = air_scale
+	v.module_scale = module_scale
 	v.lamp = lamp
 	v.heat = heat
 	return v
@@ -103,7 +106,7 @@ func air_seconds(breathable: bool, sprinting: bool) -> float:
 ## Air used per second outside: breathing (harder sprinting), every crack leaking as much again, and the
 ## suit lamp a little more.
 func drain(sprinting: bool) -> float:
-	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach + (LAMP_DRAIN if lamp else 0.0)) * air_scale
+	return O2_DRAIN * ((O2_SPRINT_MULT if sprinting else 1.0) + breach + (LAMP_DRAIN if lamp else 0.0)) * air_scale * module_scale
 
 
 static func air_alarm(seconds: float) -> Air:
