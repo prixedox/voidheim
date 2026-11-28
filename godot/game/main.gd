@@ -457,7 +457,8 @@ func _process(delta: float) -> void:
 	_update_cold_alarm(delta)
 	_update_breath()
 	_update_leak(delta)
-	hud.show_meals(player.meals, player.trauma)
+	_update_comfort(delta)
+	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
@@ -3513,6 +3514,27 @@ func _on_player_died() -> void:
 		hud.message("You wake weakened (Trauma ×%d) — %d minutes to shake it off." % [player.trauma.stacks, ceili(float(player.trauma.left) / 60.0)])
 
 
+var _resting := 0.0
+
+
+## Awake in a comfortable room with air for a while, you become Rested (see Rest).
+func _update_comfort(delta: float) -> void:
+	var level := Rest.comfort(base.room_kinds(player.global_position)) if base.breathable(player.global_position) and room_air > 0.0 else 0
+	if level < Rest.REST_COMFORT:
+		_resting = 0.0
+		return
+	_resting += delta
+	if _resting >= Rest.REST_SECONDS and player.rested < Rest.rested_for(level) - Rest.REST_SECONDS:
+		if player.rested <= 0.0:
+			hud.message("Rested (comfort %d)." % level)
+		_rest(level)
+
+
+func _rest(level: int) -> void:
+	player.rested = Rest.rested_for(level)
+	player.rested_comfort = level
+
+
 ## Whether the bed you claimed on this world still stands.
 func _bed_ok() -> bool:
 	return save.bed != "" and base.pieces.has(save.bed) and base.pieces[save.bed].kind == "bed"
@@ -3541,7 +3563,8 @@ func _sleep() -> void:
 	factory.catch_up(hours)
 	player.vitals.heat = Cold.MAX
 	player.vitals.stamina = player.vitals.max_stamina
-	hud.message("You sleep until morning.")
+	_rest(Rest.comfort(base.room_kinds((base.get("_nodes")[save.bed] as Node3D).global_position + Vector3(0, 1, 0))))
+	hud.message("You sleep until morning, rested (comfort %d)." % player.rested_comfort)
 	audio.play("chime", player.global_position)
 
 

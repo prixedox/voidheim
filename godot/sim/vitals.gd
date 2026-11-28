@@ -56,7 +56,7 @@ func copy() -> Vitals:
 ## The thermal reserve falls with `chill` and fills when `warm` or by `ease` (see Cold); empty, it hurts.
 ## `refill` (an oxygen relay) fills the air like breathable air, without its healing.
 ## `input` keys: dt, breathable, refill, sprinting, encumbered, dps (damage per second), health_regen, chill,
-## warm, ease.
+## warm, ease, stamina_scale (how fast stamina comes back, 1 normally).
 func step(input: Dictionary) -> Vitals:
 	var dt: float = input.dt
 	var breathable: bool = input.get("breathable", false)
@@ -79,7 +79,7 @@ func step(input: Dictionary) -> Vitals:
 	elif input.get("encumbered", false):
 		s = stamina - ENCUMBERED_DRAIN * dt
 	else:
-		s = stamina + STAMINA_REGEN * dt
+		s = stamina + STAMINA_REGEN * float(input.get("stamina_scale", 1.0)) * dt
 	v.stamina = clampf(s, 0.0, max_stamina)
 	return v
 

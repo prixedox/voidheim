@@ -51,6 +51,9 @@ var trauma := Hardship.none()
 var condition := {}
 ## Gear upgraded past level 1 (see Gear.level).
 var levels := {}
+## Seconds of Rested left (see Rest), and the comfort it was earned at.
+var rested := 0.0
+var rested_comfort := 0
 var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
 var patching := 0.0
@@ -195,7 +198,11 @@ func _physics_process(delta: float) -> void:
 	vitals.max_health = (100.0 + float(fed.health)) * weak
 	vitals.max_stamina = (100.0 + float(fed.stamina)) * weak
 	var was := vitals.health
-	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT, "health_regen": float(fed.regen), "refill": refill, "chill": chill, "warm": warm, "ease": ease})
+	rested = maxf(0.0, rested - delta)
+	var rest := rested > 0.0
+	vitals = vitals.step({"dt": delta, "breathable": breathable, "sprinting": sprinting, "encumbered": Inventory.total_weight(inventory) > CARRY_LIMIT,
+		"health_regen": float(fed.regen) + (Rest.REST_REGEN if rest else 0.0), "refill": refill, "chill": chill, "warm": warm, "ease": ease,
+		"stamina_scale": Rest.REST_STAMINA if rest else 1.0})
 	if vitals.health < was:
 		hurt_by = ("breach" if vitals.breach > 0 else "air") if vitals.oxygen <= 0.0 else "cold"
 	if vitals.health <= 0.0 and not dead:

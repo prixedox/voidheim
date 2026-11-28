@@ -752,6 +752,20 @@ func _refresh_rooms() -> void:
 	rooms = VoidBuild.rooms(_kinds())
 
 
+## The devices standing in the room with air that holds `p`; empty outside one.
+func room_kinds(p: Vector3) -> Array:
+	var c := VoidBuild.cell_of(p)
+	for room: Dictionary in rooms:
+		if room.air and (room.cells as Array).has(c):
+			var out := []
+			for cell: Vector2i in room.cells:
+				var key := "device:%d:%d" % [cell.x, cell.y]
+				if pieces.has(key) and not is_offline(key):
+					out.append(pieces[key].kind)
+			return out
+	return []
+
+
 func _kinds() -> Dictionary:
 	var out := {}
 	for key: String in pieces:

@@ -217,8 +217,10 @@ void fragment() {
 
 
 ## Above the bars: Trauma if you're weakened, and the meals you're on, each with the minutes it has left.
-func show_meals(meals: Dictionary, trauma: Dictionary) -> void:
+func show_meals(meals: Dictionary, trauma: Dictionary, rested := 0.0, comfort := 0) -> void:
 	var parts := PackedStringArray()
+	if rested > 0.0:
+		parts.append("RESTED %dm (comfort %d)" % [ceili(rested / 60.0), comfort])
 	if int(trauma.stacks) > 0:
 		parts.append("TRAUMA ×%d %d:%02d" % [trauma.stacks, int(trauma.left) / 60, int(trauma.left) % 60])
 	for id: String in meals:

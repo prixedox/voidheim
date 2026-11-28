@@ -40,6 +40,15 @@ func run(main: Node) -> String:
 	main.call("_use_bed", bed)
 	if sky.time - night < 60.0 or sky.daylight() < Rest.WAKE_LIGHT:
 		return "sleeping at midnight in an aired room didn't reach morning: %s to %s, light %s" % [night, sky.time, sky.daylight()]
+	# Sleeping rests you, by the room's comfort: a bed and a generator are comfort 2.
+	if player.rested <= 0.0 or player.rested_comfort != 2:
+		return "slept but not rested: %s at comfort %d" % [player.rested, player.rested_comfort]
+	# Awake in that room for a while rests you too.
+	player.rested = 0.0
+	player.global_position = (base.get("_nodes")[bed] as Node3D).global_position + Vector3(VoidBuild.CELL, 0.8, 0)
+	await tree.create_timer(Rest.REST_SECONDS + 3.0).timeout
+	if player.rested <= 0.0:
+		return "resting awake in a room with air and a bed didn't rest you (comfort %d)" % Rest.comfort(base.room_kinds(player.global_position))
 	# A fall: you wake beside the bed.
 	player.hurt_by = "fall"
 	player.vitals.health = 0.0
