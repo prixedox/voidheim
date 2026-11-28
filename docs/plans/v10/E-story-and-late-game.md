@@ -43,6 +43,23 @@ Pick **one**. Recommendation first:
 
 *Done when:* Martin picks one, and its own small plan is written under this heading before it is built.
 
+**Picked (2026-11-24): keep it alive.** Plan:
+
+1. **Days kept alive.** `SaveData.kept_since`: the sky time when the last goal was met (-1 before). Once
+   it is set, the planet panel shows "Kept alive: day N" and the ending text counts it. Test: the count
+   and a save round trip.
+2. **Pressure.** `sim/pressure.gd`: `Pressure.of(days)` = 1 + 0.1 per day kept, capped at 2 (pure,
+   1 before the ending). It scales the meteor shower chance (`Meteors.shower` takes it, default 1) and
+   E4's knockout chances, so the planet pushes harder the longer you hold it. Test: grows, has a ceiling.
+3. **Late storms wear machines.** After the ending, each dust storm may knock one solar panel or battery
+   offline (chance 0.25 × pressure, capped at 0.6, rolled from the seed per storm window). It is
+   repaired as a meteor knockout is (E beside it, 1 plate and 2 wire) and announced. Check: a storm
+   after the ending with pressure at its cap knocks a panel out and says so.
+4. Pillar kept: nothing is destroyed, everything is announced.
+
+Not done: storms getting longer or stronger (every storm caller would need the pressure); the planet
+panel counter is enough of a "keep going" signal for now.
+
 ## E4. Threats that scale with the base
 
 1. A meteor or a lightning strike knocks out a machine within reach (task 26). Make the chance of a strike
