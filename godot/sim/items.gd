@@ -82,6 +82,20 @@ const DEFS := {
 	"frost_bean_seed": ["Frost Bean Seed", 0.05],
 	"sun_melon": ["Sun Melon", 1.5],
 	"melon_seed": ["Melon Seed", 0.05],
+	# Cooked at a galley (see Food).
+	"lichen_bread": ["Lichen Bread", 0.3],
+	"tuber_mash": ["Tuber Mash", 0.4],
+	"bean_stew": ["Bean Stew", 0.5],
+	"melon_slices": ["Melon Slices", 0.4],
+	"lichen_roast": ["Lichen Roast", 0.5],
+	"fish_pie": ["Fish Pie", 0.6],
+	"spiced_skewer": ["Spiced Skewer", 0.4],
+	"frost_salad": ["Frost Salad", 0.3],
+	"hearty_broth": ["Hearty Broth", 0.6],
+	"melon_tart": ["Melon Tart", 0.5],
+	"chitin_crisps": ["Chitin Crisps", 0.2],
+	"trail_mix": ["Trail Mix", 0.2],
+	"galley_kit": ["Galley Kit", 7.0],
 }
 
 

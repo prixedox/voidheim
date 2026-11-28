@@ -383,11 +383,31 @@ def lathe_station():
     return join("lathe", p)
 
 
+def galley():
+    """The galley: a counter of off-white cabinets on a dark plinth, a dark hob on top with a glowing ring
+    under a pot, a prep board, a hood with a lit strip over it and a utensil rail."""
+    p = [box((0, 0.05, 0), (1.6, 0.1, 0.7), DARK, bevel=0.02), box((0, 0.48, 0), (1.56, 0.76, 0.66), METAL, bevel=0.03),
+         box((0, 0.9, 0), (1.64, 0.06, 0.72), DARK, bevel=0.015), box((0, 0.5, 0.335), (1.4, 0.03, 0.01), ACCENT, bevel=0.0)]
+    for x in (-0.4, 0.4):
+        p += [box((x, 0.5, 0.336), (0.7, 0.6, 0.01), METAL, bevel=0.005), box((x, 0.72, 0.35), (0.2, 0.03, 0.03), DARK, bevel=0.005)]
+    p += [cyl((-0.35, 0.93, 0), (-0.35, 0.945, 0), 0.18, HOT, 24), cyl((-0.35, 0.945, 0), (-0.35, 1.2, 0), 0.17, METAL, 24, bevel=0.01),
+          cyl((-0.35, 1.2, 0), (-0.35, 1.23, 0), 0.18, DARK, 24, bevel=0.005), cyl((-0.35, 1.23, 0), (-0.35, 1.27, 0), 0.03, DARK, 8),
+          box((0.35, 0.945, 0.05), (0.5, 0.03, 0.35), COPPER, bevel=0.01), box((0.3, 0.98, 0.05), (0.12, 0.05, 0.08), ACCENT, bevel=0.01),
+          box((0, 1.75, -0.22), (1.5, 0.12, 0.3), METAL, bevel=0.02), box((0, 1.68, -0.1), (1.3, 0.02, 0.04), SCREEN, bevel=0.0)]
+    for x in (-0.72, 0.72):
+        p.append(box((x, 1.32, -0.32), (0.06, 0.82, 0.06), DARK, bevel=0.008))
+    p.append(cyl((-0.6, 1.45, -0.3), (0.6, 1.45, -0.3), 0.012, DARK, 8))
+    for x in (0.1, 0.25, 0.4):
+        p.append(box((x, 1.35, -0.29), (0.03, 0.2, 0.01), METAL, bevel=0.002))
+    return join("galley", p)
+
+
 fab = fabricator()
 smelt = smelter()
 rack = tool_rack()
 lathe_bench = lathe_station()
+kitchen = galley()
 
 if PREVIEW:
-    preview(PREVIEW, [fab, smelt, rack, lathe_bench], 2.6)
+    preview(PREVIEW, [rack, lathe_bench, kitchen], 2.6)
 export(OUT)

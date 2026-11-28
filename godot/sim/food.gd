@@ -11,6 +11,19 @@ const DEFS := {
 	"fish_fillet": {"health": 20.0, "stamina": 45.0, "regen": 0.5, "seconds": 600.0},
 	"ember_skewer": {"health": 60.0, "stamina": 15.0, "regen": 1.5, "seconds": 900.0},
 	"frost_broth": {"health": 35.0, "stamina": 35.0, "regen": 2.5, "seconds": 900.0},
+	# Galley meals from crops (see Farm): stronger and longer than field food.
+	"lichen_bread": {"health": 30.0, "stamina": 30.0, "regen": 1.0, "seconds": 900.0},
+	"tuber_mash": {"health": 50.0, "stamina": 20.0, "regen": 1.5, "seconds": 1200.0},
+	"bean_stew": {"health": 55.0, "stamina": 45.0, "regen": 2.0, "seconds": 1200.0},
+	"melon_slices": {"health": 15.0, "stamina": 60.0, "regen": 1.0, "seconds": 900.0},
+	"lichen_roast": {"health": 70.0, "stamina": 25.0, "regen": 2.0, "seconds": 1500.0},
+	"fish_pie": {"health": 45.0, "stamina": 55.0, "regen": 2.0, "seconds": 1500.0},
+	"spiced_skewer": {"health": 80.0, "stamina": 20.0, "regen": 2.5, "seconds": 1500.0},
+	"frost_salad": {"health": 30.0, "stamina": 70.0, "regen": 2.0, "seconds": 1500.0},
+	"hearty_broth": {"health": 70.0, "stamina": 60.0, "regen": 3.0, "seconds": 1800.0},
+	"melon_tart": {"health": 40.0, "stamina": 85.0, "regen": 2.0, "seconds": 1800.0},
+	"chitin_crisps": {"health": 35.0, "stamina": 40.0, "regen": 1.5, "seconds": 1200.0},
+	"trail_mix": {"health": 40.0, "stamina": 40.0, "regen": 1.0, "seconds": 2400.0},
 }
 
 

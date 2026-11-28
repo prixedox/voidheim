@@ -20,6 +20,10 @@ static func obtainable() -> Dictionary:
 	var grew := true
 	while grew:
 		grew = false
+		for c: String in Farm.CROPS:
+			if have.has(Farm.CROPS[c].seed) and not have.has(c):
+				have[c] = true
+				grew = true
 		for r: String in Recipes.DEFS:
 			var def: Dictionary = Recipes.DEFS[r]
 			if (def.in as Dictionary).keys().all(func(id: String) -> bool: return have.has(id)):
@@ -62,6 +66,8 @@ func test_nothing_made_is_a_dead_end() -> void:
 			var useful := wanted.has(id) or Gear.DEFS.has(id) or Food.DEFS.has(id) or id.ends_with("_kit") \
 				or id in ["oxygen_canister", "suit_patch", "hydrogen_cell"]
 			check(useful, "%s is made but nothing wants it" % id)
+	for c: String in Farm.CROPS:
+		check(wanted.has(c) or Food.DEFS.has(c), "crop %s is grown but nothing wants it" % c)
 
 
 ## Every machine recipe is a real recipe, and a recipe with three inputs runs once they're all in.

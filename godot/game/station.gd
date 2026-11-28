@@ -3,7 +3,7 @@
 class_name Station
 extends StaticBody3D
 
-const KINDS := {"fabricator_kit": "fabricator", "smelter_kit": "smelter", "tool_rack_kit": "tool_rack", "lathe_kit": "lathe"}
+const KINDS := {"fabricator_kit": "fabricator", "smelter_kit": "smelter", "tool_rack_kit": "tool_rack", "lathe_kit": "lathe", "galley_kit": "galley"}
 
 var kind: String
 
@@ -34,6 +34,8 @@ func _ready() -> void:
 			_shape(Vector3(1.5, 1.9, 0.5), Vector3(0, 0.95, 0.1))
 		"lathe":
 			_shape(Vector3(1.7, 1.3, 0.6), Vector3(0, 0.65, 0))
+		"galley":
+			_shape(Vector3(1.64, 0.95, 0.72), Vector3(0, 0.47, 0))
 		"smelter":
 			var glow := OmniLight3D.new()
 			glow.light_color = Color(1.0, 0.5, 0.2)

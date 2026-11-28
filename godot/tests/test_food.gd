@@ -42,3 +42,19 @@ func test_an_old_save_keeps_its_ration() -> void:
 	d["fed"] = 300.0
 	var back: SaveData = SaveData.parse(JSON.stringify(d)).data
 	check(back != null and back.meals == {"ration": 300.0}, "an old save's meal was lost: %s" % [back.meals if back else null])
+
+
+## Every galley meal is a food, and on average galley meals outdo the field food.
+func test_galley_meals() -> void:
+	var galley := 0.0
+	var field := 0.0
+	var n := 0
+	for r: String in Recipes.DEFS:
+		if Recipes.DEFS[r].station == "galley":
+			var id: String = Recipes.DEFS[r].out.keys()[0]
+			check(Food.DEFS.has(id), "galley makes %s, which isn't food" % id)
+			galley += float(Food.DEFS[id].seconds)
+			n += 1
+	for id: String in ["ration", "fish_fillet", "ember_skewer", "frost_broth"]:
+		field += float(Food.DEFS[id].seconds) / 4.0
+	check(n >= 12 and galley / n > field, "%d galley meals averaging %s s against field food's %s s" % [n, galley / maxf(n, 1), field])
