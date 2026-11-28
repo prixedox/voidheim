@@ -22,7 +22,18 @@ func run(main: Node) -> String:
 	var near: Array = main.call("stations_near", player.global_position)
 	if not (near.has("fabricator") and near.has("smelter")):
 		return "stations near after placing both: %s" % [near]
-	for step: String in ["iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "copper_ingot", "copper_ingot", "copper_ingot", "copper_ingot", "glass", "wire", "circuit", "plasma_drill"]:
+	# The plasma drill needs the fabricator at level 2: a tool rack beside it.
+	var steps: Array[String] = []
+	for i in 13:
+		steps.append("iron_ingot")
+	for i in 5:
+		steps.append("copper_ingot")
+	steps.append_array(["glass", "wire", "wire", "circuit", "plate", "plate", "plate", "tool_rack_kit", "place", "plasma_drill"])
+	for step in steps:
+		if step == "place":
+			player.view_yaw += PI / 2
+			main.call("_on_place", "tool_rack_kit")
+			continue
 		var before := player.inventory.duplicate()
 		main.call("_on_craft", step)
 		if player.inventory == before:
