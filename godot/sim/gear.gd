@@ -19,10 +19,64 @@ const DEFS := {
 }
 
 
-## The armour of the best suit carried; 0 with none.
-static func armor(inv: Dictionary) -> float:
+## Upgrades, Valheim's quality levels: each piece of gear goes from level 1 to MAX_LEVEL at an
+## UPGRADE_STATION, each level adding LEVEL_GAIN of its damage or armour and making it wear slower.
+## `levels` holds only upgraded gear ({id: 2 … MAX_LEVEL}).
+const MAX_LEVEL := 3
+const LEVEL_GAIN := 0.2
+const LEVEL_WEAR := 0.25
+const UPGRADE_STATION := "fabricator"
+## An upgrade costs this share of the recipe's inputs per level gained over 1, rounded up.
+const UPGRADE_SHARE := 0.5
+## The drill you start with has no recipe.
+const STARTER_UPGRADE := {"hand_drill": {"iron_ingot": 4, "circuit": 1}}
+
+
+static func level(levels: Dictionary, id: String) -> int:
+	return int(levels.get(id, 1))
+
+
+## How much stronger `id` is for its level: 1 at level 1.
+static func level_scale(levels: Dictionary, id: String) -> float:
+	return 1.0 + LEVEL_GAIN * (level(levels, id) - 1)
+
+
+## The damage `id` deals at its level.
+static func damage(levels: Dictionary, id: String) -> float:
+	return float(DEFS[id].damage) * level_scale(levels, id)
+
+
+## What raising `id` to level `to` costs.
+static func upgrade_cost(id: String, to: int) -> Dictionary:
+	assert(to >= 2 and to <= MAX_LEVEL, "no level %d" % to)
+	var made: Dictionary = STARTER_UPGRADE[id] if STARTER_UPGRADE.has(id) else Recipes.DEFS[id].in
+	var cost := {}
+	for item: String in made:
+		cost[item] = ceili(int(made[item]) * UPGRADE_SHARE * (to - 1))
+	return cost
+
+
+static func upgraded(levels: Dictionary, id: String) -> Dictionary:
+	var out := levels.duplicate()
+	out[id] = mini(level(levels, id) + 1, MAX_LEVEL)
+	return out
+
+
+## Whether `v` is well-formed levels from a save.
+static func valid_levels(v: Variant) -> bool:
+	if typeof(v) != TYPE_DICTIONARY:
+		return false
+	for id: Variant in v:
+		var l: Variant = v[id]
+		if typeof(id) != TYPE_STRING or not DEFS.has(str(id)) or typeof(l) not in [TYPE_INT, TYPE_FLOAT] or float(l) != floorf(float(l)) or float(l) < 2.0 or float(l) > MAX_LEVEL:
+			return false
+	return true
+
+
+## The armour of the best suit carried, at its level; 0 with none.
+static func armor(inv: Dictionary, levels: Dictionary = {}) -> float:
 	var suit := best(inv, "suit")
-	return 0.0 if suit == "" else float(DEFS[suit].armor)
+	return 0.0 if suit == "" else float(DEFS[suit].armor) * level_scale(levels, suit)
 
 
 ## The insulation of the best suit carried; 0 with none.
@@ -64,10 +118,10 @@ static func condition(cond: Dictionary, id: String) -> float:
 	return float(cond.get(id, 1.0))
 
 
-## `cond` after one landed blow with `id`.
-static func worn(cond: Dictionary, id: String) -> Dictionary:
+## `cond` after one landed blow with `id` at its level.
+static func worn(cond: Dictionary, id: String, levels: Dictionary = {}) -> Dictionary:
 	var out := cond.duplicate()
-	out[id] = maxf(0.0, condition(cond, id) - float(WEAR[DEFS[id].slot]))
+	out[id] = maxf(0.0, condition(cond, id) - float(WEAR[DEFS[id].slot]) / (1.0 + LEVEL_WEAR * (level(levels, id) - 1)))
 	return out
 
 

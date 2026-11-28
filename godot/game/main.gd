@@ -328,6 +328,7 @@ func _ready() -> void:
 	craft.craft_requested.connect(_on_craft)
 	craft.place_requested.connect(_on_place)
 	craft.repair_requested.connect(_on_repair)
+	craft.upgrade_requested.connect(_on_upgrade)
 	for st: Dictionary in save.stations:
 		_add_station(st.kind, Vector3(st.x, 0, st.z), st.yaw)
 	var mined := {}
@@ -390,6 +391,7 @@ func _ready() -> void:
 	player.meals = save.meals.duplicate()
 	player.trauma = save.trauma.duplicate()
 	player.condition = save.condition.duplicate()
+	player.levels = save.levels.duplicate()
 	player.damage_scale = float(Hardship.MODES[save.difficulty].damage)
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
@@ -581,6 +583,7 @@ func _gather_save() -> void:
 	save.meals = player.meals.duplicate()
 	save.trauma = player.trauma.duplicate()
 	save.condition = player.condition.duplicate()
+	save.levels = player.levels.duplicate()
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
@@ -602,6 +605,7 @@ func _write_character() -> void:
 	save.meals = player.meals
 	save.trauma = player.trauma
 	save.condition = player.condition
+	save.levels = player.levels
 	own.carry_character(save)
 	_write_file(own)
 
@@ -681,7 +685,7 @@ func _blow_fx(c: Creature, heavy: bool, from: Vector3) -> void:
 func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) -> void:
 	var weapon := Gear.best(player.inventory, "weapon")
 	var drill_id := Gear.best(player.inventory, "drill")
-	var damage := float(Gear.DEFS[weapon].damage) if weapon != "" else float(Gear.DEFS[drill_id].damage) * DRILL_AS_WEAPON if drill_id != "" else 5.0
+	var damage := Gear.damage(player.levels, weapon) if weapon != "" else Gear.damage(player.levels, drill_id) * DRILL_AS_WEAPON if drill_id != "" else 5.0
 	var striking := weapon if weapon != "" else drill_id
 	if striking != "":
 		damage *= Gear.hit_scale(player.condition, striking)
@@ -754,14 +758,14 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
 	Effects.dust(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 0.7)
 	audio.play("hit_rock", at)
-	nodes.hit(body, float(Gear.DEFS[drill].damage) * Gear.hit_scale(player.condition, drill) * power)
+	nodes.hit(body, Gear.damage(player.levels, drill) * Gear.hit_scale(player.condition, drill) * power)
 	_wear(drill)
 
 
 ## One landed blow's wear on `id`; says so the moment it turns worn, since from then it hits softer.
 func _wear(id: String) -> void:
 	var was := Gear.is_worn(player.condition, id)
-	player.condition = Gear.worn(player.condition, id)
+	player.condition = Gear.worn(player.condition, id, player.levels)
 	# Told halfway, well before it turns worn.
 	if Gear.condition(player.condition, id) < 0.5:
 		_hint("wear")
@@ -1508,7 +1512,7 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			if c.global_position.distance_to(near) > MELEE_RANGE + float(c.def.size) + 3.0:
 				return "out of reach"
 			# The strongest blade's heavy swing, with room to spare.
-			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > 60.0 * VoidCombat.HEAVY_DAMAGE):
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > _strongest_blow()):
 				return "implausible damage"
 			if kind == "hit" and (typeof(op.get("stagger")) != TYPE_FLOAT or float(op.stagger) < 1.0 or float(op.stagger) > VoidCombat.HEAVY_STAGGER):
 				return "implausible stagger"
@@ -1986,6 +1990,7 @@ func _on_world_received(world: SaveData) -> void:
 	save.meals = player.meals
 	save.trauma = player.trauma
 	save.condition = player.condition
+	save.levels = player.levels
 	world.carry_character(save)
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina
@@ -2430,6 +2435,19 @@ func _show_build_hint() -> void:
 	else:
 		rows.append("Left click place · X remove · R turn (%s) · K copy an area · 0 next page · B leave" % ["north", "east", "south", "west"][_build_dir])
 	hud.hint("\n".join(rows))
+
+
+## The hardest blow any player could land: the strongest gear at its top level, in the hardest combo
+## step, swung heavy, with room to spare.
+func _strongest_blow() -> float:
+	var top := 0.0
+	for id: String in Gear.DEFS:
+		if Gear.DEFS[id].has("damage"):
+			top = maxf(top, float(Gear.DEFS[id].damage))
+	var combo := 1.0
+	for m: float in VoidCombat.COMBO_DAMAGE:
+		combo = maxf(combo, m)
+	return top * (1.0 + Gear.LEVEL_GAIN * (Gear.MAX_LEVEL - 1)) * combo * VoidCombat.HEAVY_DAMAGE * 1.1
 
 
 ## Why piece `kind` can't be built yet ("" when it can): the planet's stage, or a milestone tier.
@@ -3088,10 +3106,30 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
-		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")], player.condition)
+		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit")], player.condition, player.levels)
 
 
 ## Make a worn tool whole at a fabricator for part of what it cost, drawing on chests in reach if need be.
+## Raise a piece of gear a level at a fabricator, drawing on chests in reach if need be.
+func _on_upgrade(id: String) -> void:
+	if not stations_near(player.global_position).has(Gear.UPGRADE_STATION):
+		hud.message("Upgrades need a %s in reach." % Gear.UPGRADE_STATION)
+		return
+	var to := Gear.level(player.levels, id) + 1
+	if to > Gear.MAX_LEVEL:
+		return
+	var cost := Gear.upgrade_cost(id, to)
+	if not Inventory.can_afford(player.inventory, cost):
+		if not _fetch_for(cost, _on_upgrade.bind(id)):
+			hud.message("Upgrading the %s to level %d takes %s." % [Items.display_name(id), to, _items_text(cost)])
+		return
+	player.inventory = Inventory.pay(player.inventory, cost)
+	player.levels = Gear.upgraded(player.levels, id)
+	hud.message("The %s is now level %d." % [Items.display_name(id), to])
+	audio.play("chime", player.global_position)
+	_refresh_craft()
+
+
 func _on_repair(id: String) -> void:
 	if not stations_near(player.global_position).has(Gear.REPAIR_STATION):
 		hud.message("Repairs need a %s in reach." % Gear.REPAIR_STATION)

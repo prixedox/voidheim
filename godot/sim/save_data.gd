@@ -67,6 +67,8 @@ var difficulty := Hardship.DEFAULT
 var trauma := Hardship.none()
 ## How worn your drills and weapons are (see Gear.condition): yours, not a world's.
 var condition := {}
+## Gear upgraded past level 1 (see Gear.level): yours, not a world's.
+var levels := {}
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
 var left_at := 0.0
 ## Sky time the last goal was met, from when the world is kept alive (see Pressure); -1 before.
@@ -103,6 +105,7 @@ func to_dict() -> Dictionary:
 		"difficulty": difficulty,
 		"trauma": trauma,
 		"condition": condition,
+		"levels": levels,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -129,7 +132,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition", "levels"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -433,6 +436,12 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if not Gear.valid_condition(cn):
 		return {"data": null, "error": "save condition must map drills and weapons to 0–1, got %s" % [cn]}
 	s.condition = (cn as Dictionary).duplicate()
+	var lv: Variant = d.get("levels", {})
+	if not Gear.valid_levels(lv):
+		return {"data": null, "error": "save levels must map gear to whole levels 2–%d, got %s" % [Gear.MAX_LEVEL, lv]}
+	s.levels = {}
+	for id: String in lv:
+		s.levels[id] = int(lv[id])
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}

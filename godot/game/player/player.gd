@@ -49,6 +49,8 @@ var ease := 0.0
 var trauma := Hardship.none()
 ## How worn your drills and weapons are (see Gear.condition).
 var condition := {}
+## Gear upgraded past level 1 (see Gear.level).
+var levels := {}
 var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
 var patching := 0.0
@@ -362,7 +364,7 @@ func blocking() -> bool:
 func receive_hit(raw: float, from: Vector3, by: String = "creature") -> VoidCombat.Outcome:
 	var result := VoidCombat.incoming(raw * damage_scale, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= VoidCombat.PARRY_WINDOW, "dodging": dodging(),
-		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory),
+		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory, levels),
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))
@@ -393,7 +395,7 @@ func _die() -> void:
 func take_impact(raw: float) -> void:
 	if dead or dodging() or raw <= 0.0:
 		return
-	var hurt := VoidCombat.apply_armor(raw * damage_scale, Gear.armor(inventory))
+	var hurt := VoidCombat.apply_armor(raw * damage_scale, Gear.armor(inventory, levels))
 	vitals.health = maxf(0.0, vitals.health - hurt)
 	hurt_by = "meteor"
 	rig.stagger()
