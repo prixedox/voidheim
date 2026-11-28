@@ -329,6 +329,7 @@ func _ready() -> void:
 	craft.place_requested.connect(_on_place)
 	craft.repair_requested.connect(_on_repair)
 	craft.upgrade_requested.connect(_on_upgrade)
+	craft.drink_requested.connect(_on_drink)
 	for st: Dictionary in save.stations:
 		_add_station(st.kind, Vector3(st.x, 0, st.z), st.yaw)
 	var mined := {}
@@ -389,6 +390,7 @@ func _ready() -> void:
 	player.vitals.heat = save.heat
 	player.inventory = save.inventory
 	player.meals = save.meals.duplicate()
+	player.stims = save.stims.duplicate()
 	player.trauma = save.trauma.duplicate()
 	player.condition = save.condition.duplicate()
 	player.levels = save.levels.duplicate()
@@ -459,7 +461,7 @@ func _process(delta: float) -> void:
 	_update_leak(delta)
 	_update_comfort(delta)
 	_update_crops(delta)
-	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort)
+	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort, player.stims)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
@@ -585,6 +587,7 @@ func _gather_save() -> void:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
 		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear})
 	save.meals = player.meals.duplicate()
+	save.stims = player.stims.duplicate()
 	save.trauma = player.trauma.duplicate()
 	save.condition = player.condition.duplicate()
 	save.levels = player.levels.duplicate()
@@ -607,6 +610,7 @@ func _write_character() -> void:
 		own = result.data
 	save.inventory = player.inventory
 	save.meals = player.meals
+	save.stims = player.stims
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
@@ -1066,7 +1070,7 @@ func _update_rover_tanks() -> Array[ShipBody]:
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
 func _update_cold() -> void:
 	var daylight := sky.daylight()
-	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory))
+	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory)) * Stims.effect(player.stims, "chill")
 	player.ease = Cold.easing(daylight, save.body)
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH))
@@ -2016,6 +2020,7 @@ func snapshot() -> String:
 func _on_world_received(world: SaveData) -> void:
 	save.inventory = player.inventory
 	save.meals = player.meals
+	save.stims = player.stims
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
@@ -3166,6 +3171,17 @@ func _on_upgrade(id: String) -> void:
 	player.levels = Gear.upgraded(player.levels, id)
 	hud.message("The %s is now level %d." % [Items.display_name(id), to])
 	audio.play("chime", player.global_position)
+	_refresh_craft()
+
+
+func _on_drink(id: String) -> void:
+	var paid: Variant = Inventory.pay(player.inventory, {id: 1})
+	if paid == null:
+		return
+	player.inventory = paid
+	player.stims = Stims.drink(player.stims, id)
+	hud.message("%s: %d minutes." % [Items.display_name(id), ceili(float(Stims.DEFS[id].seconds) / 60.0)])
+	audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
 	_refresh_craft()
 
 

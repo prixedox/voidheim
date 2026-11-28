@@ -7,6 +7,7 @@ signal craft_requested(recipe: String)
 signal place_requested(kit: String)
 signal repair_requested(item: String)
 signal upgrade_requested(item: String)
+signal drink_requested(item: String)
 
 var _inventory_list := VBoxContainer.new()
 var _recipe_list := VBoxContainer.new()
@@ -56,6 +57,11 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Gear.repair_cost(id)) and stations_near.has(Gear.REPAIR_STATION))
 		if Gear.is_gear(id):
 			_add_level(row, id, Gear.level(levels, id), stock, stations_near.has(Gear.UPGRADE_STATION))
+		if Stims.DEFS.has(id):
+			var sip := Button.new()
+			sip.text = "Drink"
+			sip.pressed.connect(func() -> void: drink_requested.emit(id))
+			row.add_child(sip)
 		if Station.KINDS.has(id):
 			var place := Button.new()
 			place.text = "Place"

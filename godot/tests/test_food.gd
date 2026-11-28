@@ -52,7 +52,9 @@ func test_galley_meals() -> void:
 	for r: String in Recipes.DEFS:
 		if Recipes.DEFS[r].station == "galley":
 			var id: String = Recipes.DEFS[r].out.keys()[0]
-			check(Food.DEFS.has(id), "galley makes %s, which isn't food" % id)
+			if Stims.DEFS.has(id):
+				continue
+			check(Food.DEFS.has(id), "galley makes %s, which isn't food or a stim" % id)
 			galley += float(Food.DEFS[id].seconds)
 			n += 1
 	for id: String in ["ration", "fish_fillet", "ember_skewer", "frost_broth"]:

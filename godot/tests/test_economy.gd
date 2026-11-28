@@ -63,7 +63,7 @@ func test_nothing_made_is_a_dead_end() -> void:
 			wanted[id] = true
 	for r: String in Recipes.DEFS:
 		for id: String in Recipes.DEFS[r].out:
-			var useful := wanted.has(id) or Gear.DEFS.has(id) or Food.DEFS.has(id) or id.ends_with("_kit") \
+			var useful := wanted.has(id) or Gear.DEFS.has(id) or Food.DEFS.has(id) or Stims.DEFS.has(id) or id.ends_with("_kit") \
 				or id in ["oxygen_canister", "suit_patch", "hydrogen_cell"]
 			check(useful, "%s is made but nothing wants it" % id)
 	for c: String in Farm.CROPS:

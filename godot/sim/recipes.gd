@@ -31,6 +31,11 @@ const DEFS := {
 	"melon_tart": {"station": "galley", "in": {"sun_melon": 1, "lichen": 3, "ice": 1}, "out": {"melon_tart": 1}},
 	"chitin_crisps": {"station": "galley", "in": {"chitin": 3, "lichen": 2}, "out": {"chitin_crisps": 1}},
 	"trail_mix": {"station": "galley", "in": {"frost_bean": 3, "glow_tuber": 1}, "out": {"trail_mix": 1}},
+	# Stims: drinks against the planet's dangers.
+	"cold_ward": {"station": "galley", "in": {"frost_crystal": 1, "glow_tuber": 2, "ice": 2}, "out": {"cold_ward": 1}},
+	"deep_breath": {"station": "galley", "in": {"frost_bean": 4, "ice": 3, "lichen": 2}, "out": {"deep_breath": 1}},
+	"steady": {"station": "galley", "in": {"sun_melon": 1, "sulphur": 1}, "out": {"steady": 1}},
+	"mend": {"station": "galley", "in": {"lichen": 4, "chitin": 1, "glow_tuber": 1}, "out": {"mend": 1}},
 	"tool_rack_kit": {"station": "fabricator", "in": {"plate": 6, "iron_ingot": 4, "wire": 4}, "out": {"tool_rack_kit": 1}},
 	"lathe_kit": {"station": "fabricator", "level": 2, "in": {"steel": 4, "rotor": 2, "plate": 6, "circuit": 2}, "out": {"lathe_kit": 1}},
 	"iron_ingot": {"station": "smelter", "in": {"iron_ore": 2}, "out": {"iron_ingot": 1}},

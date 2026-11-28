@@ -217,7 +217,7 @@ void fragment() {
 
 
 ## Above the bars: Trauma if you're weakened, and the meals you're on, each with the minutes it has left.
-func show_meals(meals: Dictionary, trauma: Dictionary, rested := 0.0, comfort := 0) -> void:
+func show_meals(meals: Dictionary, trauma: Dictionary, rested := 0.0, comfort := 0, stims := {}) -> void:
 	var parts := PackedStringArray()
 	if rested > 0.0:
 		parts.append("RESTED %dm (comfort %d)" % [ceili(rested / 60.0), comfort])
@@ -225,6 +225,8 @@ func show_meals(meals: Dictionary, trauma: Dictionary, rested := 0.0, comfort :=
 		parts.append("TRAUMA ×%d %d:%02d" % [trauma.stacks, int(trauma.left) / 60, int(trauma.left) % 60])
 	for id: String in meals:
 		parts.append("%s %dm" % [Items.display_name(id), ceili(float(meals[id]) / 60.0)])
+	for id: String in stims:
+		parts.append("%s %dm" % [Items.display_name(id).to_upper(), ceili(float(stims[id]) / 60.0)])
 	_meals.text = "  ·  ".join(parts)
 	_meals.visible = not parts.is_empty()
 

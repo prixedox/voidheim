@@ -69,6 +69,8 @@ var difficulty := Hardship.DEFAULT
 var trauma := Hardship.none()
 ## How worn your drills and weapons are (see Gear.condition): yours, not a world's.
 var condition := {}
+## The stims running: {id: seconds left} (see Stims). Yours, not a world's.
+var stims := {}
 ## Gear upgraded past level 1 (see Gear.level): yours, not a world's.
 var levels := {}
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
@@ -122,6 +124,7 @@ func to_dict() -> Dictionary:
 		"caches": caches,
 		"defeated": defeated,
 		"meals": meals,
+		"stims": stims,
 		"pieces": pieces,
 		"planet": planet,
 		"factory_items": factory_items,
@@ -135,7 +138,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition", "levels"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition", "levels", "stims"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -447,6 +450,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if not Gear.valid_condition(cn):
 		return {"data": null, "error": "save condition must map drills and weapons to 0–1, got %s" % [cn]}
 	s.condition = (cn as Dictionary).duplicate()
+	var st: Variant = d.get("stims", {})
+	if not Stims.valid(st):
+		return {"data": null, "error": "save stims must map known stims to seconds left, got %s" % [st]}
+	s.stims = (st as Dictionary).duplicate()
 	var lv: Variant = d.get("levels", {})
 	if not Gear.valid_levels(lv):
 		return {"data": null, "error": "save levels must map gear to whole levels 2–%d, got %s" % [Gear.MAX_LEVEL, lv]}

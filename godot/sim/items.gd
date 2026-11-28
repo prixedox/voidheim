@@ -96,6 +96,11 @@ const DEFS := {
 	"chitin_crisps": ["Chitin Crisps", 0.2],
 	"trail_mix": ["Trail Mix", 0.2],
 	"galley_kit": ["Galley Kit", 7.0],
+	# Stims, brewed at a galley (see Stims).
+	"cold_ward": ["Cold Ward", 0.3],
+	"deep_breath": ["Deep Breath", 0.3],
+	"steady": ["Steady", 0.3],
+	"mend": ["Mend", 0.3],
 }
 
 
