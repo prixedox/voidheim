@@ -70,7 +70,12 @@ static func apply_armor(damage: float, armor: float) -> float:
 	return damage - armor if armor < damage / 2.0 else damage * damage / (armor * 4.0)
 
 
-## What a blow does to a defender. `d` keys: blocking, parrying, dodging, stamina, block_power, armor.
+## A shield takes this share of a bare guard's stamina to block.
+const SHIELD_STAMINA := 0.6
+
+
+## What a blow does to a defender. `d` keys: blocking, parrying, dodging, stamina, block_power, armor,
+## stamina_scale (a shield's SHIELD_STAMINA).
 ## Returns {damage, stamina_cost, outcome}.
 static func incoming(raw: float, d: Dictionary) -> Dictionary:
 	if d.get("dodging", false):
@@ -78,7 +83,7 @@ static func incoming(raw: float, d: Dictionary) -> Dictionary:
 	var armor: float = d.get("armor", 0.0)
 	if not d.get("blocking", false):
 		return {"damage": apply_armor(raw, armor), "stamina_cost": 0.0, "outcome": Outcome.HIT}
-	var cost := BLOCK_STAMINA_BASE + raw * BLOCK_STAMINA_PER_DAMAGE
+	var cost := (BLOCK_STAMINA_BASE + raw * BLOCK_STAMINA_PER_DAMAGE) * float(d.get("stamina_scale", 1.0))
 	var stamina: float = d.stamina
 	if stamina < cost:
 		return {"damage": apply_armor(raw, armor), "stamina_cost": stamina, "outcome": Outcome.GUARD_BREAK}

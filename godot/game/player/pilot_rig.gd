@@ -19,6 +19,10 @@ var vertical_speed := 0.0
 var blocking := false
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
+## Where a shield straps on (left forearm), and the shield shown there.
+var _shield_socket := BoneAttachment3D.new()
+var _shield := ""
+var _shield_model: MeshInstance3D = null
 ## The suit lamp on the chest, shining ahead and a little down; no shadows, for the frame time.
 var lamp := SpotLight3D.new()
 ## How far the suit lamp reaches (m).
@@ -58,6 +62,8 @@ func _ready() -> void:
 	tool_socket.position = Vector3(0, -0.08, 0)
 	tool_socket.rotation.x = PI / 2 + 0.25
 	_body.right_hand().add_child(tool_socket)
+	_shield_socket.bone_name = BodyParts.BONE_NAMES[BodyParts.Bone.L_FOREARM]
+	_body.skeleton.add_child(_shield_socket)
 	lamp.position = Vector3(0, 1.35, 0.25)
 	# A spot shines down its -z; the rig faces +z.
 	lamp.rotation = Vector3(-0.2, PI, 0)
@@ -143,6 +149,33 @@ func patch(seconds: float) -> void:
 
 
 ## Show `suit` (a Gear suit id, or "" for none).
+## Strap shield `id` to the left forearm (none for ""), swapping models only when it changes. A shield is
+## modelled with the forearm along its y and its face along +x (tools/blender/arms.py).
+func strap(id: String) -> void:
+	if id == _shield:
+		return
+	_shield = id
+	if _shield_model != null:
+		_shield_model.queue_free()
+		_shield_model = null
+	if id == "":
+		return
+	var scene := (preload("res://art/arms.glb") as PackedScene).instantiate()
+	var found := scene.find_child(id, true, false) as MeshInstance3D
+	assert(found != null, "arms.glb has no %s" % id)
+	_shield_model = MeshInstance3D.new()
+	_shield_model.mesh = found.mesh
+	scene.free()
+	# Out on the back of the forearm, a little down it, face turned outward from the body.
+	_shield_model.position = Vector3(-0.07, -0.13, 0)
+	_shield_model.rotation.y = PI
+	_shield_socket.add_child(_shield_model)
+
+
+func shield_shown() -> String:
+	return _shield
+
+
 func wear(suit: String) -> void:
 	if suit == _suit or _shell == null:
 		return

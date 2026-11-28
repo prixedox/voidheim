@@ -725,6 +725,7 @@ func fire_caster() -> void:
 	b.damage = Gear.damage(player.levels, caster) * float(Ranged.BOLTS[bolt])
 	b.exclude = [player.get_rid()]
 	b.landed.connect(_bolt_landed)
+	player.show_caster(caster)
 	add_child(b)
 	audio.play("click", b.from, 2.0)
 

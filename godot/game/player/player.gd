@@ -87,6 +87,10 @@ var _charging := -1.0
 ## The drill in hand (the best one carried, or "") and its model.
 var _drill := ""
 var _drill_model: MeshInstance3D = null
+## A caster shows in hand for this long after a shot, then the drill comes back.
+const CASTER_SHOWN := 1.2
+var _caster := ""
+var _casting := 0.0
 
 ## A swing lands on something: the world decides what (set by Main).
 signal swung(from: Vector3, direction: Vector3, heavy: bool, step: int)
@@ -281,7 +285,9 @@ func _physics_process(delta: float) -> void:
 	rig.airborne = not is_on_floor() and not swimming
 	rig.vertical_speed = velocity.y
 	rig.wear(Gear.best(inventory, "suit"))
-	_hold(Gear.best(inventory, "drill"))
+	_casting = maxf(0.0, _casting - delta)
+	_hold(_caster if _casting > 0.0 else Gear.best(inventory, "drill"))
+	rig.strap(Gear.best(inventory, "shield"))
 
 
 ## Eat the best food you carry that you aren't already eating; returns its id, or "" if none fits.
@@ -374,9 +380,11 @@ func blocking() -> bool:
 ## outcome.
 ## `by` is the creature's kind, for the death message.
 func receive_hit(raw: float, from: Vector3, by: String = "creature") -> VoidCombat.Outcome:
+	var shield := Gear.block_power(inventory, levels)
 	var result := VoidCombat.incoming(raw * damage_scale, {
 		"blocking": blocking(), "parrying": blocking() and _guard_up <= VoidCombat.PARRY_WINDOW, "dodging": dodging(),
-		"stamina": vitals.stamina, "block_power": BLOCK_POWER, "armor": Gear.armor(inventory, levels),
+		"stamina": vitals.stamina, "block_power": maxf(BLOCK_POWER, shield), "armor": Gear.armor(inventory, levels),
+		"stamina_scale": VoidCombat.SHIELD_STAMINA if shield > 0.0 else 1.0,
 	})
 	vitals.stamina = maxf(0.0, vitals.stamina - float(result.stamina_cost))
 	vitals.health = maxf(0.0, vitals.health - float(result.damage))
@@ -516,14 +524,21 @@ func _hold(id: String) -> void:
 	if id == "":
 		return
 	if _drill_meshes.is_empty():
-		var scene := (preload("res://art/drills.glb") as PackedScene).instantiate()
-		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_drill_meshes[String(mi.name)] = mi.mesh
-		scene.free()
+		for glb: PackedScene in [preload("res://art/drills.glb"), preload("res://art/arms.glb")]:
+			var scene := glb.instantiate()
+			for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				_drill_meshes[String(mi.name)] = mi.mesh
+			scene.free()
 	assert(_drill_meshes.has(id), "drills.glb has no %s (has %s)" % [id, _drill_meshes.keys()])
 	_drill_model = MeshInstance3D.new()
 	_drill_model.mesh = _drill_meshes[id]
 	rig.tool_socket.add_child(_drill_model)
+
+
+## A caster just fired: hold it up in place of the drill for a moment.
+func show_caster(id: String) -> void:
+	_caster = id
+	_casting = CASTER_SHOWN
 
 
 ## In the cockpit: keys ask the ship for thrust along its axes; you ride along, out of sight.

@@ -16,6 +16,10 @@ const DEFS := {
 	# Casters fire bolts (see Ranged): a slot of their own, beside the blade.
 	"bolt_caster": {"slot": "ranged", "tier": 2, "damage": 26.0},
 	"rail_caster": {"slot": "ranged", "tier": 4, "damage": 55.0},
+	# Shields, strapped to the left forearm: how much a raised guard soaks per blow (see Combat.incoming).
+	"iron_shield": {"slot": "shield", "tier": 2, "block": 24.0},
+	"cobalt_shield": {"slot": "shield", "tier": 3, "block": 40.0},
+	"titanium_shield": {"slot": "shield", "tier": 4, "block": 60.0},
 	# Suits: armour against blows (see Combat.apply_armor), worn just by carrying them.
 	# Insulation: the share of the cold or the heat outside a suit keeps out (see Cold.chill).
 	"hide_suit": {"slot": "suit", "tier": 1, "armor": 4.0, "insulation": 0.15},
@@ -83,6 +87,12 @@ static func valid_levels(v: Variant) -> bool:
 static func armor(inv: Dictionary, levels: Dictionary = {}) -> float:
 	var suit := best(inv, "suit")
 	return 0.0 if suit == "" else float(DEFS[suit].armor) * level_scale(levels, suit)
+
+
+## What the best shield carried soaks per blow, at its level; 0 with none.
+static func block_power(inv: Dictionary, levels: Dictionary) -> float:
+	var shield := best(inv, "shield")
+	return 0.0 if shield == "" else float(DEFS[shield].block) * level_scale(levels, shield)
 
 
 ## The insulation of the best suit carried; 0 with none.
