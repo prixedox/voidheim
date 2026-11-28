@@ -35,6 +35,7 @@ const PIECES := {
 	"chair": {"name": "Chair", "place": "device", "cost": {"plate": 2, "rod": 2, "hide": 1}},
 	"shelf": {"name": "Shelf", "place": "device", "cost": {"plate": 6, "rod": 4}},
 	"lamp": {"name": "Standing Lamp", "place": "device", "cost": {"iron_ingot": 2, "glass": 1, "wire": 2}},
+	"planter": {"name": "Planter", "place": "device", "cost": {"plate": 3, "glass": 2, "ice": 4, "silica": 4}},
 	"rug": {"name": "Rug", "place": "device", "cost": {"hide": 3}},
 	"crystal_display": {"name": "Crystal Display", "place": "device", "cost": {"frost_crystal": 4, "glass": 2, "plate": 2}},
 	"meteor_display": {"name": "Meteorite Plinth", "place": "device", "cost": {"meteor_iron": 3, "stone": 6}},

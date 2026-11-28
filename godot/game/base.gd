@@ -290,7 +290,11 @@ const FURNITURE := {
 	"chair": [Vector3(0.5, 0.55, 0.5), Vector3(0, 0.27, 0)], "shelf": [Vector3(1.5, 1.8, 0.5), Vector3(0, 0.9, -0.65)],
 	"lamp": [Vector3(0.3, 1.7, 0.3), Vector3(0, 0.85, 0)], "rug": [Vector3(1.6, 0.03, 1.2), Vector3(0, 0.015, 0)],
 	"crystal_display": [Vector3(0.66, 1.5, 0.66), Vector3(0, 0.75, 0)], "meteor_display": [Vector3(0.6, 1.3, 0.6), Vector3(0, 0.65, 0)],
+	"planter": [Vector3(1.56, 0.62, 0.96), Vector3(0, 0.31, 0)],
 }
+## Each crop's fruit colour, and where crops stand in a planter's soil.
+const CROP_COLOURS := {"lichen": Color(0.55, 0.75, 0.45), "glow_tuber": Color(0.95, 0.8, 0.3), "frost_bean": Color(0.6, 0.85, 1.0), "sun_melon": Color(1.0, 0.55, 0.15)}
+const SOIL_Y := 0.62
 static var _furniture_meshes := {}
 
 
@@ -311,7 +315,8 @@ func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
 	crystal.emission_enabled = true
 	crystal.emission = Color(0.2, 0.6, 0.9)
 	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Lamp": lamp,
-		"Cloth": _mat(Color(0.16, 0.24, 0.32), 0.9, 0.0), "Crystal": crystal, "Rock": _mat(Color(0.18, 0.15, 0.13), 0.8, 0.6)}
+		"Cloth": _mat(Color(0.16, 0.24, 0.32), 0.9, 0.0), "Crystal": crystal, "Rock": _mat(Color(0.18, 0.15, 0.13), 0.8, 0.6),
+		"Soil": _mat(Color(0.12, 0.08, 0.05), 0.95, 0.0)}
 	var m := MeshInstance3D.new()
 	m.mesh = _furniture_meshes[kind]
 	for i in m.mesh.get_surface_count():
@@ -320,6 +325,13 @@ func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
 		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
 	body.add_child(m)
 	_shape(body, FURNITURE[kind][0], FURNITURE[kind][1], ghost)
+	if kind == "planter" and not ghost:
+		var grow := OmniLight3D.new()
+		grow.light_color = Color(1.0, 0.75, 0.6)
+		grow.light_energy = 0.8
+		grow.omni_range = 2.5
+		grow.position = Vector3(0, 1.4, -0.2)
+		body.add_child(grow)
 	if kind == "lamp" and not ghost:
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.8, 0.55)
@@ -327,6 +339,51 @@ func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
 		light.omni_range = 6.0
 		light.position.y = 1.4
 		body.add_child(light)
+
+
+## Plant `crop` in the planter at `key` at sky time `since`; "" clears it.
+func set_crop(key: String, crop: String, since: float) -> void:
+	var node := _nodes[key] as Node3D
+	var old := node.get_node_or_null("Crop")
+	if old:
+		old.queue_free()
+		node.remove_child(old)
+	if crop == "":
+		pieces[key].erase("crop")
+		pieces[key].erase("since")
+		return
+	pieces[key]["crop"] = crop
+	pieces[key]["since"] = since
+	_crop_node(node, crop)
+
+
+func _crop_node(node: Node3D, crop: String) -> void:
+	var m := MeshInstance3D.new()
+	m.name = "Crop"
+	m.mesh = _furniture_meshes["crop_" + crop]
+	var leaf := _mat(Color(0.25, 0.55, 0.25), 0.8, 0.0)
+	leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var fruit := _mat(CROP_COLOURS[crop], 0.5, 0.0)
+	fruit.emission_enabled = crop == "glow_tuber"
+	fruit.emission = CROP_COLOURS[crop]
+	for i in m.mesh.get_surface_count():
+		m.set_surface_override_material(i, leaf if m.mesh.surface_get_material(i).resource_name == "Leaf" else fruit)
+	m.position.y = SOIL_Y
+	m.scale = Vector3.ONE * 0.1
+	node.add_child(m)
+
+
+## Grow every planted crop's look to how far it is at sky time `now`.
+func show_growth(now: float) -> void:
+	for key: String in pieces:
+		var p: Dictionary = pieces[key]
+		if p.kind != "planter" or not p.has("crop") or not _nodes.has(key):
+			continue
+		var crop := (_nodes[key] as Node3D).get_node_or_null("Crop") as Node3D
+		if crop == null:
+			_crop_node(_nodes[key], p.crop)
+			crop = (_nodes[key] as Node3D).get_node("Crop")
+		crop.scale = Vector3.ONE * lerpf(0.1, 1.0, Farm.growth(p.crop, p.since, now))
 
 
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:

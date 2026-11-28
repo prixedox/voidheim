@@ -31,6 +31,9 @@ CLOTH = material("Cloth", (0.16, 0.24, 0.32), 0.9)
 LAMP = material("Lamp", (1.0, 0.8, 0.55), 0.4, emit=(1.0, 0.8, 0.55))
 CRYSTAL = material("Crystal", (0.45, 0.8, 1.0), 0.1, emit=(0.1, 0.35, 0.5))
 ROCK = material("Rock", (0.18, 0.15, 0.13), 0.8, 0.6)
+SOIL = material("Soil", (0.12, 0.08, 0.05), 0.95)
+LEAF = material("Leaf", (0.25, 0.55, 0.25), 0.8)
+FRUIT = material("Fruit", (0.9, 0.7, 0.2), 0.5)
 
 
 def bed():
@@ -127,7 +130,44 @@ def meteor_display():
     return join("meteor_display", p)
 
 
-build = [bed(), table(), chair(), shelf(), lamp(), rug(), crystal_display(), meteor_display()]
+def planter():
+    """A growing trough: a plated tub on a dark frame, dark soil in it, two posts holding a grow lamp bar
+    across the top that glows warm. Crops stand in the soil, 0.62 m up."""
+    p = [box((0, 0.35, 0), (1.5, 0.5, 0.9), PANEL, bevel=0.03), box((0, 0.1, 0), (1.56, 0.2, 0.96), DARK, bevel=0.02),
+         box((0, 0.6, 0), (1.4, 0.04, 0.8), SOIL, bevel=0.0), box((0, 0.58, 0.455), (1.2, 0.03, 0.01), TRIM, bevel=0.0)]
+    for x in (-0.72, 0.72):
+        p.append(box((x, 1.1, -0.42), (0.06, 1.0, 0.06), DARK, bevel=0.008))
+    p += [box((0, 1.62, -0.2), (1.5, 0.06, 0.5), DARK, bevel=0.01), box((0, 1.585, -0.2), (1.4, 0.01, 0.4), LAMP, bevel=0.0),
+          box((0, 1.62, -0.42), (1.5, 0.08, 0.06), DARK, bevel=0.01)]
+    return join("planter", p)
+
+
+def crop(name, stems, leaf_size, fruit):
+    """A crop's full-grown plants across the trough: `stems` (x, z, height) with a leaf pair each, and
+    fruit [(x, y, z, size)] painted per crop by the game; grown from y = 0, scaled up by the game."""
+    p = []
+    for x, z, h in stems:
+        p.append(cyl((x, 0, z), (x, h, z), 0.015, LEAF, 6))
+        for side in (-1, 1):
+            p.append(box((x + side * leaf_size * 0.5, h * 0.7, z), (leaf_size, 0.01, leaf_size * 0.5), LEAF, rot=(0, side * 0.4, 0), bevel=0.0))
+    for x, y, z, r in fruit:
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=r, location=(x, -z, y))
+        o = bpy.context.active_object
+        o.data.materials.append(FRUIT)
+        p.append(o)
+    return join(name, p)
+
+
+def crops():
+    grid = [(x * 0.3, z * 0.3, 0.0) for x in (-2, -1, 0, 1, 2) for z in (-1, 0, 1)]
+    out = [crop("crop_lichen", [(x, z, 0.08) for x, z, _ in grid], 0.12, [(x, 0.05, z, 0.07) for x, z, _ in grid]),
+           crop("crop_glow_tuber", [(x, z, 0.3) for x, z, _ in grid[::2]], 0.16, [(x, 0.03, z + 0.06, 0.06) for x, z, _ in grid[::2]]),
+           crop("crop_frost_bean", [(x, z, 0.55) for x, z, _ in grid], 0.1, [(x + 0.04, y, z, 0.025) for x, z, _ in grid for y in (0.25, 0.4)]),
+           crop("crop_sun_melon", [(x, z, 0.2) for x, z, _ in grid[1::3]], 0.25, [(x, 0.12, z + 0.1, 0.13) for x, z, _ in grid[1::3]])]
+    return out
+
+
+build = [planter()] + crops() + [bed(), table(), chair(), shelf(), lamp(), rug(), crystal_display(), meteor_display()]
 if PREVIEW:
     if "--only" in args:
         only = bpy.data.objects[args[args.index("--only") + 1]]

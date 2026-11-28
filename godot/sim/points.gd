@@ -20,8 +20,8 @@ const KINDS := {
 ## kind -> {item: [least, most]}
 const LOOT := {
 	"beacon": {"circuit": [1, 3], "wire": [2, 5], "credits": [20, 60]},
-	"supply_cache": {"ration": [2, 4], "oxygen_canister": [1, 2], "suit_patch": [1, 2], "hydrogen_cell": [0, 2]},
-	"probe": {"plate": [3, 6], "circuit": [1, 2], "glass": [1, 3], "aluminium_ingot": [0, 2]},
+	"supply_cache": {"ration": [2, 4], "oxygen_canister": [1, 2], "suit_patch": [1, 2], "hydrogen_cell": [0, 2], "lichen_spores": [1, 3], "tuber_eye": [0, 2]},
+	"probe": {"plate": [3, 6], "circuit": [1, 2], "glass": [1, 3], "aluminium_ingot": [0, 2], "frost_bean_seed": [0, 2], "melon_seed": [0, 1]},
 	"cave_mouth": {"iron_ore": [4, 8], "copper_ore": [2, 5], "silica": [2, 4], "cobalt_ore": [0, 2]},
 }
 

@@ -73,6 +73,15 @@ const DEFS := {
 	"frost_broth": ["Frost Broth", 0.5],
 	"trophy_crawler": ["Crawler Specimen", 1.0],
 	"queen_gland": ["Rift Queen Gland", 3.0],
+	# Crops and their seeds (see Farm).
+	"lichen": ["Lichen", 0.2],
+	"lichen_spores": ["Lichen Spores", 0.05],
+	"glow_tuber": ["Glow Tuber", 0.4],
+	"tuber_eye": ["Tuber Eye", 0.05],
+	"frost_bean": ["Frost Bean", 0.1],
+	"frost_bean_seed": ["Frost Bean Seed", 0.05],
+	"sun_melon": ["Sun Melon", 1.5],
+	"melon_seed": ["Melon Seed", 0.05],
 }
 
 

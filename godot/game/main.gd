@@ -81,7 +81,7 @@ const UNDERGROUND := 3.0
 var base := Base.new()
 var build_mode := false
 ## Pieces in the order keys 1… pick them.
-const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
+const BUILD_ORDER: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "belt", "fast_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "landing_pad"]
 ## Energy stored in batteries (kJ).
 var battery_charge := 0.0
 ## Items made per minute, counted over the last minute in slices.
@@ -458,6 +458,7 @@ func _process(delta: float) -> void:
 	_update_breath()
 	_update_leak(delta)
 	_update_comfort(delta)
+	_update_crops(delta)
 	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
@@ -1483,6 +1484,16 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "unknown body"
 			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
 				return "not cargo"
+		"plant", "harvest":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "planter":
+				return "no such planter"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			var bp: Dictionary = base.pieces[op.key]
+			if kind == "plant" and (bp.has("crop") or not Farm.CROPS.has(op.get("crop"))):
+				return "planter taken or no such crop"
+			if kind == "harvest" and (not bp.has("crop") or not Farm.ripe(bp.crop, bp.since, sky.time)):
+				return "nothing ripe"
 		"deliver":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "terminal":
 				return "no such terminal"
@@ -1597,6 +1608,8 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	elif op.op == "take":
 		var cell := VoidBuild._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+	elif op.op == "plant":
+		op["since"] = sky.time
 	elif op.op == "draw":
 		var cell := VoidBuild._cell_from(op.key)
 		op["items"] = Storage.clamp_to(op.items, factory.machines[cell].input if factory.machines.has(cell) else {})
@@ -1807,6 +1820,18 @@ func apply_op(op: Dictionary) -> void:
 			audio.play("clunk", joint.global_position, 2.0)
 			if mine:
 				hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
+		"plant":
+			if not base.pieces[op.key].has("crop"):
+				base.set_crop(op.key, op.crop, float(op.since))
+		"harvest":
+			var bp: Dictionary = base.pieces[op.key]
+			if not bp.has("crop"):
+				return
+			var got := Farm.harvest(bp.crop, op.key, bp.since)
+			base.set_crop(op.key, "", 0.0)
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, got)
+				hud.message("Harvested %s." % _items_text(got))
 		"deliver":
 			var items := Storage.clamp_to(op.items, Milestones.remaining(save.milestone, save.milestone_paid))
 			if int(op.get("tier", -1)) != save.milestone or items.is_empty():
@@ -2892,6 +2917,11 @@ func _on_choice_picked(value: String) -> void:
 			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
 		"terminal":
 			_hand_in()
+		"plant":
+			var paid: Variant = Inventory.pay(player.inventory, {id: 1})
+			if paid != null:
+				player.inventory = paid
+				do_op({"op": "plant", "key": _choice_key, "crop": Farm.crop_of(id)})
 		_:
 			push_error("unknown choice %s" % value)
 
@@ -3056,6 +3086,9 @@ func interact() -> void:
 			return
 		if key.begins_with("device:") and base.pieces[key].kind == "bed":
 			_use_bed(key)
+			return
+		if key.begins_with("device:") and base.pieces[key].kind == "planter":
+			_use_planter(key)
 			return
 	for b: String in altars:
 		var altar: Altar = altars[b]
@@ -3515,6 +3548,15 @@ func _on_player_died() -> void:
 
 
 var _resting := 0.0
+var _crop_clock := 0.0
+
+
+## Crops grow on sky time; their look catches up once a second.
+func _update_crops(delta: float) -> void:
+	_crop_clock -= delta
+	if _crop_clock <= 0.0:
+		_crop_clock = 1.0
+		base.show_growth(sky.time)
 
 
 ## Awake in a comfortable room with air for a while, you become Rested (see Rest).
@@ -3533,6 +3575,30 @@ func _update_comfort(delta: float) -> void:
 func _rest(level: int) -> void:
 	player.rested = Rest.rested_for(level)
 	player.rested_comfort = level
+
+
+## E on a planter: harvest it when ripe, say how long when growing, or offer the seeds you carry.
+func _use_planter(key: String) -> void:
+	var p: Dictionary = base.pieces[key]
+	if p.has("crop"):
+		if Farm.ripe(p.crop, p.since, sky.time):
+			do_op({"op": "harvest", "key": key})
+		else:
+			var left := float(Farm.CROPS[p.crop].grow) * (1.0 - Farm.growth(p.crop, p.since, sky.time))
+			hud.message("%s growing: ripe in %d minutes." % [Items.display_name(p.crop), ceili(left / 60.0)])
+		return
+	if not base.breathable((base.get("_nodes")[key] as Node3D).global_position + Vector3(0, 1, 0)):
+		hud.message("Plants need air: set the planter in a room with an oxygen generator.")
+		return
+	var seeds := []
+	for id: String in player.inventory:
+		if Farm.crop_of(id) != "":
+			seeds.append(["%s (%d)" % [Items.display_name(id), player.inventory[id]], "plant:" + id, false])
+	if seeds.is_empty():
+		hud.message("You carry no seeds. Supply caches and probes hold some.")
+		return
+	_choice_key = key
+	choices.open("Planter", [["Plant", seeds]])
 
 
 ## Whether the bed you claimed on this world still stands.
