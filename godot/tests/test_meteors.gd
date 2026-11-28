@@ -37,3 +37,19 @@ func test_blast_falls_off() -> void:
 	# Walking for the lead takes you clear of an aimed impact.
 	check(FootMotor.RUN_SPEED * Meteors.LEAD > Meteors.RADIUS * 2.0, "walking can't clear the blast in time")
 
+
+
+## A big base draws more strikes than a small one, up to a ceiling; pressure raises it, under the same cap.
+func test_big_base_is_a_big_target() -> void:
+	check(Meteors.base_chance(0) == 0.0, "a world with no machines draws strikes to its base")
+	check(Meteors.base_chance(20) > Meteors.base_chance(3), "more machines drew no more strikes")
+	check(Meteors.base_chance(1000) == Meteors.BASE_MAX and Meteors.base_chance(1000, Pressure.MAX) == Meteors.BASE_MAX, "no ceiling on base strikes")
+	var hits := func(machines: int) -> int:
+		var n := 0
+		for k in 2000:
+			n += 1 if Meteors.at_base(4, 100.0 + k * 3.7, machines) else 0
+		return n
+	var small: int = hits.call(2)
+	var big: int = hits.call(20)
+	check(big > small * 4, "20 machines drew %d strikes in 2000, 2 machines %d" % [big, small])
+	check(absf(big / 2000.0 - Meteors.base_chance(20)) < 0.04, "at_base doesn't follow base_chance: %d of 2000" % big)

@@ -1130,8 +1130,10 @@ func _update_meteors() -> void:
 			chunk.queue_free()
 			player.inventory = Inventory.add(player.inventory, "meteor_iron", 1)
 			hud.message("+1 %s" % Items.display_name("meteor_iron"))
-	if _sheltered():
-		return
+	var sheltered := _sheltered()
+	# Looked up only when an impact comes due: walking every base piece each frame costs.
+	var machines: Array = []
+	var looked := false
 	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
 		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05, _pressure()):
@@ -1140,19 +1142,35 @@ func _update_meteors() -> void:
 			var warn := float(h.at) - Meteors.LEAD
 			if warn <= since or warn > t:
 				continue
+			var target := Vector2(here.x + (h.offset as Vector2).x, here.z + (h.offset as Vector2).y)
+			if not looked:
+				machines = _knockable_running()
+				looked = true
+			if not machines.is_empty() and not h.aimed and Meteors.at_base(save.world_seed, h.at, machines.size(), _pressure()):
+				# On a machine, a little off its centre: within reach to knock it out.
+				var key: String = machines[hash([save.world_seed, h.at, "machine"]) % machines.size()]
+				target = VoidBuild.cell_centre(VoidBuild._cell_from(key)) + Vector2.from_angle(float(h.at)) * 1.5
+			elif sheltered:
+				continue
 			if w != _shower_told:
 				_shower_told = w
 				audio.play("alarm", here, -2.0)
 				hud.message("Meteor shower! Each glowing ring is where a rock lands in %d s: keep moving, or get indoors." % int(Meteors.LEAD))
-			var off: Vector2 = h.offset
-			var x := here.x + off.x
-			var z := here.z + off.y
+			var x := target.x
+			var z := target.y
 			var strike := MeteorStrike.new()
 			add_child(strike)
 			strike.global_position = Vector3(x, terrain_gen.height(x, z), z)
 			strike.setup(Meteors.LEAD - (t - warn), Meteors.RADIUS)
 			audio.play("meteor_fall", strike.global_position + Vector3(0, 6.0, 0), 4.0)
 			strike.landed.connect(_on_meteor_landed)
+
+
+## The base's machines a meteor can knock out that are running now, in a fixed order.
+func _knockable_running() -> Array:
+	var keys := base.pieces.keys().filter(func(k: String) -> bool: return LifeSupport.knockable(base.pieces[k].kind) and not base.is_offline(k))
+	keys.sort()
+	return keys
 
 
 ## Lightning in heavy rain: bolts fall around you, each announced by a crackling ring; on high ground
@@ -1432,8 +1450,10 @@ func validate_op(op: Dictionary, peer: int) -> String:
 		"knock":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or not LifeSupport.knockable(base.pieces[op.key].kind):
 				return "nothing to knock out"
-			# A meteor falls anywhere around whoever it fell on.
-			if _key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0:
+			# A meteor falls around whoever it fell on, or on the base during a shower.
+			var window := floori(sky.time / VoidWeather.WINDOW)
+			var shower := Meteors.shower(save.world_seed, window, SkyCycle.daylight_at((window + 0.5) * VoidWeather.WINDOW, save.body) < 0.05, _pressure())
+			if _key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0 and not shower:
 				return "out of reach"
 		"wear":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or not Factory.SOURCES.has(base.pieces[op.key].kind):
