@@ -163,7 +163,7 @@ var _relays: Array[Vector2] = []
 var _air_spots: Array[Vector2] = []
 var _turn_back_warned := false
 ## Heater kinds, and where they stand (refreshed with the compass).
-const HEATERS := ["heater", "heater_2", "fusion_heater"]
+const HEATERS := ["heater", "heater_2", "fusion_heater", "heater_3"]
 var _heaters: Array[Vector2] = []
 ## Set at the first dusk when you have no heater or room: until you're warm (or it's day again) the goal
 ## panel tells you to get warm.
@@ -2632,6 +2632,9 @@ func place_aimed() -> bool:
 	if _locked(_build_kind) != "":
 		hud.message("%s: %s." % [VoidBuild.PIECES[_build_kind].name, _locked(_build_kind)])
 		return false
+	if _build_kind == "fish_farm" and not _over_water(key):
+		hud.message("A fish farm floats on a lake: build it over water at least %.1f m deep." % FISH_DEPTH)
+		return false
 	var paid: Variant = Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost)
 	if paid == null:
 		if not _fetch_for(VoidBuild.PIECES[_build_kind].cost, place_aimed):
@@ -2654,9 +2657,19 @@ func place_aimed() -> bool:
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
 			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
 	player.inventory = paid
-	do_op({"op": "place", "key": key, "kind": _build_kind, "y": base.level_for(key, _cell_ground(key)), "extra": extra})
+	var y := player.water_level if _build_kind == "fish_farm" else base.level_for(key, _cell_ground(key))
+	do_op({"op": "place", "key": key, "kind": _build_kind, "y": y, "extra": extra})
 	_ghost_key = ""
 	return true
+
+
+## A fish farm needs water this deep under it (m).
+const FISH_DEPTH := 1.0
+
+
+## Whether the lake is at least FISH_DEPTH deep over all of piece `key`'s cell.
+func _over_water(key: String) -> bool:
+	return _cell_ground(key) <= player.water_level - FISH_DEPTH
 
 
 ## The highest ground under a piece's cell (its corners and centre).
@@ -2725,7 +2738,7 @@ func place_blueprint(origin: Vector2i) -> bool:
 				left_out += 1
 				continue
 			piece.ore = ore
-		if piece.kind == "geothermal" and not _vent_near(VoidBuild.cell_centre(VoidBuild._cell_from(key))):
+		if piece.kind == "fish_farm" or piece.kind == "geothermal" and not _vent_near(VoidBuild.cell_centre(VoidBuild._cell_from(key))):
 			left_out += 1
 			continue
 		if Flora.SOURCES.has(piece.kind):

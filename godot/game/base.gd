@@ -391,10 +391,10 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 		_furniture(body, kind, ghost)
 		return
 	match kind:
-		"heater", "heater_2", "fusion_heater":
-			# Higher tiers are bigger; the fusion heater burns blue-white.
-			var s: float = {"heater": 1.0, "heater_2": 1.35, "fusion_heater": 1.8}[kind]
-			var hot := Color(0.6, 0.8, 1.0) if kind == "fusion_heater" else Color(1.0, 0.35, 0.1)
+		"heater", "heater_2", "fusion_heater", "heater_3":
+			# Higher tiers are bigger; the fusion heater burns blue-white, the Mk III violet.
+			var s: float = {"heater": 1.0, "heater_2": 1.35, "fusion_heater": 1.8, "heater_3": 2.2}[kind]
+			var hot: Color = {"fusion_heater": Color(0.6, 0.8, 1.0), "heater_3": Color(0.75, 0.4, 1.0)}.get(kind, Color(1.0, 0.35, 0.1))
 			var model := _habitat_part("heater", ghost, hot)
 			model.scale = Vector3.ONE * s
 			body.add_child(model)
@@ -406,8 +406,8 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 				light.omni_range = 5.0 * s
 				light.position.y = 1.0 * s
 				body.add_child(light)
-		"vent", "vent_2":
-			var s := 1.0 if kind == "vent" else 1.5
+		"vent", "vent_2", "vent_3":
+			var s: float = {"vent": 1.0, "vent_2": 1.5, "vent_3": 2.0}[kind]
 			var model := _habitat_part("vent", ghost)
 			model.scale = Vector3.ONE * s
 			body.add_child(model)
@@ -451,6 +451,18 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 				beacon.position.y = 2.0
 				body.add_child(beacon)
 				body.add_child(_reach_ring(Expedition.RELAY_REACH, Color(0.4, 0.75, 1.0)))
+		"biodome":
+			body.add_child(_habitat_part("biodome", ghost))
+			_shape(body, Vector3(1.4, 2.6, 1.4), Vector3(0, 1.3, 0), ghost)
+		"insect_hive":
+			body.add_child(_habitat_part("insect_hive", ghost, Color(1.0, 0.6, 0.15)))
+			_shape(body, Vector3(1.2, 2.4, 1.2), Vector3(0, 1.2, 0), ghost)
+		"fish_farm":
+			body.add_child(_habitat_part("fish_farm", ghost))
+			_shape(body, Vector3(2.0, 1.0, 2.0), Vector3(0, 0.4, 0), ghost)
+		"animal_feeder":
+			body.add_child(_habitat_part("animal_feeder", ghost))
+			_shape(body, Vector3(1.8, 2.8, 1.6), Vector3(0, 1.4, 0), ghost)
 		"algae_generator":
 			body.add_child(_habitat_part("algae_generator", ghost))
 			_shape(body, Vector3(1.4, 1.4, 0.8), Vector3(0, 0.95, 0), ghost)

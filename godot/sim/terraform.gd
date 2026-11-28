@@ -20,7 +20,13 @@ const STAGES := [
 	["moss", "Moss", 100000.0, "Lichen and moss take hold"],
 	["grass", "Grass", 220000.0, "Grass spreads from what you plant"],
 	["trees", "Trees", 500000.0, "Trees grow"],
-	["breathable", "Breathable Air", 1200000.0, "You can breathe outside"],
+	["breathable", "Breathable Air", 1200000.0, "You can breathe outside; Mk III machines and biodomes can be built"],
+	# After the air: life arrives, each stage opening the machine that brings the next.
+	["flowers", "Flowers", 3000000.0, "Flowers bloom; insect hives can be built"],
+	["insects", "Insects", 6000000.0, "Insects hum over the meadows; fish farms can be built in the lakes"],
+	["fish", "Fish", 10000000.0, "Fish swim in the lakes; animal feeders can be built"],
+	["animals", "Animals", 15000000.0, "Herds graze the plains"],
+	["living", "Living World", 20000000.0, "Outhold is alive"],
 ]
 
 ## Machine kind -> what it adds per second.
@@ -34,6 +40,13 @@ const MACHINES := {
 	"heater_2": {"heat": 6.0},
 	"vent_2": {"pressure": 8.0},
 	"fusion_heater": {"heat": 45.0, "pressure": 10.0},
+	# Tier 3, after the air: the big heater and vent, and the machines that bring life.
+	"heater_3": {"heat": 150.0},
+	"vent_3": {"pressure": 120.0},
+	"biodome": {"biomass": 90.0, "oxygen": 60.0},
+	"insect_hive": {"biomass": 160.0, "oxygen": 80.0},
+	"fish_farm": {"biomass": 260.0, "oxygen": 120.0},
+	"animal_feeder": {"biomass": 420.0, "heat": 40.0},
 }
 
 
@@ -80,7 +93,7 @@ static func step(values: Dictionary, machines: Dictionary, dt: float, power: flo
 
 ## 0 … 1: how far the planet is from dead to breathable, eased so early stages show quickly.
 static func progress(values: Dictionary) -> float:
-	var top: float = STAGES[STAGES.size() - 1][2]
+	var top := 1200000.0
 	return clampf(log(1.0 + ti(values)) / log(1.0 + top), 0.0, 1.0)
 
 

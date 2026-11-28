@@ -68,7 +68,8 @@ const BATTERY_KJ := 3000.0
 ## always, standing on a sulphur vent).
 const SOURCES := {"solar_panel": 8.0, "wind_turbine": 20.0, "geothermal": 45.0}
 ## Terraforming machines draw power too (kW), and work at the share that's met.
-const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0, "heater_2": 40.0, "vent_2": 50.0, "fusion_heater": 120.0}
+const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, "vegetube": 4.0, "tree_spreader": 12.0, "heater_2": 40.0, "vent_2": 50.0, "fusion_heater": 120.0,
+	"heater_3": 160.0, "vent_3": 180.0, "biodome": 50.0, "insect_hive": 70.0, "fish_farm": 90.0, "animal_feeder": 110.0}
 ## Which ore a miner digs beside each kind of deposit.
 const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore",
 	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal", "titanium": "titanium_ore", "resin": "resin", "fungus": "biofiber"}

@@ -514,6 +514,78 @@ def floodlight():
     join("floodlight", p)
 
 
+def biodome():
+    """The biodome: the base unit widened into a ring of soil, three bushy plants under a ribbed glass dome
+    with a lit band round its foot and a finned lamp cap on top. Its dome top stands at 2.6."""
+    p = unit_base(1.0)
+    p.append(lathe([(0.0, BASE_H + 0.02), (0.62, BASE_H + 0.02), (0.62, BASE_H + 0.1), (0.0, BASE_H + 0.1)], DARK, 24))
+    dome = [(0.6 * math.cos(t), BASE_H + 0.1 + 1.8 * math.sin(t)) for t in (i / 10 * math.pi / 2 for i in range(11))]
+    p.append(lathe(dome, GLASS, 28, thickness=0.01))
+    for k in range(6):
+        a = k * math.tau / 6
+        rib = [((math.cos(a) * r, y, math.sin(a) * r), (0.02, 0.02)) for r, y in dome[::2]]
+        p.append(sweep(rib, rounded(6, 2.0), DARK))
+    p.append(lathe([(0.6, BASE_H + 0.1), (0.64, BASE_H + 0.12), (0.64, BASE_H + 0.2), (0.6, BASE_H + 0.22)], GLOW, 28))
+    p += placed(fin_cap(), 0.7, BASE_H + 1.9)
+    for x, z, h in ((0.0, 0.0, 1.3), (0.3, -0.2, 0.9), (-0.28, 0.22, 1.0)):
+        for o in plant(BASE_H + 0.1, h, 0.32):
+            o.data.transform(Matrix.Translation((x, -z, 0)))
+            p.append(o)
+    join("biodome", p)
+
+
+def insect_hive():
+    """The insect hive: a tower of hexagonal comb drums on the base unit, each ringed with lit amber cells
+    ("Coil"), narrowing upward under a dark cap with a landing ledge. Top at 2.4."""
+    p = unit_base(0.9)
+    y = BASE_H * 0.9
+    for i, r in enumerate((0.5, 0.46, 0.42, 0.36)):
+        h = 0.4
+        p.append(cyl((0, y, 0), (0, y + h, 0), r, PANEL, 6, bevel=0.02))
+        for k in range(6):
+            for a in (k * math.tau / 6, k * math.tau / 6 + math.pi / 6):
+                for j in (0.3, 0.7):
+                    d = r * 0.8
+                    p.append(cyl((math.cos(a) * d, y + h * j, math.sin(a) * d), (math.cos(a) * (r + 0.03), y + h * j, math.sin(a) * (r + 0.03)), 0.06, COIL, 6))
+        p.append(cyl((0, y + h, 0), (0, y + h + 0.04, 0), r + 0.04, DARK, 6))
+        y += h + 0.04
+    p.append(cyl((0, y, 0), (0, y + 0.16, 0), 0.4, DARK, 6, top=0.1))
+    p.append(box((0, BASE_H * 0.9 + 0.12, 0.55), (0.4, 0.03, 0.18), DARK, bevel=0.0))
+    join("insect_hive", p)
+
+
+def fish_farm():
+    """The fish farm: a floating pen, a ring of off-white floats holding a dark net hung in lit water
+    ("Tank"), a small pump house on one side with a lit band, and railings. It floats with its deck at 0.3."""
+    p = [lathe([(0.95, 0.15), (1.05, 0.2), (1.05, 0.38), (0.95, 0.42), (0.85, 0.38), (0.85, 0.2)], PANEL, 32),
+         lathe([(0.0, -0.4), (0.84, -0.4), (0.84, 0.25), (0.0, 0.25)], TANK, 32),
+         lathe([(0.83, -0.45), (0.86, -0.45), (0.86, 0.3), (0.83, 0.3)], DARK, 32)]
+    for k in range(8):
+        a = k * math.tau / 8
+        p.append(cyl((math.cos(a) * 1.0, 0.4, math.sin(a) * 1.0), (math.cos(a) * 1.0, 0.85, math.sin(a) * 1.0), 0.025, DARK, 8))
+    p.append(lathe([(0.98, 0.82), (1.02, 0.82), (1.02, 0.86), (0.98, 0.86)], TRIM, 32))
+    p += [box((0, 0.7, -1.05), (0.6, 0.6, 0.45), PANEL), box((0, 1.03, -1.05), (0.66, 0.06, 0.5), DARK, bevel=0.0),
+          box((0, 0.75, -0.82), (0.4, 0.06, 0.02), GLOW, bevel=0.0)]
+    join("fish_farm", p)
+
+
+def animal_feeder():
+    """The animal feeder: a long trough of lit fodder on dark legs, beside a tall banded silo with a
+    chute down into it and a ladder up its side. Silo top at 2.8."""
+    p = [box((0.25, 0.45, 0.25), (1.3, 0.3, 0.55), PANEL), box((0.25, 0.58, 0.25), (1.2, 0.04, 0.45), LEAF, bevel=0.0)]
+    for x in (-0.3, 0.8):
+        for z in (0.05, 0.45):
+            p.append(box((x, 0.15, z), (0.08, 0.3, 0.08), DARK, bevel=0.0))
+    p += [cyl((-0.45, 0.0, -0.45), (-0.45, 2.4, -0.45), 0.42, PANEL, 24, bevel=0.02),
+          cyl((-0.45, 2.4, -0.45), (-0.45, 2.8, -0.45), 0.44, DARK, 24, top=0.08)]
+    for y in (0.6, 1.4, 2.2):
+        p.append(cyl((-0.45, y, -0.45), (-0.45, y + 0.08, -0.45), 0.44, TRIM, 24))
+    p.append(cyl((-0.15, 1.2, -0.15), (0.2, 0.62, 0.2), 0.08, DARK, 10))
+    for i in range(10):
+        p.append(box((-0.45, 0.2 + i * 0.22, -0.89), (0.25, 0.025, 0.025), DARK, bevel=0.0))
+    join("animal_feeder", p)
+
+
 o2_generator()
 heater()
 vent()
@@ -521,8 +593,17 @@ tube("vegetube", 1.4)
 tube("tree_spreader", 2.4)
 algae_generator()
 floodlight()
+biodome()
+insect_hive()
+fish_farm()
+animal_feeder()
 
-if PREVIEW:
+if PREVIEW and "--only" in args:
+    only = [bpy.data.objects[n] for n in args[args.index("--only") + 1].split(",")]
+    for o in bpy.context.scene.objects:
+        o.hide_render = o.type == "MESH" and o not in only
+    preview(PREVIEW, only, 2.6, camera=(2.5, -9.0, 4.0), target=(0, 0, 1.1), lens=35)
+elif PREVIEW:
     names = ["o2_generator", "heater", "vent", "vegetube", "tree_spreader", "algae_generator", "floodlight"]
     preview(PREVIEW, [bpy.data.objects[n] for n in names], 2.0, camera=(2.0, -11.0, 4.5), target=(0, 0, 1.3), lens=35)
 export(OUT)
