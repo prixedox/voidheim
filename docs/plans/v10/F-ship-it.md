@@ -38,6 +38,15 @@ noise), Medium 30 (30–37); High has no UHD 620 target.
 5. Size check: report the pack size; the generated audio and textures are made at start, so it should be
    small.
 
+**Done 2026-11-28:** `godot/export_presets.cfg` (Linux and Windows x86_64, pack embedded, `checks/`,
+`tests/` and `captures/` left out; `tools/` stays because its four scripts are autoloads, and `Net` is the
+real co-op code) and `godot/tools/export.sh` into `build/` (git-ignored). Sizes: Linux 97.6 MB, Windows
+133 MB, of which the game's pack is about 24 MB (the rest is the engine template). Smoke test, Linux
+build, headless, `--host`, with Martin's save moved aside and put back byte for byte afterwards: a new
+world autosaved at t=420 s, and a second start loaded it and saved again at 480 s, with no errors. The
+Windows build starts under Wine (headless) and autosaves. Not checked: either build with a window and a
+GPU, or the menu's own New/Load buttons by hand.
+
 ## F3. Save compatibility
 
 **Now:** `SaveData.from_dict` migrates versions 1 and 2 to the current `VERSION` and refuses others.
