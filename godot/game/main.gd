@@ -109,7 +109,7 @@ const CATCH_REACH := 2.5
 var quality := "medium"
 var ships: Array[ShipBody] = []
 var ship_build := false
-const SHIP_ORDER: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector"]
+const SHIP_ORDER := Ship.MENU
 var _ship_kind := "armor"
 var _ship_dir := 3
 ## Ships far from you hold still, since the ground there has no collision (metres).
@@ -2009,6 +2009,10 @@ func _map_markers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var flat := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
 	out.append({"at": flat.call(pod.global_position), "color": Color(0.3, 1.0, 0.8), "label": "Pod"})
+	# Ships with an antenna aboard call out where they are.
+	for sb: ShipBody in ships:
+		if is_instance_valid(sb) and sb.ship.has("antenna"):
+			out.append({"at": flat.call(sb.global_position), "color": Color(0.55, 0.8, 1.0), "label": "Ship"})
 	for st in stations:
 		out.append({"at": flat.call(st.global_position), "color": Color(0.95, 0.75, 0.35), "label": st.kind.capitalize(), "size": 4.0})
 	for key: String in base.pieces:
@@ -3751,9 +3755,14 @@ func _on_player_died() -> void:
 		hud.tip(Hints.death(player.hurt_by, save.body))
 	player.hurt_by = ""
 	await get_tree().create_timer(2.5).timeout
+	var bay := _medical_bay()
 	if _bed_ok():
 		var at := (base.get("_nodes")[save.bed] as Node3D).global_position
 		player.global_position = at + Vector3(0, 0.7, 0)
+	elif bay != null:
+		# A medical bay aboard a ship brings you round beside it.
+		var beside := bay.global_position + bay.global_basis.x * (bay.ship.exit_x() + 0.5)
+		player.global_position = Vector3(beside.x, maxf(beside.y, terrain_gen.height(beside.x, beside.z) + 0.2), beside.z)
 	else:
 		var home := pod.global_position + Vector3(4, 0, 4)
 		player.global_position = Vector3(home.x, terrain_gen.height(home.x, home.z) + 0.2, home.z)
@@ -3823,6 +3832,15 @@ func _use_planter(key: String) -> void:
 
 
 ## Whether the bed you claimed on this world still stands.
+## The nearest ship on this world with a medical bay aboard, or null.
+func _medical_bay() -> ShipBody:
+	var best: ShipBody = null
+	for sb: ShipBody in ships:
+		if is_instance_valid(sb) and sb.ship.has("medical_bay") and (best == null or sb.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+			best = sb
+	return best
+
+
 func _bed_ok() -> bool:
 	return save.bed != "" and base.pieces.has(save.bed) and base.pieces[save.bed].kind == "bed"
 

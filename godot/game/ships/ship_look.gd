@@ -31,6 +31,19 @@ static func block(kind: String, dir: int) -> Node3D:
 			flame.position = Vector3(0, -b * 1.3, 0)
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(flame)
+		"armor_slope":
+			# The slope faces the block's `dir`, built facing -y like a nozzle.
+			var pivot := Node3D.new()
+			pivot.basis = _towards(Ship.AXES[dir])
+			root.add_child(pivot)
+			pivot.add_child(_model(kind))
+		"light":
+			root.add_child(_model(kind))
+			var lamp := OmniLight3D.new()
+			lamp.light_color = Color(1.0, 0.92, 0.8)
+			lamp.light_energy = 2.0
+			lamp.omni_range = 14.0
+			root.add_child(lamp)
 		_:
 			root.add_child(_model(kind))
 	return root

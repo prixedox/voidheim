@@ -1,8 +1,8 @@
 # Builds the ship blocks — armour, cockpit, thruster housings (ion and chemical nozzles), gyro, battery,
-# reactor, cargo, hydrogen tank, wheel, connector and landing gear — into godot/art/ships.glb. Each is
+# reactor, cargo, hydrogen tank, wheel, connector, landing gear and the N1/N2 blocks — into godot/art/ships.glb. Each is
 # one 2.5 m block about its own centre; thrusters' nozzles point down -y (the game turns them).
-# Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre".
-# Run: blender -b -P tools/blender/ships.py -- [--preview out.png]
+# Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre", "Furnace".
+# Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new]] [--out path]
 import math
 import os
 import sys
@@ -11,11 +11,11 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
-from kit import box, cyl, export, finish, g, join, lathe, material, preview  # noqa: E402
+from kit import box, cyl, export, finish, g, join, lathe, link, material, preview  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
-OUT = ROOT + "/godot/art/ships.glb"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/ships.glb"
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -28,6 +28,7 @@ GLOW = material("Glow", (0.3, 1.0, 0.8), 0.3, emit=(0.3, 1.0, 0.8))
 ION = material("Ion", (0.2, 0.25, 0.35), 0.3, emit=(0.3, 0.6, 1.0))
 CARGO = material("Cargo", (0.55, 0.5, 0.35), 0.65, 0.2)
 TYRE = material("Tyre", (0.08, 0.08, 0.09), 0.95)
+FURNACE = material("Furnace", (1.0, 0.45, 0.1), 0.4, emit=(1.0, 0.4, 0.08))
 
 B = 2.5
 H = B / 2
@@ -206,6 +207,126 @@ def landing_gear():
     join("landing_gear", p)
 
 
+def heavy_armor():
+    """Armour twice as thick: a darker block with raised plates on every face and bolts at their corners."""
+    p = [box((0, 0, 0), (B * 0.98, B * 0.98, B * 0.98), DARK, bevel=0.1)]
+    for axis in range(3):
+        for s in (-1, 1):
+            c = [0.0, 0.0, 0.0]
+            c[axis] = s * (H + 0.02)
+            size = [B * 0.8, B * 0.8, B * 0.8]
+            size[axis] = 0.08
+            p.append(box(tuple(c), tuple(size), HULL, bevel=0.03))
+            for u in (-1, 1):
+                for v in (-1, 1):
+                    q = [0.0, 0.0, 0.0]
+                    q[axis] = s * (H + 0.07)
+                    q[(axis + 1) % 3] = u * B * 0.32
+                    q[(axis + 2) % 3] = v * B * 0.32
+                    bsize = [0.12, 0.12, 0.12]
+                    bsize[axis] = 0.04
+                    p.append(box(tuple(q), tuple(bsize), DARK, bevel=0.01))
+    join("heavy_armor", p)
+
+
+def armor_slope():
+    """A wedge: full at the top (+y) and back, sloping down to a thin edge at the front, so the slope faces
+    down (-y) and forward; the game turns it to face the block's direction."""
+    import bmesh
+    bm = bmesh.new()
+    pts = [(-H, H, -H), (H, H, -H), (-H, H, H), (H, H, H), (-H, -H, -H), (H, -H, -H)]
+    v = [bm.verts.new(g(*q)) for q in pts]
+    for f in [(0, 1, 3, 2), (0, 4, 5, 1), (2, 3, 5, 4), (0, 2, 4), (1, 5, 3)]:
+        bm.faces.new([v[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("armor_slope")
+    bm.to_mesh(mesh)
+    bm.free()
+    o = link(bpy.data.objects.new("armor_slope", mesh))
+    o = finish(o, HULL, bevel=0.06)
+    o.name = o.data.name = "armor_slope"
+
+
+def window():
+    """A framed pane: dark edges round a big glass panel on each side face, hull caps top and bottom."""
+    p = frame(B * 0.96, 0.2, DARK)
+    p += [box((0, 0, 0), (B * 0.86, B * 0.86, B * 0.86), GLASS, bevel=0.02)]
+    p += [box((0, s * (H - 0.08), 0), (B * 0.9, 0.16, B * 0.9), HULL, bevel=0.03) for s in (-1, 1)]
+    join("window", p)
+
+
+def light():
+    """A small lamp block: a hull base with a glowing dome lens on top."""
+    p = [box((0, -B * 0.3, 0), (B * 0.9, B * 0.35, B * 0.9), HULL, bevel=0.06)]
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=B * 0.25, location=g(0, -B * 0.12, 0))
+    dome = bpy.context.active_object
+    dome.scale = (1.0, 1.0, 0.6)
+    p.append(finish(dome, GLOW, smooth=True))
+    p.append(cyl((0, -B * 0.14, 0), (0, -B * 0.1, 0), B * 0.28, TRIM, 24))
+    join("light", p)
+
+
+def ship_solar():
+    """A flat tray of dark blue cells in a hull frame on top of a thin block."""
+    p = [box((0, -B * 0.35, 0), (B * 0.96, B * 0.25, B * 0.96), HULL, bevel=0.05)]
+    for i in range(3):
+        for j in range(3):
+            p.append(box(((i - 1) * B * 0.3, -B * 0.2, (j - 1) * B * 0.3), (B * 0.28, 0.04, B * 0.28), ION, bevel=0.0))
+    join("ship_solar", p)
+
+
+def antenna():
+    """A mast with a dish and a blinking tip on a squat base."""
+    p = [box((0, -B * 0.35, 0), (B * 0.7, B * 0.3, B * 0.7), HULL, bevel=0.05),
+         cyl((0, -B * 0.2, 0), (0, B * 0.48, 0), 0.06, DARK, 10),
+         cyl((0, B * 0.48, 0), (0, B * 0.52, 0), 0.1, GLOW, 10)]
+    p.append(lathe([(0.0, B * 0.05), (B * 0.32, B * 0.18), (B * 0.3, B * 0.2), (0.0, B * 0.08)], HULL, steps=24))
+    p.append(cyl((0, B * 0.12, 0), (0, B * 0.3, 0), 0.03, DARK, 8))
+    join("antenna", p)
+
+
+def medical_bay():
+    """A hull block with a glass-fronted pod bed lit green inside and a red cross panel on top."""
+    p = [box((0, 0, 0), (B * 0.97, B * 0.97, B * 0.97), HULL, bevel=0.08),
+         box((0, -B * 0.05, H - 0.02), (B * 0.7, B * 0.5, 0.06), GLASS, bevel=0.02),
+         box((0, -B * 0.2, H - 0.15), (B * 0.6, 0.1, 0.2), GLOW, bevel=0.0)]
+    p += [box((0, H + 0.01, 0), (B * 0.5, 0.03, B * 0.14), TRIM, bevel=0.0), box((0, H + 0.01, 0), (B * 0.14, 0.03, B * 0.5), TRIM, bevel=0.0)]
+    join("medical_bay", p)
+
+
+def ship_drill():
+    """A hull housing with a motor collar; the bit is its own mesh so the game can spin it."""
+    p = [box((0, B * 0.25, 0), (B * 0.85, B * 0.5, B * 0.85), HULL, bevel=0.06),
+         cyl((0, B * 0.02, 0), (0, -B * 0.06, 0), B * 0.36, DARK, 24),
+         cyl((0, -B * 0.06, 0), (0, -B * 0.1, 0), B * 0.3, TRIM, 24)]
+    for s in (-1, 1):
+        p.append(box((s * B * 0.43, B * 0.25, 0), (0.05, B * 0.3, B * 0.5), DARK, bevel=0.0))
+    join("ship_drill", p)
+    # The bit: a fluted cone pointing down -y, spun about y.
+    bit = [lathe([(B * 0.26, -B * 0.1), (B * 0.18, -B * 0.3), (B * 0.08, -B * 0.5), (0.02, -B * 0.62), (0.0, -B * 0.62)], DARK, steps=24)]
+    # Two helical flutes winding down to the point.
+    for start in (0.0, math.pi):
+        for i in range(14):
+            t = i / 14
+            a = start + t * 2.4 * math.pi
+            r = B * (0.25 - t * 0.19)
+            bit.append(box((math.cos(a) * r, -B * (0.12 + t * 0.44), math.sin(a) * r), (0.09, 0.07, 0.3 - t * 0.15), TRIM, rot=(0.35, -a, 0), bevel=0.0))
+    join("ship_drill_bit", bit)
+
+
+def ship_refinery():
+    """A furnace block: glowing ore slot, a hopper on top, a short stack and dark ribs."""
+    p = [box((0, 0, 0), (B * 0.95, B * 0.95, B * 0.95), DARK, bevel=0.08),
+         box((0, -B * 0.15, H - 0.02), (B * 0.5, B * 0.16, 0.06), FURNACE, bevel=0.0),
+         lathe([(B * 0.36, H + 0.4), (B * 0.12, H), (B * 0.11, H), (B * 0.34, H + 0.4)], HULL, steps=4),
+         cyl((B * 0.3, H, -B * 0.3), (B * 0.3, H + 0.7, -B * 0.3), 0.16, HULL, 16),
+         cyl((B * 0.3, H + 0.6, -B * 0.3), (B * 0.3, H + 0.72, -B * 0.3), 0.19, TRIM, 16)]
+    for y in (-0.25, 0.0, 0.25):
+        for s in (-1, 1):
+            p.append(box((s * B * 0.48, y * B, 0), (0.06, 0.12, B * 0.8), HULL, bevel=0.0))
+    join("ship_refinery", p)
+
+
 armor()
 cockpit()
 thruster("thruster_ion", ION, 0.2, 0.36)
@@ -218,8 +339,25 @@ hydrogen_tank()
 wheel()
 connector()
 landing_gear()
+heavy_armor()
+armor_slope()
+window()
+light()
+ship_solar()
+antenna()
+medical_bay()
+ship_drill()
+ship_refinery()
 
-if PREVIEW:
+if PREVIEW and "--new" in args:
+    names = ["ship_drill", "ship_refinery", "cargo"]
+    # Shown as fitted: the bit rides on its housing, everything else is hidden.
+    bpy.data.objects["ship_drill_bit"].parent = bpy.data.objects["ship_drill"]
+    for o in bpy.data.objects:
+        o.hide_render = o.name not in names + ["ship_drill_bit"]
+    preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -12.0, 1.0), target=(0, 0, 0), lens=35)
+    bpy.data.objects["ship_drill_bit"].parent = None
+elif PREVIEW:
     names = ["armor", "cockpit", "thruster", "thruster_ion", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "wheel",
              "connector", "landing_gear"]
     preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.0, camera=(3.0, -24.0, 9.0), target=(0, 0, 0), lens=35)

@@ -91,3 +91,17 @@ func test_stepping_out_clears_the_widest_block() -> void:
 		s.add(c, "wheel")
 	check(s.exit_x() > 2.5 * Ship.BLOCK + 0.35, "a pilot steps out inside a five-wide rover's wheel (x %.1f)" % s.exit_x())
 	check(s.exit_x() < 2.5 * Ship.BLOCK + 2.0, "a pilot steps out %.1f m off a five-wide rover" % s.exit_x())
+
+
+## The new blocks: heavy armour is tougher than light, solar panels make power by day, has() finds a block.
+func test_more_blocks() -> void:
+	check(Ship.block_hp("heavy_armor") > Ship.block_hp("armor") and Ship.block_hp("window") < Ship.block_hp("armor"), "block toughness out of order")
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(1, 0, 0), "ship_solar")
+	check(is_equal_approx(s.solar(1.0), Ship.BLOCKS.ship_solar.solar) and s.solar(0.0) == 0.0, "solar wrong")
+	check(s.has("ship_solar") and not s.has("medical_bay"), "has() wrong")
+	for kind: String in Ship.BLOCKS:
+		check(Ship.MENU.count(kind) == 1, "the ship menu lists %s %d times" % [kind, Ship.MENU.count(kind)])
+		for item: String in Ship.BLOCKS[kind].cost:
+			check(Items.exists(item), "%s costs unknown %s" % [kind, item])

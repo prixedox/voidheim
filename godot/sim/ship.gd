@@ -25,8 +25,18 @@ const BLOCKS := {
 	"hydrogen_tank": {"name": "Hydrogen Tank", "mass": 900.0, "cost": {"plate": 8, "steel": 2}, "store_h2": 4000.0},
 	"landing_gear": {"name": "Landing Gear", "mass": 300.0, "cost": {"plate": 4, "iron_ingot": 4}},
 	"connector": {"name": "Connector", "mass": 400.0, "cost": {"plate": 6, "steel": 2, "wire": 4}},
+	"heavy_armor": {"name": "Heavy Armour", "mass": 2400.0, "cost": {"steel": 6, "plate": 4}, "hp": 900.0},
+	"armor_slope": {"name": "Armour Slope", "mass": 350.0, "cost": {"plate": 4}, "hp": 250.0, "turns": true},
+	"window": {"name": "Window", "mass": 500.0, "cost": {"glass": 6, "plate": 2}, "hp": 120.0},
+	"light": {"name": "Ship Light", "mass": 100.0, "cost": {"glass": 1, "wire": 2, "plate": 1}, "power": -0.5},
+	"ship_solar": {"name": "Ship Solar Panel", "mass": 300.0, "cost": {"glass": 4, "wire": 4, "plate": 2}, "solar": 8.0},
+	"antenna": {"name": "Antenna", "mass": 300.0, "cost": {"wire": 6, "plate": 2, "circuit": 2}, "power": -1.0},
+	"medical_bay": {"name": "Medical Bay", "mass": 1500.0, "cost": {"steel": 4, "glass": 4, "circuit": 4, "plate": 6}, "power": -5.0},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
+
+## The ship build menu: every block, in the order its pages show them, nine to a page.
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
@@ -80,7 +90,7 @@ static func efficiency(kind: String, air: float) -> float:
 
 ## Hit points of a block (armour is tougher).
 static func block_hp(kind: String) -> float:
-	return 300.0 if kind == "armor" else 150.0
+	return float(BLOCKS[kind].get("hp", 300.0 if kind == "armor" else 150.0))
 
 
 ## Hydrogen the tanks hold at most.
@@ -136,6 +146,14 @@ func power_balance(firing: bool) -> float:
 	return p
 
 
+## kW the ship's solar panels make at `daylight` (0 … 1).
+func solar(daylight: float) -> float:
+	var kw := 0.0
+	for c: Vector3i in blocks:
+		kw += float(BLOCKS[blocks[c].kind].get("solar", 0.0)) * daylight
+	return kw
+
+
 ## The cells holding wheels.
 func wheels() -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
@@ -157,6 +175,14 @@ func exit_x() -> float:
 ## A rover: on wheels, with no thrusters to fly.
 func is_rover() -> bool:
 	return not wheels().is_empty() and not blocks.values().any(func(b: Dictionary) -> bool: return BLOCKS[b.kind].has("thrust"))
+
+
+## Whether a block of `kind` is aboard.
+func has(kind: String) -> bool:
+	for c: Vector3i in blocks:
+		if blocks[c].kind == kind:
+			return true
+	return false
 
 
 func has_cockpit() -> bool:
