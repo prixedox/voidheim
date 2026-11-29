@@ -10,7 +10,8 @@
 # Each sits on its 2 m cell in its own frame (y up, z toward the front); the game scales the bigger tiers
 # and paints by material slot: "Panel", "Dark", "Trim", "Glow", "Coil" (a heater's glowing coils),
 # "Glass", "Leaf" and "Tank" (lit algae water).
-# The floodlight's lamp face is painted "Coil", which the game lights warm white.
+# The floodlight's lamp face is painted "Coil", which the game lights warm white. The sunshade (Cinder's
+# cooler, task K5) is a tilted panel sail on a mast over the base unit.
 # Run: blender -b -P tools/blender/habitat.py -- [--preview out.png]
 import math
 import os
@@ -26,8 +27,8 @@ sys.dont_write_bytecode = True
 from kit import box, cyl, export, g, join, lathe, link, material, preview, rounded, select_only, sweep  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
-OUT = ROOT + "/godot/art/habitat.glb"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/habitat.glb"
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -586,6 +587,28 @@ def animal_feeder():
     join("animal_feeder", p)
 
 
+def sunshade():
+    """The sunshade (Cinder's cooler): a dark mast on the base unit holding a wide square sail of off-white
+    panels tilted toward the sun on a trim ring, its underside ribbed dark, with a lit band on the mast.
+    Sail top near 3.4."""
+    p = unit_base(1.0)
+    p.append(cyl((0, BASE_H, 0), (0, 2.5, 0), 0.07, DARK, 10))
+    p.append(cyl((0, 1.5, 0), (0, 1.6, 0), 0.09, GLOW, 10))
+    p.append(cyl((0, 2.45, 0), (0, 2.6, 0), 0.16, TRIM, 16))
+    # The sail, built flat about its centre and then tilted toward the sun as one piece.
+    sail = [box((0, 0, 0), (2.2, 0.04, 2.2), PANEL, bevel=0.01)]
+    for k in range(-2, 3):
+        sail.append(box((k * 0.45, -0.035, 0), (0.04, 0.04, 2.2), DARK, bevel=0.0))
+        sail.append(box((0, -0.035, k * 0.45), (2.2, 0.035, 0.035), DARK, bevel=0.0))
+    sheet = join("sunshade_sail", sail)
+    sheet.rotation_euler = (math.radians(28), 0, 0)
+    sheet.location = (0, -0.05, 2.75)
+    select_only(sheet)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    p.append(sheet)
+    join("sunshade", p)
+
+
 o2_generator()
 heater()
 vent()
@@ -597,6 +620,7 @@ biodome()
 insect_hive()
 fish_farm()
 animal_feeder()
+sunshade()
 
 if PREVIEW and "--only" in args:
     only = [bpy.data.objects[n] for n in args[args.index("--only") + 1].split(",")]

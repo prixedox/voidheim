@@ -326,6 +326,9 @@ func show_planet(values: Dictionary, rates: Dictionary, supplied: float, demande
 	var lines: PackedStringArray = ["TI %s · %s" % [_short(Terraform.ti(values)), stage[1]]]
 	for k: String in ["heat", "pressure", "oxygen", "biomass"]:
 		lines.append("%s %s  +%.1f/s" % [k.capitalize(), _short(float(values.get(k, 0.0))), float(rates.get(k, 0.0))])
+	# Cinder's sunshades: how far the lava has crusted over.
+	if values.has("shade") or rates.has("shade"):
+		lines.append("Shade %d%%  +%.1f/s" % [roundi(100.0 * Terraform.crust(values)), float(rates.get("shade", 0.0))])
 	if demanded > 0.0 or supplied > 0.0:
 		var short := supplied < demanded and stored <= 0.0
 		lines.append("Power %d / %d kW%s" % [int(supplied), int(demanded), "  LOW" if short else ""])

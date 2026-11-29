@@ -26,9 +26,13 @@ const BODIES := {
 		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},
 }
 
-## The night rule of `body`: {drop, glow}; a plain day and night where it has none.
-static func night(body: String) -> Dictionary:
-	return BODIES[body].get("night", {"drop": 0.0, "glow": 1.0})
+## The night rule of `body`: {drop, glow}; a plain day and night where it has none. A world that thaws
+## (Rime) has its long nights shorten as its Heat climbs toward Cold.ENDS_AT_HEAT.
+static func night(body: String, heat: float = 0.0) -> Dictionary:
+	var rule: Dictionary = (BODIES[body].get("night", {"drop": 0.0, "glow": 1.0}) as Dictionary).duplicate()
+	if Cold.BODY.has(body) and Cold.BODY[body].thaws:
+		rule.drop = float(rule.drop) * (1.0 - smoothstep(0.0, Cold.ENDS_AT_HEAT, heat))
+	return rule
 
 
 ## Whether `body` has long dark nights, where lights decide where you can go.

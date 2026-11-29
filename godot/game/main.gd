@@ -1170,7 +1170,7 @@ func _update_rover_tanks() -> Array[ShipBody]:
 ## The cold of the night: the world tells the suit how hard it bites and whether anything warms you.
 func _update_cold() -> void:
 	var daylight := sky.daylight()
-	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory)) * Stims.effect(player.stims, "chill") \
+	player.chill = Cold.chill(daylight, float(planet.get("heat", 0.0)), save.body, Gear.insulation(player.inventory), Terraform.crust(planet)) * Stims.effect(player.stims, "chill") \
 		* Modules.chill(player.module, Cold.BODY[save.body].gauge)
 	player.ease = Cold.easing(daylight, save.body)
 	var here := Vector2(player.global_position.x, player.global_position.z)
@@ -1423,6 +1423,10 @@ func _update_planet(delta: float) -> void:
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
+	# Cinder's fissures dim as its sunshades crust the lava over; a thawing world's nights shorten.
+	if SolarSystem.BODIES[save.body].get("ground", "") == "lava":
+		terrain.material.set_shader_parameter("lava", 1.0 - Terraform.crust(planet))
+	sky.heat = float(planet.get("heat", 0.0))
 	_update_life()
 
 
@@ -2896,8 +2900,12 @@ func _strongest_blow() -> float:
 	return top * (1.0 + Gear.LEVEL_GAIN * (Gear.MAX_LEVEL - 1)) * combo * VoidCombat.HEAVY_DAMAGE * 1.1
 
 
-## Why piece `kind` can't be built yet ("" when it can): the planet's stage, or a milestone tier.
+## Why piece `kind` can't be built yet ("" when it can): the world it's made for, the planet's stage, or
+## a milestone tier.
 func _locked(kind: String) -> String:
+	var only: String = VoidBuild.PIECES[kind].get("body", "")
+	if only != "" and only != save.body:
+		return "only works on %s" % SolarSystem.BODIES[only].name
 	var stage: String = VoidBuild.PIECES[kind].get("stage", "")
 	if stage != "" and not Terraform.reached(planet, stage):
 		return "opens at the %s stage" % _stage_name(stage)

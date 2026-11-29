@@ -21,23 +21,25 @@ const ENDS_AT_HEAT := 3000.0
 const HEATER_REACH := 7.0
 ## body -> {night, day: how hard each drains (× CHILL), eases ("day", "night" or "": when the reserve
 ## refills by itself), heaters (whether a heater helps), thaws (whether planet Heat weakens it), gauge
-## (the HUD's name for the reserve), danger (what the HUD warns of)}
+## (the HUD's name for the reserve), danger (what the HUD warns of), shades (whether sunshades cool it)}
 const BODY := {
 	"outhold": {"night": 1.0, "day": 0.0, "eases": "day", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out."},
 	"rime": {"night": 1.5, "day": 0.35, "eases": "", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "Rime's cold never lets up: even by day the suit loses heat (HEAT). Go from heater to heater."},
 	"verdance": {"night": 0.9, "day": 0.9, "eases": "", "heaters": false, "thaws": false, "gauge": "FILTER", "danger": "Verdance's spores are clogging the suit's filter (FILTER). Get under a roof or into the ship before it chokes."},
 	"shard_belt": {"night": 1.4, "day": 0.5, "eases": "", "heaters": true, "thaws": false, "gauge": "HEAT", "danger": "Out in the belt the dark takes the suit's heat day and night (HEAT). Keep a heater close, or the ship."},
-	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "gauge": "COOL", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
+	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "shades": true, "gauge": "COOL", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
 }
 
 
 ## Reserve lost per second outside on `body`: `daylight` 0 (night) … 1, `heat` the planet's Heat value,
 ## `insulation` 0 … 1 the share the suit keeps out (see Gear.insulation).
-static func chill(daylight: float, heat: float, body: String, insulation: float) -> float:
+## `crust` 0 … 1 how far sunshades have cooled Cinder (Terraform.crust).
+static func chill(daylight: float, heat: float, body: String, insulation: float, crust: float = 0.0) -> float:
 	var rule: Dictionary = BODY[body]
 	var raw := CHILL * (float(rule.night) * (1.0 - daylight) + float(rule.day) * daylight)
 	var thaw := 1.0 - smoothstep(0.0, ENDS_AT_HEAT, heat) if rule.thaws else 1.0
-	return raw * thaw * (1.0 - insulation)
+	var shaded := 1.0 - crust if rule.get("shades", false) else 1.0
+	return raw * thaw * shaded * (1.0 - insulation)
 
 
 ## What the reserve regains per second by itself on `body` at `daylight`.

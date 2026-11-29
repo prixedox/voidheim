@@ -47,7 +47,13 @@ const MACHINES := {
 	"insect_hive": {"biomass": 160.0, "oxygen": 80.0},
 	"fish_farm": {"biomass": 260.0, "oxygen": 120.0},
 	"animal_feeder": {"biomass": 420.0, "heat": 40.0},
+	# Cinder's cooler: shade, a value of its own that crusts the lava over and takes the bite out of the sun.
+	"sunshade": {"shade": 1.0},
 }
+## Values a planet keeps besides the four the TI weighs.
+const EXTRA: Array[String] = ["shade"]
+## Shade at which Cinder's lava has crusted over and its sun no longer cooks a suit.
+const SHADE_ENDS := 6000.0
 
 
 static func ti(values: Dictionary) -> float:
@@ -87,8 +93,13 @@ static func step(values: Dictionary, machines: Dictionary, dt: float, power: flo
 	for kind: String in machines:
 		var adds: Dictionary = MACHINES[kind]
 		for k: String in adds:
-			out[k] += float(adds[k]) * int(machines[kind]) * dt * power
+			out[k] = float(out.get(k, 0.0)) + float(adds[k]) * int(machines[kind]) * dt * power
 	return out
+
+
+## 0 … 1: how far Cinder's lava has crusted over under its sunshades.
+static func crust(values: Dictionary) -> float:
+	return smoothstep(0.0, SHADE_ENDS, float(values.get("shade", 0.0)))
 
 
 ## 0 … 1: how far the planet is from dead to breathable, eased so early stages show quickly.

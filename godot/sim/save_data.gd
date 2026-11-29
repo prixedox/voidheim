@@ -328,7 +328,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		return {"data": null, "error": "save planet must be an object, got %s" % [pl]}
 	for k: Variant in (pl as Dictionary):
 		var amount: Variant = (pl as Dictionary)[k]
-		if not Terraform.WEIGHTS.has(k) or typeof(amount) != TYPE_FLOAT or not is_finite(float(amount)) or float(amount) < 0.0:
+		if not (Terraform.WEIGHTS.has(k) or Terraform.EXTRA.has(k)) or typeof(amount) != TYPE_FLOAT or not is_finite(float(amount)) or float(amount) < 0.0:
 			return {"data": null, "error": "save planet %s must be a known value, 0 or more, got %s" % [k, amount]}
 		s.planet[str(k)] = float(amount)
 	var fi: Variant = d.get("factory_items", {})

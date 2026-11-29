@@ -451,6 +451,9 @@ func _machine(body: Node3D, kind: String, ghost: bool) -> void:
 				beacon.position.y = 2.0
 				body.add_child(beacon)
 				body.add_child(_reach_ring(Expedition.RELAY_REACH, Color(0.4, 0.75, 1.0)))
+		"sunshade":
+			body.add_child(_habitat_part("sunshade", ghost))
+			_shape(body, Vector3(1.3, 3.2, 1.3), Vector3(0, 1.6, 0), ghost)
 		"biodome":
 			body.add_child(_habitat_part("biodome", ghost))
 			_shape(body, Vector3(1.4, 2.6, 1.4), Vector3(0, 1.3, 0), ghost)

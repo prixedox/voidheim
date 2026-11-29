@@ -136,15 +136,19 @@ func snap_atmosphere() -> void:
 
 
 ## 0 at night … 1 in full day.
+## The world's Heat, which shortens a thawing world's long nights (set by the world).
+var heat := 0.0
+
+
 func daylight() -> float:
-	return daylight_at(time, body)
+	return daylight_at(time, body, heat)
 
 
 ## How light it is on `on` at `t` seconds since the first dawn, 0 (night) … 1. A world whose sun runs
 ## lower (SolarSystem.night) has longer nights.
-static func daylight_at(t: float, on: String) -> float:
+static func daylight_at(t: float, on: String, heat: float = 0.0) -> float:
 	var angle := (fmod(t, DAY_SECONDS) / DAY_SECONDS - 0.25) * TAU
-	return clampf((sin(angle) - float(SolarSystem.night(on).drop)) * 4.0 + 0.2, 0.0, 1.0)
+	return clampf((sin(angle) - float(SolarSystem.night(on, heat).drop)) * 4.0 + 0.2, 0.0, 1.0)
 
 
 ## Whether `t` seconds since the first dawn falls in the last stretch of daylight before the sun sets
@@ -163,7 +167,7 @@ func _process(delta: float) -> void:
 	time += delta
 	var angle := (day_fraction() - 0.25) * TAU
 	# The sun rises in the east (+x), crosses high to the south, and sets in the west.
-	var night := SolarSystem.night(body)
+	var night := SolarSystem.night(body, heat)
 	var dir := Vector3(cos(angle), sin(angle) - float(night.drop), -0.35).normalized()
 	sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
 	var daylight := clampf(dir.y * 4.0 + 0.2, 0.0, 1.0)
