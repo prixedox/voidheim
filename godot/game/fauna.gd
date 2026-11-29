@@ -37,6 +37,9 @@ var _rng := RandomNumberGenerator.new()
 var _fish_view := MultiMeshInstance3D.new()
 var _insect_view := MultiMeshInstance3D.new()
 var _time := 0.0
+## 0 … 1: how dark it is, so insects glow as fireflies at night once the Insects stage comes.
+var night := 0.0
+var _insect_glow: StandardMaterial3D
 
 
 func _init(terrain: TerrainGen) -> void:
@@ -44,6 +47,7 @@ func _init(terrain: TerrainGen) -> void:
 	_rng.seed = 7
 	_fish_view.multimesh = _multimesh(_fish_mesh(), FISH)
 	_insect_view.multimesh = _multimesh(_insect_mesh(), INSECTS)
+	_insect_glow = (_insect_view.multimesh.mesh as QuadMesh).material as StandardMaterial3D
 	_fish_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_insect_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fish_view)
@@ -81,7 +85,13 @@ func step(delta: float, focus: Vector3, level: float, sources: Array, values: Di
 	_step_insects(focus, level, sources, values, native)
 	_step_grazers(delta, focus, level, sources, values, native)
 	_step_birds(focus)
+	_insect_glow.emission_energy_multiplier = firefly_glow(values, night)
 	_draw()
+
+
+## How brightly the insects glow: faintly by day, as fireflies at night once the Insects stage comes.
+static func firefly_glow(values: Dictionary, dark: float) -> float:
+	return 1.0 + (5.0 * dark if Terraform.reached(values, "insects") else 0.0)
 
 
 ## Catch the nearest fish within `reach` of `at`; true if one was caught.
@@ -253,13 +263,12 @@ static func _wildlife_mesh(name: String) -> Mesh:
 ## Two bright wings on a dot; scaling it on x beats them.
 static func _insect_mesh() -> Mesh:
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.3, 0.16)
+	quad.size = Vector2(0.18, 0.1)
 	quad.orientation = PlaneMesh.FACE_Y
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.95, 0.85, 0.3)
 	m.emission_enabled = true
 	m.emission = Color(0.6, 0.5, 0.15)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	quad.material = m
 	return quad

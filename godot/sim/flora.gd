@@ -11,9 +11,9 @@ const SOURCES := {
 	"tree_spreader": {"reach": 80.0, "grow": 1800.0, "stage": "trees"},
 }
 
-## What can grow at each stage, from the first to arrive: moss, grass, shrubs, trees.
-const LAYERS := ["moss", "grass", "shrubs", "trees"]
-const LAYER_STAGE := {"moss": "moss", "grass": "grass", "shrubs": "grass", "trees": "trees"}
+## What can grow at each stage, from the first to arrive: moss, grass, shrubs, trees, flowers.
+const LAYERS := ["moss", "grass", "shrubs", "trees", "flowers"]
+const LAYER_STAGE := {"moss": "moss", "grass": "grass", "shrubs": "grass", "trees": "trees", "flowers": "flowers"}
 
 
 ## A source's reach (metres) after `age` seconds, on a planet at `values`; 0 before its stage.

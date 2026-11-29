@@ -2493,6 +2493,7 @@ var _sources_cache: Array = []
 func _update_life() -> void:
 	# Plants get a couple of patches built every frame; where life is, is worked out once a second.
 	vegetation.build_some()
+	fauna.night = 1.0 - sky.daylight()
 	fauna.step(get_process_delta_time(), player.global_position, player.water_level, _sources_cache, planet, _native)
 	_life_timer -= get_process_delta_time()
 	if _life_timer > 0.0:

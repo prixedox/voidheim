@@ -11,14 +11,17 @@ func run(main: Node) -> String:
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
 	(main.get("sky") as SkyCycle).time = SkyCycle.DAY_SECONDS * 4.0
-	await tree.physics_frame
-	await tree.physics_frame
+	for i in 2:
+		await tree.physics_frame
+		await tree.process_frame
 	var chill := player.chill
 	player.inventory = Inventory.merge(player.inventory, {"deep_breath": 1, "cold_ward": 1})
 	main.call("_on_drink", "deep_breath")
 	main.call("_on_drink", "cold_ward")
-	await tree.physics_frame
-	await tree.physics_frame
+	# Vitals step on physics frames, the chill is set on process frames: wait for both.
+	for i in 2:
+		await tree.physics_frame
+		await tree.process_frame
 	if not is_equal_approx(player.vitals.max_oxygen, 130.0):
 		return "Deep Breath left max air at %s" % player.vitals.max_oxygen
 	if chill > 0.0 and not is_equal_approx(player.chill, chill * 0.5):

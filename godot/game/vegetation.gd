@@ -23,6 +23,9 @@ var _shrub_mesh: Mesh
 var _tree_mesh: Mesh
 var _broad_mesh: Mesh
 var _pebble_mesh: Mesh
+## Flower clumps in three colours, scattered in the grass once the Flowers stage comes.
+var _flower_meshes: Array[Mesh] = []
+const FLOWER_GRID := 9
 ## Loose stones near you, on every ground living or dead: candidates per patch side.
 const PEBBLE_GRID := 12
 const PEBBLE_RADIUS := 32.0
@@ -51,6 +54,8 @@ func _init(terrain: TerrainGen, body := "outhold") -> void:
 	if fungal:
 		_trunks = [0.7, 0.15]
 	_pebble_mesh = _pebble()
+	for petal: Color in [Color(0.85, 0.06, 0.1), Color(1.0, 0.7, 0.0), Color(0.45, 0.15, 0.9)]:
+		_flower_meshes.append(_flowers(petal))
 
 
 ## Work out which patches are wanted around `focus` and which need building (once a second is enough);
@@ -112,6 +117,9 @@ func _build(p: Vector2i, near: bool) -> Node3D:
 		holder.add_child(_pebbles(p, rng))
 	if near and Flora.layer_open("grass", _values):
 		holder.add_child(_scatter(p, roundi(GRASS_GRID * sqrt(grass_share)), _grass_mesh, rng, 0.75, Vector2(0.7, 1.3), 0.15))
+	if near and Flora.layer_open("flowers", _values):
+		for mesh: Mesh in _flower_meshes:
+			holder.add_child(_scatter(p, FLOWER_GRID, mesh, rng, 0.8, Vector2(0.7, 1.2), 0.05))
 	if near and Flora.layer_open("shrubs", _values):
 		holder.add_child(_scatter(p, SHRUB_GRID, _shrub_mesh, rng, 1.05, Vector2(0.5, 1.1), 0.1))
 	if Flora.layer_open("trees", _values):
@@ -252,6 +260,37 @@ static func _blades(root := Color(0.12, 0.22, 0.08), tip := Color(0.45, 0.7, 0.2
 		for tri: Array in [[base - side, root], [base + side, root], [base + lean + Vector3(0, h, 0), tip]]:
 			st.set_color(tri[1])
 			st.add_vertex(tri[0])
+	st.generate_normals()
+	st.set_material(_material())
+	return st.commit()
+
+
+## A clump of five flowers: thin green stems, each topped by a star of `petal`-coloured petals round a
+## yellow eye, facing up.
+static func _flowers(petal: Color) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var stem := Color(0.2, 0.42, 0.15)
+	for f in 5:
+		var a := rng.randf() * TAU
+		var base := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.25)
+		var h := rng.randf_range(0.25, 0.5)
+		var top := base + Vector3(rng.randf_range(-0.05, 0.05), h, rng.randf_range(-0.05, 0.05))
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.012
+		for tri: Array in [[base - side, stem], [base + side, stem], [top, stem]]:
+			st.set_color(tri[1])
+			st.add_vertex(tri[0])
+		var r := rng.randf_range(0.11, 0.16)
+		for k in 6:
+			var t0 := TAU * k / 6.0
+			var t1 := TAU * (k + 0.5) / 6.0
+			var t2 := TAU * (k + 1) / 6.0
+			for tri: Array in [[top, Color(0.95, 0.8, 0.2)], [top + Vector3(cos(t0), 0.02, sin(t0)) * r * 0.45, petal], [top + Vector3(cos(t1), 0.03, sin(t1)) * r, petal],
+					[top, Color(0.95, 0.8, 0.2)], [top + Vector3(cos(t1), 0.03, sin(t1)) * r, petal], [top + Vector3(cos(t2), 0.02, sin(t2)) * r * 0.45, petal]]:
+				st.set_color(tri[1])
+				st.add_vertex(tri[0])
 	st.generate_normals()
 	st.set_material(_material())
 	return st.commit()
