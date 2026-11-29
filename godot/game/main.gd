@@ -518,12 +518,14 @@ func _update_goal(delta: float) -> void:
 	if next != save.goal:
 		hud.message("Goal done: %s" % Goals.LIST[next - 1][1])
 		audio.play("chime", player.global_position + Vector3(0, 1.6, 0), -4.0)
+		var was := save.goal
 		save.goal = next
-		if next == Goals.LIST.size():
+		# Outhold breathing is the story's turn: the epilogue opens then, whatever goals come after.
+		if was <= Goals.index("breathable") and Goals.breathes(next):
 			save.kept_since = sky.time
 			log_panel.show_ending(save.logs, _ending())
 	# A world finished before the counter existed starts counting now.
-	if save.goal >= Goals.LIST.size() and save.kept_since < 0.0:
+	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
 	if _night_nudge:
 		hud.show_goal("NIGHT  Get warm before the suit's HEAT runs out\nStand by a heater (B), or get inside the pod.")
@@ -533,9 +535,9 @@ func _update_goal(delta: float) -> void:
 		hud.show_goal("GOAL  %s\n%s" % [Goals.LIST[save.goal][1], Goals.LIST[save.goal][2]])
 
 
-## The epilogue and what it took, once every goal is done; "" before.
+## The epilogue and what it took, once Outhold breathes; "" before.
 func _ending() -> String:
-	if save.goal < Goals.LIST.size():
+	if not Goals.breathes(save.goal):
 		return ""
 	var bosses := defeated.size()
 	for w: SaveData in save.worlds.values():
@@ -546,7 +548,7 @@ func _ending() -> String:
 	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n%s" % [
 		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
 		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
-		bosses, Array(save.logs).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id)).size(), HolderLogs.LOGS.size(), keep]
+		bosses, save.logs.size(), HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size(), keep]
 
 
 ## What the goals look at (see Goals.met).
@@ -561,6 +563,7 @@ func _goal_state() -> Dictionary:
 		"ships": ships.filter(func(sb: ShipBody) -> bool: return is_instance_valid(sb)).map(func(sb: ShipBody) -> Array: return sb.ship.blocks.values().map(func(b: Dictionary) -> String: return b.kind)),
 		"body": save.body,
 		"shipping": not save.shipments.is_empty(),
+		"logs": save.logs,
 	}
 
 
@@ -4693,8 +4696,8 @@ func _pose_for_shot(shot: String) -> void:
 				if factory.machines[cell].kind == "smelter_m":
 					_use_factory("fac:%d:%d" % [cell.x, cell.y])
 		"ending":
-			if save.goal < Goals.LIST.size():
-				save.goal = Goals.LIST.size() - 1
+			if not Goals.breathes(save.goal):
+				save.goal = Goals.index("breathable")
 				save.logs = PackedStringArray(["h01", "h02", "h03", "h09"])
 				planet = {"heat": 400000.0, "pressure": 400000.0, "oxygen": 300000.0, "biomass": 200000.0}
 				_update_planet(0.0)

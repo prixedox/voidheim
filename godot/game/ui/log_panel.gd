@@ -37,30 +37,23 @@ func show_ending(found: PackedStringArray, ending: String) -> void:
 
 
 static func _logs(found: PackedStringArray) -> String:
-	var logs := Array(found).filter(func(id: String) -> bool: return HolderLogs.LOGS.has(id))
-	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — logs of the Holders (%d of %d found)\n" % [logs.size(), HolderLogs.LOGS.size()]]
-	for id: String in HolderLogs.LOGS:
-		if not found.has(id):
+	var total := HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size()
+	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — what the Holders left, world by world (%d of %d found)" % [found.size(), total]]
+	parts.append("[color=#a8a39a]Logs lie in their wrecks, field notes at probes and beacons, vault records on the terminals under the landmarks.[/color]\n")
+	for body: String in SolarSystem.BODIES:
+		var ids: Array[String] = []
+		for source: Dictionary in [HolderLogs.LOGS, HolderLogs.NOTES, HolderLogs.RECORDS]:
+			for id: String in source:
+				if source[id][0] == body:
+					ids.append(id)
+		if ids.is_empty():
 			continue
-		var l: Array = HolderLogs.LOGS[id]
-		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[l[0]].name, l[1], l[2]])
-	if not Array(found).any(func(id: String) -> bool: return HolderLogs.LOGS.has(id)):
-		parts.append("Nothing yet. The Holders' wrecks lie across every world; their beacons still glow.")
-	var notes := Array(found).filter(func(id: String) -> bool: return HolderLogs.NOTES.has(id))
-	parts.append("\n[color=#f2be59][b]FIELD NOTES[/b][/color] — from crashed probes and signal beacons (%d of %d found)\n" % [notes.size(), HolderLogs.NOTES.size()])
-	for id: String in HolderLogs.NOTES:
-		if not found.has(id):
-			continue
-		var n: Array = HolderLogs.NOTES[id]
-		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[n[0]].name, n[1], n[2]])
-	if notes.is_empty():
-		parts.append("None yet. Search the crashed probes and signal beacons.")
-	var records := Array(found).filter(func(id: String) -> bool: return HolderLogs.RECORDS.has(id))
-	parts.append("\n[color=#f2be59][b]VAULT RECORDS[/b][/color] — from the terminals in the Holders' vaults (%d of %d found)\n" % [records.size(), HolderLogs.RECORDS.size()])
-	for id: String in HolderLogs.RECORDS:
-		if found.has(id):
-			var r: Array = HolderLogs.RECORDS[id]
-			parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[r[0]].name, r[1], r[2]])
-	if records.is_empty():
-		parts.append("None yet. Look for the round hatches by the landmarks: the Holders dug vaults under them.")
+		var have := ids.filter(func(id: String) -> bool: return found.has(id))
+		parts.append("[color=#f2be59][b]%s[/b][/color] (%d of %d)" % [SolarSystem.BODIES[body].name.to_upper(), have.size(), ids.size()])
+		for id: String in have:
+			var entry: Array = HolderLogs.LOGS.get(id, HolderLogs.NOTES.get(id, HolderLogs.RECORDS.get(id)))
+			var tag := "log" if HolderLogs.LOGS.has(id) else "field note" if HolderLogs.NOTES.has(id) else "vault record"
+			parts.append("[b]%s[/b] [color=#a8a39a](%s)[/color]\n%s\n" % [entry[1], tag, entry[2]])
+		if have.is_empty():
+			parts.append("Nothing found here yet.\n")
 	return "\n".join(parts)

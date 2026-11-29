@@ -14,6 +14,12 @@ const LOGS := {
 	"h07": ["rime", "Cold", "Rime is quiet the way an empty house is quiet. The heavy ice under the craters is what the fusion people wanted. They never came."],
 	"h08": ["rime", "The Wyrm", "When Outhold's ice thawed, Rime's craters began to hum. Vey went down alone to see what was waking. The beacon says she is still out there. The Wyrm says otherwise."],
 	"h09": ["rime", "Last Entry", "We are leaving the machines running. The heaters, the vegetubes, the spreaders. If anyone comes after us, the worlds will be warmer than we found them. Keep them going. Don't stop."],
+	"h10": ["verdance", "Greenhouse", "Verdance was never meant to be lived on, only grown on. We came to tend the seed vault for a season. The season has lasted three years, and the glass sweats every morning like it is breathing."],
+	"h11": ["verdance", "Filters", "The spore count doubled again. We swap filters every hour now and still cough at night. Ilse says the growth isn't hostile; it just doesn't know we're here. I'm not sure that's better."],
+	"h12": ["verdance", "Last Seeds", "Ilse packed the seed ledger and the hardiest cuttings for the trip to Rime. The rest she left growing. \"They'll keep,\" she said. \"Everything here keeps. That's the trouble.\""],
+	"h13": ["shard_belt", "Into the Belt", "We flew the cutter into the Belt on Vey's word that the shards held what the Beacon's lens needs. Light gravity, no air, and the dark under every step. Nobody slept the first night."],
+	"h14": ["shard_belt", "Drones", "The warship's drones found us on the third day. They don't talk and they don't stop. We lost the cutter's hold and half the iridium with it. Vey says we take what we have and go."],
+	"h15": ["shard_belt", "Turning Back", "Not enough iridium for the lens, not enough fuel to stay. We left the drawings in the vault for whoever comes next, and set the beacon on the long loop. Somebody will finish it. Somebody always does."],
 }
 
 

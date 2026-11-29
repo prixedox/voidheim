@@ -19,7 +19,22 @@ const LIST := [
 	["cargo", "Send cargo by rocket", "Finish the Shipping milestone at a Milestone Terminal, then a landing pad fed by belts, with hydrogen cells, set to send (E)."],
 	["grass", "Grow grass", "Vegetubes seed life once Moss is reached; it spreads into grass."],
 	["breathable", "Make the air breathable", "Keep every machine running: oxygen, heat, pressure and life."],
+	["records", "Find the Holders' Beacon drawings", "Their vaults hold them, two on every world: round hatches by the landmarks (E). Read every terminal."],
 ]
+
+
+## The index of goal `id` in LIST.
+static func index(id: String) -> int:
+	for i in LIST.size():
+		if LIST[i][0] == id:
+			return i
+	push_error("unknown goal %s" % id)
+	return -1
+
+
+## Whether Outhold breathes for a game on goal `at`: the breathable goal is behind it.
+static func breathes(at: int) -> bool:
+	return at > index("breathable")
 
 
 ## Whether goal `i` is met in `state`: {inventory, stations: [kind], built: {kind: n}, planet (Outhold's),
@@ -56,6 +71,9 @@ static func met(i: int, state: Dictionary) -> bool:
 			return Terraform.reached(state.planet, "grass")
 		"breathable":
 			return Terraform.reached(state.planet, "breathable")
+		"records":
+			var logs: Array = Array(state.get("logs", []))
+			return HolderLogs.RECORDS.keys().all(func(id: String) -> bool: return logs.has(id))
 	push_error("unknown goal %s" % LIST[i][0])
 	return false
 

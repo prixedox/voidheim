@@ -30,3 +30,22 @@ func test_a_ship_needs_a_cockpit_and_a_thruster() -> void:
 func test_every_goal_can_be_checked() -> void:
 	for i in Goals.LIST.size():
 		check(not Goals.met(i, _blank()), "goal %s met by a blank game" % Goals.LIST[i][0])
+
+
+func test_breathing_comes_before_the_drawings() -> void:
+	var at := Goals.index("records")
+	check(at == Goals.index("breathable") + 1, "the drawings don't follow breathable air")
+	check(not Goals.breathes(Goals.index("breathable")) and Goals.breathes(at), "breathes() wrong")
+	var s := _blank()
+	s["logs"] = PackedStringArray(HolderLogs.RECORDS.keys().slice(0, 9))
+	check(not Goals.met(at, s), "nine of ten records counted as all")
+	s["logs"] = PackedStringArray(HolderLogs.RECORDS.keys())
+	check(Goals.met(at, s), "every record found didn't meet the goal")
+
+
+func test_every_world_has_a_story_arc() -> void:
+	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
+		check(HolderLogs.for_body(body).size() == 3, "%s has %d wreck logs" % [body, HolderLogs.for_body(body).size()])
+		check(HolderLogs.records_for(body).size() == 2 and not HolderLogs.notes_for(body).is_empty(), "%s lacks records or notes" % body)
+	var text := LogPanel._logs(PackedStringArray(["h13", "v10"]))
+	check("SHARD BELT" in text and HolderLogs.LOGS.h13[1] in text and HolderLogs.RECORDS.v10[1] in text, "the log doesn't show the belt's chapter")
