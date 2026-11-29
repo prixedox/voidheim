@@ -50,6 +50,8 @@ const DEFS := {
 	"frost_broth": {"station": "fabricator", "in": {"frost_crystal": 2, "crawler_meat": 2, "ice": 2}, "out": {"frost_broth": 1}},
 	"hydrogen_cell": {"station": "fabricator", "in": {"ice": 4, "wire": 1}, "out": {"hydrogen_cell": 1}},
 	"plate": {"station": "fabricator", "in": {"iron_ingot": 1}, "out": {"plate": 2}},
+	"welder": {"station": "fabricator", "in": {"iron_ingot": 4, "copper_ingot": 2, "circuit": 1}, "out": {"welder": 1}},
+	"scrap_iron": {"station": "smelter", "in": {"scrap_metal": 2}, "out": {"iron_ingot": 1}},
 	"wire": {"station": "fabricator", "in": {"copper_ingot": 1}, "out": {"wire": 3}},
 	"circuit": {"station": "fabricator", "in": {"wire": 2, "glass": 1}, "out": {"circuit": 1}},
 	"biofuel": {"station": "fabricator", "in": {"biofiber": 2}, "out": {"biofuel": 1}},

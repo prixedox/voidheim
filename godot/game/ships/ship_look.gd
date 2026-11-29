@@ -1,6 +1,6 @@
 ## How each ship block looks, modelled in Blender: armour panels, a cockpit with a canopy, thrusters
 ## with a bell nozzle and a flame that shows when firing, a gimballed gyro, a battery, cargo, landing legs,
-## a drill whose bit spins and a refinery with a glowing furnace.
+## a drill whose bit spins, a refinery with a glowing furnace, oxygen bottles and a turret that aims.
 class_name ShipLook
 extends RefCounted
 
@@ -48,6 +48,13 @@ static func block(kind: String, dir: int) -> Node3D:
 			bit.name = "Bit"
 			pivot.add_child(bit)
 			bit.add_child(_model("ship_drill_bit"))
+		"turret":
+			root.add_child(_model(kind))
+			# The head turns on its own, named so ShipBody finds it and the world aims it.
+			var head := Node3D.new()
+			head.name = "Head"
+			root.add_child(head)
+			head.add_child(_model("turret_head"))
 		"light":
 			root.add_child(_model(kind))
 			var lamp := OmniLight3D.new()

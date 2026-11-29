@@ -196,6 +196,11 @@ func _physics_process(delta: float) -> void:
 			(get_child(0) as CollisionShape3D).disabled = false
 	if piloting != null:
 		_fly()
+		# The cockpit is sheltered from the cold, but the suit breathes: the ship's tank tops it up (main).
+		vitals = vitals.step({"dt": delta, "breathable": breathable, "refill": refill})
+		if vitals.health <= 0.0 and not dead:
+			hurt_by = "air"
+			_die()
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.

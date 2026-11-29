@@ -292,7 +292,7 @@ func show_room_air(seconds: float) -> void:
 func show_rover_tank(share: float) -> void:
 	_rover_tank.visible = share >= 0.0
 	if _rover_tank.visible:
-		_rover_tank.text = "ROVER AIR %d%%" % roundi(share * 100.0) if share > 0.0 else "ROVER AIR EMPTY"
+		_rover_tank.text = "CABIN AIR %d%%" % roundi(share * 100.0) if share > 0.0 else "CABIN AIR EMPTY"
 		_rover_tank.add_theme_color_override("font_color", SuitTheme.TRIM if share > 0.2 else Color(1.0, 0.4, 0.3))
 
 

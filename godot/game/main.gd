@@ -1086,11 +1086,13 @@ func _update_expedition() -> float:
 	var rovers := _update_rover_tanks()
 	player.refill = _relay_near(here)
 	var riding: ShipBody = player.piloting if player.piloting in rovers else null
+	if riding == null and player.piloting != null and not player.breathable:
+		_hint("cabin_air")
 	if riding != null:
 		var given := Expedition.tank_gives(riding.tank, player.vitals.max_oxygen - player.vitals.oxygen, get_process_delta_time())
 		riding.tank -= given
 		player.vitals.oxygen += given
-	hud.show_rover_tank(riding.tank / Expedition.ROVER_TANK if riding != null else -1.0)
+	hud.show_rover_tank(riding.tank / riding.ship.air_capacity() if riding != null else -1.0)
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
 	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
@@ -1128,18 +1130,21 @@ func _relay_near(at: Vector2) -> bool:
 	return life_share >= 1.0 and _relays.any(func(r: Vector2) -> bool: return r.distance_to(at) <= Expedition.RELAY_REACH)
 
 
-## Rovers top their air tanks up parked by a relay or the pod. Returns the rovers.
+## Ships with air (rovers, and ships with oxygen tanks) top their tanks up parked by a relay or the pod.
+## Returns those ships.
 ## shortcut: each instance keeps its own tanks, like hydrogen, so a guest's rover air isn't shared; sync it with the ship state if co-op rovers need it.
 func _update_rover_tanks() -> Array[ShipBody]:
 	var rovers: Array[ShipBody] = []
 	var pod_at := Vector2(pod.global_position.x, pod.global_position.z)
 	for sb: ShipBody in ships:
-		if not is_instance_valid(sb) or not sb.ship.is_rover():
+		if not is_instance_valid(sb) or sb.ship.air_capacity() <= 0.0:
 			continue
 		rovers.append(sb)
+		var cap := sb.ship.air_capacity()
+		sb.tank = minf(sb.tank, cap)
 		var at := Vector2(sb.global_position.x, sb.global_position.z)
 		if _relay_near(at) or at.distance_to(pod_at) <= Expedition.RELAY_REACH:
-			sb.tank = Expedition.tank_topped(sb.tank, get_process_delta_time())
+			sb.tank = Expedition.tank_topped(sb.tank, get_process_delta_time(), cap)
 	return rovers
 
 
@@ -1649,6 +1654,13 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
 				return "implausible damage"
+		"ship_weld":
+			var sb := _ship(int(op.get("sid", -1)))
+			var cell: Variant = op.get("cell")
+			if sb == null or typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT):
+				return "malformed weld"
+			if sb.global_position.distance_to(near) > BUILD_REACH + 20.0:
+				return "out of reach"
 		"hold_stow", "hold_take":
 			var sb := _ship(int(op.get("sid", -1)))
 			if sb == null:
@@ -1657,6 +1669,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hold_stow" and (not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty()):
 				return "malformed items"
+		"hold_spend":
+			if peer != multiplayer.get_unique_id():
+				return "only the host spends from holds"
+			if _ship(int(op.get("sid", -1))) == null or not Storage.valid_items(op.get("items")):
+				return "malformed spend"
 		"refine":
 			if peer != multiplayer.get_unique_id():
 				return "only the host runs refineries"
@@ -1903,6 +1920,21 @@ func apply_op(op: Dictionary) -> void:
 					hud.message("The hold is full.%s" % room)
 				else:
 					hud.message("The hold is full: %s into your pack." % _items_text(put.left))
+		"ship_weld":
+			# Wear lives on the world authority's copy, so the weld happens there; the plates come from the
+			# welder's pack, sent along with the change.
+			var sb := _ship(int(op.sid))
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			if sb != null and not sb.remote and sb.wear.has(cell):
+				var mended := minf(float(sb.wear[cell]), float(op.get("plates", 0)) * Ship.WELD_PER_PLATE)
+				sb.wear[cell] = float(sb.wear[cell]) - mended
+				if sb.wear[cell] <= 0.0:
+					sb.wear.erase(cell)
+				sb.call("_show_wear", cell)
+			if mine:
+				player.inventory = Inventory.pay(player.inventory, Storage.clamp_to({"plate": int(op.get("plates", 0))}, player.inventory))
+				hud.message("Welded the block with %d plate%s." % [int(op.get("plates", 0)), "" if int(op.get("plates", 0)) == 1 else "s"])
+				_refresh_craft()
 		"hold_take":
 			var sb := _ship(int(op.sid))
 			if sb != null:
@@ -1915,6 +1947,10 @@ func apply_op(op: Dictionary) -> void:
 			var sb := _ship(int(op.sid))
 			if sb != null:
 				sb.hold = Ship.refine(sb.hold, int(op.batches))
+		"hold_spend":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.hold = Inventory.pay(sb.hold, Storage.clamp_to(op.items, sb.hold))
 		"ship_gone":
 			var sb := _ship(int(op.sid))
 			if sb != null:
@@ -2486,9 +2522,14 @@ func on_ship_input(peer: int, sid: int, move: Vector3, turn: Vector2) -> void:
 
 ## A block broke: whatever no longer joins the rest flies off as a wreck of its own (the part with the
 ## cockpit, or else the biggest, stays this ship).
-func _on_block_destroyed(sb: ShipBody, _cell: Vector3i) -> void:
+func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
 	Effects.flash(self, sb.global_position, Color(1.0, 0.7, 0.4))
+	# Broken by a crash or a creature, not ground down: it leaves scrap in the hold, to smelt back to iron.
+	if _grinder == 0 and sb.ship.hold_capacity() > 0:
+		var scrap := {"op": "hold_stow", "sid": sb.sid, "items": {"scrap_metal": Ship.scrap(kind)}, "by": 0}
+		apply_op(scrap)
+		Net.broadcast_op(scrap)
 	if sb.ship.blocks.is_empty():
 		_announce_ship(sb)
 		_drop_ship(sb)
@@ -2528,6 +2569,7 @@ func _update_ships() -> void:
 	_check_docks()
 	_run_drills(get_process_delta_time())
 	_run_refineries(get_process_delta_time())
+	_run_turrets(get_process_delta_time())
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
@@ -2588,6 +2630,58 @@ func _run_drills(delta: float) -> void:
 		var n := floori(_ground_grit / Ship.GROUND_SECONDS)
 		_ground_grit -= n * Ship.GROUND_SECONDS
 		do_op({"op": "hold_stow", "sid": sb.sid, "items": {"stone": n}})
+
+
+## Turrets on ships near you track the nearest hostile creature they can see and shoot bolts from the hold
+## at it. The world's authority runs them.
+## shortcut: a host far from a guest's ship leaves its turrets idle; run them per nearest player if co-op
+## turret defence matters.
+func _run_turrets(delta: float) -> void:
+	if Net.is_guest():
+		return
+	var space := get_world_3d().direct_space_state
+	for sb in ships:
+		if sb.heads.is_empty() or sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE:
+			continue
+		for cell: Vector3i in sb.heads:
+			var head: Node3D = sb.heads[cell]
+			var target := _turret_target(space, sb, head.global_position)
+			if target == null:
+				continue
+			var aim := target.global_position + Vector3(0, float(target.def.size) * 0.5, 0)
+			if not head.global_position.is_equal_approx(aim):
+				head.look_at(aim, sb.global_basis.y)
+			sb.turret_ready[cell] = float(sb.turret_ready.get(cell, 0.0)) - delta
+			var bolt := Ranged.best_bolt(sb.hold)
+			if sb.turret_ready[cell] > 0.0 or bolt == "":
+				continue
+			sb.turret_ready[cell] = Ship.TURRET_COOLDOWN
+			do_op({"op": "hold_spend", "sid": sb.sid, "items": {bolt: 1}})
+			var b := Bolt.new()
+			b.from = head.global_position - head.global_basis.z * 1.6
+			b.dir = (aim - b.from).normalized()
+			b.damage = Ship.TURRET_DAMAGE * float(Ranged.BOLTS[bolt])
+			b.exclude = [sb.get_rid(), player.get_rid()]
+			b.landed.connect(_bolt_landed)
+			add_child(b)
+			audio.play("click", b.from, 4.0)
+
+
+## The nearest live hostile creature a turret at `from` sees within reach, or null.
+func _turret_target(space: PhysicsDirectSpaceState3D, sb: ShipBody, from: Vector3) -> Creature:
+	var best: Creature = null
+	for c in creatures:
+		if c.state == Creature.State.DEAD or c.def.get("passive", false):
+			continue
+		var d := c.global_position.distance_to(from)
+		if d > Ship.TURRET_REACH or (best != null and d >= best.global_position.distance_to(from)):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(from, c.global_position + Vector3(0, float(c.def.size) * 0.5, 0))
+		q.exclude = [sb.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or hit.collider == c:
+			best = c
+	return best
 
 
 ## Refineries smelt ore in the hold, a batch each every few seconds; the world's authority runs them.
@@ -3189,6 +3283,17 @@ func _hand_in() -> void:
 	do_op({"op": "deliver", "key": _choice_key, "items": offer, "tier": save.milestone})
 
 
+## Mend a worn ship block with the welder, a plate per Ship.WELD_PER_PLATE hit points.
+func _weld(sb: ShipBody, cell: Vector3i, at: Vector3, normal: Vector3) -> void:
+	var plates := mini(Ship.weld_cost(float(sb.wear[cell])), Inventory.count(player.inventory, "plate"))
+	if plates == 0:
+		hud.message("Welding takes plates; you have none.")
+		return
+	Effects.sparks(self, at, normal)
+	audio.play("hit_plate", at, -4.0)
+	do_op({"op": "ship_weld", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z], "plates": plates})
+
+
 ## A cargo container: what the ship's hold carries, to take into the pack or fill from it.
 func _use_hold(sb: ShipBody) -> void:
 	_choice_key = "ship:%d" % sb.sid
@@ -3397,7 +3502,9 @@ func interact() -> void:
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
 		var cell := sb.cell_at(hit.position, hit.normal, Ship.BLOCK * 0.5)
-		if sb.ship.blocks.has(cell) and sb.ship.blocks[cell].kind == "cargo":
+		if sb.wear.has(cell) and Inventory.count(player.inventory, "welder") > 0:
+			_weld(sb, cell, hit.position, hit.normal)
+		elif sb.ship.blocks.has(cell) and sb.ship.blocks[cell].kind == "cargo":
 			_use_hold(sb)
 		elif not sb.ship.has_cockpit():
 			hud.message("This ship has no cockpit.")
@@ -3868,6 +3975,8 @@ func _loot(kind: String) -> void:
 ## - Ironman: if your last pack still lies out there, the planet keeps it.
 ## - Pioneer: you keep everything and wake whole.
 func _on_player_died() -> void:
+	if player.piloting != null:
+		do_op({"op": "unboard", "sid": player.piloting.sid})
 	var mode: Dictionary = Hardship.MODES[save.difficulty]
 	player.rig.collapse()
 	var told := "You fell."

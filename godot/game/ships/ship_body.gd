@@ -40,13 +40,16 @@ var refine_timer := 0.0
 const CRASH_SPEED := 9.0
 
 ## A block broke off; the world splits the ship if it no longer holds together.
-signal block_destroyed(ship_body: ShipBody, cell: Vector3i)
+signal block_destroyed(ship_body: ShipBody, cell: Vector3i, kind: String)
 ## Air density 0 … 1 where it flies (set by the world).
 var air := 0.0
 var _parts: Array[Node] = []
 var _flames: Array[Node3D] = []
 ## Drill bits, spun while someone flies the ship.
 var _bits: Array[Node3D] = []
+## Turret cell -> its head, which the world aims; and seconds until each fires again.
+var heads := {}
+var turret_ready := {}
 ## Cell -> its look, to scorch as it wears.
 var _looks := {}
 ## Scorch overlays by step of wear (1 … SCORCH_STEPS), shared by every ship.
@@ -191,10 +194,11 @@ func damage(cell: Vector3i, amount: float) -> bool:
 		wear[cell] = float(wear.get(cell, 0.0)) + amount
 		_show_wear(cell)
 		return false
+	var kind: String = ship.blocks[cell].kind
 	wear.erase(cell)
 	ship.blocks.erase(cell)
 	_rebuild()
-	block_destroyed.emit(self, cell)
+	block_destroyed.emit(self, cell, kind)
 	return true
 
 
@@ -255,6 +259,7 @@ func _rebuild() -> void:
 	_parts.clear()
 	_flames.clear()
 	_bits.clear()
+	heads.clear()
 	_looks.clear()
 	for cell: Vector3i in ship.blocks:
 		var b: Dictionary = ship.blocks[cell]
@@ -280,6 +285,9 @@ func _rebuild() -> void:
 		var bit := look.find_child("Bit", true, false) as Node3D
 		if bit:
 			_bits.append(bit)
+		var head := look.get_node_or_null("Head") as Node3D
+		if head:
+			heads[cell] = head
 	mass = maxf(1.0, ship.mass())
 	center_of_mass = ship.centre_of_mass()
 

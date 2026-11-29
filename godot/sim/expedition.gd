@@ -28,14 +28,15 @@ static func spare(air_seconds: float, speed: float, home: float) -> float:
 
 
 ## Oxygen a rover's tank gives the suit of whoever sits in it this step: it fills the suit as breathable
-## air would, never more than the suit lacks or the tank holds. (The suit doesn't drain while you pilot.)
+## air would, never more than the suit lacks or the tank holds. Flying with an empty tank, or none, the
+## suit drains as it does outside.
 static func tank_gives(tank: float, suit_lacks: float, dt: float) -> float:
 	return clampf(minf(Vitals.O2_REFILL * dt, suit_lacks), 0.0, tank)
 
 
-## A rover's tank after `dt` seconds parked by a relay or the pod.
-static func tank_topped(tank: float, dt: float) -> float:
-	return minf(ROVER_TANK, tank + TANK_REFILL * dt)
+## A ship's air tank holding at most `capacity`, after `dt` seconds parked by a relay or the pod.
+static func tank_topped(tank: float, dt: float, capacity: float = ROVER_TANK) -> float:
+	return minf(capacity, tank + TANK_REFILL * dt)
 
 
 ## Whether a spare canister should go in now: out of air's reach, with the suit nearly empty.

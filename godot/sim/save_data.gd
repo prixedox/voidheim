@@ -383,8 +383,12 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 			return {"data": null, "error": "save ship hydrogen must be 0 or more, got %s" % [h2]}
 		# Saves from before rovers carried air load with a full tank.
 		var tank: Variant = (sh as Dictionary).get("tank", Expedition.ROVER_TANK)
-		if typeof(tank) != TYPE_FLOAT or not is_finite(float(tank)) or float(tank) < 0.0 or float(tank) > Expedition.ROVER_TANK:
-			return {"data": null, "error": "save ship air tank must be 0 to %d, got %s" % [int(Expedition.ROVER_TANK), tank]}
+		var shape := Ship.new()
+		for b: Array in blocks:
+			shape.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+		var most := maxf(Expedition.ROVER_TANK, shape.air_capacity())
+		if typeof(tank) != TYPE_FLOAT or not is_finite(float(tank)) or float(tank) < 0.0 or float(tank) > most:
+			return {"data": null, "error": "save ship air tank must be 0 to %d, got %s" % [int(most), tank]}
 		var ship_id: Variant = (sh as Dictionary).get("sid", 0.0)
 		if typeof(ship_id) != TYPE_FLOAT or float(ship_id) != floorf(float(ship_id)) or float(ship_id) < 0.0:
 			return {"data": null, "error": "save ship number must be a whole number, got %s" % [ship_id]}

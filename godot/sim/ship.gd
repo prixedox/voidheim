@@ -34,11 +34,13 @@ const BLOCKS := {
 	"medical_bay": {"name": "Medical Bay", "mass": 1500.0, "cost": {"steel": 4, "glass": 4, "circuit": 4, "plate": 6}, "power": -5.0},
 	"ship_drill": {"name": "Ship Drill", "mass": 1300.0, "cost": {"steel": 6, "plate": 4, "motor": 2}, "power": -20.0, "drill": true},
 	"ship_refinery": {"name": "Ship Refinery", "mass": 2600.0, "cost": {"steel": 10, "plate": 6, "motor": 2, "heat_sink": 2}, "power": -30.0, "refine": true},
+	"oxygen_tank": {"name": "Oxygen Tank", "mass": 900.0, "cost": {"plate": 8, "steel": 2, "glass": 2}, "store_o2": 300.0},
+	"turret": {"name": "Bolt Turret", "mass": 1200.0, "cost": {"steel": 6, "plate": 4, "motor": 1, "computer": 1}, "power": -5.0, "turret": true},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
 
 ## The ship build menu: every block, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery"]
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
@@ -57,6 +59,13 @@ const GROUND_SECONDS := 1.5
 ## A refinery smelts one batch every this many seconds, taking the first of these recipes the hold can pay.
 const REFINE_SECONDS := 4.0
 const REFINES: Array[String] = ["iron_ingot", "copper_ingot", "aluminium_ingot", "nickel_ingot", "titanium_ingot", "iridium_ingot", "glass"]
+## A turret fires a bolt from the hold every TURRET_COOLDOWN seconds at the nearest hostile creature it
+## can see within TURRET_REACH (m), each bolt hitting for TURRET_DAMAGE times the bolt's own strength.
+const TURRET_REACH := 45.0
+const TURRET_COOLDOWN := 1.2
+const TURRET_DAMAGE := 30.0
+## A welder mends this many hit points of a block per plate it uses.
+const WELD_PER_PLATE := 100.0
 const WHEEL_DRIVE := 6000.0
 const WHEEL_STEER := 9000.0
 
@@ -162,6 +171,25 @@ func solar(daylight: float) -> float:
 	for c: Vector3i in blocks:
 		kw += float(BLOCKS[blocks[c].kind].get("solar", 0.0)) * daylight
 	return kw
+
+
+## Air the ship holds for the cockpit (suit oxygen): its oxygen tanks, and a rover's own tank.
+func air_capacity() -> float:
+	var c := Expedition.ROVER_TANK if is_rover() else 0.0
+	for cell: Vector3i in blocks:
+		c += float(BLOCKS[blocks[cell].kind].get("store_o2", 0.0))
+	return c
+
+
+## Scrap a block of `kind` leaves when something other than a grinder breaks it: about a piece per
+## 600 kg.
+static func scrap(kind: String) -> int:
+	return maxi(1, roundi(float(BLOCKS[kind].mass) / 600.0))
+
+
+## Plates a welder needs to mend `wear` hit points.
+static func weld_cost(wear: float) -> int:
+	return ceili(wear / WELD_PER_PLATE)
 
 
 ## Items the cargo containers hold at most.

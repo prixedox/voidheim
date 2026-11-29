@@ -6,7 +6,8 @@ extends TestCase
 
 ## What can be had without trade: raw drops, then every recipe whose inputs are all had, until nothing new.
 static func obtainable() -> Dictionary:
-	var have := {"hand_drill": true, "fish": true}
+	# Scrap comes from ship blocks broken by anything but a grinder (Ship.scrap).
+	var have := {"hand_drill": true, "fish": true, "scrap_metal": true}
 	for k: String in Nodes.KINDS:
 		for id: String in Nodes.KINDS[k].drops:
 			have[id] = true
@@ -64,7 +65,7 @@ func test_nothing_made_is_a_dead_end() -> void:
 	for r: String in Recipes.DEFS:
 		for id: String in Recipes.DEFS[r].out:
 			var useful := wanted.has(id) or Gear.DEFS.has(id) or Food.DEFS.has(id) or Stims.DEFS.has(id) or Ranged.BOLTS.has(id) or Modules.DEFS.has(id) or Factory.GENERATORS.values().any(func(g: Dictionary) -> bool: return g.fuels.has(id)) or id.ends_with("_kit") \
-				or id in ["oxygen_canister", "suit_patch", "hydrogen_cell"]
+				or id in ["oxygen_canister", "suit_patch", "hydrogen_cell", "welder"]
 			check(useful, "%s is made but nothing wants it" % id)
 	for c: String in Farm.CROPS:
 		check(wanted.has(c) or Food.DEFS.has(c), "crop %s is grown but nothing wants it" % c)

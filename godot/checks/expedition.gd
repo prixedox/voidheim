@@ -67,7 +67,7 @@ func run(main: Node) -> String:
 		return "a second in the rover didn't refill the suit (air 30 -> %.1f)" % player.vitals.oxygen
 	if sb.tank >= Expedition.ROVER_TANK - 10.0:
 		return "the rover's tank gave the suit air without emptying: %.1f left" % sb.tank
-	if not hud.rover_tank_text().begins_with("ROVER AIR"):
+	if not hud.rover_tank_text().begins_with("CABIN AIR"):
 		return "riding the rover, the HUD doesn't show its tank: '%s'" % hud.rover_tank_text()
 	sb.tank = 0.0
 	player.vitals.oxygen = 30.0

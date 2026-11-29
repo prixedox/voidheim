@@ -124,6 +124,11 @@ func test_every_field_round_trips() -> void:
 		check(JSON.stringify(b.get(field), "", true) == JSON.stringify(s.get(field), "", true), "%s changed: %s → %s" % [field, s.get(field), b.get(field)])
 	check(b.ships.size() == 1 and b.ships[0].blocks == s.ships[0].blocks and b.ships[0].h2 == 250.0, "ships changed: %s" % [b.ships])
 	check(b.ships[0].tank == Expedition.ROVER_TANK, "a ship saved without air didn't load with a full tank: %s" % [b.ships[0]])
+	s.ships[0].blocks.append([1, 0, 0, "oxygen_tank", 0])
+	s.ships[0].tank = Expedition.ROVER_TANK + 50.0
+	check(SaveData.parse(s.to_json()).data != null, "a ship with an oxygen tank couldn't save more air than a rover holds")
+	s.ships[0].blocks.pop_back()
+	check(SaveData.parse(s.to_json()).data == null, "accepted more air than the ship's tanks hold")
 	s.ships[0].tank = 37.5
 	var again: Dictionary = SaveData.parse(s.to_json())
 	check(again.data != null and (again.data as SaveData).ships[0].tank == 37.5, "rover air lost in a save: %s" % [again])

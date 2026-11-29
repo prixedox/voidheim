@@ -129,3 +129,19 @@ func test_hold_stows_up_to_its_containers_and_refines_ore() -> void:
 		check(Recipes.DEFS.has(recipe) and Recipes.DEFS[recipe].station == "smelter", "refinery recipe %s isn't a smelter recipe" % recipe)
 	s.add(Vector3i(0, -1, 0), "ship_drill", 3)
 	check(s.cells_of("ship_drill") == [Vector3i(0, -1, 0)] and s.count("cargo") == 2, "cells_of / count wrong")
+
+
+func test_air_scrap_and_welding() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	check(s.air_capacity() == 0.0, "a ship with no oxygen tank holds air")
+	s.add(Vector3i(1, 0, 0), "oxygen_tank")
+	s.add(Vector3i(2, 0, 0), "oxygen_tank")
+	check(s.air_capacity() == 2.0 * float(Ship.BLOCKS.oxygen_tank.store_o2), "two oxygen tanks hold %s" % s.air_capacity())
+	var rover := Ship.new()
+	rover.add(Vector3i.ZERO, "cockpit")
+	rover.add(Vector3i(1, -1, 0), "wheel")
+	check(rover.air_capacity() == Expedition.ROVER_TANK, "a rover lost its own tank")
+	check(Ship.scrap("light") == 1 and Ship.scrap("heavy_armor") == 4, "scrap per block wrong")
+	check(Ship.weld_cost(1.0) == 1 and Ship.weld_cost(Ship.WELD_PER_PLATE) == 1 and Ship.weld_cost(Ship.WELD_PER_PLATE + 1.0) == 2, "weld cost wrong")
+	check(Recipes.DEFS.scrap_iron.in.has("scrap_metal") and Recipes.DEFS.scrap_iron.out.has("iron_ingot"), "scrap doesn't smelt back to iron")

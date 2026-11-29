@@ -6,6 +6,9 @@ extends RefCounted
 const DEFS := {
 	# Raw, from the starting moon.
 	"stone": ["Basalt Stone", 1.0],
+	# What ship blocks break into, and the welder that mends them.
+	"scrap_metal": ["Scrap Metal", 2.0],
+	"welder": ["Welder", 3.0],
 	"ice": ["Water Ice", 1.0],
 	"iron_ore": ["Iron Ore", 2.0],
 	"copper_ore": ["Copper Ore", 2.0],
