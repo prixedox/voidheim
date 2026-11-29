@@ -16,6 +16,9 @@ static func of(gen: TerrainGen) -> Array[Dictionary]:
 	for i in PER_WORLD:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(250.0, TerrainGen.RADIUS - 150.0)
+		# On a void body, slide in along the line until the wreck lies on a shard.
+		while gen.void_at(cos(a) * r, sin(a) * r) and r > 200.0:
+			r -= 6.0
 		out.append({"id": "%s:wreck:%d" % [gen.body, i], "x": cos(a) * r, "z": sin(a) * r, "yaw": rng.randf() * TAU, "log": logs[i] if i < logs.size() else ""})
 	return out
 

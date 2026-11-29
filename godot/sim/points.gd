@@ -43,7 +43,7 @@ static func of(gen: TerrainGen, keep_clear: Array[Vector3]) -> Array[Dictionary]
 			var at := Vector2((i + rng.randf_range(0.2, 0.8)) * CELL, (j + rng.randf_range(0.2, 0.8)) * CELL)
 			var yaw := rng.randf() * TAU
 			var guarded := rng.randf() < float(KINDS[kind][1])
-			if roll >= CHANCE or at.length() > TerrainGen.RADIUS - 60.0 or at.length() < CLEAR:
+			if roll >= CHANCE or at.length() > TerrainGen.RADIUS - 60.0 or at.length() < CLEAR or gen.void_at(at.x, at.y):
 				continue
 			if keep_clear.any(func(p: Vector3) -> bool: return Vector2(p.x, p.y).distance_to(at) < p.z):
 				continue

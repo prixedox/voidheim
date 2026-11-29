@@ -26,10 +26,20 @@ const KINDS := {
 	"resin": {"name": "Resin Weep", "hp": 70.0, "tier": 2, "drops": {"resin": [1, 3]}, "size": 1.1},
 	"fungus": {"name": "Fibre Shelf", "hp": 45.0, "tier": 1, "drops": {"biofiber": [2, 4]}, "size": 1.2},
 	"deuterium": {"name": "Heavy Ice", "hp": 90.0, "tier": 2, "drops": {"deuterium": [1, 3], "ice": [1, 2]}, "size": 1.3},
+	"nickel": {"name": "Nickel Shard", "hp": 200.0, "tier": 2, "drops": {"nickel_ore": [2, 4], "iron_ore": [0, 2]}, "size": 1.6},
+	"iridium": {"name": "Iridium Lode", "hp": 520.0, "tier": 4, "drops": {"iridium_ore": [1, 3]}, "size": 1.8},
+	"helium": {"name": "Helium-3 Frost", "hp": 70.0, "tier": 2, "drops": {"helium3": [1, 2], "ice": [1, 2]}, "size": 1.3},
 }
 
 ## Body -> region -> [[kind, weight], …]; the weights pick a kind for each slot, "" leaves it empty.
-const BY_BODY := {"outhold": BY_REGION, "cinder": CINDER, "rime": RIME, "verdance": VERDANCE}
+const BY_BODY := {"outhold": BY_REGION, "cinder": CINDER, "rime": RIME, "verdance": VERDANCE, "shard_belt": SHARD_BELT}
+const SHARD_BELT := {
+	TerrainGen.Region.BASALT: [["rock", 3], ["iron", 2], ["nickel", 2], ["", 5]],
+	TerrainGen.Region.CRATERS: [["nickel", 3], ["iridium", 1], ["rock", 2], ["", 5]],
+	TerrainGen.Region.ICE: [["helium", 4], ["ice", 2], ["", 4]],
+	TerrainGen.Region.DUNES: [["nickel", 2], ["rock", 3], ["helium", 1], ["", 5]],
+	TerrainGen.Region.CANYONS: [["iridium", 2], ["nickel", 2], ["rock", 2], ["", 5]],
+}
 ## Verdance: fibre shelves everywhere in the growth, resin in the forests, titanium in the canyons.
 const VERDANCE := {
 	TerrainGen.Region.BASALT: [["fungus", 4], ["rock", 2], ["iron", 1], ["", 5]],
@@ -74,7 +84,7 @@ static func in_cell(gen: TerrainGen, cx: int, cz: int) -> Array[Dictionary]:
 		if Vector2(x, z).length() > TerrainGen.RADIUS:
 			continue
 		# Keep the crash site's clearing open.
-		if Vector2(x, z).length() < 16.0:
+		if Vector2(x, z).length() < 16.0 or gen.void_at(x, z):
 			continue
 		var kind := _pick(BY_BODY[gen.body][gen.region(x, z)], roll)
 		if kind != "":

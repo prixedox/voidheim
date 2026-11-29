@@ -31,7 +31,7 @@ static func of(gen: TerrainGen, keep_clear: Array[Vector2]) -> Array[Dictionary]
 			var at := Vector2((i + rng.randf_range(0.15, 0.85)) * CELL, (j + rng.randf_range(0.15, 0.85)) * CELL)
 			var size := rng.randf_range(float(KINDS[kind][1]), float(KINDS[kind][2]))
 			var yaw := rng.randf() * TAU
-			if roll >= CHANCE or at.length() > TerrainGen.RADIUS - 120.0 or at.length() < CLEAR:
+			if roll >= CHANCE or at.length() > TerrainGen.RADIUS - 120.0 or at.length() < CLEAR or gen.void_at(at.x, at.y):
 				continue
 			var reach := footprint(kind, size)
 			if keep_clear.any(func(p: Vector2) -> bool: return p.distance_to(at) < reach + 25.0):

@@ -35,11 +35,23 @@ var _region_border := FastNoiseLite.new()
 var _crater_dist := FastNoiseLite.new()
 var _crater_value := FastNoiseLite.new()
 var _crater_border := FastNoiseLite.new()
+## The Shard Belt's spires: which shard a point is on, and how near its edge.
+var _shard_value := FastNoiseLite.new()
+var _shard_edge := FastNoiseLite.new()
+## On a void body (SolarSystem "void"), the gaps between shards fall away to this depth (metres); below
+## VOID_DEPTH you are lost to the dark.
+const VOID_FLOOR := -90.0
+const VOID_DEPTH := -60.0
+## Shards are about this wide (metres).
+const SHARD_SIZE := 46.0
+## Whether this land is a void body's shards, looked up once: height() runs on worker threads.
+var _void := false
 
 
 func _init(for_seed: int, on_body: String = "outhold") -> void:
 	world_seed = for_seed
 	body = on_body
+	_void = SolarSystem.is_void(on_body)
 	_base.noise_type = FastNoiseLite.TYPE_PERLIN
 	_base.seed = for_seed
 	_base.frequency = 1.0 / 900.0
@@ -77,6 +89,14 @@ func _init(for_seed: int, on_body: String = "outhold") -> void:
 	_crater_dist.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	_crater_value.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
 	_crater_border.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	for n: FastNoiseLite in [_shard_value, _shard_edge]:
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.fractal_type = FastNoiseLite.FRACTAL_NONE
+		n.cellular_jitter = 0.9
+		n.seed = for_seed + 8
+		n.frequency = 1.0 / SHARD_SIZE
+	_shard_value.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	_shard_edge.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
 
 
 ## Which region a point belongs to. Borders are warped so they meander instead of running straight.
@@ -118,7 +138,28 @@ func height(x: float, z: float) -> float:
 			relief = _crater(x, z, 0.35)
 	# The highlands climb from further in, so their slopes stay walkable.
 	h += relief * region_inside(x, z, BORDER_BLEND * 2.0 if r == Region.ICE else BORDER_BLEND)
+	if _void:
+		h = _shard(x, z, h)
 	return lerpf(h, _landing_height(), _landing_weight(x, z))
+
+
+## A void body's land: spires of rock, each standing at its own height over the land's shape, with gaps
+## between them falling away to VOID_FLOOR.
+func _shard(x: float, z: float, h: float) -> float:
+	var top := h * 0.5 + _shard_value.get_noise_2d(x, z) * 16.0
+	var edge := _shard_edge.get_noise_2d(x, z) + 1.0
+	# The landing shard is whole for 60 m round, so a ship arriving overhead (Main.travel) has ground.
+	var home := 1.0 - smoothstep(60.0, 75.0, Vector2(x, z).length())
+	return lerpf(VOID_FLOOR, top, maxf(smoothstep(0.03, 0.09, edge), home))
+
+
+func is_void() -> bool:
+	return _void
+
+
+## Whether the ground at a point is the void between shards: nothing stands or lies there.
+func void_at(x: float, z: float) -> bool:
+	return _void and height(x, z) < VOID_DEPTH
 
 
 ## Shape of the crater (if any) whose cell holds the point: a bowl sunk below the plain with a raised rim.

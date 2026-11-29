@@ -48,9 +48,13 @@ PALETTES = {
     "titanium_drill": {"body": material("Titanium", (0.42, 0.44, 0.46), 0.35, 0.7), "grip": CHARCOAL, "handle": GRAPHITE, "skid": CHARCOAL,
                        "panel": GRAPHITE, "small_panel": CHARCOAL, "collar": GRAPHITE, "trim": material("Resin", (0.7, 0.35, 0.04), 0.3),
                        "bit": material("DarkSteel", (0.08, 0.08, 0.09), 0.35, 0.9)},
+    # The belt's iridium: a gunmetal body, glowing blue trim, the twin bit in black steel.
+    "iridium_drill": {"body": material("Iridium", (0.12, 0.13, 0.16), 0.3, 0.85), "grip": CHARCOAL, "handle": GRAPHITE, "skid": CHARCOAL,
+                      "panel": GRAPHITE, "small_panel": CHARCOAL, "collar": GRAPHITE, "trim": material("Ion", (0.05, 0.3, 0.9), 0.3, emit=(0.02, 0.15, 0.6)),
+                      "bit": material("BlackSteel", (0.05, 0.05, 0.06), 0.3, 0.9)},
 }
 # How big each drill is held, against the size it is modelled at (the cobalt drill is the bigger one).
-SIZES = {"hand_drill": 0.82, "cobalt_drill": 0.92, "plasma_drill": 0.85, "titanium_drill": 0.97}
+SIZES = {"hand_drill": 0.82, "cobalt_drill": 0.92, "plasma_drill": 0.85, "titanium_drill": 0.97, "iridium_drill": 1.0}
 
 # The body's stations from its back to its front: (z, bottom, top, half width, top chamfer, bottom chamfer).
 # A case under the handle at the back; forward of the trigger the bottom drops into the motor housing,
@@ -395,7 +399,7 @@ def studio(out_dir, drills):
 
 
 drills = [build("hand_drill", basic_front), build("cobalt_drill", cobalt_front), build("plasma_drill", plasma_front),
-          build("titanium_drill", cobalt_front)]
+          build("titanium_drill", cobalt_front), build("iridium_drill", cobalt_front)]
 for d in drills:
     print(d.name, sum(len(f.vertices) - 2 for f in d.data.polygons), "triangles")
 if PREVIEW:

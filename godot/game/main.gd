@@ -189,7 +189,7 @@ var _summon_timer := 0.0
 ## The Queen calls crawlers to her side this often while she fights (seconds).
 const QUEEN_SUMMON_EVERY := 14.0
 ## Each boss calls its world's small fry to its side.
-const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm": "ice_crawler", "bloom_mother": "bloat_crawler"}
+const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm": "ice_crawler", "bloom_mother": "bloat_crawler", "hulk_core": "shard_crawler"}
 
 
 func _ready() -> void:
@@ -426,6 +426,12 @@ func _process(delta: float) -> void:
 	_update_planet(delta)
 	_update_storm()
 	_update_cold()
+	if SolarSystem.is_void(save.body) and not player.dead:
+		if player.is_on_floor() and not terrain_gen.void_at(player.global_position.x, player.global_position.z):
+			_last_footing = player.global_position
+		elif player.global_position.y < TerrainGen.VOID_DEPTH:
+			player.hurt_by = "void"
+			player._die()
 	_update_meteors()
 	_update_lightning()
 	_draw_items()
@@ -1370,6 +1376,12 @@ func _update_planet(delta: float) -> void:
 	var cast: Color = SolarSystem.BODIES[save.body].palette
 	air.sky_horizon = ((air.sky_horizon as Color) * cast).clamp()
 	air.sky_top = ((air.sky_top as Color) * cast).clamp()
+	if SolarSystem.is_void(save.body):
+		# Out in the belt there is no air: a black sky, a dark horizon, no haze, and no water in the gaps.
+		air.sky_top = Color(0.0, 0.0, 0.01)
+		air.sky_horizon = Color(0.05, 0.05, 0.08)
+		air.fog_density = 0.0008
+		air.water_level = TerrainGen.VOID_FLOOR - 100.0
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
@@ -3495,7 +3507,7 @@ func _update_creatures(delta: float) -> void:
 	var angle := _rng.randf() * TAU
 	var r := _rng.randf_range(SPAWN_NEAR, SPAWN_FAR)
 	var at := player.global_position + Vector3(cos(angle), 0, sin(angle)) * r
-	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS:
+	if Vector2(at.x, at.z).length() > TerrainGen.RADIUS or terrain_gen.void_at(at.x, at.z):
 		return
 	var kinds := Creatures.for_region(terrain_gen.region(at.x, at.z), _night(), save.body)
 	# Where the ground is alive and trees have come, grazers come with them.
@@ -3727,7 +3739,8 @@ func _on_player_died() -> void:
 			else:
 				dropped[id] = player.inventory[id]
 		if not dropped.is_empty():
-			_add_cache(player.global_position, dropped)
+			# Lost to the void, the pack stays where you last stood, not in the dark below.
+			_add_cache(_last_footing if player.hurt_by == "void" else player.global_position, dropped)
 			told += " Your pack waits where you dropped."
 		player.inventory = kept
 	player.trauma = Hardship.after_death(player.trauma, save.difficulty)
@@ -3840,6 +3853,10 @@ func _sleep() -> void:
 	_rest(Rest.comfort(base.room_kinds((base.get("_nodes")[save.bed] as Node3D).global_position + Vector3(0, 1, 0))))
 	hud.message("You sleep until morning, rested (comfort %d)." % player.rested_comfort)
 	audio.play("chime", player.global_position)
+
+
+## Where you last stood on a shard, for a pack lost to the void.
+var _last_footing := Vector3.ZERO
 
 
 func _add_cache(at: Vector3, items: Dictionary) -> void:

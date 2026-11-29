@@ -29,6 +29,13 @@ const DEFS := {
 		"min_distance": 300.0,
 		"body": "rime",
 	},
+	"hulk_core": {
+		"name": "Hulk Core",
+		"region": TerrainGen.Region.CANYONS,
+		"wakes": "trees",
+		"min_distance": 340.0,
+		"body": "shard_belt",
+	},
 	"bloom_mother": {
 		"name": "Bloom Mother",
 		"region": TerrainGen.Region.DUNES,
@@ -58,7 +65,7 @@ static func lair(gen: TerrainGen, boss: String) -> Variant:
 			var a := start + TAU * i / steps
 			var x := cos(a) * r
 			var z := sin(a) * r
-			if gen.region(x, z) == d.region and gen.region_inside(x, z) > 0.8:
+			if gen.region(x, z) == d.region and gen.region_inside(x, z) > 0.8 and not gen.void_at(x, z):
 				return Vector2(x, z)
 		r += 40.0
 	return null

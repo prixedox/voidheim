@@ -57,6 +57,10 @@ static func boulders(gen: TerrainGen, sq: Vector2i, keep_clear: Array[Vector3]) 
 ## than CLIFF_SLOPE per metre, and the cells round it, so the rock thins out into the ground around a cliff
 ## instead of ending at a cell's edge.
 static func cliff_cells(gen: TerrainGen, sq: Vector2i) -> Array[Vector2i]:
+	# shortcut: a void body's shard walls go unclad; cladding them all (about 230 ms a square) starves the
+	# worker threads the ground is built on. Clad only walls near the pilot if they should read as rock.
+	if gen.is_void():
+		return []
 	var n := int(SQUARE / CLIFF_STEP)
 	var base := sq * n
 	var steep := {}

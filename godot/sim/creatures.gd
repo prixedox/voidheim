@@ -87,6 +87,24 @@ const DEFS := {
 		"regions": [],
 		"drops": {"bloom_core": [1, 1], "resin": [6, 10], "titanium_ore": [4, 6]},
 	},
+	"shard_crawler": {
+		"blood": Color(0.55, 0.75, 1.0), "name": "Shard Mite", "hp": 140.0, "damage": 26.0, "speed": 4.8, "reach": 1.9, "windup": 0.55,
+		"cooldown": 1.5, "sight": 22.0, "stagger": 45.0, "size": 1.05, "night_only": false, "body": "shard_belt", "armor": 8.0,
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.ICE, TerrainGen.Region.CANYONS],
+		"drops": {"nickel_ore": [1, 2], "circuit": [0, 1], "chitin": [1, 2]},
+	},
+	"hulk_stalker": {
+		"blood": Color(0.45, 0.7, 1.0), "armor": 22.0, "name": "Hulk Drone", "hp": 380.0, "damage": 48.0, "speed": 5.2, "reach": 2.6, "windup": 0.7,
+		"cooldown": 1.9, "sight": 30.0, "stagger": 110.0, "size": 1.5, "night_only": false, "body": "shard_belt",
+		"regions": [TerrainGen.Region.CRATERS, TerrainGen.Region.CANYONS, TerrainGen.Region.ICE],
+		"drops": {"steel": [1, 3], "computer": [0, 1], "iridium_ore": [0, 1]},
+	},
+	"hulk_core": {
+		"blood": Color(0.5, 0.8, 1.0), "name": "Hulk Core", "hp": 3200.0, "damage": 70.0, "speed": 3.2, "reach": 4.4, "windup": 1.1,
+		"cooldown": 2.3, "sight": 50.0, "stagger": 520.0, "size": 3.8, "night_only": false, "boss": true, "body": "shard_belt", "model": "titan", "armor": 20.0,
+		"regions": [],
+		"drops": {"hulk_core": [1, 1], "iridium_ore": [6, 10], "computer": [2, 4]},
+	},
 	"grazer": {
 		"blood": Color(0.55, 0.05, 0.04), "name": "Meadow Grazer", "hp": 60.0, "damage": 0.0, "speed": 5.5, "reach": 0.0, "windup": 1.0,
 		"cooldown": 1.0, "sight": 12.0, "stagger": 25.0, "size": 1.4, "night_only": false, "passive": true,

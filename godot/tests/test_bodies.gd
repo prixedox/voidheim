@@ -2,7 +2,7 @@ extends TestCase
 
 
 func test_every_world_has_creatures_everywhere_and_a_boss() -> void:
-	for body: String in ["outhold", "cinder", "rime", "verdance"]:
+	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
 		for region: int in TerrainGen.Region.values():
 			check(not Creatures.for_region(region, false, body).is_empty(), "%s region %d has nothing by day" % [body, region])
 		var bosses := Bosses.DEFS.keys().filter(func(b: String) -> bool: return Bosses.DEFS[b].body == body)
@@ -14,7 +14,7 @@ func test_every_world_has_creatures_everywhere_and_a_boss() -> void:
 
 func test_each_world_has_its_own_resources() -> void:
 	var found := {}
-	for body: String in ["outhold", "cinder", "rime", "verdance"]:
+	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
 		var gen := TerrainGen.new(SolarSystem.body_seed(20261029, body), body)
 		found[body] = {}
 		for cx in range(-50, 50, 4):

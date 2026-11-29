@@ -20,6 +20,8 @@ const BODIES := {
 	"verdance": {"name": "Verdance", "seed": 4417, "orbit": 0.8, "gravity": 4.4, "palette": Color(0.75, 0.95, 0.8), "landable": true, "ground": "spore",
 		"life": 1.0, "planet": {"heat": 20000.0, "pressure": 30000.0, "oxygen": 5000.0, "biomass": 470000.0},
 		"blurb": "A warm, wet moon choked with fungus. Titanium, resin, biofibre; spores clog the suit's filter."},
+	"shard_belt": {"name": "Shard Belt", "seed": 5309, "orbit": 1.5, "gravity": 0.9, "palette": Color(0.8, 0.82, 0.92), "landable": true, "ground": "shard",
+		"void": true, "blurb": "A shattered moon's spires adrift over the dark. Nickel, iridium, helium-3; light gravity, and nothing below the rock."},
 	"ring_station": {"name": "Ring Station", "seed": 0, "orbit": 1.25, "gravity": 0.0, "palette": Color(1, 1, 1), "landable": false,
 		"blurb": "A trading ring around the gas giant. Dock to buy and sell."},
 }
@@ -62,6 +64,11 @@ static func body_seed(world_seed: int, body: String) -> int:
 ## How much a body's walking gravity is of the moon's (the player was tuned on Outhold).
 static func gravity_scale(body: String) -> float:
 	return float(BODIES[body].gravity) / float(BODIES.outhold.gravity)
+
+
+## Whether `body` is a field of shards over the void rather than solid ground (see TerrainGen._shard).
+static func is_void(body: String) -> bool:
+	return BODIES[body].get("void", false)
 
 
 ## How thick a body's native growth stands (0 … 1): its own forests, terraformed or not.

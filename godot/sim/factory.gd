@@ -22,12 +22,12 @@ const MACHINES := {
 	# Faster miners that also reach harder deposits (MINER_TIER).
 	"miner_2": {"recipes": [], "seconds": 1.0, "power": 15.0},
 	"miner_3": {"recipes": [], "seconds": 0.5, "power": 30.0},
-	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot"], "seconds": 2.0, "power": 8.0},
+	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot", "nickel_ingot"], "seconds": 2.0, "power": 8.0},
 	"constructor": {"recipes": ["plate", "wire", "rod", "screw", "biofuel"], "seconds": 2.0, "power": 6.0},
 	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink"], "seconds": 4.0, "power": 12.0},
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
-	"foundry": {"recipes": ["steel", "titanium_ingot"], "seconds": 1.0, "power": 16.0},
+	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot"], "seconds": 1.0, "power": 16.0},
 	"manufacturer": {"recipes": ["motor", "computer"], "seconds": 6.0, "power": 30.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"big_chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
@@ -48,7 +48,7 @@ const MACHINES := {
 ## burns}, waste: what each fuel leaves behind, which must be carried off or the plant stops}.
 ## shortcut: a generator burns at full rate whatever the demand; throttle by load if fuel runs short too fast.
 const GENERATORS := {
-	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0}},
+	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0, "fusion_cell": 400.0}},
 	"fission_plant": {"kw": 400.0, "fuels": {"fuel_rod": 600.0}, "waste": "spent_rod"},
 }
 ## Stores (chests) and how many items each holds.
@@ -72,7 +72,8 @@ const TERRAFORM_POWER := {"heater": 10.0, "vent": 15.0, "algae_generator": 8.0, 
 	"heater_3": 160.0, "vent_3": 180.0, "biodome": 50.0, "insect_hive": 70.0, "fish_farm": 90.0, "animal_feeder": 110.0}
 ## Which ore a miner digs beside each kind of deposit.
 const ORE_OF := {"rock": "stone", "iron": "iron_ore", "copper": "copper_ore", "ice": "ice", "sulphur": "sulphur", "silica": "silica", "aluminium": "aluminium_ore", "deuterium": "deuterium", "uranium": "uranium_ore",
-	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal", "titanium": "titanium_ore", "resin": "resin", "fungus": "biofiber"}
+	"cobalt": "cobalt_ore", "meteor": "meteor_iron", "crystal": "frost_crystal", "titanium": "titanium_ore", "resin": "resin", "fungus": "biofiber",
+	"nickel": "nickel_ore", "iridium": "iridium_ore", "helium": "helium3"}
 ## Each miner's tier: it digs deposits up to that tool tier (Nodes.KINDS tier).
 const MINER_TIER := {"miner": 1, "miner_2": 2, "miner_3": 3}
 

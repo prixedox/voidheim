@@ -26,6 +26,7 @@ const BODY := {
 	"outhold": {"night": 1.0, "day": 0.0, "eases": "day", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out."},
 	"rime": {"night": 1.5, "day": 0.35, "eases": "", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "Rime's cold never lets up: even by day the suit loses heat (HEAT). Go from heater to heater."},
 	"verdance": {"night": 0.9, "day": 0.9, "eases": "", "heaters": false, "thaws": false, "gauge": "FILTER", "danger": "Verdance's spores are clogging the suit's filter (FILTER). Get under a roof or into the ship before it chokes."},
+	"shard_belt": {"night": 1.4, "day": 0.5, "eases": "", "heaters": true, "thaws": false, "gauge": "HEAT", "danger": "Out in the belt the dark takes the suit's heat day and night (HEAT). Keep a heater close, or the ship."},
 	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "gauge": "COOL", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
 }
 

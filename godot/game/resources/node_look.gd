@@ -19,6 +19,9 @@ const COLORS := {
 	"titanium": Color(0.5, 0.52, 0.55),
 	"resin": Color(0.95, 0.55, 0.12),
 	"fungus": Color(0.55, 0.35, 0.6),
+	"nickel": Color(0.4, 0.4, 0.38),
+	"iridium": Color(0.22, 0.24, 0.28),
+	"helium": Color(0.8, 0.92, 0.88),
 }
 
 
@@ -28,6 +31,7 @@ const SHAPES := {
 	"iron": "outcrop", "copper": "outcrop", "aluminium": "outcrop", "sulphur": "outcrop",
 	"ice": "cluster", "deuterium": "cluster", "crystal": "cluster", "cobalt": "cluster", "uranium": "cluster",
 	"titanium": "outcrop", "resin": "cluster", "fungus": "mound",
+	"nickel": "outcrop", "iridium": "cluster", "helium": "cluster",
 }
 ## The ore showing in an outcrop's veins and nuggets, brighter than the kind's own colour so it reads.
 const VEINS := {
@@ -36,6 +40,7 @@ const VEINS := {
 	"aluminium": Color(0.8, 0.46, 0.32),
 	"sulphur": Color(0.92, 0.8, 0.22),
 	"titanium": Color(0.82, 0.85, 0.9),
+	"nickel": Color(0.75, 0.72, 0.6),
 }
 
 static var _shapes := {}
