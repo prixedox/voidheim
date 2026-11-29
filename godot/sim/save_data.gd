@@ -441,7 +441,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
 			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
 		s.set(field, PackedStringArray(list as Array))
-	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x) and not HolderLogs.NOTES.has(x)):
+	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x) and not HolderLogs.NOTES.has(x) and not HolderLogs.RECORDS.has(x)):
 		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
 	if Array(s.told).any(func(x: String) -> bool: return not Hints.known(x)):
 		return {"data": null, "error": "save has an unknown hint in %s" % [s.told]}

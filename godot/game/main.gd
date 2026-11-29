@@ -258,12 +258,17 @@ func _ready() -> void:
 		clear.append(Vector2(f.x, f.z))
 	var marks := Landmarks.of(terrain_gen, clear)
 	add_child(LandmarkField.new(terrain_gen, marks, SolarSystem.BODIES[save.body].palette))
+	vaults = Vaults.of(terrain_gen, marks)
+	vault_field = VaultField.new(vaults, terrain_gen, save.looted)
+	add_child(vault_field)
 	# Points of interest keep off all of those, and out from under the landmarks.
 	var room: Array[Vector3] = []
 	for c in clear:
 		room.append(Vector3(c.x, c.y, 30.0))
 	for m in marks:
 		room.append(Vector3(m.x, m.z, Landmarks.footprint(m.kind, float(m.size)) + 8.0))
+	for v in vaults:
+		room.append(Vector3(v.x, v.z, 12.0))
 	points = PointField.new(terrain_gen, Points.of(terrain_gen, room), save.looted)
 	add_child(points)
 	# Boulder fields keep off all of those and the points too.
@@ -421,7 +426,7 @@ func _process(delta: float) -> void:
 		if (_puppets[id] as Node3D).visible:
 			people.append((_puppets[id] as Node3D).global_position)
 	base.people = people
-	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or Terraform.reached(planet, "breathable")
+	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
 	if _fps_label.visible:
 		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
@@ -488,7 +493,7 @@ func _process(delta: float) -> void:
 	# Anyone who slipped under the ground (a glitch through a seam, a bad teleport) is put back on top
 	# rather than left to fall, or to float on the water table buried far below.
 	var ground := terrain_gen.height(player.global_position.x, player.global_position.z)
-	if player.piloting == null and player.global_position.y < ground - UNDERGROUND:
+	if player.piloting == null and player.global_position.y < ground - UNDERGROUND and _in_vault().is_empty():
 		player.global_position.y = ground + 0.3
 		player.velocity = Vector3.ZERO
 	_since_save += delta
@@ -1708,6 +1713,12 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			var pt := points.near(near, Points.REACH + 6.0)
 			if pt.is_empty() or pt.id != op.get("id") or save.looted.has(op.id):
 				return "no such point in reach, or already searched"
+		"loot_vault":
+			var v: Array = vaults.filter(func(d: Dictionary) -> bool: return d.id == op.get("id"))
+			if v.is_empty() or save.looted.has(op.id):
+				return "no such vault, or already searched"
+			if Vaults.locker(v[0]).distance_to(near) > Vaults.REACH + 6.0:
+				return "out of reach"
 		"loot_wreck":
 			if not wrecks.has(op.get("id")) or save.looted.has(op.id):
 				return "no such wreck, or already searched"
@@ -2071,6 +2082,16 @@ func apply_op(op: Dictionary) -> void:
 				else:
 					hud.message("%s: %s." % [Points.label(op.kind), _items_text(found)])
 				audio.play("chime", player.global_position, -8.0)
+		"loot_vault":
+			if save.looted.has(op.id):
+				return
+			save.looted.append(op.id)
+			vault_field.searched(op.id)
+			if mine:
+				var found := Vaults.loot(op.id)
+				player.inventory = Inventory.merge(player.inventory, found)
+				hud.message("The Holders' locker: %s." % _items_text(found))
+				audio.play("chime", player.global_position, -8.0)
 		"loot_wreck":
 			if save.looted.has(op.id):
 				return
@@ -2134,6 +2155,9 @@ func _map_markers() -> Array[Dictionary]:
 	for p in points.points:
 		if not save.looted.has(p.id) and Explore.seen(explored, p.x, p.z):
 			out.append({"at": Vector2(p.x, p.z), "color": Color(1.0, 0.78, 0.4), "label": Points.label(p.kind), "size": 4.0})
+	for v in vaults:
+		if Explore.seen(explored, v.x, v.z):
+			out.append({"at": Vector2(v.x, v.z), "color": Color(1.0, 0.6, 0.25), "label": "Holder vault" + (" (searched)" if save.looted.has(v.id) else ""), "size": 4.0})
 	# Each region's signature place, once you've seen its ground.
 	for f: Dictionary in RegionFeatures.of(terrain_gen):
 		if Explore.seen(explored, f.x, f.z):
@@ -2617,6 +2641,8 @@ func _update_ships() -> void:
 
 
 var feature_field: FeatureField
+var vaults: Array[Dictionary] = []
+var vault_field: VaultField
 ## Features already named to you this session, by id.
 var _features_seen := {}
 
@@ -2635,6 +2661,16 @@ func _update_features(delta: float) -> void:
 		if blowing and player.piloting == null and not player.dead and Vector2(top.x - here.x, top.z - here.z).length() < RegionFeatures.VENT_REACH and here.y < top.y + 3.0:
 			player.velocity.y = maxf(player.velocity.y, RegionFeatures.LAUNCH)
 			player.vitals.health = maxf(0.0, player.vitals.health - RegionFeatures.SCALD * delta)
+			player.hurt_by = "geyser"
+	for g: Dictionary in vault_field.vents:
+		var at: Vector3 = g.at
+		if at.distance_to(here) > 60.0:
+			(g.plume as CPUParticles3D).emitting = false
+			continue
+		var blowing := Vaults.bursting(g.id, int(g.i), sky.time)
+		(g.plume as CPUParticles3D).emitting = blowing
+		if blowing and not player.dead and Vector2(at.x - here.x, at.z - here.z).length() < Vaults.VENT_REACH and absf(here.y - at.y) < 2.5:
+			player.vitals.health = maxf(0.0, player.vitals.health - Vaults.SCALD * delta)
 			player.hurt_by = "geyser"
 	var f := RegionFeatures.at_spot(terrain_gen, Vector2(here.x, here.z))
 	if not f.is_empty() and not _features_seen.has(f.id):
@@ -3339,6 +3375,53 @@ func _hand_in() -> void:
 	do_op({"op": "deliver", "key": _choice_key, "items": offer, "tier": save.milestone})
 
 
+## The vault the player is inside, or {}.
+func _in_vault() -> Dictionary:
+	for v: Dictionary in vaults:
+		if Vaults.inside(v, player.global_position):
+			return v
+	return {}
+
+
+## E at a vault: the hatch takes you down, the ladder back up, the locker gives its salvage and the
+## terminal its record. Returns whether there was a vault thing in reach.
+func _use_vault() -> bool:
+	var here := player.global_position
+	for v: Dictionary in vaults:
+		var hatch := Vector3(v.x, terrain_gen.height(v.x, v.z), v.z)
+		if here.distance_to(hatch) < Vaults.REACH + 1.0:
+			player.global_position = Vaults.room_centre(v, 0) + Vector3(-1.5, 0.3, 0)
+			player.velocity = Vector3.ZERO
+			hud.message("You climb down into the Holders' vault. No air down here, and no light but yours (T).")
+			audio.play("clunk", here)
+			return true
+		if not Vaults.inside(v, here):
+			continue
+		if here.distance_to(Vaults.ladder(v)) < Vaults.REACH:
+			player.global_position = hatch + Vector3(2.5, 0.5, 0)
+			player.velocity = Vector3.ZERO
+			audio.play("clunk", player.global_position)
+			return true
+		if here.distance_to(Vaults.locker(v)) < Vaults.REACH:
+			if save.looted.has(v.id):
+				hud.message("The locker is empty.")
+			else:
+				do_op({"op": "loot_vault", "id": v.id})
+			return true
+		if here.distance_to(Vaults.terminal(v)) < Vaults.REACH:
+			var rec: String = v.record
+			if rec == "":
+				hud.message("The terminal's screen is dead.")
+			elif save.logs.has(rec):
+				hud.message("\"%s\" is already in your log (L)." % HolderLogs.RECORDS[rec][1])
+			else:
+				save.logs.append(rec)
+				hud.message("A vault record: \"%s\" (L to read)." % HolderLogs.RECORDS[rec][1])
+				audio.play("chime", here, -8.0)
+			return true
+	return false
+
+
 ## Mend a worn ship block with the welder, a plate per Ship.WELD_PER_PLATE hit points.
 func _weld(sb: ShipBody, cell: Vector3i, at: Vector3, normal: Vector3) -> void:
 	var plates := mini(Ship.weld_cost(float(sb.wear[cell])), Inventory.count(player.inventory, "plate"))
@@ -3538,6 +3621,8 @@ func interact() -> void:
 		player.inventory = Inventory.add(player.inventory, "fish", 1)
 		hud.message("Caught a lake fish.")
 		audio.play("splash", player.global_position + Vector3(0, 1.0, 0))
+		return
+	if _use_vault():
 		return
 	var pt := points.near(player.global_position, Points.REACH + 1.5)
 	if not pt.is_empty():

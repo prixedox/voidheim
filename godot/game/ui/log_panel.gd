@@ -55,4 +55,12 @@ static func _logs(found: PackedStringArray) -> String:
 		parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[n[0]].name, n[1], n[2]])
 	if notes.is_empty():
 		parts.append("None yet. Search the crashed probes and signal beacons.")
+	var records := Array(found).filter(func(id: String) -> bool: return HolderLogs.RECORDS.has(id))
+	parts.append("\n[color=#f2be59][b]VAULT RECORDS[/b][/color] — from the terminals in the Holders' vaults (%d of %d found)\n" % [records.size(), HolderLogs.RECORDS.size()])
+	for id: String in HolderLogs.RECORDS:
+		if found.has(id):
+			var r: Array = HolderLogs.RECORDS[id]
+			parts.append("[b]%s — %s[/b]\n%s\n" % [SolarSystem.BODIES[r[0]].name, r[1], r[2]])
+	if records.is_empty():
+		parts.append("None yet. Look for the round hatches by the landmarks: the Holders dug vaults under them.")
 	return "\n".join(parts)

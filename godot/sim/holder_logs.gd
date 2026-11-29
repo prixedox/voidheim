@@ -43,6 +43,31 @@ const NOTES := {
 }
 
 
+## Vault records, one on each Holder vault's terminal (see Vaults), two to a world: the Holders' plan for
+## the Beacon, from its frame drawings to the last word from the Belt. id -> [world, title, text]
+const RECORDS := {
+	"v01": ["outhold", "Vault Charter", "Vault One, Outhold. Sealed by order of the Holding Council. Inside: the survey cores, the first heater plans, and the frame drawings for the Beacon. If the recall comes before the Beacon is lit, these drawings are the only copy."],
+	"v02": ["outhold", "Beacon Frame", "The Beacon isn't a radio. It's a lens, a hundred metres of it, that folds a signal tight enough to cross between stars. Vey drew the frame on the back of a ration crate. The frame wants Outhold's iron and Cinder's fire. The lens wants something we haven't found yet."],
+	"v03": ["cinder", "Hot Vault", "We dug the Cinder vault down where the rock stays cool. The reactor drawings are here, and the fuel tables. The Beacon will drink power like a city; nothing smaller than fusion will light it."],
+	"v04": ["cinder", "Argument", "Ilse says the Beacon is vanity: spend the power on heaters and grow the air. Vey says air grows itself once you start it, and nobody will ever come if nobody calls. Both of them are right, which is the worst kind of argument."],
+	"v05": ["rime", "Cold Storage", "The Rime vault keeps what mustn't thaw: the heavy-ice samples, the fusion cell designs. A dozen cells would light the Beacon for an hour. An hour is enough for the signal to leave."],
+	"v06": ["rime", "Vey's Map", "Vey has marked the Beacon's site on Outhold's plains, by the first landing. \"Where it started,\" she said. She drew the foundation in the frost on the vault window, then wiped it away and wrote it down properly."],
+	"v07": ["verdance", "Seed Ledger", "The seed vault's ledger, copied here before the breach: four thousand cuttings, ninety spore lines, eleven grasses that take on basalt. Ilse's note in the margin: \"When the Beacon calls, this is what we promise them. A world that will grow.\""],
+	"v08": ["verdance", "Overgrown", "The lower rooms are full of growth now; the cuttings found the cracks. I came down to save the ledger and found it had saved itself. The spores carry it, in a way. Everything we planted remembers."],
+	"v09": ["shard_belt", "The Lens", "Under the warship's shadow lie the iridium lodes. Iridium is the lens: nothing else holds the fold. We cut what we could carry before the drones woke. Not enough. Never enough."],
+	"v10": ["shard_belt", "To Whoever Holds", "Last record, Belt vault. The drawings are complete: the frame, the lens, the cells, the seed ledger. Everything the Beacon needs is on these moons. If you are reading this, you have walked every one of them. Light it. Tell them we held."],
+}
+
+
+## The vault records of a body, in order.
+static func records_for(body: String) -> Array[String]:
+	var out: Array[String] = []
+	for id: String in RECORDS:
+		if RECORDS[id][0] == body:
+			out.append(id)
+	return out
+
+
 ## The field notes of a body, in reading order.
 static func notes_for(body: String) -> Array[String]:
 	var out: Array[String] = []
