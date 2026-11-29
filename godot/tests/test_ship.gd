@@ -105,3 +105,27 @@ func test_more_blocks() -> void:
 		check(Ship.MENU.count(kind) == 1, "the ship menu lists %s %d times" % [kind, Ship.MENU.count(kind)])
 		for item: String in Ship.BLOCKS[kind].cost:
 			check(Items.exists(item), "%s costs unknown %s" % [kind, item])
+
+
+func test_hold_stows_up_to_its_containers_and_refines_ore() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	check(s.hold_capacity() == 0, "a ship with no cargo container has room")
+	s.add(Vector3i(1, 0, 0), "cargo")
+	s.add(Vector3i(2, 0, 0), "cargo")
+	var cap := s.hold_capacity()
+	check(cap == 2 * int(Ship.BLOCKS.cargo.cargo), "two containers hold %d" % cap)
+	var put := Ship.stow({"stone": cap - 5}, {"iron_ore": 8}, cap)
+	check(put.stowed == {"iron_ore": 5} and put.left == {"iron_ore": 3} and Ship.held(put.hold) == cap, "stow past capacity wrong: %s" % [put])
+	check(Ship.stow({}, {"ice": 3}, 0).left == {"ice": 3}, "a ship with no room took cargo")
+	# Ore turns to bars by the smelter's recipes; what isn't ore stays as it is.
+	var hold := Ship.refine({"iron_ore": 5, "stone": 4}, 3)
+	check(hold == {"iron_ingot": 2, "iron_ore": 1, "stone": 4}, "refined to %s" % [hold])
+	check(Ship.refinable({"stone": 40}) == "", "stone counted as refinable")
+	# Iridium needs a nickel bar, which the refinery can make first from nickel ore.
+	var belt := Ship.refine({"iridium_ore": 3, "nickel_ore": 2}, 2)
+	check(belt == {"iridium_ingot": 1}, "the belt's ores refined to %s" % [belt])
+	for recipe: String in Ship.REFINES:
+		check(Recipes.DEFS.has(recipe) and Recipes.DEFS[recipe].station == "smelter", "refinery recipe %s isn't a smelter recipe" % recipe)
+	s.add(Vector3i(0, -1, 0), "ship_drill", 3)
+	check(s.cells_of("ship_drill") == [Vector3i(0, -1, 0)] and s.count("cargo") == 2, "cells_of / count wrong")

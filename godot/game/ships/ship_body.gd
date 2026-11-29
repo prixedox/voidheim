@@ -32,6 +32,10 @@ var h2 := 0.0
 var tank := Expedition.ROVER_TANK
 ## Damage taken per block (cells missing here are whole).
 var wear := {}
+## What the cargo containers carry: {item id: count}.
+var hold := {}
+## Seconds towards the refineries' next batch (counted by the world's authority).
+var refine_timer := 0.0
 ## Impacts harder than this (change in speed, m/s) break blocks where they hit.
 const CRASH_SPEED := 9.0
 
@@ -41,6 +45,8 @@ signal block_destroyed(ship_body: ShipBody, cell: Vector3i)
 var air := 0.0
 var _parts: Array[Node] = []
 var _flames: Array[Node3D] = []
+## Drill bits, spun while someone flies the ship.
+var _bits: Array[Node3D] = []
 ## Cell -> its look, to scorch as it wears.
 var _looks := {}
 ## Scorch overlays by step of wear (1 … SCORCH_STEPS), shared by every ship.
@@ -248,6 +254,7 @@ func _rebuild() -> void:
 		n.queue_free()
 	_parts.clear()
 	_flames.clear()
+	_bits.clear()
 	_looks.clear()
 	for cell: Vector3i in ship.blocks:
 		var b: Dictionary = ship.blocks[cell]
@@ -270,8 +277,17 @@ func _rebuild() -> void:
 		if flame:
 			flame.set_meta("dir", int(b.dir))
 			_flames.append(flame)
+		var bit := look.find_child("Bit", true, false) as Node3D
+		if bit:
+			_bits.append(bit)
 	mass = maxf(1.0, ship.mass())
 	center_of_mass = ship.centre_of_mass()
+
+
+func _process(delta: float) -> void:
+	if pilot_peer != 0:
+		for bit in _bits:
+			bit.rotate_object_local(Vector3.UP, delta * 9.0)
 
 
 func _physics_process(delta: float) -> void:

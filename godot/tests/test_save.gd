@@ -55,6 +55,11 @@ func test_ships_round_trip_and_reject_bad_blocks() -> void:
 	var back := (r.data as SaveData).ships
 	check(back.size() == 1 and (back[0].transform as Transform3D).is_equal_approx(t) and back[0].blocks == s.ships[0].blocks, "ship changed: %s" % [back])
 	check(back[0].wear == s.ships[0].wear, "block damage lost in a save: %s" % [back[0].wear])
+	check(back[0].hold == {}, "a ship saved without a hold didn't load empty: %s" % [back[0].hold])
+	s.ships[0]["hold"] = {"iron_ore": 12}
+	var held: Dictionary = (SaveData.parse(s.to_json()).data as SaveData).ships[0].hold
+	check(held == {"iron_ore": 12}, "ship hold lost in a save: %s" % [held])
+	check(SaveData.parse(s.to_json().replace('"iron_ore"', '"moon_cheese"')).data == null, "accepted an unknown item in a ship hold")
 	check(SaveData.parse(s.to_json().replace("35.5", "-1")).data == null, "accepted negative block damage")
 	var bad := s.to_json().replace('"ion_thruster"', '"warp_drive"')
 	check(SaveData.parse(bad).data == null, "accepted an unknown ship block")

@@ -1,5 +1,6 @@
 ## How each ship block looks, modelled in Blender: armour panels, a cockpit with a canopy, thrusters
-## with a bell nozzle and a flame that shows when firing, a gimballed gyro, a battery, cargo, landing legs.
+## with a bell nozzle and a flame that shows when firing, a gimballed gyro, a battery, cargo, landing legs,
+## a drill whose bit spins and a refinery with a glowing furnace.
 class_name ShipLook
 extends RefCounted
 
@@ -37,6 +38,16 @@ static func block(kind: String, dir: int) -> Node3D:
 			pivot.basis = _towards(Ship.AXES[dir])
 			root.add_child(pivot)
 			pivot.add_child(_model(kind))
+		"ship_drill":
+			# The bit points along `dir`, in a holder ShipBody finds by name and spins.
+			var pivot := Node3D.new()
+			pivot.basis = _towards(Ship.AXES[dir])
+			root.add_child(pivot)
+			pivot.add_child(_model(kind))
+			var bit := Node3D.new()
+			bit.name = "Bit"
+			pivot.add_child(bit)
+			bit.add_child(_model("ship_drill_bit"))
 		"light":
 			root.add_child(_model(kind))
 			var lamp := OmniLight3D.new()
@@ -116,6 +127,11 @@ static func _mat(name: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.3, 0.6, 1.0)
 			m.emission_energy_multiplier = 0.6
+		"furnace":
+			m.albedo_color = Color(1.0, 0.45, 0.1)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.4, 0.08)
+			m.emission_energy_multiplier = 2.5
 		"glow":
 			m.albedo_color = Color(0.3, 1.0, 0.8)
 			m.emission_enabled = true

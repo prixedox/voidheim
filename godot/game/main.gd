@@ -292,6 +292,7 @@ func _ready() -> void:
 		sb.h2 = sd.h2
 		sb.tank = sd.tank
 		sb.sid = int(sd.get("sid", 0))
+		sb.hold = sd.get("hold", {})
 		for w: Array in sd.get("wear", []):
 			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
 				sb.wear[Vector3i(w[0], w[1], w[2])] = float(w[3])
@@ -595,7 +596,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
 	save.module = player.module
@@ -854,11 +855,14 @@ func _wear(id: String) -> void:
 func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 	do_op({"op": "mined", "id": id})
 	var got := Nodes.drops(kind, id)
-	var parts: PackedStringArray = []
-	for item: String in got:
-		player.inventory = Inventory.add(player.inventory, item, int(got[item]))
-		parts.append("+%d %s" % [got[item], Items.display_name(item)])
-	hud.message(", ".join(parts))
+	if _drilling != null:
+		do_op({"op": "hold_stow", "sid": _drilling.sid, "items": got})
+	else:
+		var parts: PackedStringArray = []
+		for item: String in got:
+			player.inventory = Inventory.add(player.inventory, item, int(got[item]))
+			parts.append("+%d %s" % [got[item], Items.display_name(item)])
+		hud.message(", ".join(parts))
 	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
 	Effects.dust(self, at + Vector3(0, 0.3, 0), (NodeLook.COLORS[kind] as Color).lightened(0.3), 2.2)
 	audio.play("break_rock", at, 2.0)
@@ -1645,6 +1649,20 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
 				return "implausible damage"
+		"hold_stow", "hold_take":
+			var sb := _ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > BUILD_REACH + 20.0:
+				return "out of reach"
+			if kind == "hold_stow" and (not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty()):
+				return "malformed items"
+		"refine":
+			if peer != multiplayer.get_unique_id():
+				return "only the host runs refineries"
+			var sb := _ship(int(op.get("sid", -1)))
+			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.count("ship_refinery"):
+				return "malformed refine"
 		"board", "unboard", "dock":
 			var sb := _ship(int(op.get("sid", -1)))
 			if sb == null:
@@ -1704,6 +1722,8 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	elif op.op == "take":
 		var cell := VoidBuild._cell_from(op.key)
 		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+	elif op.op == "hold_take":
+		op["items"] = (_ship(int(op.sid)).hold as Dictionary).duplicate()
 	elif op.op == "plant":
 		op["since"] = sky.time
 	elif op.op == "draw":
@@ -1863,6 +1883,38 @@ func apply_op(op: Dictionary) -> void:
 				_add_ship(sb)
 			elif sb.remote:
 				sb.set_blocks(op.blocks)
+		"hold_stow":
+			var sb := _ship(int(op.sid))
+			var from_pack: bool = op.get("from_pack", false)
+			var put := Ship.stow(sb.hold, op.items, sb.ship.hold_capacity()) if sb != null else {"stowed": {}, "left": op.items}
+			if sb != null:
+				sb.hold = put.hold
+			if mine:
+				if from_pack:
+					player.inventory = Inventory.pay(player.inventory, Storage.clamp_to(put.stowed, player.inventory))
+					_refresh_craft()
+				else:
+					# Drilled with the hold full: the rest comes in through the cockpit hatch.
+					player.inventory = Inventory.merge(player.inventory, put.left)
+				var room := "" if sb == null else " Hold %d / %d." % [Ship.held(sb.hold), sb.ship.hold_capacity()]
+				if not put.stowed.is_empty():
+					hud.message("Into the hold: %s.%s" % [_items_text(put.stowed), room])
+				elif from_pack:
+					hud.message("The hold is full.%s" % room)
+				else:
+					hud.message("The hold is full: %s into your pack." % _items_text(put.left))
+		"hold_take":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.hold = Inventory.pay(sb.hold, Storage.clamp_to(op.items, sb.hold))
+			if mine:
+				player.inventory = Inventory.merge(player.inventory, op.items)
+				hud.message("Took %s from the hold." % _items_text(op.items) if not (op.items as Dictionary).is_empty() else "The hold is empty.")
+				_refresh_craft()
+		"refine":
+			var sb := _ship(int(op.sid))
+			if sb != null:
+				sb.hold = Ship.refine(sb.hold, int(op.batches))
 		"ship_gone":
 			var sb := _ship(int(op.sid))
 			if sb != null:
@@ -1875,7 +1927,7 @@ func apply_op(op: Dictionary) -> void:
 					sb.piloted = true
 				if mine:
 					player.board(sb)
-					hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.")
+					hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.%s" % (" Its drills grind what they touch into the hold." if sb.ship.has("ship_drill") else ""))
 		"unboard":
 			var sb := _ship(int(op.sid))
 			if sb != null:
@@ -2474,6 +2526,8 @@ func _update_ships() -> void:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
 	_check_docks()
+	_run_drills(get_process_delta_time())
+	_run_refineries(get_process_delta_time())
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
@@ -2488,6 +2542,67 @@ func _update_ships() -> void:
 		var hold := not sb.piloted and (far or no_ground or parked)
 		if sb.freeze != hold:
 			sb.freeze = hold
+
+
+## The ship being drilled with while a node breaks, so its ore goes to that ship's hold.
+var _drilling: ShipBody = null
+var _drill_tick := 0.0
+var _ground_grit := 0.0
+
+
+## The ship you fly grinds what its drills touch: nodes wear down and break into its hold; bare ground and
+## asteroid rock give stone.
+func _run_drills(delta: float) -> void:
+	var sb := player.piloting
+	if sb == null or not sb.ship.has("ship_drill"):
+		return
+	_drill_tick += delta
+	if _drill_tick < 0.25:
+		return
+	var step := _drill_tick
+	_drill_tick = 0.0
+	var space := get_world_3d().direct_space_state
+	var grinding := 0
+	for cell in sb.ship.cells_of("ship_drill"):
+		var axis := sb.global_basis.orthonormalized() * Vector3(Ship.AXES[int(sb.ship.blocks[cell].dir)])
+		var face := sb.global_transform * (Vector3(cell) * Ship.BLOCK) + axis * Ship.BLOCK * 0.5
+		# From just inside the housing, so a bit resting on rock still finds it.
+		var q := PhysicsRayQueryParameters3D.create(face - axis * 0.4, face + axis * Ship.DRILL_REACH)
+		q.exclude = [sb.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var on: Object = hit.collider
+		if on is StaticBody3D and (on as Node).has_meta("node_id"):
+			_drilling = sb
+			nodes.hit(on as StaticBody3D, Ship.DRILL_DAMAGE * step)
+			_drilling = null
+		elif on is Node and terrain.is_ancestor_of(on as Node):
+			grinding += 1
+		else:
+			continue
+		Effects.dust(self, hit.position, Color(0.55, 0.5, 0.45), 1.2)
+		audio.play("hit_rock", hit.position, -8.0)
+	_ground_grit += grinding * step
+	if _ground_grit >= Ship.GROUND_SECONDS:
+		var n := floori(_ground_grit / Ship.GROUND_SECONDS)
+		_ground_grit -= n * Ship.GROUND_SECONDS
+		do_op({"op": "hold_stow", "sid": sb.sid, "items": {"stone": n}})
+
+
+## Refineries smelt ore in the hold, a batch each every few seconds; the world's authority runs them.
+func _run_refineries(delta: float) -> void:
+	if Net.is_guest():
+		return
+	for sb in ships:
+		var n := sb.ship.count("ship_refinery")
+		if n == 0 or Ship.refinable(sb.hold) == "":
+			sb.refine_timer = 0.0
+			continue
+		sb.refine_timer += delta
+		if sb.refine_timer >= Ship.REFINE_SECONDS:
+			sb.refine_timer -= Ship.REFINE_SECONDS
+			do_op({"op": "refine", "sid": sb.sid, "batches": n})
 
 
 ## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
@@ -3074,7 +3189,31 @@ func _hand_in() -> void:
 	do_op({"op": "deliver", "key": _choice_key, "items": offer, "tier": save.milestone})
 
 
+## A cargo container: what the ship's hold carries, to take into the pack or fill from it.
+func _use_hold(sb: ShipBody) -> void:
+	_choice_key = "ship:%d" % sb.sid
+	var held := _items_text(sb.hold) if not sb.hold.is_empty() else "nothing"
+	var acts := [["Take everything", "hold:take", false], ["Unload the pack into it (not gear or food)", "hold:unload", false]]
+	choices.open("Cargo hold (%d / %d)" % [Ship.held(sb.hold), sb.ship.hold_capacity()], [["Holds %s." % held, acts]])
+
+
+func _on_hold_picked(sb: ShipBody, id: String) -> void:
+	if sb == null:
+		hud.message("That ship is gone.")
+	elif id == "take":
+		do_op({"op": "hold_take", "sid": sb.sid})
+	else:
+		var items := Storage.unload(player.inventory)
+		if items.is_empty():
+			hud.message("Nothing in the pack to unload.")
+		else:
+			do_op({"op": "hold_stow", "sid": sb.sid, "items": items, "from_pack": true})
+
+
 func _on_choice_picked(value: String) -> void:
+	if _choice_key.begins_with("ship:"):
+		_on_hold_picked(_ship(int(_choice_key.get_slice(":", 1))), value.get_slice(":", 1))
+		return
 	if not base.pieces.has(_choice_key):
 		hud.message("That machine is gone.")
 		return
@@ -3257,7 +3396,10 @@ func interact() -> void:
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
-		if not sb.ship.has_cockpit():
+		var cell := sb.cell_at(hit.position, hit.normal, Ship.BLOCK * 0.5)
+		if sb.ship.blocks.has(cell) and sb.ship.blocks[cell].kind == "cargo":
+			_use_hold(sb)
+		elif not sb.ship.has_cockpit():
 			hud.message("This ship has no cockpit.")
 		elif sb.pilot_peer != 0:
 			hud.message("Someone else is flying this ship.")

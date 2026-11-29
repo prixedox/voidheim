@@ -32,11 +32,13 @@ const BLOCKS := {
 	"ship_solar": {"name": "Ship Solar Panel", "mass": 300.0, "cost": {"glass": 4, "wire": 4, "plate": 2}, "solar": 8.0},
 	"antenna": {"name": "Antenna", "mass": 300.0, "cost": {"wire": 6, "plate": 2, "circuit": 2}, "power": -1.0},
 	"medical_bay": {"name": "Medical Bay", "mass": 1500.0, "cost": {"steel": 4, "glass": 4, "circuit": 4, "plate": 6}, "power": -5.0},
+	"ship_drill": {"name": "Ship Drill", "mass": 1300.0, "cost": {"steel": 6, "plate": 4, "motor": 2}, "power": -20.0, "drill": true},
+	"ship_refinery": {"name": "Ship Refinery", "mass": 2600.0, "cost": {"steel": 10, "plate": 6, "motor": 2, "heat_sink": 2}, "power": -30.0, "refine": true},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
 
 ## The ship build menu: every block, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay"]
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
@@ -47,6 +49,14 @@ const GEAR_REACH := 2.0
 const GEAR_LOCK_SPEED := 1.0
 ## Two connectors dock when their centres are this close (metres): blocks side by side, give or take.
 const DOCK_REACH := 3.2
+## A ship drill (its bit points along its `dir`) grinds what lies this far past its block's face (m), at
+## this rate (hit points a second); bare ground or asteroid rock gives a stone every GROUND_SECONDS.
+const DRILL_REACH := 2.0
+const DRILL_DAMAGE := 40.0
+const GROUND_SECONDS := 1.5
+## A refinery smelts one batch every this many seconds, taking the first of these recipes the hold can pay.
+const REFINE_SECONDS := 4.0
+const REFINES: Array[String] = ["iron_ingot", "copper_ingot", "aluminium_ingot", "nickel_ingot", "titanium_ingot", "iridium_ingot", "glass"]
 const WHEEL_DRIVE := 6000.0
 const WHEEL_STEER := 9000.0
 
@@ -152,6 +162,74 @@ func solar(daylight: float) -> float:
 	for c: Vector3i in blocks:
 		kw += float(BLOCKS[blocks[c].kind].get("solar", 0.0)) * daylight
 	return kw
+
+
+## Items the cargo containers hold at most.
+func hold_capacity() -> int:
+	var c := 0
+	for cell: Vector3i in blocks:
+		c += int(BLOCKS[blocks[cell].kind].get("cargo", 0))
+	return c
+
+
+## How many blocks of `kind` are aboard.
+func count(kind: String) -> int:
+	var n := 0
+	for cell: Vector3i in blocks:
+		if blocks[cell].kind == kind:
+			n += 1
+	return n
+
+
+## The cells holding a block of `kind`.
+func cells_of(kind: String) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for cell: Vector3i in blocks:
+		if blocks[cell].kind == kind:
+			out.append(cell)
+	return out
+
+
+## Items in a hold, all counted alike.
+static func held(hold: Dictionary) -> int:
+	var n := 0
+	for id: String in hold:
+		n += int(hold[id])
+	return n
+
+
+## Put as much of `items` in `hold` as `capacity` leaves room for: {hold, stowed, left}.
+static func stow(hold: Dictionary, items: Dictionary, capacity: int) -> Dictionary:
+	var room := maxi(0, capacity - held(hold))
+	var stowed := {}
+	var left := {}
+	for id: String in items:
+		var n := mini(int(items[id]), room)
+		room -= n
+		if n > 0:
+			stowed[id] = n
+		if int(items[id]) > n:
+			left[id] = int(items[id]) - n
+	return {"hold": Inventory.merge(hold, stowed), "stowed": stowed, "left": left}
+
+
+## The hold after up to `batches` refinery batches, each the first of REFINES it can pay for.
+static func refine(hold: Dictionary, batches: int) -> Dictionary:
+	var out := hold.duplicate()
+	for i in batches:
+		var recipe := refinable(out)
+		if recipe == "":
+			break
+		out = Inventory.merge(Inventory.pay(out, Recipes.DEFS[recipe].in), Recipes.DEFS[recipe].out)
+	return out
+
+
+## The first refinery recipe `hold` can pay for, or "".
+static func refinable(hold: Dictionary) -> String:
+	for recipe: String in REFINES:
+		if Inventory.can_afford(hold, Recipes.DEFS[recipe].in):
+			return recipe
+	return ""
 
 
 ## The cells holding wheels.

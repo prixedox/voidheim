@@ -1,5 +1,5 @@
 # Builds the ship blocks — armour, cockpit, thruster housings (ion and chemical nozzles), gyro, battery,
-# reactor, cargo, hydrogen tank, wheel, connector, landing gear and the N1/N2 blocks — into godot/art/ships.glb. Each is
+# reactor, cargo, hydrogen tank, wheel, connector, landing gear and the N1–N3 blocks — into godot/art/ships.glb. Each is
 # one 2.5 m block about its own centre; thrusters' nozzles point down -y (the game turns them).
 # Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre", "Furnace".
 # Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new]] [--out path]
@@ -327,6 +327,35 @@ def ship_refinery():
     join("ship_refinery", p)
 
 
+def oxygen_tank():
+    """Two upright white bottles with blue bands in a frame, a gauge on the front."""
+    p = frame(B * 0.92, 0.14, DARK)
+    for x in (-1, 1):
+        p.append(cyl((x * B * 0.2, -B * 0.36, 0), (x * B * 0.2, B * 0.36, 0), B * 0.2, HULL, 24))
+        for y in (-0.38, 0.38):
+            p.append(lathe([(B * 0.2, y * B * 0.95), (B * 0.12, y * B * 1.08), (0.0, y * B * 1.1)], HULL, steps=24))
+        for y in (-0.2, 0.2):
+            p.append(cyl((x * B * 0.2, y * B - 0.05, 0), (x * B * 0.2, y * B + 0.05, 0), B * 0.205, ION, 24))
+    p.append(cyl((0, B * 0.1, H - 0.1), (0, B * 0.1, H + 0.02), 0.14, GLOW, 16, ))
+    join("oxygen_tank", p)
+
+
+def turret():
+    """A low armoured ring base; the head is its own mesh so the game can aim it."""
+    p = [box((0, -B * 0.3, 0), (B * 0.95, B * 0.38, B * 0.95), HULL, bevel=0.06),
+         cyl((0, -B * 0.11, 0), (0, B * 0.0, 0), B * 0.38, DARK, 28),
+         cyl((0, B * 0.0, 0), (0, B * 0.04, 0), B * 0.33, TRIM, 28)]
+    join("turret", p)
+    # The head: a dome with twin barrels pointing -z (the way Godot's look_at faces).
+    head = [lathe([(B * 0.3, 0.0), (B * 0.3, B * 0.12), (B * 0.22, B * 0.26), (0.0, B * 0.3)], HULL, steps=28)]
+    for x in (-1, 1):
+        head.append(cyl((x * 0.18, B * 0.13, -B * 0.1), (x * 0.18, B * 0.13, -B * 0.62), 0.07, DARK, 12))
+        head.append(cyl((x * 0.18, B * 0.13, -B * 0.55), (x * 0.18, B * 0.13, -B * 0.64), 0.09, TRIM, 12))
+    head.append(box((0, B * 0.2, B * 0.18), (0.4, 0.2, 0.3), DARK, bevel=0.03))
+    head.append(box((0, B * 0.26, -B * 0.15), (0.2, 0.08, 0.12), GLOW, bevel=0.0))
+    join("turret_head", head)
+
+
 armor()
 cockpit()
 thruster("thruster_ion", ION, 0.2, 0.36)
@@ -348,15 +377,20 @@ antenna()
 medical_bay()
 ship_drill()
 ship_refinery()
+oxygen_tank()
+turret()
 
 if PREVIEW and "--new" in args:
-    names = ["ship_drill", "ship_refinery", "cargo"]
-    # Shown as fitted: the bit rides on its housing, everything else is hidden.
-    bpy.data.objects["ship_drill_bit"].parent = bpy.data.objects["ship_drill"]
+    names = ["ship_drill", "ship_refinery", "oxygen_tank", "turret"]
+    # Shown as fitted: the bit and the turret head ride on their bases, everything else is hidden.
+    rides = {"ship_drill_bit": "ship_drill", "turret_head": "turret"}
+    for child, base in rides.items():
+        bpy.data.objects[child].parent = bpy.data.objects[base]
     for o in bpy.data.objects:
-        o.hide_render = o.name not in names + ["ship_drill_bit"]
-    preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -12.0, 1.0), target=(0, 0, 0), lens=35)
-    bpy.data.objects["ship_drill_bit"].parent = None
+        o.hide_render = o.name not in names + list(rides)
+    preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -14.0, 3.0), target=(0, 0, 0), lens=35)
+    for child in rides:
+        bpy.data.objects[child].parent = None
 elif PREVIEW:
     names = ["armor", "cockpit", "thruster", "thruster_ion", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "wheel",
              "connector", "landing_gear"]
