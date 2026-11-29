@@ -145,3 +145,24 @@ func test_air_scrap_and_welding() -> void:
 	check(Ship.scrap("light") == 1 and Ship.scrap("heavy_armor") == 4, "scrap per block wrong")
 	check(Ship.weld_cost(1.0) == 1 and Ship.weld_cost(Ship.WELD_PER_PLATE) == 1 and Ship.weld_cost(Ship.WELD_PER_PLATE + 1.0) == 2, "weld cost wrong")
 	check(Recipes.DEFS.scrap_iron.in.has("scrap_metal") and Recipes.DEFS.scrap_iron.out.has("iron_ingot"), "scrap doesn't smelt back to iron")
+
+
+func test_large_grid_scales_blocks_and_anchors_stations() -> void:
+	var small := Ship.new()
+	var big := Ship.new()
+	big.large = true
+	for s: Ship in [small, big]:
+		s.add(Vector3i.ZERO, "cockpit")
+		s.add(Vector3i(0, -1, 0), "atmo_thruster", 3)
+		s.add(Vector3i(1, 0, 0), "cargo")
+		s.add(Vector3i(-1, 0, 0), "gyro")
+	check(big.cell_size() == 2.0 * small.cell_size(), "a large block isn't twice as wide")
+	check(is_equal_approx(big.mass(), 8.0 * small.mass()) and is_equal_approx(big.thrust(1.0)[2], 8.0 * small.thrust(1.0)[2]), "large mass or thrust doesn't scale by eight")
+	check(big.hold_capacity() == 8 * small.hold_capacity() and is_equal_approx(big.torque(), 32.0 * small.torque()), "large hold or torque wrong")
+	check(big.block_cost("armor").plate == 4 * int(Ship.BLOCKS.armor.cost.plate) and big.hp("armor") == 4.0 * Ship.block_hp("armor"), "large cost or toughness wrong")
+	check(big.centre_of_mass().is_equal_approx(2.0 * small.centre_of_mass()), "large centre of mass not on the large grid")
+	check(not big.is_station() and not small.is_station(), "a ship with thrusters counted as a station")
+	big.blocks.erase(Vector3i(0, -1, 0))
+	small.blocks.erase(Vector3i(0, -1, 0))
+	check(big.is_station() and not small.is_station(), "only a large grid without thrusters is a station")
+	check(not big.fits("wheel") and small.fits("wheel") and big.fits("armor"), "wheels allowed on the large grid")

@@ -26,6 +26,7 @@ const ACTIONS := {
 	"build": {"name": "Build", "key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
 	"remove": {"name": "Take down", "key": [KEY_X], "pad": [JOY_BUTTON_B]},
 	"blueprint": {"name": "Blueprint", "key": [KEY_K]},
+	"grid": {"name": "Ship grid size", "key": [KEY_Y]},
 	# Shares the bumper with lock_on, which build modes don't read.
 	"rotate": {"name": "Rotate", "key": [KEY_R], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
 	"production": {"name": "Production", "key": [KEY_P], "pad": [JOY_BUTTON_DPAD_RIGHT]},
@@ -35,7 +36,7 @@ const ACTIONS := {
 }
 ## Actions with no pad control: every standard button is taken. Walking is the stick's tilt; the
 ## blueprint tool, the suit lamp and the caster wait for a radial menu.
-const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire"]
+const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid"]
 ## Right-stick look speed (radians per second at full tilt), and the stick's dead zone.
 const LOOK_RATE := 2.6
 const DEADZONE := 0.15

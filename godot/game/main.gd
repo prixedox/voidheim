@@ -112,6 +112,8 @@ var ship_build := false
 const SHIP_ORDER := Ship.MENU
 var _ship_kind := "armor"
 var _ship_dir := 3
+## New ships start on the large grid (stations, carriers) rather than the small one.
+var _ship_large := false
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
 ## Hydrogen in one cell.
@@ -287,6 +289,7 @@ func _ready() -> void:
 	for sd: Dictionary in save.ships:
 		var sb := ShipBody.new()
 		sb.transform = sd.transform
+		sb.ship.large = sd.get("large", false)
 		for b: Array in sd.blocks:
 			sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		sb.h2 = sd.h2
@@ -596,7 +599,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
 	save.module = player.module
@@ -780,7 +783,7 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	var on := get_world_3d().direct_space_state.intersect_ray(ray)
 	if not on.is_empty() and on.collider is ShipBody and (on.position as Vector3).distance_to(player.global_position + Vector3(0, 1.0, 0)) < REACH + 1.0:
 		var sb := on.collider as ShipBody
-		var cell := sb.cell_at(on.position, on.normal, Ship.BLOCK * 0.5)
+		var cell := sb.cell_at(on.position, on.normal, sb.ship.cell_size() * 0.5)
 		if sb.ship.blocks.has(cell):
 			var kind: String = sb.ship.blocks[cell].kind
 			Effects.burst(self, on.position, Color(1.0, 0.75, 0.3), 10)
@@ -926,6 +929,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			do_op({"op": "dock", "sid": player.piloting.sid})
 		else:
 			_refuel(player.piloting)
+	elif ship_build and event.is_action_pressed("grid"):
+		_ship_large = not _ship_large
+		_show_ship_hint()
 	elif ship_build and event.is_action_pressed("rotate"):
 		_ship_dir = (_ship_dir + 1) % 6
 		_show_ship_hint()
@@ -1647,7 +1653,11 @@ func validate_op(op: Dictionary, peer: int) -> String:
 				if sid == 0:
 					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
 						return "new ship out of reach"
+					if typeof(op.get("large", false)) != TYPE_BOOL or (op.get("large", false) and Ship.LARGE_ONLY_SMALL.has(op.kind)):
+						return "that block isn't made for the large grid"
 					return ""
+				if sb != null and not sb.ship.fits(op.kind):
+					return "that block isn't made for the large grid"
 			if sb == null:
 				return "no such ship"
 			if sb.global_position.distance_to(near) > BUILD_REACH + 20.0:
@@ -1862,6 +1872,7 @@ func apply_op(op: Dictionary) -> void:
 				sb.remote = Net.is_guest()
 				sb.position = op.at
 				sb.rotation.y = float(op.yaw)
+				sb.ship.large = op.get("large", false)
 				sb.ship.add(cell, op.kind, int(op.dir))
 				_add_ship(sb)
 			elif not sb.ship.blocks.has(cell):
@@ -1880,7 +1891,7 @@ func apply_op(op: Dictionary) -> void:
 				var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
 				_grinder = int(op.by)
 				if sb.damage(cell, float(op.damage)):
-					var refund := {"op": "refund", "items": Ship.BLOCKS[op.get("kind", "armor")].cost, "by": int(op.by), "kind": op.get("kind", "armor")}
+					var refund := {"op": "refund", "items": sb.ship.block_cost(op.get("kind", "armor")), "by": int(op.by), "kind": op.get("kind", "armor")}
 					apply_op(refund)
 					Net.broadcast_op(refund)
 				_grinder = 0
@@ -1895,6 +1906,7 @@ func apply_op(op: Dictionary) -> void:
 				sb.sid = int(op.sid)
 				sb.remote = Net.is_guest()
 				sb.transform = op.transform
+				sb.ship.large = op.get("large", false)
 				for b: Array in op.blocks:
 					sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 				_add_ship(sb)
@@ -2390,7 +2402,7 @@ func _show_ship_hint() -> void:
 		for item: String in d.cost:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
 		rows.append("%s%d  %s  (%s)" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost)])
-	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · 0 next page · G leave" % ["+x", "-x", "up", "down", "+z", "-z"][_ship_dir])
+	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · Y new ships %s grid · 0 next page · G leave" % [["+x", "-x", "up", "down", "+z", "-z"][_ship_dir], "large" if _ship_large else "small"])
 	hud.hint("\n".join(rows))
 
 
@@ -2402,23 +2414,29 @@ func place_ship_block() -> bool:
 	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
 		hud.message("Build ships within %d m of a fabricator." % int(VoidBuild.FABRICATOR_RANGE))
 		return false
-	var paid: Variant = Inventory.pay(player.inventory, Ship.BLOCKS[_ship_kind].cost)
-	if paid == null:
-		if not _fetch_for(Ship.BLOCKS[_ship_kind].cost, place_ship_block):
-			hud.message("Not enough for a %s (pack and chests)." % Ship.BLOCKS[_ship_kind].name)
-		return false
 	var h := hit as Dictionary
 	var target: ShipBody = h.collider as ShipBody if h.collider is ShipBody else null
+	var grid := Ship.new()
+	grid.large = target.ship.large if target != null else _ship_large
+	if not grid.fits(_ship_kind):
+		hud.message("A %s is small-grid only." % Ship.BLOCKS[_ship_kind].name)
+		return false
+	var cost := grid.block_cost(_ship_kind)
+	var paid: Variant = Inventory.pay(player.inventory, cost)
+	if paid == null:
+		if not _fetch_for(cost, place_ship_block):
+			hud.message("Not enough for a %s%s (pack and chests)." % ["large " if grid.large else "", Ship.BLOCKS[_ship_kind].name])
+		return false
 	if target != null:
-		var cell := target.cell_at(h.position, h.normal, -Ship.BLOCK * 0.5)
+		var cell := target.cell_at(h.position, h.normal, -target.ship.cell_size() * 0.5)
 		if target.ship.blocks.has(cell):
 			return false
 		player.inventory = paid
 		do_op({"op": "ship_place", "sid": target.sid, "cell": [cell.x, cell.y, cell.z], "kind": _ship_kind, "dir": _ship_dir})
 	else:
 		player.inventory = paid
-		var at := (h.position as Vector3) + Vector3(0, Ship.BLOCK * 0.5 + 0.05, 0)
-		do_op({"op": "ship_place", "sid": 0, "cell": [0, 0, 0], "kind": _ship_kind, "dir": _ship_dir, "at": at, "yaw": player.view_yaw})
+		var at := (h.position as Vector3) + Vector3(0, grid.cell_size() * 0.5 + 0.05, 0)
+		do_op({"op": "ship_place", "sid": 0, "cell": [0, 0, 0], "kind": _ship_kind, "dir": _ship_dir, "at": at, "yaw": player.view_yaw, "large": _ship_large})
 	return true
 
 
@@ -2429,10 +2447,10 @@ func remove_ship_block() -> bool:
 		return false
 	var h := hit as Dictionary
 	var sb := h.collider as ShipBody
-	var cell := sb.cell_at(h.position, h.normal, Ship.BLOCK * 0.5)
+	var cell := sb.cell_at(h.position, h.normal, sb.ship.cell_size() * 0.5)
 	if not sb.ship.blocks.has(cell):
 		return false
-	player.inventory = Inventory.merge(player.inventory, Ship.BLOCKS[sb.ship.blocks[cell].kind].cost)
+	player.inventory = Inventory.merge(player.inventory, sb.ship.block_cost(sb.ship.blocks[cell].kind))
 	do_op({"op": "ship_unplace", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z]})
 	return true
 
@@ -2498,7 +2516,7 @@ func _announce_ship(sb: ShipBody) -> void:
 	if sb.ship.blocks.is_empty():
 		Net.broadcast_op({"op": "ship_gone", "sid": sb.sid})
 	else:
-		Net.broadcast_op({"op": "ship_set", "sid": sb.sid, "transform": sb.transform, "blocks": sb.block_list()})
+		Net.broadcast_op({"op": "ship_set", "sid": sb.sid, "transform": sb.transform, "blocks": sb.block_list(), "large": sb.ship.large})
 
 
 ## Guest: where the host says each ship is.
@@ -2548,6 +2566,7 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 			continue
 		var wreck := ShipBody.new()
 		wreck.transform = sb.transform
+		wreck.ship.large = sb.ship.large
 		for c: Vector3i in parts[i]:
 			wreck.ship.add(c, parts[i][c].kind, parts[i][c].dir)
 			sb.ship.blocks.erase(c)
@@ -2581,7 +2600,7 @@ func _update_ships() -> void:
 		var locked := sb.freeze or sb.linear_velocity.length() < Ship.GEAR_LOCK_SPEED
 		var parked := not sb.piloted and locked and sb.gear_on_ground()
 		# Only on a change: setting it again every frame resets the body and it never moves.
-		var hold := not sb.piloted and (far or no_ground or parked)
+		var hold := sb.ship.is_station() or (not sb.piloted and (far or no_ground or parked))
 		if sb.freeze != hold:
 			sb.freeze = hold
 
@@ -2607,7 +2626,7 @@ func _run_drills(delta: float) -> void:
 	var grinding := 0
 	for cell in sb.ship.cells_of("ship_drill"):
 		var axis := sb.global_basis.orthonormalized() * Vector3(Ship.AXES[int(sb.ship.blocks[cell].dir)])
-		var face := sb.global_transform * (Vector3(cell) * Ship.BLOCK) + axis * Ship.BLOCK * 0.5
+		var face := sb.global_transform * (Vector3(cell) * sb.ship.cell_size()) + axis * sb.ship.cell_size() * 0.5
 		# From just inside the housing, so a bit resting on rock still finds it.
 		var q := PhysicsRayQueryParameters3D.create(face - axis * 0.4, face + axis * Ship.DRILL_REACH)
 		q.exclude = [sb.get_rid()]
@@ -3501,7 +3520,7 @@ func interact() -> void:
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
 		var sb := (hit as Dictionary).collider as ShipBody
-		var cell := sb.cell_at(hit.position, hit.normal, Ship.BLOCK * 0.5)
+		var cell := sb.cell_at(hit.position, hit.normal, sb.ship.cell_size() * 0.5)
 		if sb.wear.has(cell) and Inventory.count(player.inventory, "welder") > 0:
 			_weld(sb, cell, hit.position, hit.normal)
 		elif sb.ship.blocks.has(cell) and sb.ship.blocks[cell].kind == "cargo":

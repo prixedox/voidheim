@@ -69,8 +69,16 @@ const WELD_PER_PLATE := 100.0
 const WHEEL_DRIVE := 6000.0
 const WHEEL_STEER := 9000.0
 
+## Large grid: blocks twice as wide (5 m), Space Engineers-style, for stations and carriers. A large
+## block weighs, pushes, holds and stores eight times a small one, turns with 32 times the torque, takes
+## four times the damage and costs four times as much. A large grid with no thrusters is a station: it
+## stays anchored where it was built. Wheels are small-grid only.
+const LARGE := 2.0
+const LARGE_ONLY_SMALL: Array[String] = ["wheel"]
+
 ## Cell -> {kind, dir}; dir (0 … 5, an index into AXES) is which way a thruster's nozzle points.
 var blocks := {}
+var large := false
 
 
 func add(cell: Vector3i, kind: String, dir: int = 0) -> void:
@@ -78,11 +86,44 @@ func add(cell: Vector3i, kind: String, dir: int = 0) -> void:
 	blocks[cell] = {"kind": kind, "dir": dir}
 
 
+## The edge of one block (m).
+func cell_size() -> float:
+	return BLOCK * (LARGE if large else 1.0)
+
+
+## How much a block's stat grows on this grid, for a stat that goes with the block's edge to `power`.
+func grows(power: int) -> float:
+	return pow(LARGE, power) if large else 1.0
+
+
+## What a block of `kind` costs on this grid.
+func block_cost(kind: String) -> Dictionary:
+	var out := {}
+	for id: String in BLOCKS[kind].cost:
+		out[id] = int(BLOCKS[kind].cost[id] * grows(2))
+	return out
+
+
+## Hit points of a block of `kind` on this grid.
+func hp(kind: String) -> float:
+	return block_hp(kind) * grows(2)
+
+
+## Whether a block of `kind` may go on this grid.
+func fits(kind: String) -> bool:
+	return not (large and LARGE_ONLY_SMALL.has(kind))
+
+
+## A station: a large grid with no thrusters, anchored where it stands.
+func is_station() -> bool:
+	return large and not blocks.values().any(func(b: Dictionary) -> bool: return BLOCKS[b.kind].has("thrust"))
+
+
 func mass() -> float:
 	var m := 0.0
 	for c: Vector3i in blocks:
 		m += float(BLOCKS[blocks[c].kind].mass)
-	return m
+	return m * grows(3)
 
 
 ## Centre of mass, in metres in the ship's own frame.
@@ -91,7 +132,7 @@ func centre_of_mass() -> Vector3:
 	var m := 0.0
 	for c: Vector3i in blocks:
 		var bm: float = BLOCKS[blocks[c].kind].mass
-		sum += Vector3(c) * BLOCK * bm
+		sum += Vector3(c) * cell_size() * bm
 		m += bm
 	return sum / m if m > 0.0 else Vector3.ZERO
 
@@ -117,7 +158,7 @@ func h2_capacity() -> float:
 	var c := 0.0
 	for cell: Vector3i in blocks:
 		c += float(BLOCKS[blocks[cell].kind].get("store_h2", 0.0))
-	return c
+	return c * grows(3)
 
 
 ## Hydrogen burned per second with every hydrogen thruster at full thrust.
@@ -125,7 +166,7 @@ func h2_burn() -> float:
 	var b := 0.0
 	for cell: Vector3i in blocks:
 		b += float(BLOCKS[blocks[cell].kind].get("fuel", 0.0))
-	return b
+	return b * grows(3)
 
 
 ## Force available pushing the ship along each of its six axes (N), indexed like AXES, in air of `air`;
@@ -138,7 +179,7 @@ func thrust(air: float, fuelled: bool = true) -> Array[float]:
 		if def.has("thrust") and (fuelled or not def.has("fuel")):
 			# A nozzle pointing -y pushes the ship +y.
 			var push := AXES.find(-AXES[int(b.dir)])
-			out[push] += float(def.thrust) * efficiency(b.kind, air)
+			out[push] += float(def.thrust) * efficiency(b.kind, air) * grows(3)
 	return out
 
 
@@ -151,7 +192,7 @@ func torque() -> float:
 	var t := 0.0
 	for c: Vector3i in blocks:
 		t += float(BLOCKS[blocks[c].kind].get("torque", 0.0))
-	return t
+	return t * grows(5)
 
 
 ## Net power at rest (kW): reactors make it, everything powered uses it (thrusters only when firing).
@@ -162,7 +203,7 @@ func power_balance(firing: bool) -> float:
 		if def.has("thrust") and not firing:
 			continue
 		p += float(def.get("power", 0.0))
-	return p
+	return p * grows(3)
 
 
 ## kW the ship's solar panels make at `daylight` (0 … 1).
@@ -170,14 +211,14 @@ func solar(daylight: float) -> float:
 	var kw := 0.0
 	for c: Vector3i in blocks:
 		kw += float(BLOCKS[blocks[c].kind].get("solar", 0.0)) * daylight
-	return kw
+	return kw * grows(2)
 
 
 ## Air the ship holds for the cockpit (suit oxygen): its oxygen tanks, and a rover's own tank.
 func air_capacity() -> float:
 	var c := Expedition.ROVER_TANK if is_rover() else 0.0
 	for cell: Vector3i in blocks:
-		c += float(BLOCKS[blocks[cell].kind].get("store_o2", 0.0))
+		c += float(BLOCKS[blocks[cell].kind].get("store_o2", 0.0)) * grows(3)
 	return c
 
 
@@ -197,7 +238,7 @@ func hold_capacity() -> int:
 	var c := 0
 	for cell: Vector3i in blocks:
 		c += int(BLOCKS[blocks[cell].kind].get("cargo", 0))
-	return c
+	return int(c * grows(3))
 
 
 ## How many blocks of `kind` are aboard.
@@ -275,7 +316,7 @@ func exit_x() -> float:
 	var widest := 0
 	for c: Vector3i in blocks:
 		widest = maxi(widest, c.x)
-	return (widest + 0.5) * BLOCK + 0.8
+	return (widest + 0.5) * cell_size() + 0.8
 
 
 ## A rover: on wheels, with no thrusters to fly.
@@ -324,5 +365,5 @@ func pieces() -> Array[Dictionary]:
 func cost() -> Dictionary:
 	var total := {}
 	for c: Vector3i in blocks:
-		total = Inventory.merge(total, BLOCKS[blocks[c].kind].cost)
+		total = Inventory.merge(total, block_cost(blocks[c].kind))
 	return total

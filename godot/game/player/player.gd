@@ -593,7 +593,7 @@ func board(ship: ShipBody) -> void:
 	ship.piloted = true
 	rig.visible = false
 	(get_child(0) as CollisionShape3D).disabled = true
-	view.chase(ship, Ship.BLOCK, SHIP_CAMERA_DISTANCE)
+	view.chase(ship, ship.ship.cell_size(), SHIP_CAMERA_DISTANCE * ship.ship.grows(1))
 
 
 func leave_ship() -> void:

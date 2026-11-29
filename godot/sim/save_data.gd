@@ -138,7 +138,7 @@ func to_dict() -> Dictionary:
 		"room_air": room_air,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {})}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {}), "large": sh.get("large", false)}),
 	}
 
 
@@ -384,6 +384,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		# Saves from before rovers carried air load with a full tank.
 		var tank: Variant = (sh as Dictionary).get("tank", Expedition.ROVER_TANK)
 		var shape := Ship.new()
+		shape.large = (sh as Dictionary).get("large", false) == true
 		for b: Array in blocks:
 			shape.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
 		var most := maxf(Expedition.ROVER_TANK, shape.air_capacity())
@@ -407,7 +408,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var hold := _items((sh as Dictionary).get("hold", {}), "ship hold")
 		if hold.error != "":
 			return {"data": null, "error": hold.error}
-		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items})
+		var large: Variant = (sh as Dictionary).get("large", false)
+		if typeof(large) != TYPE_BOOL:
+			return {"data": null, "error": "save ship large must be true or false, got %s" % [large]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items, "large": large})
 	var bd: Variant = d.get("body", "outhold")
 	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
 		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}

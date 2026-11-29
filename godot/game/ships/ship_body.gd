@@ -81,13 +81,13 @@ func remove_block(cell: Vector3i) -> Dictionary:
 	var kind: String = ship.blocks[cell].kind
 	ship.blocks.erase(cell)
 	_rebuild()
-	return Ship.BLOCKS[kind].cost
+	return ship.block_cost(kind)
 
 
 ## The block a world point on this ship's surface belongs to, nudged `inward` metres into the hull.
 func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 	var local := to_local(point - normal * inward)
-	return Vector3i((local / Ship.BLOCK).round())
+	return Vector3i((local / ship.cell_size()).round())
 
 
 ## Wheels: each casts down for the ground and, where it touches, holds the ship up on a spring, grips
@@ -97,7 +97,7 @@ func connector_points() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for cell: Vector3i in ship.blocks:
 		if ship.blocks[cell].kind == "connector":
-			out.append(global_transform * (Vector3(cell) * Ship.BLOCK))
+			out.append(global_transform * (Vector3(cell) * ship.cell_size()))
 	return out
 
 
@@ -105,7 +105,7 @@ func connector_points() -> Array[Vector3]:
 func connects_to(other: ShipBody) -> bool:
 	for p in connector_points():
 		for q in other.connector_points():
-			if p.distance_to(q) <= Ship.DOCK_REACH:
+			if p.distance_to(q) <= Ship.DOCK_REACH * maxf(ship.grows(1), other.ship.grows(1)):
 				return true
 	return false
 
@@ -117,8 +117,8 @@ func gear_on_ground() -> bool:
 	for cell: Vector3i in ship.blocks:
 		if ship.blocks[cell].kind != "landing_gear":
 			continue
-		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
-		var q := PhysicsRayQueryParameters3D.create(origin, origin - global_transform.basis.y * Ship.GEAR_REACH)
+		var origin := global_transform * (Vector3(cell) * ship.cell_size())
+		var q := PhysicsRayQueryParameters3D.create(origin, origin - global_transform.basis.y * Ship.GEAR_REACH * ship.grows(1))
 		q.exclude = [get_rid()]
 		if not space.intersect_ray(q).is_empty():
 			return true
@@ -130,7 +130,7 @@ func gear_on_ground() -> bool:
 func wheels_down(gen: TerrainGen) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for cell in ship.wheels():
-		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
+		var origin := global_transform * (Vector3(cell) * ship.cell_size())
 		var ground := gen.height(origin.x, origin.z)
 		if origin.y - ground <= Ship.WHEEL_REACH:
 			out.append(Vector3(origin.x, ground, origin.z))
@@ -146,7 +146,7 @@ func _drive(_delta: float, basis_now: Basis) -> void:
 	var share := mass / wheels.size()
 	var grounded := 0
 	for cell in wheels:
-		var origin := global_transform * (Vector3(cell) * Ship.BLOCK)
+		var origin := global_transform * (Vector3(cell) * ship.cell_size())
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + down * Ship.WHEEL_REACH)
 		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
@@ -189,7 +189,7 @@ func block_list() -> Array:
 func damage(cell: Vector3i, amount: float) -> bool:
 	if not ship.blocks.has(cell):
 		return false
-	var left := Ship.block_hp(ship.blocks[cell].kind) - float(wear.get(cell, 0.0)) - amount
+	var left := ship.hp(ship.blocks[cell].kind) - float(wear.get(cell, 0.0)) - amount
 	if left > 0.0:
 		wear[cell] = float(wear.get(cell, 0.0)) + amount
 		_show_wear(cell)
@@ -225,7 +225,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var nearest := Vector3i.ZERO
 		var best := INF
 		for c: Vector3i in ship.blocks:
-			var d := (Vector3(c) * Ship.BLOCK).distance_to(at)
+			var d := (Vector3(c) * ship.cell_size()).distance_to(at)
 			if d < best:
 				best = d
 				nearest = c
@@ -236,7 +236,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _show_wear(cell: Vector3i) -> void:
 	if not _looks.has(cell):
 		return
-	var share := float(wear.get(cell, 0.0)) / Ship.block_hp(ship.blocks[cell].kind)
+	var share := float(wear.get(cell, 0.0)) / ship.hp(ship.blocks[cell].kind)
 	var step := clampi(ceili(share * SCORCH_STEPS), 0, SCORCH_STEPS)
 	var overlay: Material = null if step == 0 else _scorch_material(step)
 	for m: Node in (_looks[cell] as Node).find_children("*", "MeshInstance3D", true, false):
@@ -266,14 +266,15 @@ func _rebuild() -> void:
 		# Wheels have no box: the ship rides on their suspension, not on them.
 		if not Ship.BLOCKS[b.kind].get("wheel", false):
 			var shape := BoxShape3D.new()
-			shape.size = Vector3.ONE * Ship.BLOCK
+			shape.size = Vector3.ONE * ship.cell_size()
 			var col := CollisionShape3D.new()
 			col.shape = shape
-			col.position = Vector3(cell) * Ship.BLOCK
+			col.position = Vector3(cell) * ship.cell_size()
 			add_child(col)
 			_parts.append(col)
 		var look := ShipLook.block(b.kind, int(b.dir))
-		look.position = Vector3(cell) * Ship.BLOCK
+		look.position = Vector3(cell) * ship.cell_size()
+		look.scale = Vector3.ONE * ship.grows(1)
 		add_child(look)
 		_parts.append(look)
 		_looks[cell] = look
