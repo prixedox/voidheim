@@ -181,6 +181,45 @@ static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	p.finished.connect(p.queue_free)
 
 
+## A running column of `color` puffs rising from where it's put, reaching about `height` metres: steam,
+## smoke, an eruption. The caller adds it and switches `emitting`.
+static func plume(color: Color, height: float, amount: int) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 2.0
+	p.local_coords = false
+	p.direction = Vector3.UP
+	p.spread = 8.0
+	p.initial_velocity_min = height * 0.45
+	p.initial_velocity_max = height * 0.65
+	p.damping_min = height * 0.1
+	p.damping_max = height * 0.2
+	p.gravity = Vector3(0, -1.0, 0)
+	p.scale_amount_min = 0.6 + height * 0.1
+	p.scale_amount_max = 1.2 + height * 0.2
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.3))
+	grow.add_point(Vector2(1.0, 1.0))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(color, 0.7))
+	fade.set_color(1, Color(color, 0.0))
+	p.color_ramp = fade
+	var q := QuadMesh.new()
+	q.size = Vector2(0.8, 0.8)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = _puff_texture()
+	q.material = mat
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, height + 4.0, 8))
+	return p
+
+
 ## A jet of white vapour streaming back from a cracked suit: a running emitter the caller switches on
 ## and off (`emitting`) and strengthens (`initial_velocity_max`).
 static func vapour() -> CPUParticles3D:

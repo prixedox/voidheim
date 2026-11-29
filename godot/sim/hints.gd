@@ -32,6 +32,7 @@ const DEATHS := {
 	"breach": "Your air leaked out through the cracked suit. Patch cracks at once (H), and carry Suit Patches.",
 	"HEAT": "The cold got you. At night stand by a heater or get indoors before HEAT runs out.",
 	"FILTER": "The spores choked you. On Verdance the filter clogs day and night: go roof to roof, and brew a Cold Ward to slow it.",
+	"geyser": "A geyser scalded you. Geysers erupt on a steady beat: watch the steam build and step off the mound before it blows.",
 	"void": "You fell into the dark between the shards. In the belt, look before you jump: the light gravity carries you far, and the jump jet saves a short one.",
 	"COOL": "Cinder's sun cooked you. Work at night, or get under a roof before COOL runs out.",
 }

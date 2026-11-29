@@ -89,6 +89,8 @@ static func in_cell(gen: TerrainGen, cx: int, cz: int) -> Array[Dictionary]:
 		var kind := _pick(BY_BODY[gen.body][gen.region(x, z)], roll)
 		if kind != "":
 			out.append({"id": "%d:%d:%d" % [cx, cz, i], "kind": kind, "x": x, "z": z, "yaw": yaw})
+	# Each region's signature place brings its own rich nodes.
+	out.append_array(RegionFeatures.nodes_in_cell(gen, cx, cz))
 	return out
 
 

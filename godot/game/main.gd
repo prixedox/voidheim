@@ -251,6 +251,11 @@ func _ready() -> void:
 		var lair: Variant = Bosses.lair(terrain_gen, b) if Bosses.DEFS[b].body == save.body else null
 		if lair != null:
 			clear.append(lair as Vector2)
+	# Each region's signature place; landmarks and points keep off them too.
+	feature_field = FeatureField.new(terrain_gen, SolarSystem.BODIES[save.body].palette)
+	add_child(feature_field)
+	for f: Dictionary in RegionFeatures.of(terrain_gen):
+		clear.append(Vector2(f.x, f.z))
 	var marks := Landmarks.of(terrain_gen, clear)
 	add_child(LandmarkField.new(terrain_gen, marks, SolarSystem.BODIES[save.body].palette))
 	# Points of interest keep off all of those, and out from under the landmarks.
@@ -1161,7 +1166,8 @@ func _update_cold() -> void:
 		* Modules.chill(player.module, Cold.BODY[save.body].gauge)
 	player.ease = Cold.easing(daylight, save.body)
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH))
+	player.warm = _sheltered() or (Cold.heaters_help(save.body) and _heaters.any(func(h: Vector2) -> bool: return h.distance_to(here) <= Cold.HEATER_REACH)) \
+		or RegionFeatures.warms(terrain_gen, here)
 	hud.set_gauge_name(Cold.BODY[save.body].gauge)
 	if not player.warm and player.vitals.heat < Cold.MAX * 0.8:
 		_hint("cold_" + save.body)
@@ -2587,6 +2593,7 @@ func _update_ships() -> void:
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
 	_check_docks()
 	_run_drills(get_process_delta_time())
+	_update_features(get_process_delta_time())
 	_run_refineries(get_process_delta_time())
 	_run_turrets(get_process_delta_time())
 	for sb in ships:
@@ -2603,6 +2610,32 @@ func _update_ships() -> void:
 		var hold := sb.ship.is_station() or (not sb.piloted and (far or no_ground or parked))
 		if sb.freeze != hold:
 			sb.freeze = hold
+
+
+var feature_field: FeatureField
+## Features already named to you this session, by id.
+var _features_seen := {}
+
+
+## Geysers erupt on the shared clock, throwing whoever stands on one skyward and scalding them; walking
+## into a region's signature place names it once.
+func _update_features(delta: float) -> void:
+	var here := player.global_position
+	for g: Dictionary in feature_field.geysers:
+		var top: Vector3 = g.at
+		if Vector2(top.x - here.x, top.z - here.z).length() > 250.0:
+			(g.plume as CPUParticles3D).emitting = false
+			continue
+		var blowing := RegionFeatures.erupting(g.id, int(g.i), sky.time)
+		(g.plume as CPUParticles3D).emitting = blowing
+		if blowing and player.piloting == null and not player.dead and Vector2(top.x - here.x, top.z - here.z).length() < RegionFeatures.VENT_REACH and here.y < top.y + 3.0:
+			player.velocity.y = maxf(player.velocity.y, RegionFeatures.LAUNCH)
+			player.vitals.health = maxf(0.0, player.vitals.health - RegionFeatures.SCALD * delta)
+			player.hurt_by = "geyser"
+	var f := RegionFeatures.at_spot(terrain_gen, Vector2(here.x, here.z))
+	if not f.is_empty() and not _features_seen.has(f.id):
+		_features_seen[f.id] = true
+		hud.message(RegionFeatures.KINDS[f.kind].name)
 
 
 ## The ship being drilled with while a node breaks, so its ore goes to that ship's hold.
