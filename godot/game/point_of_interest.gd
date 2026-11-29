@@ -1,4 +1,5 @@
-## A point of interest (see Points): a signal beacon, a supply cache, a crashed probe or a cave mouth, from
+## A point of interest (see Points): a signal beacon, a supply cache, a crashed probe, a cave mouth, a
+## supply drop, a survey tower or an abandoned outpost, from
 ## art/points.glb (tools/blender/points.py), its lights glowing while it still holds something. E nearby
 ## searches it.
 class_name PointOfInterest
@@ -10,7 +11,12 @@ const SHAPES := {
 	"supply_cache": [Vector3(1.6, 0.95, 1.1), Vector3(0, 0.47, 0)],
 	"probe": [Vector3(1.3, 1.0, 1.3), Vector3(0, 0.45, 0)],
 	"cave_mouth": [Vector3(6.4, 2.6, 1.6), Vector3(0, 1.0, -0.3)],
+	"supply_drop": [Vector3(1.8, 1.4, 1.8), Vector3(0, 0.6, 0)],
+	"survey_tower": [Vector3(2.0, 8.2, 2.0), Vector3(0, 4.1, 0)],
+	"outpost": [Vector3(4.2, 2.7, 3.2), Vector3(0, 1.35, 0)],
 }
+## kind -> where its light hangs, for kinds whose light isn't low by the front.
+const LIGHTS := {"beacon": Vector3(0, 4.35, 0), "survey_tower": Vector3(0, 8.2, 0), "outpost": Vector3(0.6, 2.3, 1.9)}
 
 static var _meshes := {}
 
@@ -63,7 +69,7 @@ func _ready() -> void:
 	_light.light_color = Color(1.0, 0.6, 0.25)
 	_light.light_energy = 1.6
 	_light.omni_range = 7.0
-	_light.position = Vector3(0, 4.35, 0) if kind == "beacon" else Vector3(0, 1.2, 0.8)
+	_light.position = LIGHTS.get(kind, Vector3(0, 1.2, 0.8))
 	add_child(_light)
 
 
@@ -77,7 +83,7 @@ func searched() -> void:
 
 func _process(delta: float) -> void:
 	# A beacon still calling blinks, a second on and off, so it reads at a distance at night.
-	if kind == "beacon":
+	if kind == "beacon" or kind == "survey_tower":
 		_time += delta
 		var on := fmod(_time, 1.6) < 0.8
 		_light.light_energy = 2.4 if on else 0.3

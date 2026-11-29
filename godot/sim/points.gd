@@ -1,4 +1,5 @@
-## Points of interest: signal beacons, supply caches, crashed probes and cave mouths, about one every
+## Points of interest: signal beacons, supply caches, crashed probes, cave mouths, supply drops, Holder
+## survey towers (searched, they put the land around them on your map) and abandoned outposts, about one every
 ## CELL metres across a world on a jittered grid the seed lays out. Each holds a fixed loot, can be searched
 ## once, and is often guarded. None crowd the landing site or anything given to keep clear. Pure.
 class_name Points
@@ -12,17 +13,25 @@ const CLEAR := 70.0
 const REACH := 3.5
 ## kind -> [weight, chance of a guard, name]
 const KINDS := {
-	"beacon": [0.3, 0.5, "Signal beacon"],
-	"supply_cache": [0.3, 0.5, "Supply cache"],
-	"probe": [0.25, 0.6, "Crashed probe"],
-	"cave_mouth": [0.15, 1.0, "Cave mouth"],
+	"beacon": [0.22, 0.5, "Signal beacon"],
+	"supply_cache": [0.2, 0.5, "Supply cache"],
+	"probe": [0.18, 0.6, "Crashed probe"],
+	"cave_mouth": [0.1, 1.0, "Cave mouth"],
+	"supply_drop": [0.12, 0.4, "Supply drop"],
+	"survey_tower": [0.08, 0.3, "Survey tower"],
+	"outpost": [0.1, 0.7, "Abandoned outpost"],
 }
+## A survey tower, searched, puts the land this far round it on your map (m).
+const SURVEY_REACH := 420.0
 ## kind -> {item: [least, most]}
 const LOOT := {
 	"beacon": {"circuit": [1, 3], "wire": [2, 5], "credits": [20, 60]},
 	"supply_cache": {"ration": [2, 4], "oxygen_canister": [1, 2], "suit_patch": [1, 2], "hydrogen_cell": [0, 2], "lichen_spores": [1, 3], "tuber_eye": [0, 2]},
 	"probe": {"plate": [3, 6], "circuit": [1, 2], "glass": [1, 3], "aluminium_ingot": [0, 2], "frost_bean_seed": [0, 2], "melon_seed": [0, 1]},
 	"cave_mouth": {"iron_ore": [4, 8], "copper_ore": [2, 5], "silica": [2, 4], "cobalt_ore": [0, 2]},
+	"supply_drop": {"ration": [2, 5], "oxygen_canister": [2, 3], "hydrogen_cell": [1, 3], "suit_patch": [1, 3], "iron_bolt": [4, 10]},
+	"survey_tower": {"circuit": [1, 2], "wire": [2, 4], "credits": [10, 40]},
+	"outpost": {"plate": [4, 8], "steel": [1, 3], "ration": [1, 3], "oxygen_canister": [1, 2], "screw": [10, 20], "motor": [0, 1]},
 }
 
 

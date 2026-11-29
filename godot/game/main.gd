@@ -2081,6 +2081,10 @@ func apply_op(op: Dictionary) -> void:
 					hud.message("%s: %s, and a field note: \"%s\" (L to read)." % [Points.label(op.kind), _items_text(found), HolderLogs.NOTES[note][1]])
 				else:
 					hud.message("%s: %s." % [Points.label(op.kind), _items_text(found)])
+				if op.kind == "survey_tower":
+					var tower: Dictionary = points.points.filter(func(p: Dictionary) -> bool: return p.id == op.id)[0]
+					Explore.reveal(explored, tower.x, tower.z, Points.SURVEY_REACH)
+					hud.message("Survey tower: %s, and its maps put the land for %d m round it on yours (M)." % [_items_text(found), int(Points.SURVEY_REACH)])
 				audio.play("chime", player.global_position, -8.0)
 		"loot_vault":
 			if save.looted.has(op.id):

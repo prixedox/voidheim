@@ -4,10 +4,13 @@
 # - "supply_cache": a rugged drop crate strapped shut, a spare canister lashed beside it;
 # - "probe": a crashed lander, its body crumpled to one side, a heat shield cracked under it, legs
 #   buckled and its antenna snapped;
-# - "cave_mouth": a heap of boulders arched over a dark opening into the ground.
+# - "cave_mouth": a heap of boulders arched over a dark opening into the ground;
+# - "supply_drop": a drop capsule come down hard, tipped in its crater, its orange chute spread behind;
+# - "survey_tower": a Holder survey mast, a lattice tower with a sensor dome and a lamp on top;
+# - "outpost": an abandoned prefab shelter, its door shut, a fallen mast and crates by the wall.
 # Painted in game by slot: "Hull" (the white-grey casing), "Trim" (the orange frontier paint), "Dark"
 # (bare metal and the cave's darkness), "Light" (glows while there is something to find) and "Rock".
-# Run: blender -b -P tools/blender/points.py -- [--preview out.png]
+# Run: blender -b -P tools/blender/points.py -- [--preview out.png] [--out path]
 import math
 import os
 import random
@@ -21,8 +24,8 @@ sys.dont_write_bytecode = True
 from kit import box, carved, cyl, export, join, lathe, material, preview, soft, torus, wear  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
-OUT = ROOT + "/godot/art/points.glb"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/points.glb"
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -138,9 +141,82 @@ def cave_mouth():
     return out
 
 
-made = [beacon(), supply_cache(), probe(), cave_mouth()]
+def supply_drop():
+    # Built upright, then tipped over into its crater as one piece.
+    pod = [lathe([(0.0, 0.0), (0.55, 0.05), (0.75, 0.5), (0.75, 1.4), (0.5, 1.75), (0.0, 1.8)], HULL, steps=28)]
+    for y in (0.7, 1.2):
+        pod.append(cyl((0, y, 0), (0, y + 0.14, 0), 0.77, TRIM, verts=28))
+    pod.append(box((0, 1.0, 0.74), (0.3, 0.12, 0.06), LIGHT))
+    for i in range(3):
+        a = 2 * math.pi * i / 3
+        pod.append(box((math.cos(a) * 0.72, 0.25, math.sin(a) * 0.72), (0.08, 0.5, 0.35), DARK, rot=(0, -a, 0)))
+    capsule = join("supply_drop_pod", pod)
+    capsule.rotation_euler = (math.radians(70), 0, math.radians(15))
+    capsule.location = (0, 0.6, 0.35)
+    bpy.context.view_layer.objects.active = capsule
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    wear(capsule)
+    parts = [capsule]
+    # The chute: a sheet of orange cloth crumpled over the ground behind the capsule.
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=14, y_subdivisions=14, size=3.2, location=(0.4, 2.2, 0.05))
+    chute = bpy.context.active_object
+    for v in chute.data.vertices:
+        v.co.z = 0.18 * max(0.0, noise.noise(v.co * 1.3 + Vector((5, 1, 0))) + 0.3)
+    chute.data.materials.append(TRIM)
+    parts.append(soft(chute, 1))
+    for x in (-0.6, 0.6):
+        parts.append(cyl((x * 0.4, 0.6, -0.5), (x * 1.4, 0.05, -1.8), 0.012, DARK, verts=4))
+    return join("supply_drop", parts)
+
+
+def survey_tower():
+    parts = []
+    top = 7.4
+    for i in range(4):
+        a = math.pi / 2 * i + math.pi / 4
+        foot = (math.cos(a) * 1.0, 0.0, math.sin(a) * 1.0)
+        head = (math.cos(a) * 0.35, top, math.sin(a) * 0.35)
+        parts.append(cyl(foot, head, 0.06, DARK, verts=8))
+        parts.append(box((foot[0], 0.08, foot[2]), (0.35, 0.16, 0.35), HULL))
+    for k in range(6):
+        y0, y1 = k * top / 6, (k + 1) * top / 6
+        r0, r1 = 1.0 - 0.65 * y0 / top, 1.0 - 0.65 * y1 / top
+        for i in range(4):
+            a0 = math.pi / 2 * i + math.pi / 4
+            a1 = a0 + math.pi / 2
+            parts.append(cyl((math.cos(a0) * r0, y0, math.sin(a0) * r0), (math.cos(a1) * r1, y1, math.sin(a1) * r1), 0.025, DARK, verts=6))
+    parts.append(cyl((0, top, 0), (0, top + 0.25, 0), 0.6, HULL, verts=20))
+    parts.append(cyl((0, top + 0.05, 0), (0, top + 0.15, 0), 0.62, TRIM, verts=20))
+    dome = lathe([(0.45, 0.0), (0.42, 0.2), (0.25, 0.4), (0.0, 0.46)], HULL, steps=20)
+    dome.location = (0, 0, top + 0.25)
+    bpy.context.view_layer.objects.active = dome
+    bpy.ops.object.transform_apply(location=True)
+    parts.append(dome)
+    parts.append(soft(cyl((0, top + 0.7, 0), (0, top + 0.9, 0), 0.1, LIGHT, verts=12), 1))
+    parts.append(box((0, 0.5, 0), (0.6, 0.8, 0.5), HULL, bevel=0.03))
+    parts.append(box((0, 0.6, 0.26), (0.35, 0.1, 0.03), TRIM))
+    return join("survey_tower", parts)
+
+
+def outpost():
+    parts = [carved(box((0, 1.25, 0), (4.0, 2.5, 3.0), HULL, bevel=0.0), 0.08)]
+    parts.append(box((0, 2.55, 0), (4.3, 0.12, 3.3), DARK))
+    for x in (-1.0, 0.0, 1.0):
+        parts.append(box((x * 1.3, 1.25, 1.51), (0.08, 2.5, 0.04), DARK))
+    parts.append(box((0.6, 1.0, 1.52), (0.9, 2.0, 0.06), TRIM, bevel=0.01))
+    parts.append(box((0.6, 2.15, 1.55), (0.4, 0.1, 0.04), LIGHT))
+    parts.append(box((-1.3, 1.6, 1.53), (0.8, 0.5, 0.03), DARK))
+    for i, (x, z) in enumerate(((-2.5, 0.6), (-2.6, -0.4), (-2.45, 0.1))):
+        parts.append(carved(box((x, 0.3 + 0.6 * (i == 2), z), (0.7, 0.6, 0.7), TRIM if i == 1 else HULL, bevel=0.0), 0.03))
+    # A mast that toppled across the roof.
+    parts.append(cyl((1.6, 2.6, -1.2), (-1.8, 3.3, 0.6), 0.05, DARK, verts=8))
+    parts.append(cyl((-1.8, 3.3, 0.6), (-2.2, 3.1, 0.9), 0.12, HULL, verts=10))
+    return join("outpost", parts)
+
+
+made = [beacon(), supply_cache(), probe(), cave_mouth(), supply_drop(), survey_tower(), outpost()]
 if PREVIEW:
-    preview(PREVIEW, made, 3.6, camera=(1.0, -11.0, 4.0), target=(0, 0, 1.2), lens=32)
+    preview(PREVIEW, made, 5.0, camera=(1.0, -22.0, 6.0), target=(0, 0, 1.8), lens=32)
 export(OUT)
 for o in made:
     print(o.name, len(o.data.polygons), "faces")

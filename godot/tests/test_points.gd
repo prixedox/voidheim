@@ -60,3 +60,17 @@ func test_every_field_note_can_be_found() -> void:
 				if Vector2(p.x, p.z).length() < Vector2(nearest.x, nearest.z).length():
 					nearest = p
 			check(nearest.note == HolderLogs.notes_for(body)[0], "seed %d %s: the nearest note is %s" % [seed, body, nearest.note])
+
+
+func test_new_kinds_turn_up_with_shapes_and_weights() -> void:
+	var total := 0.0
+	for kind: String in Points.KINDS:
+		total += float(Points.KINDS[kind][0])
+		check(PointOfInterest.SHAPES.has(kind) and Points.LOOT.has(kind), "%s has no shape or loot" % kind)
+	check(is_equal_approx(total, 1.0), "point weights add to %.2f" % total)
+	var gen := TerrainGen.new(7, "outhold")
+	var kinds := {}
+	for p: Dictionary in Points.of(gen, [] as Array[Vector3]):
+		kinds[p.kind] = true
+	for kind: String in ["supply_drop", "survey_tower", "outpost"]:
+		check(kinds.has(kind), "no %s on a world" % kind)
