@@ -11,7 +11,8 @@ const CORPSE_SECONDS := 30.0
 ## that blunt every blow, see Combat.blow; light swings barely get through, heavy ones do), blood (the
 ## colour it bleeds), glow (optional: molten blood that glows), model (optional: the kind whose body it
 ## wears), burst (optional: {damage, radius}: it bursts as it dies, hurting all near), lurk (optional: it
-## waits hidden in the ground until prey comes within LURK_REACH, then heaves up to strike)}
+## waits hidden in the ground until prey comes within LURK_REACH, then heaves up to strike), flies (optional:
+## it glides GLIDE_HEIGHT over the ground and dives on its prey through its wind-up)}
 const DEFS := {
 	"crawler": {
 		"blood": Color(0.42, 0.62, 0.08), "name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
@@ -79,6 +80,12 @@ const DEFS := {
 		"cooldown": 2.0, "sight": 26.0, "stagger": 90.0, "size": 1.5, "night_only": false, "body": "verdance", "lurk": true,
 		"regions": [TerrainGen.Region.CRATERS, TerrainGen.Region.CANYONS, TerrainGen.Region.DUNES],
 		"drops": {"biofiber": [2, 4], "chitin": [2, 3], "titanium_ore": [0, 1]},
+	},
+	"canopy_glider": {
+		"blood": Color(0.4, 0.85, 0.7), "name": "Canopy Glider", "hp": 80.0, "damage": 24.0, "speed": 7.0, "reach": 2.2, "windup": 1.3,
+		"cooldown": 1.8, "sight": 32.0, "stagger": 40.0, "size": 1.2, "night_only": false, "body": "verdance", "model": "glider", "flies": true,
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.CANYONS],
+		"drops": {"biofiber": [1, 2], "resin": [1, 2]},
 	},
 	"bloom_mother": {
 		"blood": Color(0.6, 0.95, 0.4), "name": "Bloom Mother", "hp": 2400.0, "damage": 62.0, "speed": 3.6, "reach": 4.0, "windup": 1.0,
@@ -215,6 +222,27 @@ const BURROW_LIMIT := 8.0
 const LURK_REACH := 9.0
 
 
+## A flyer cruises this high over the ground (m), out of a blade's reach; seeing prey it circles it this far
+## out for GLIDE_CIRCLE s, dives at it through its wind-up to strike as it arrives, and climbs back up over
+## CLIMB_SECONDS. More than ALOFT over the ground, a swing can't reach it: only a bolt can.
+const GLIDE_HEIGHT := 9.0
+const GLIDE_RADIUS := 8.0
+const GLIDE_CIRCLE := 4.0
+const CLIMB_SECONDS := 2.5
+const ALOFT := 2.5
+
+
+## How far down its dive a flyer is (0 at its height, 1 at its prey) `t` s into a wind-up of `windup` s:
+## slow to tip over and fast at the end, so the dive is seen before it lands.
+static func dive_share(t: float, windup: float) -> float:
+	return ease(clampf(t / windup, 0.0, 1.0), 2.2)
+
+
+## How far back up a flyer has climbed (0 where it struck, 1 at its height) `t` s after its strike.
+static func climb_share(t: float) -> float:
+	return smoothstep(0.0, CLIMB_SECONDS, t)
+
+
 ## The sound a `kind` makes as it winds up to strike, so you can tell what's coming by ear; "" for those
 ## that never strike.
 static func windup_sound(kind: String) -> String:
@@ -238,6 +266,8 @@ static func band_size(kind: String, night: bool, roll: float) -> int:
 		return 2 + int(roll * (3.0 if night else 2.0))
 	if kind == "grazer":
 		return 3 + int(roll * 3.0)
+	if DEFS[kind].get("flies", false):
+		return 2 + int(roll * 2.0)
 	return 1
 
 

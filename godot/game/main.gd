@@ -805,14 +805,14 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	for c: Creature in remote_creatures.values():
 		var to_c := c.global_position - player.global_position
 		to_c.y = 0.0
-		if c.state != Creature.State.DEAD and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
+		if c.state != Creature.State.DEAD and not c.aloft() and to_c.length() < MELEE_RANGE + float(c.def.size) * 0.5 and facing.dot(to_c.normalized()) > MELEE_ARC:
 			do_op({"op": "hit", "cid": c.cid, "damage": damage, "stagger": stagger})
 			plated = plated or c.def.has("armor")
 			c.rock(player.global_position, Creatures.recoil_power(damage, c.max_hp, stagger))
 			_blow_fx(c, heavy, player.global_position)
 			landed = true
 	for c in creatures:
-		if c.state == Creature.State.DEAD:
+		if c.state == Creature.State.DEAD or c.aloft():
 			continue
 		var to := c.global_position - player.global_position
 		to.y = 0.0

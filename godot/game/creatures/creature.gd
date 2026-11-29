@@ -91,6 +91,15 @@ var _flash: ShaderMaterial
 var _eye: StandardMaterial3D
 ## A boss's wind-up paints where its strike will land (see Creatures.strike_lands).
 var _strike_marker: MeshInstance3D
+## A head the dressing rides on (a stalker's, the queen's); a Spore Bloater's sacs, which pulse; a Vine
+## Lurker's fronds, which sway; a glider's wing roots and tail; and how high a glider's dive or climb began.
+var _head: MeshInstance3D
+var _sacs: Array[MeshInstance3D] = []
+var _fronds: Array[MeshInstance3D] = []
+var _wings: Array[Node3D] = []
+var _tail: MeshInstance3D
+var _dive_from := 0.0
+var _last_yaw := 0.0
 
 
 func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
@@ -180,7 +189,9 @@ func _build(size: float) -> void:
 	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
 	var limbs := {"Shell": Surface.material(_pattern(), tone, rough, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
 	# Each kind is built after its concept render; variants of a kind wear its model.
-	if kind == "grazer":
+	if def.get("model", kind) == "glider":
+		_build_glider(size, shell, under, eye)
+	elif kind == "grazer":
 		_build_grazer(size, shell, under, eye, limbs)
 	elif _is_crawler():
 		_build_crawler(size, shell, under, eye, limbs)
@@ -193,6 +204,75 @@ func _build(size: float) -> void:
 	else:
 		assert(kind == "rime_wyrm", "no model for creature kind %s" % kind)
 		_build_wyrm(size, tone, eye)
+	_dress_kind(size, tone, under)
+
+
+## The new worlds' kinds wear the body of the kind they're modelled on, and dressing of their own over it
+## (tools/blender/dressing.py) so each reads as itself at a glance.
+func _dress_kind(size: float, tone: Color, under: Material) -> void:
+	var plate := _shell(tone.lightened(0.15), 0.3, 0.8)
+	match kind:
+		"bloat_crawler":
+			var sac := _glow(Color(0.55, 0.9, 0.3), 1.2)
+			for i in 3:
+				_sacs.append(_dress("bloat_sac_%d" % i, {"Sac": sac, "Under": under}, _body_pivot, size))
+		"vine_stalker":
+			var leaf := _shell(tone.lerp(Color(0.18, 0.45, 0.2), 0.6), 0.85, 0.0)
+			for i in 4:
+				_fronds.append(_dress("vine_frond_%d" % i, {"Frond": leaf}, _body_pivot, size))
+		"shard_crawler":
+			_dress("shard_cluster", {"Crystal": _glow(Color(0.5, 0.75, 1.0), 1.6)}, _body_pivot, size)
+		"hulk_stalker":
+			_dress("hulk_plating", {"Plate": plate}, _body_pivot, size)
+			_dress("hulk_visor", {"Visor": _glow(Color(0.3, 0.65, 1.0), 3.0), "Plate": plate}, _head, 1.0)
+		"bloom_mother":
+			var petal := Surface.make(_pattern(), tone.lightened(0.2), 0.6, 0.0)
+			petal.set_shader_parameter("glow_color", Color(0.3, 1.0, 0.7))
+			petal.set_shader_parameter("glow", 0.8)
+			_dress("bloom_crown", {"Petal": petal, "Core": _glow(Color(0.6, 1.0, 0.7), 2.5)}, _head, 1.0)
+		"hulk_core":
+			_dress("core_plating", {"Plate": plate, "Core": _glow(Color(0.35, 0.75, 1.0), 3.0)}, _body_pivot, size)
+
+
+## A dressing part `mesh` on `on` at its modelled anchor, scaled by `size` (1 on a head, already scaled).
+func _dress(mesh: String, paint: Dictionary, on: Node3D, size: float) -> MeshInstance3D:
+	var m := _dressed(mesh, paint)
+	m.position = (_anchors[mesh] as Vector3) * size
+	m.scale = Vector3.ONE * size
+	on.add_child(m)
+	return m
+
+
+## A lit material: sacs, crystals, visors and cores glow from within.
+func _glow(color: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.2
+	return m
+
+
+## The canopy glider of Verdance: a flat ray of a body with four eyes, broad wings of membrane on ribs
+## that it beats from their roots, and a whip of a tail.
+func _build_glider(size: float, shell: Material, under: Material, eye: Material) -> void:
+	var membrane := StandardMaterial3D.new()
+	membrane.albedo_color = Color(0.35, 0.8, 0.65, 0.72)
+	membrane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	membrane.cull_mode = BaseMaterial3D.CULL_DISABLED
+	membrane.emission_enabled = true
+	membrane.emission = Color(0.1, 0.45, 0.35)
+	membrane.roughness = 0.6
+	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Membrane": membrane}
+	_dress("glider_body", paint, _body_pivot, size)
+	for side: float in [-1.0, 1.0]:
+		var root := Node3D.new()
+		root.position = (_anchors["glider_wing"] as Vector3) * Vector3(side, 1.0, 1.0) * size
+		_body_pivot.add_child(root)
+		root.add_child(_mirrored("glider_wing", paint, side, size))
+		_wings.append(root)
+	_tail = _dress("glider_tail", paint, _body_pivot, size)
 
 
 ## A crawler, after art_refs/concepts/crawler.jpeg: a low body under thick plates, a head of eyes over
@@ -220,7 +300,7 @@ func _build_stalker(size: float, tone: Color, shell: Material, under: Material, 
 	var blade := _shell(tone.lerp(Color(0.86, 0.85, 0.8), 0.75), 0.35)
 	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Blade": blade}
 	_part("stalker_body", paint, Vector3.ZERO, size)
-	_part("stalker_head", {"Shell": _flash, "Under": under, "Eye": eye, "Blade": blade}, Vector3(0, 1.47, 0.38) * size, size)
+	_head = _part("stalker_head", {"Shell": _flash, "Under": under, "Eye": eye, "Blade": blade}, Vector3(0, 1.47, 0.38) * size, size)
 	# Arms leant forward and out, the blades turned back to hang straight down.
 	_arm_rest = Vector3(0.55, 0.0, -0.18)
 	_elbow_rest = -0.6
@@ -242,12 +322,14 @@ const STALKER_LEGS := [
 ## scythes, and a head crowned with a ribbed crest and horns over a cluster of glowing eyes.
 func _build_queen(size: float, shell: Material, eye: Material, limbs: Dictionary) -> void:
 	var under := _shell(Color(0.08, 0.06, 0.07), 0.6)
-	var seams := Surface.make(_pattern(), Color(0.45, 0.08, 0.04), 0.6)
-	seams.set_shader_parameter("glow_color", Color(1.0, 0.3, 0.12))
+	# The Bloom Mother's seams glow Verdance's teal where the Rift Queen's run magma-red.
+	var green: bool = def.get("body", "outhold") == "verdance"
+	var seams := Surface.make(_pattern(), Color(0.1, 0.4, 0.3) if green else Color(0.45, 0.08, 0.04), 0.6)
+	seams.set_shader_parameter("glow_color", Color(0.3, 1.0, 0.7) if green else Color(1.0, 0.3, 0.12))
 	seams.set_shader_parameter("glow", 2.2)
 	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Glow": seams}
 	_part("queen_body", paint, Vector3.ZERO, size)
-	_part("queen_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.8, 0.58) * size, size)
+	_head = _part("queen_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.8, 0.58) * size, size)
 	# Arms reached forward and out, the great blades turned back to hang down in front.
 	_arm_rest = Vector3(1.0, 0.0, -0.3)
 	_elbow_rest = -1.05
@@ -269,9 +351,11 @@ const QUEEN_LEGS := [
 ## and six pillar legs on clawed feet.
 func _build_titan(size: float, tone: Color, eye: Material, limbs: Dictionary) -> void:
 	# Matte rock, and the lava under it bright enough to light the cracks.
-	var rock := _shell(tone, 0.75)
-	var lava := Surface.make(_pattern(), Color(0.6, 0.18, 0.04), 0.5)
-	lava.set_shader_parameter("glow_color", Color(1.0, 0.36, 0.06))
+	# The Hulk Core is the warship's machine: gunmetal over a cold blue light, not basalt over lava.
+	var machine: bool = def.get("body", "outhold") == "shard_belt"
+	var rock := _shell(tone, 0.35, 0.75) if machine else _shell(tone, 0.75)
+	var lava := Surface.make(_pattern(), Color(0.1, 0.25, 0.6) if machine else Color(0.6, 0.18, 0.04), 0.5)
+	lava.set_shader_parameter("glow_color", Color(0.3, 0.65, 1.0) if machine else Color(1.0, 0.36, 0.06))
 	lava.set_shader_parameter("glow", 2.4)
 	_part("titan_body", {"Shell": rock, "Under": lava, "Eye": eye}, Vector3.ZERO, size)
 	_part("titan_head", {"Shell": _flash, "Under": lava, "Eye": eye}, Vector3(0, 0.98, 0.64) * size, size)
@@ -524,17 +608,19 @@ func _pattern() -> Surface.Pattern:
 	return Surface.Pattern.HIDE if kind == "grazer" else Surface.Pattern.PLATE
 
 
-## Crawlers are the short bugs: everything but grazers, stalkers and bosses.
+## Crawlers are the short bugs: everything but grazers, stalkers, flyers and bosses.
 func _is_crawler() -> bool:
-	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false))
+	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false) or def.get("flies", false))
 
 
-const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27)}
-const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0)}
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27), "canopy_glider": Color(0.42, 0.28, 0.5)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0), "canopy_glider": Color(0.6, 1.0, 0.75)}
 
 
-## The creature parts modelled in Blender (tools/blender/creatures.py), by name, loaded once.
+## The creature parts modelled in Blender (tools/blender/creatures.py and dressing.py), by name, loaded
+## once, and where each one's node sits (a dressing part's anchor).
 static var _models := {}
+static var _anchors := {}
 
 
 ## A body part `mesh` scaled by `size` at `at` on the body.
@@ -549,10 +635,12 @@ func _part(mesh: String, paint: Dictionary, at: Vector3, size: float) -> MeshIns
 ## An instance of part `mesh`, each material slot painted from `paint` (slot name -> material).
 func _dressed(mesh: String, paint: Dictionary) -> MeshInstance3D:
 	if _models.is_empty():
-		var scene := (preload("res://art/creatures.glb") as PackedScene).instantiate()
-		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_models[String(mi.name)] = mi.mesh
-		scene.free()
+		for file: PackedScene in [preload("res://art/creatures.glb"), preload("res://art/dressing.glb")]:
+			var scene := file.instantiate()
+			for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				_models[String(mi.name)] = mi.mesh
+				_anchors[String(mi.name)] = mi.position
+			scene.free()
 	assert(_models.has(mesh), "creatures.glb has no part %s (has %s)" % [mesh, _models.keys()])
 	var m := MeshInstance3D.new()
 	m.mesh = _models[mesh]
@@ -574,6 +662,9 @@ func _physics_process(delta: float) -> void:
 			_animate(delta, _puppet_speed)
 		return
 	_stagger = maxf(0.0, _stagger - delta * 8.0)
+	if def.get("flies", false):
+		_fly(delta)
+		return
 	var to_target := target.global_position - global_position
 	to_target.y = 0.0
 	var dist := to_target.length()
@@ -662,6 +753,107 @@ func _physics_process(delta: float) -> void:
 var _stagger_time := 1.2
 
 
+## A flyer's brain: it glides high over the ground, circles prey it sees for a while, dives at it through
+## its wind-up to strike as it arrives, and climbs back up. Knocked out of a dive it flounders low a moment,
+## the opening for a blade. Dead, it falls out of the sky.
+func _fly(delta: float) -> void:
+	var ground := gen.height(position.x, position.z)
+	var to_target := target.global_position - global_position
+	var flat := Vector3(to_target.x, 0.0, to_target.z)
+	var dist := flat.length()
+	var move := Vector3.ZERO
+	var want := ground + Creatures.GLIDE_HEIGHT
+	match state:
+		State.WANDER:
+			if dist < float(def.sight) * sight_scale:
+				_enter(State.CHASE)
+			else:
+				if Vector2(_wander_to.x - position.x, _wander_to.z - position.z).length() < 2.0 or _state_time > 10.0:
+					_wander_to = position + Vector3(randf_range(-30, 30), 0, randf_range(-30, 30))
+					_state_time = 0.0
+				move = Vector3(_wander_to.x - position.x, 0.0, _wander_to.z - position.z).normalized() * float(def.speed) * 0.6
+		State.CHASE:
+			move = Creatures.circle_move(position, target.global_position, Creatures.GLIDE_RADIUS, _spin) * float(def.speed)
+			if dist > float(def.sight) * sight_scale * 1.8:
+				_enter(State.WANDER)
+			elif _state_time > Creatures.GLIDE_CIRCLE and (band == null or band.may_dart(self)):
+				_dive_from = position.y
+				_enter(State.WINDUP)
+				telegraphed.emit(self)
+		State.WINDUP:
+			# Straight at its prey, timed to arrive as the wind-up ends: step aside late and it misses.
+			move = (flat / maxf(float(def.windup) - _state_time, 0.15)).limit_length(float(def.speed) * 3.0)
+			want = lerpf(_dive_from, target.global_position.y + 1.0, Creatures.dive_share(_state_time, float(def.windup)))
+			if _state_time >= float(def.windup):
+				_flash.set_shader_parameter("glow", 0.0)
+				if Creatures.strike_lands(def, flat, global_basis.z) and absf(to_target.y) < 2.5:
+					struck.emit(self, float(def.damage))
+				_dive_from = position.y
+				_enter(State.RECOVER)
+		State.RECOVER:
+			# Up and away past its prey, then round again.
+			move = global_basis.z * float(def.speed)
+			want = lerpf(_dive_from, want, Creatures.climb_share(_state_time))
+			if _state_time >= maxf(float(def.cooldown), Creatures.CLIMB_SECONDS):
+				_enter(State.CHASE)
+		State.STAGGER:
+			# Floundering low, wings beating, until it rights itself and climbs.
+			want = maxf(position.y - delta * 2.0, ground + 1.2)
+			if _state_time >= _stagger_time:
+				_dive_from = position.y
+				_enter(State.RECOVER)
+		State.DEAD:
+			_die_pose(delta)
+			position.y = maxf(ground, position.y - delta * minf(_state_time * 9.8, 20.0))
+			if _state_time > Creatures.CORPSE_SECONDS:
+				queue_free()
+			return
+		_:
+			_enter(State.CHASE)
+	if move.length() > 0.01:
+		_face(move, delta * 4.0)
+	velocity = Vector3(move.x, 0.0, move.z) + _knock
+	_knock = _knock.move_toward(Vector3.ZERO, delta * 30.0)
+	move_and_slide()
+	position.y = maxf(move_toward(position.y, want, delta * (40.0 if state == State.WINDUP else 4.0)), ground + 0.5)
+	_animate(delta, move.length())
+
+
+## A flyer high over the ground, out of a blade's reach.
+func aloft() -> bool:
+	return def.get("flies", false) and global_position.y - gen.height(global_position.x, global_position.z) > Creatures.ALOFT
+
+
+## A flyer's wings: a few slow beats now and then as it glides, a flurry climbing or floundering, swept
+## back for a dive; the body banks into its turns and pitches down to dive, and the tail whips behind.
+func _glide_pose(delta: float) -> void:
+	_phase += delta
+	var beat := 0.08 + 0.45 * sin(_phase * 5.0) * maxf(0.0, sin(_phase * 0.7))
+	var swept := 0.0
+	var pitch := 0.0
+	if state == State.WINDUP:
+		var t := _state_time / float(def.windup)
+		swept = 0.9 * ease(t, 0.5)
+		beat = -0.2
+		pitch = 0.15 + 0.5 * Creatures.dive_share(_state_time, float(def.windup))
+	elif state == State.RECOVER or state == State.STAGGER:
+		beat = 0.6 * sin(_phase * 14.0)
+		pitch = -0.35 if state == State.RECOVER else 0.2
+	var rate := minf(1.0, delta * 20.0)
+	for w in _wings:
+		var side := signf(w.position.x)
+		w.rotation.z = lerpf(w.rotation.z, side * beat, rate)
+		w.rotation.y = lerpf(w.rotation.y, side * swept, minf(1.0, delta * 8.0))
+	# Turning toward a wing dips it.
+	var turn := angle_difference(_last_yaw, rotation.y) / maxf(delta, 0.001)
+	_last_yaw = rotation.y
+	var bank := clampf(-turn * 0.5, -0.6, 0.6)
+	_body_pivot.rotation = _body_pivot.rotation.lerp(Vector3(pitch, 0.0, bank), minf(1.0, delta * 4.0))
+	_body_pivot.position.y = 0.15 * float(def.size) * sin(_phase * 1.3)
+	_tail.rotation.y = 0.3 * sin(_phase * 3.0)
+	_flinch = maxf(0.0, _flinch - delta * 4.0)
+
+
 func _enter(next: State) -> void:
 	if band != null and state in [State.RECOVER, State.STAGGER] and next != state:
 		band.done(self)
@@ -701,6 +893,9 @@ func _face(dir: Vector3, rate: float) -> void:
 
 ## Legs step in alternating tripods; the body bobs, and rears up through a wind-up.
 func _animate(delta: float, speed: float) -> void:
+	if def.get("flies", false):
+		_glide_pose(delta)
+		return
 	var size := float(def.size)
 	# Big creatures step slower.
 	_phase += delta * (2.0 + speed * 2.2) / maxf(1.0, sqrt(size))
@@ -790,6 +985,16 @@ func _animate(delta: float, speed: float) -> void:
 			if signf(_legs[i].position.x) == signf(_hit_from.x):
 				_knees[i].rotation.z += signf(_legs[i].position.x) * 0.5 * f * _hit_power
 	_body_pivot.scale = Vector3(1.0 + 0.06 * f, 1.0 - 0.08 * f, 1.0 + 0.04 * f)
+	# A bloater's sacs pulse, and swell as it rears to strike; a lurker's fronds sway, streaming as it runs.
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in _sacs.size():
+		var swell := 1.0 + 0.07 * sin(now * 2.6 + i * 2.1)
+		if state == State.WINDUP:
+			swell += 0.18 * ease(_state_time / float(def.windup), 0.4)
+		_sacs[i].scale = Vector3.ONE * size * swell
+	for i in _fronds.size():
+		var side := signf(_fronds[i].position.x)
+		_fronds[i].rotation = Vector3(0.1 * sin(now * 1.7 + i) + minf(speed, 5.0) * 0.05, 0.0, side * 0.12 * sin(now * 1.5 + i * 1.3))
 
 
 ## Dead: a crawler flips onto its back, the rest fall on the side away from the killing blow; the legs
@@ -890,7 +1095,11 @@ func take_hit(damage: float, from: Vector3, stagger_scale: float) -> void:
 	if hp <= 0.0:
 		_enter(State.DEAD)
 		collision_layer = 0
-		died.emit(kind, global_position)
+		# A flyer's drops land where it falls, on the ground under it.
+		var at := global_position
+		if def.get("flies", false):
+			at.y = gen.height(at.x, at.z)
+		died.emit(kind, at)
 		return
 	_stagger += float(b.stagger)
 	if state == State.WANDER:
