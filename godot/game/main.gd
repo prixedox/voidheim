@@ -2134,6 +2134,10 @@ func _map_markers() -> Array[Dictionary]:
 	for p in points.points:
 		if not save.looted.has(p.id) and Explore.seen(explored, p.x, p.z):
 			out.append({"at": Vector2(p.x, p.z), "color": Color(1.0, 0.78, 0.4), "label": Points.label(p.kind), "size": 4.0})
+	# Each region's signature place, once you've seen its ground.
+	for f: Dictionary in RegionFeatures.of(terrain_gen):
+		if Explore.seen(explored, f.x, f.z):
+			out.append({"at": Vector2(f.x, f.z), "color": Color(0.7, 0.95, 0.6), "label": RegionFeatures.KINDS[f.kind].name, "size": 4.0})
 	for b: String in altars:
 		var a: Altar = altars[b]
 		if a.is_awake() or Explore.seen(explored, a.global_position.x, a.global_position.z):

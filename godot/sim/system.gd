@@ -46,6 +46,27 @@ const SECONDS_PER_AU := 1800.0
 
 
 ## Hydrogen a trip from one body to another burns.
+## What's worth the trip on a body, for the system map: its boss (and the terraforming stage of Outhold
+## that wakes it) and its regions' signature places. "" for the station.
+static func highlights(body: String) -> String:
+	if not BODIES[body].landable:
+		return ""
+	var parts: PackedStringArray = []
+	for b: String in Bosses.DEFS:
+		if Bosses.DEFS[b].body == body:
+			var stage: String = Bosses.DEFS[b].wakes
+			for st: Array in Terraform.STAGES:
+				if st[0] == stage:
+					stage = st[1]
+			parts.append("Boss: the %s, woken by Outhold's %s stage." % [Bosses.DEFS[b].name, stage])
+	if not is_void(body):
+		var places: PackedStringArray = []
+		for kind: String in RegionFeatures.KINDS:
+			places.append(RegionFeatures.KINDS[kind].name)
+		parts.append("Places: %s." % ", ".join(places))
+	return " ".join(parts)
+
+
 static func trip_fuel(from: String, to: String) -> float:
 	var a: Dictionary = BODIES[from]
 	var b: Dictionary = BODIES[to]

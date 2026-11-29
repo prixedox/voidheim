@@ -47,3 +47,9 @@ func test_vents_warm_and_geysers_keep_a_beat() -> void:
 			on += 1
 	check(absf(on / 1400.0 - RegionFeatures.BURST / RegionFeatures.PERIOD) < 0.02, "a geyser erupts %.2f of the time" % (on / 1400.0))
 	check(RegionFeatures.at_spot(gen, Vector2(f.x, f.z)).id == f.id and RegionFeatures.at_spot(gen, Vector2(0, 0)).is_empty(), "at_spot wrong")
+
+
+func test_system_map_lists_bosses_and_places() -> void:
+	check("Rift Queen" in SolarSystem.highlights("outhold") and "Geyser Field" in SolarSystem.highlights("outhold"), "Outhold's highlights miss its boss or places: %s" % SolarSystem.highlights("outhold"))
+	check("Hulk Core" in SolarSystem.highlights("shard_belt") and not ("Geyser" in SolarSystem.highlights("shard_belt")), "the belt's highlights wrong: %s" % SolarSystem.highlights("shard_belt"))
+	check(SolarSystem.highlights("ring_station") == "", "the station has highlights")

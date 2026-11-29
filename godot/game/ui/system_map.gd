@@ -1,5 +1,5 @@
-## The system map (M, once you're high enough in a ship): the star's bodies, what each is, and what a trip
-## there costs from here. Picking one asks the world to make the trip.
+## The system map (M, once you're high enough in a ship): the star's bodies, what each is and holds (its
+## boss and signature places), and what a trip there costs from here. Picking one asks the world to make the trip.
 class_name SystemMap
 extends CanvasLayer
 
@@ -17,8 +17,8 @@ func _ready() -> void:
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -380
 	panel.offset_right = 380
-	panel.offset_top = -230
-	panel.offset_bottom = 230
+	panel.offset_top = -320
+	panel.offset_bottom = 320
 	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
 	panel.add_child(_list)
@@ -49,7 +49,8 @@ func open(here: String, fuel: float) -> void:
 		info.custom_minimum_size.x = 540
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD
 		var why := "you are here" if id == here else "dock & trade, %d hydrogen there and back" % int(cost) if not b.landable else "%d hydrogen, %d min" % [int(cost), int(SolarSystem.trip_seconds(here, id) / 60.0)]
-		info.text = "%s  (%s)" % [b.blurb, why]
+		var more := SolarSystem.highlights(id)
+		info.text = "%s  (%s)%s" % [b.blurb, why, "" if more == "" else "\n" + more]
 		row.add_child(info)
 		_list.add_child(row)
 	visible = true
