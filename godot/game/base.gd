@@ -597,7 +597,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			body.add_child(rotor)
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62), "big_chest": Color(0.35, 0.4, 0.48), "sink": Color(0.95, 0.45, 0.75),
-				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95),
+				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95), "refinery": Color(0.55, 0.35, 0.85), "packager": Color(0.2, 0.7, 0.6),
 				"fuel_generator": Color(0.85, 0.2, 0.2), "fission_plant": Color(0.3, 0.9, 0.35)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
@@ -619,7 +619,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					var auger := _machine_part("miner_drill", paint, false)
 					auger.position.y = h + 0.4
 					spin.add_child(auger)
-				"smelter_m", "foundry", "fuel_generator", "fission_plant":
+				"smelter_m", "foundry", "fuel_generator", "fission_plant", "refinery":
 					# A furnace mouth under the hood that glows and flickers while it smelts.
 					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
 					glow.emission_enabled = true
@@ -633,9 +633,9 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					mouth.material_override = glow
 					mouth.position = Vector3(0, 1.0, c * 0.43)
 					body.add_child(mouth)
-				"constructor":
-					# A press head in the gantry that stamps down onto the work.
-					var press := _machine_part("constructor_press", paint, false)
+				"constructor", "packager":
+					# A press head in the gantry that stamps down onto the work (the packager's fills canisters).
+					var press := _machine_part(kind + ("_press" if kind == "constructor" else "_head"), paint, false)
 					press.name = "Press"
 					press.position = Vector3(0, PRESS_TOP, 0)
 					body.add_child(press)
@@ -697,8 +697,8 @@ static func item_mesh(shape: String) -> Mesh:
 static func _load_machine_meshes() -> void:
 	if not _machine_meshes.is_empty():
 		return
-	# The Beacon's parts (tools/blender/beacon.py) are machine parts too.
-	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb")]:
+	# The Beacon's parts (tools/blender/beacon.py), the refinery and packager (tools/blender/refinery.py) are machine parts too.
+	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb"), preload("res://art/refinery.glb")]:
 		var scene := glb.instantiate()
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_machine_meshes[String(mi.name)] = mi.mesh

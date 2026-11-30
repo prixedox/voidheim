@@ -13,6 +13,9 @@ const TIERS := [
 	{"name": "Shipping", "cost": {"computer": 5, "motor": 10, "aluminium_ingot": 20}, "unlocks": ["landing_pad", "geothermal"]},
 	{"name": "Heavy Industry", "cost": {"frame": 20, "motor": 10, "steel": 50}, "unlocks": ["foundry", "manufacturer", "miner_2", "big_chest", "sink"]},
 	{"name": "Deep Mining", "cost": {"computer": 20, "heat_sink": 20, "frame": 40}, "unlocks": ["miner_3", "fission_plant", "rapid_belt"]},
+	# v11 J7: plastic is melted by hand at a smelter before the refinery; boards printed by hand before the packager.
+	{"name": "Refining", "cost": {"titanium_alloy": 20, "motor": 20, "computer": 10, "plastic": 30}, "unlocks": ["refinery"]},
+	{"name": "Packaging", "cost": {"board": 40, "plastic": 80, "supercomputer": 4, "heat_sink": 30}, "unlocks": ["packager"]},
 ]
 
 

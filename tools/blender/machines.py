@@ -858,54 +858,56 @@ def cache_pack():
     join("cache_pack", p)
 
 
-belt()
-belt_corner(1, "belt_corner_r")
-belt_corner(-1, "belt_corner_l")
-sorter("splitter", False)
-sorter("merger", True)
-items()
-cache_pack()
+# Imported by tools/blender/refinery.py for its helpers: build and export only when run.
+if __name__ == "__main__":
+    belt()
+    belt_corner(1, "belt_corner_r")
+    belt_corner(-1, "belt_corner_l")
+    sorter("splitter", False)
+    sorter("merger", True)
+    items()
+    cache_pack()
 
-miner()
-smelter()
-constructor()
-assembler()
-chest()
-foundry()
-manufacturer()
-fuel_generator()
-fission_plant()
-big_chest()
-sink()
-geothermal()
-battery()
-solar_panel()
-wind_turbine()
-terminal()
-landing_pad()
-rocket()
-
-
-def lowest(name):
-    """The lowest point of part `name` in its own frame (game y)."""
-    return min(v.co.z for v in bpy.data.objects[name].data.vertices)
+    miner()
+    smelter()
+    constructor()
+    assembler()
+    chest()
+    foundry()
+    manufacturer()
+    fuel_generator()
+    fission_plant()
+    big_chest()
+    sink()
+    geothermal()
+    battery()
+    solar_panel()
+    wind_turbine()
+    terminal()
+    landing_pad()
+    rocket()
 
 
-# The game moves these parts from fixed points (game/base.gd); keep them clear of what they pass over.
-assert 2.76 + lowest("manufacturer_head") > DECK + 0.12, "the manufacturer's head would grind its work plate"
-assert 1.95 + lowest("assembler_arms") > TOP, "the assembler's claws would sweep through the housing's corner caps"
-assert 2.3 - 0.45 + lowest("constructor_press") >= DECK + 0.06, "the constructor's press would stamp through its die block"
-assert max(math.hypot(v.co.x, v.co.y) for v in bpy.data.objects["rocket"].data.vertices) < 0.85, "the rocket's feet would miss the pad's deck"
+    def lowest(name):
+        """The lowest point of part `name` in its own frame (game y)."""
+        return min(v.co.z for v in bpy.data.objects[name].data.vertices)
 
-if PREVIEW and "--only" in args:
-    only = bpy.data.objects[args[args.index("--only") + 1]]
-    for o in bpy.context.scene.objects:
-        o.hide_render = o.type == "MESH" and o is not only
-    preview(PREVIEW, [only], 2.3, camera=(2.6, -4.2, 2.6), target=(0, 0, 1.2), lens=35)
-    for o in bpy.context.scene.objects:
-        o.hide_render = False
-elif PREVIEW:
-    names = ["miner", "smelter_m", "constructor", "assembler", "chest", "terminal", "battery", "solar_panel", "landing_pad", "rocket"]
-    objs = [bpy.data.objects[n] for n in names]
-    preview(PREVIEW, objs, 2.3, camera=(3.0, -17.0, 6.5), target=(0, 0, 1.2), lens=32)
-export(OUT)
+
+    # The game moves these parts from fixed points (game/base.gd); keep them clear of what they pass over.
+    assert 2.76 + lowest("manufacturer_head") > DECK + 0.12, "the manufacturer's head would grind its work plate"
+    assert 1.95 + lowest("assembler_arms") > TOP, "the assembler's claws would sweep through the housing's corner caps"
+    assert 2.3 - 0.45 + lowest("constructor_press") >= DECK + 0.06, "the constructor's press would stamp through its die block"
+    assert max(math.hypot(v.co.x, v.co.y) for v in bpy.data.objects["rocket"].data.vertices) < 0.85, "the rocket's feet would miss the pad's deck"
+
+    if PREVIEW and "--only" in args:
+        only = bpy.data.objects[args[args.index("--only") + 1]]
+        for o in bpy.context.scene.objects:
+            o.hide_render = o.type == "MESH" and o is not only
+        preview(PREVIEW, [only], 2.3, camera=(2.6, -4.2, 2.6), target=(0, 0, 1.2), lens=35)
+        for o in bpy.context.scene.objects:
+            o.hide_render = False
+    elif PREVIEW:
+        names = ["miner", "smelter_m", "constructor", "assembler", "chest", "terminal", "battery", "solar_panel", "landing_pad", "rocket"]
+        objs = [bpy.data.objects[n] for n in names]
+        preview(PREVIEW, objs, 2.3, camera=(3.0, -17.0, 6.5), target=(0, 0, 1.2), lens=32)
+    export(OUT)
