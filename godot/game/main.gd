@@ -216,6 +216,7 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	system_map.travel_requested.connect(travel)
 	player.gravity_scale = SolarSystem.gravity_scale(save.body)
+	player.void_world = SolarSystem.is_void(save.body)
 	battery_charge = save.battery
 	room_air = save.room_air
 	add_child(base)
@@ -441,6 +442,9 @@ func _process(delta: float) -> void:
 	_update_storm()
 	_update_cold()
 	if SolarSystem.is_void(save.body) and not player.dead:
+		player.over_void = terrain_gen.void_at(player.global_position.x, player.global_position.z)
+		if player.floating:
+			_hint("zero_g")
 		if player.is_on_floor() and not terrain_gen.void_at(player.global_position.x, player.global_position.z):
 			_last_footing = player.global_position
 		elif player.global_position.y < TerrainGen.VOID_DEPTH:

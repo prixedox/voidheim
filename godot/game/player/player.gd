@@ -18,6 +18,12 @@ const BLOCK_POWER := 12.0
 var rig := PilotRig.new()
 ## This body's gravity relative to Outhold's.
 var gravity_scale := 1.0
+## On a void world (the Shard Belt), and only the void below you (set by the world each frame): off the
+## ground there, you float (see ZeroG).
+var void_world := false
+var over_void := false
+## Floating in zero-g this frame.
+var floating := false
 ## Where the water stands here (set by the world); deeper than chest height, you swim.
 var water_level := -INF
 const SWIM_DEPTH := 1.2
@@ -248,6 +254,7 @@ func _physics_process(delta: float) -> void:
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
 	var swimming := _swimming
+	floating = ZeroG.floating(void_world, is_on_floor(), over_void) and not swimming and not dead
 	var speed := SWIM_SPEED if swimming else FootMotor.speed(gait) * (0.5 if blocking() or patching > 0.0 else 1.0)
 	if patching > 0.0:
 		patching -= delta
@@ -273,6 +280,9 @@ func _physics_process(delta: float) -> void:
 			var carried := Vector3(velocity.x, 0, velocity.z).limit_length(speed)
 			velocity.x = carried.x
 			velocity.z = carried.z
+	elif floating:
+		# Drifting: momentum carries on; the sticks only nudge.
+		velocity = ZeroG.nudge(velocity, wish, delta)
 	else:
 		var flat := FootMotor.planar(Vector3(velocity.x, 0, velocity.z), wish, speed, 1.0 if is_on_floor() or swimming else FootMotor.AIR_CONTROL, delta)
 		velocity.x = flat.x
@@ -290,6 +300,11 @@ func _physics_process(delta: float) -> void:
 		_jetted = false
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = FootMotor.JUMP_SPEED
+	elif floating:
+		_drift(delta)
+	elif void_world and Input.is_action_just_pressed("jump") and _steep(_touching()):
+		# Sliding down a shard's side: push off it, out over the void.
+		_push_off(_touching())
 	else:
 		if Input.is_action_just_pressed("jump") and not _jetted and Modules.jets(module):
 			jet()
@@ -622,6 +637,38 @@ func jet() -> void:
 	vitals = left
 	_jetted = true
 	velocity.y = maxf(velocity.y, 0.0) + Modules.JET_SPEED
+
+
+## A frame afloat: Space against rock pushes off it, held with a Jump Jet fitted it thrusts where you
+## look; and the faint pull of the void.
+func _drift(delta: float) -> void:
+	var rock := _touching()
+	if Input.is_action_just_pressed("jump") and rock != Vector3.ZERO:
+		_push_off(rock)
+	elif Input.is_action_pressed("jump") and Modules.jets(module) and vitals.stamina > 1.0:
+		velocity = ZeroG.thrust(velocity, -camera.global_basis.z, delta)
+		vitals.stamina = maxf(0.0, vitals.stamina - ZeroG.JET_DRAIN * delta)
+	velocity.y -= ZeroG.pull(FootMotor.GRAVITY * gravity_scale, true) * delta
+
+
+## Push off rock facing `normal`, the way you look, for stamina.
+func _push_off(normal: Vector3) -> void:
+	var left := vitals.spend_stamina(ZeroG.PUSH_STAMINA)
+	if left != null:
+		vitals = left
+		velocity = ZeroG.push_off(normal, -camera.global_basis.z)
+
+
+## A face too steep to stand on (a shard's side or underside); false for none.
+func _steep(normal: Vector3) -> bool:
+	return normal != Vector3.ZERO and normal.y < cos(floor_max_angle)
+
+
+## The face of whatever the last move touched (a shard's side or underside), or zero for none.
+func _touching() -> Vector3:
+	for i in get_slide_collision_count():
+		return get_slide_collision(i).get_normal()
+	return Vector3.ZERO
 
 
 ## A caster just fired: hold it up in place of the drill for a moment.

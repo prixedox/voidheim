@@ -11,6 +11,7 @@ const TEXTS := {
 	"air": "Your air is running low. Get back to air (the pod, a room with an oxygen generator, an oxygen relay): with none left, the suit stops keeping you alive.",
 	"air_range": "The metres beside O2 are how far you can still walk out and make it back to air. Turn round well before they run out.",
 	"breach": "A cracked suit leaks air, faster with every crack. H seals a crack with a Suit Patch (made in your pack, Tab).",
+	"zero_g": "Off the shards you float, sinking slowly toward the dark. Space against rock pushes off it; with a Jump Jet fitted, hold Space to fly where you look.",
 	"fall": "Falls hurt, the harder the landing the more, and a very hard one cracks the suit.",
 	"wear": "Every blow wears your tool a little, and worn it hits softer. A fabricator repairs it (Tab).",
 	"base_air": "Your rooms' air comes from the oxygen generator, and it needs power: short of power, the air runs down (BASE AIR).",
