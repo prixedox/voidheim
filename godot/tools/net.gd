@@ -238,7 +238,7 @@ func send_state(delta: float, state: Dictionary) -> void:
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).
-const MOVES := ["", "swing", "hold", "heavy", "cancel", "dodge", "patch"]
+const MOVES := ["", "swing", "hold", "heavy", "cancel", "dodge", "patch", "eat", "drink", "work", "kneel", "sit", "lie", "stand"]
 
 
 ## Whether `mv` is a well-formed move: [name, count, combo step, dodge x, dodge z].

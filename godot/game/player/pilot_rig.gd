@@ -148,6 +148,43 @@ func patch(seconds: float) -> void:
 	_body.patch(seconds)
 
 
+## An everyday action for `seconds`: "eat", "drink", "work" (hands busy at a station) or "kneel"
+## (planting, picking).
+func act(name: String, seconds: float) -> void:
+	match name:
+		"eat":
+			_body.eat(seconds)
+		"drink":
+			_body.drink(seconds)
+		"work":
+			_body.work(seconds)
+		"kneel":
+			_body.kneel(seconds)
+		_:
+			push_error("PilotRig.act: no action %s" % name)
+
+
+## The everyday action playing ("eat", "drink", "work", "kneel"), or "".
+func acting() -> String:
+	return String(_body.action())
+
+
+## "sit" on a seat behind the feet, "lie" on a bed under the hips, or "" to get up; held until changed.
+func settle(how: String) -> void:
+	match how:
+		"sit":
+			_body.sit()
+		"lie":
+			_body.lie()
+		_:
+			_body.stand()
+
+
+## "sit" or "lie" while shown sitting or lying (getting up included), "" on your feet.
+func resting() -> String:
+	return String(_body.resting())
+
+
 ## Show `suit` (a Gear suit id, or "" for none).
 ## Strap shield `id` to the left forearm (none for ""), swapping models only when it changes. A shield is
 ## modelled with the forearm along its y and its face along +x (tools/blender/arms.py).

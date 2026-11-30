@@ -584,7 +584,7 @@ func write_save() -> void:
 ## Everything in the world now, into `save`.
 func _gather_save() -> void:
 	# Local position: on quit the player may already be out of the tree, and Main sits at the origin.
-	save.player_position = player.position
+	save.player_position = player.standing_spot()
 	save.view_yaw = player.view_yaw
 	save.time = sky.time
 	save.health = player.vitals.health
@@ -2355,6 +2355,12 @@ func _play_move(id: int, r: PilotRig, mv: Array) -> void:
 			r.dash(Vector3(float(mv[3]), 0.0, float(mv[4])), VoidCombat.DODGE_SECONDS)
 		"patch":
 			r.patch(VoidPlayer.PATCH_SECONDS)
+		"sit", "lie":
+			r.settle(String(mv[0]))
+		"stand":
+			r.settle("")
+		var act when VoidPlayer.ACT_SECONDS.has(act):
+			r.act(act, VoidPlayer.ACT_SECONDS[act])
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
@@ -3506,6 +3512,7 @@ func _on_choice_picked(value: String) -> void:
 			var paid: Variant = Inventory.pay(player.inventory, {id: 1})
 			if paid != null:
 				player.inventory = paid
+				player.act("kneel", (base.get("_nodes")[_choice_key] as Node3D).global_position)
 				do_op({"op": "plant", "key": _choice_key, "crop": Farm.crop_of(id)})
 		_:
 			push_error("unknown choice %s" % value)
@@ -3629,6 +3636,9 @@ func _restore_factory_contents(held: Dictionary) -> void:
 ## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,
 ## a factory machine you aim at, a boss's lair.
 func interact() -> void:
+	if player.seated != "":
+		player.get_up()
+		return
 	if player.piloting != null:
 		do_op({"op": "unboard", "sid": player.piloting.sid})
 		return
@@ -3682,6 +3692,9 @@ func interact() -> void:
 			return
 		if key.begins_with("device:") and base.pieces[key].kind == "planter":
 			_use_planter(key)
+			return
+		if key.begins_with("device:") and base.pieces[key].kind == "chair":
+			_use_chair(key)
 			return
 	for b: String in altars:
 		var altar: Altar = altars[b]
@@ -3757,6 +3770,7 @@ func _on_upgrade(id: String) -> void:
 		return
 	player.inventory = Inventory.pay(player.inventory, cost)
 	player.levels = Gear.upgraded(player.levels, id)
+	player.act("work")
 	hud.message("The %s is now level %d." % [Items.display_name(id), to])
 	audio.play("chime", player.global_position)
 	_refresh_craft()
@@ -3777,6 +3791,7 @@ func _on_drink(id: String) -> void:
 		return
 	player.inventory = paid
 	player.stims = Stims.drink(player.stims, id)
+	player.act("drink")
 	hud.message("%s: %d minutes." % [Items.display_name(id), ceili(float(Stims.DEFS[id].seconds) / 60.0)])
 	audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
 	_refresh_craft()
@@ -3804,6 +3819,7 @@ func _on_craft(recipe: String) -> void:
 			_fetch_for(Recipes.DEFS[recipe].in, _on_craft.bind(recipe))
 		return
 	player.inventory = after
+	player.act("work")
 	var out: Dictionary = Recipes.DEFS[recipe].out
 	hud.message("Made %s" % Items.display_name(out.keys()[0]))
 	_refresh_craft()
@@ -4219,6 +4235,7 @@ func _use_planter(key: String) -> void:
 	var p: Dictionary = base.pieces[key]
 	if p.has("crop"):
 		if Farm.ripe(p.crop, p.since, sky.time):
+			player.act("kneel", (base.get("_nodes")[key] as Node3D).global_position)
 			do_op({"op": "harvest", "key": key})
 		else:
 			var left := float(Farm.CROPS[p.crop].grow) * (1.0 - Farm.growth(p.crop, p.since, sky.time))
@@ -4236,6 +4253,19 @@ func _use_planter(key: String) -> void:
 		return
 	_choice_key = key
 	choices.open("Planter", [["Plant", seeds]])
+
+
+## Where a sitter's body goes (in a chair's own frame) so the hips sit on the cushion, raised by its height
+## over the engine's 0.45 m seat, and where a sleeper's goes so the hips lie mid-mattress with the head
+## on the pillow (the bed's -z).
+const CHAIR_SEAT := Vector3(0, 0.08, 0.02)
+const BED_HIPS := Vector3(0, 0.06, 0.1)
+
+
+## E on a chair: sit down on it, facing the way it faces, until you move.
+func _use_chair(key: String) -> void:
+	var chair := base.get("_nodes")[key] as Node3D
+	player.settle("sit", chair.to_global(CHAIR_SEAT), chair.global_rotation.y)
 
 
 ## Whether the bed you claimed on this world still stands.
@@ -4276,7 +4306,9 @@ func _sleep() -> void:
 	player.vitals.heat = Cold.MAX
 	player.vitals.stamina = player.vitals.max_stamina
 	_rest(Rest.comfort(base.room_kinds((base.get("_nodes")[save.bed] as Node3D).global_position + Vector3(0, 1, 0))))
-	hud.message("You sleep until morning, rested (comfort %d)." % player.rested_comfort)
+	hud.message("You sleep until morning, rested (comfort %d). Move to get up." % player.rested_comfort)
+	var bed := base.get("_nodes")[save.bed] as Node3D
+	player.settle("lie", bed.to_global(BED_HIPS), bed.global_rotation.y)
 	audio.play("chime", player.global_position)
 
 
@@ -4426,6 +4458,27 @@ func _update_breath() -> void:
 ## Poses for the capture tool's named shots.
 func _pose_for_shot(shot: String) -> void:
 	match shot:
+		"sitting", "lying", "kneeling":
+			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
+			sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var c := VoidBuild.cell_of(player.global_position + Vector3(0, 0, 6))
+			var key := "cell:%d:%d" % [c.x, c.y]
+			var y := base.level_for(key, _cell_ground(key))
+			base.place(key, "floor", y)
+			var kind := {"sitting": "chair", "lying": "bed", "kneeling": "planter"}[shot] as String
+			var device := "device:%d:%d" % [c.x, c.y]
+			base.place(device, kind, y)
+			var node := base.get("_nodes")[device] as Node3D
+			if shot == "sitting":
+				player.settle("sit", node.to_global(CHAIR_SEAT), node.global_rotation.y)
+			elif shot == "lying":
+				player.settle("lie", node.to_global(BED_HIPS), node.global_rotation.y)
+			else:
+				player.global_position = node.to_global(Vector3(0, 0.1, 1.1))
+				player.act("kneel", node.global_position)
+				player.rig.act("kneel", 30.0)
+			player.view_yaw = node.global_rotation.y + PI / 2
+			player.view_pitch = -0.25
 		"landing":
 			sky.time = SkyCycle.DAY_SECONDS * 0.35
 			player.view_yaw = 0.6

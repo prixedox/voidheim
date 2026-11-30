@@ -64,6 +64,12 @@ var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
 var patching := 0.0
 const PATCH_SECONDS := 1.5
+## How long each everyday action plays (s): a meal, a drink, a job at a station, planting or picking.
+const ACT_SECONDS := {"eat": 3.2, "drink": 2.0, "work": 1.6, "kneel": 1.8}
+## "sit" on a chair or "lie" on a bed, held still until you move, jump or press E; "" on your feet.
+var seated := ""
+## Where you stood before settling, and stand again after: a spot the capsule is known to fit.
+var _stood_at := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 ## Running this frame (air and stamina drain faster).
 var sprinting := false
@@ -72,7 +78,7 @@ var _swing_cooldown := 0.0
 ## The light combo: the step the last swing played (-1 for none) and how long ago it started.
 var _combo_step := -1
 ## The last move other players' copies of you should show: its name ("swing", "hold", "heavy", "cancel",
-## "dodge", "patch"), a count that changes with every move so a lost update can't replay or drop one, and
+## "dodge", "patch", an everyday action from ACT_SECONDS, "sit", "lie" or "stand"), a count that changes with every move so a lost update can't replay or drop one, and
 ## the combo step or the dodge's direction it needs.
 var move := {"name": "", "n": 0, "step": 0, "dir": Vector3.ZERO}
 var _since_swing := INF
@@ -227,6 +233,17 @@ func _physics_process(delta: float) -> void:
 		hurt_by = ("breach" if vitals.breach > 0 else "air") if vitals.oxygen <= 0.0 else "cold"
 	if vitals.health <= 0.0 and not dead:
 		_die()
+	if seated != "":
+		if input.length() > 0.1 or Input.is_action_just_pressed("jump"):
+			get_up()
+		else:
+			# Held in place on the seat or bed: no gravity, no sliding off it.
+			velocity = Vector3.ZERO
+			rig.loop = PilotRig.Loop.IDLE
+			rig.speed = 0.0
+			rig.airborne = false
+			rig.vertical_speed = 0.0
+			return
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
 	var depth := water_level - global_position.y
 	_swimming = depth > SWIM_DEPTH or (_swimming and depth > SWIM_DEPTH * 0.6)
@@ -311,6 +328,7 @@ func eat() -> String:
 		return ""
 	inventory = Inventory.pay(inventory, {id: 1})
 	meals = Food.eat(meals, id)
+	act("eat")
 	return id
 
 
@@ -347,6 +365,49 @@ func _crack() -> void:
 	breached.emit(vitals.breach)
 
 
+## Play everyday action `name` (a key of ACT_SECONDS) and show it to the other players, turned to face
+## `toward` (world) if given: the planter you tend.
+func act(name: String, toward := Vector3.INF) -> void:
+	var to := toward - global_position
+	if toward.is_finite() and Vector2(to.x, to.z).length() > 0.1:
+		_facing = atan2(to.x, to.z)
+		rig.rotation.y = _facing
+	rig.act(name, ACT_SECONDS[name])
+	_moved(name, 0, Vector3.ZERO)
+
+
+## Sit ("sit") or lie ("lie") with the body at `at` (world, on the floor), facing `yaw`, until you move.
+func settle(how: String, at: Vector3, yaw: float) -> void:
+	if dead or piloting != null:
+		return
+	if seated == "":
+		_stood_at = global_position
+	_cancel_charge()
+	seated = how
+	global_position = at
+	velocity = Vector3.ZERO
+	_facing = yaw
+	rig.rotation.y = yaw
+	rig.settle(how)
+	_moved(how, 0, Vector3.ZERO)
+
+
+## Up from a seat or bed, back where you stood before.
+func get_up() -> void:
+	if seated == "":
+		return
+	seated = ""
+	global_position = _stood_at
+	velocity = Vector3.ZERO
+	rig.settle("")
+	_moved("stand", 0, Vector3.ZERO)
+
+
+## Where to save you: where you stood if you're sitting or lying, so a reload doesn't start you in the furniture.
+func standing_spot() -> Vector3:
+	return _stood_at if seated != "" else position
+
+
 ## Start sealing the suit's cracks with a Suit Patch; false (and nothing used) if it's whole or you have
 ## none.
 func start_patch() -> bool:
@@ -362,7 +423,7 @@ func start_patch() -> bool:
 ## Fire the suit's boost: skid out of trouble the way you steer, or back. Needs footing, stamina and a
 ## breath of air; it cuts short a swing.
 func try_dodge() -> bool:
-	if dead or _dodge_time >= 0.0 or not is_on_floor() or _swimming or piloting != null:
+	if dead or _dodge_time >= 0.0 or not is_on_floor() or _swimming or piloting != null or seated != "":
 		return false
 	var spent := vitals.spend_stamina(VoidCombat.DODGE_STAMINA)
 	if spent == null or spent.oxygen < VoidCombat.DODGE_AIR:
@@ -421,6 +482,10 @@ func receive_hit(raw: float, from: Vector3, by: String = "creature") -> VoidComb
 
 func _die() -> void:
 	dead = true
+	# Off the seat where you are; the world moves the body on from here.
+	if seated != "":
+		seated = ""
+		rig.settle("")
 	died.emit()
 
 
@@ -452,7 +517,7 @@ func take_shock(raw: float) -> void:
 
 
 func _can_swing() -> bool:
-	return _swing_cooldown <= 0.0 and not blocking() and not dead and patching <= 0.0
+	return _swing_cooldown <= 0.0 and not blocking() and not dead and patching <= 0.0 and seated == ""
 
 
 ## A light swing: quick and cheap.
