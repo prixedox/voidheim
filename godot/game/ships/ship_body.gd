@@ -38,6 +38,10 @@ var wear := {}
 var hold := {}
 ## Seconds towards the refineries' next batch (counted by the world's authority).
 var refine_timer := 0.0
+## kJ in its batteries, and the share (0 … 1) of its power draw met (`Ship.power_step`, run by the
+## world's authority; guests hear both with the ship sync).
+var charge := 0.0
+var power_share := 1.0
 ## Whose kills a turret's bolts are: the pilot's, else its builder's while they're still here (in
 ## `present`, the peers in the game), else 0, the world's authority.
 static func turret_credit(pilot: int, built_by: int, present: Array) -> int:
@@ -306,7 +310,7 @@ func _rebuild() -> void:
 func _process(delta: float) -> void:
 	if pilot_peer != 0:
 		for bit in _bits:
-			bit.rotate_object_local(Vector3.UP, delta * 9.0)
+			bit.rotate_object_local(Vector3.UP, delta * 9.0 * power_share)
 
 
 func _physics_process(delta: float) -> void:

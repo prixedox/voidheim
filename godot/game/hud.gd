@@ -38,6 +38,7 @@ var _hits := HitMarks.new()
 var _lock := LockMark.new()
 var _room_air := Label.new()
 var _rover_tank := Label.new()
+var _ship_power := Label.new()
 var _vignette := ColorRect.new()
 
 
@@ -126,6 +127,14 @@ void fragment() {
 	_rover_tank.add_theme_font_size_override("font_size", 18)
 	_rover_tank.visible = false
 	add_child(_rover_tank)
+	for prop: String in ["anchor_left", "anchor_right", "offset_left", "offset_right", "horizontal_alignment"]:
+		_ship_power.set(prop, _rover_tank.get(prop))
+	_ship_power.offset_top = 250
+	_ship_power.add_theme_color_override("font_outline_color", Color.BLACK)
+	_ship_power.add_theme_constant_override("outline_size", 5)
+	_ship_power.add_theme_font_size_override("font_size", 18)
+	_ship_power.visible = false
+	add_child(_ship_power)
 	_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lock.visible = false
 	add_child(_lock)
@@ -313,6 +322,19 @@ func show_rover_tank(share: float) -> void:
 	if _rover_tank.visible:
 		_rover_tank.text = "CABIN AIR %d%%" % roundi(share * 100.0) if share > 0.0 else "CABIN AIR EMPTY"
 		_rover_tank.add_theme_color_override("font_color", SuitTheme.TRIM if share > 0.2 else Color(1.0, 0.4, 0.3))
+
+
+## The power readout of the ship you fly (`Ship.power_text`); empty hides it.
+func show_ship_power(text: String) -> void:
+	_ship_power.visible = text != ""
+	if _ship_power.visible:
+		_ship_power.text = text
+		_ship_power.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3) if text.contains("SHORT") else SuitTheme.TRIM)
+
+
+## The ship power readout's text, empty while hidden; read by checks.
+func ship_power_text() -> String:
+	return _ship_power.text if _ship_power.visible else ""
 
 
 ## The rover tank readout's text, empty while hidden; read by checks.

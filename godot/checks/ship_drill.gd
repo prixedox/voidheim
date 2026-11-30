@@ -28,6 +28,8 @@ func run(main: Node) -> String:
 	sb.ship.add(Vector3i(0, 1, 0), "cockpit", 4)
 	sb.ship.add(Vector3i(1, 1, 0), "cargo", 4)
 	sb.ship.add(Vector3i(-1, 1, 0), "ship_refinery", 4)
+	# Drills and refineries draw power: a reactor runs them.
+	sb.ship.add(Vector3i(0, 2, 0), "reactor", 4)
 	main.call("_add_ship", sb)
 	player.global_position = sb.global_position + Vector3(3.5, 0, 0)
 	await tree.physics_frame

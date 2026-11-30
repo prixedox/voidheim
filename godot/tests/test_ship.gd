@@ -186,3 +186,57 @@ func test_turret_kills_go_to_pilot_then_builder() -> void:
 	check(ShipBody.turret_credit(0, 5, [1, 5]) == 5, "an unflown ship's turret didn't credit its builder")
 	check(ShipBody.turret_credit(0, 5, [1]) == 0, "a builder who left was credited")
 	check(ShipBody.turret_credit(0, 0, [1]) == 0, "a ship with no builder credited someone")
+
+
+## Ship power: reactors and solar panels make it, batteries store it, drills and refineries draw it only
+## while working (thrusters never), and short of power the share of the draw met falls. Saves keep the
+## charge; older saves load with full batteries.
+func test_power_budget_charges_drains_and_runs_short() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(0, -1, 0), "ship_drill", 3)
+	s.add(Vector3i(1, 0, 0), "ship_refinery")
+	s.add(Vector3i(-1, 0, 0), "ion_thruster", 3)
+	check_near(s.power_drawn(false, false), 1.0, 0.001, "idle draw (cockpit only)")
+	check_near(s.power_drawn(true, true), 51.0, 0.001, "working draw (cockpit, drill, refinery)")
+	check(s.power_made(1.0) == 0.0 and s.battery_capacity() == 0.0, "made or stored power from nothing")
+	# Nothing makes or stores power: the machines get nothing.
+	var flat := s.power_step(0.0, 1.0, true, true, 0.5)
+	check(flat.share == 0.0 and flat.charge == 0.0, "an unpowered ship ran its machines: %s" % [flat])
+	# A solar panel by day meets part of the draw.
+	s.add(Vector3i(0, 1, 0), "ship_solar")
+	check_near(s.power_step(0.0, 1.0, true, true, 0.5).share, 8.0 / 51.0, 0.001, "solar share of the draw")
+	check(s.power_step(0.0, 0.0, true, true, 0.5).share == 0.0, "solar worked at night")
+	# A battery: idle by day it charges from the panel; working it drains and the machines run full.
+	s.add(Vector3i(0, 2, 0), "battery")
+	var cap := s.battery_capacity()
+	check_near(cap, float(Ship.BLOCKS.battery.store), 0.001, "battery capacity")
+	check_near(s.power_step(0.0, 1.0, false, false, 10.0).charge, 70.0, 0.001, "charge from 7 kW spare over 10 s")
+	check_near(s.power_step(cap, 1.0, false, false, 10.0).charge, cap, 0.001, "charged past capacity")
+	var run := s.power_step(1000.0, 1.0, true, true, 10.0)
+	check(run.share == 1.0 and is_equal_approx(run.charge, 1000.0 - 430.0), "battery didn't cover the draw: %s" % [run])
+	# Running flat mid-step: what was left covers part of the draw.
+	var low := s.power_step(43.0, 1.0, true, true, 10.0)
+	check(low.charge == 0.0 and is_equal_approx(low.share, (8.0 + 4.3) / 51.0), "running flat: %s" % [low])
+	# A reactor runs everything, day or night.
+	s.add(Vector3i(0, 3, 0), "reactor")
+	check(s.power_step(0.0, 0.0, true, true, 1.0).share == 1.0, "a reactor didn't power the ship")
+	check(Ship.power_text(0.0, 0.0, 0.4) == "SHIP POWER SHORT 40%" and Ship.power_text(cap * 0.5, cap, 1.0) == "SHIP BATTERY 50%" and Ship.power_text(0.0, 0.0, 1.0) == "SHIP POWER OK", "power readout wrong")
+	# Large grid: eight times the draw and store.
+	var big := Ship.new()
+	big.large = true
+	big.add(Vector3i.ZERO, "battery")
+	check_near(big.battery_capacity(), 8.0 * float(Ship.BLOCKS.battery.store), 0.001, "large battery")
+	# Saves keep the charge; a ship saved before power loads full, and a charge past capacity is cut down.
+	var save := SaveData.new()
+	save.ships = [{"transform": Transform3D(), "blocks": [[0, 0, 0, "cockpit", 0], [1, 0, 0, "battery", 0]], "h2": 0.0, "power": 1234.0}]
+	var back: Dictionary = SaveData.parse(save.to_json())
+	check(back.error == "" and is_equal_approx(back.data.ships[0].power, 1234.0), "charge didn't survive a save: %s" % [back])
+	var old: Dictionary = JSON.parse_string(save.to_json())
+	(old.ships[0] as Dictionary).erase("power")
+	back = SaveData.parse(JSON.stringify(old))
+	check(back.error == "" and is_equal_approx(back.data.ships[0].power, cap), "an old save's ship didn't load full: %s" % [back])
+	old.ships[0].power = cap * 3.0
+	check(is_equal_approx(SaveData.parse(JSON.stringify(old)).data.ships[0].power, cap), "charge past capacity kept")
+	old.ships[0].power = -1.0
+	check(SaveData.parse(JSON.stringify(old)).data == null, "negative charge accepted")

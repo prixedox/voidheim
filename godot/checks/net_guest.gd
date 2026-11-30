@@ -168,6 +168,15 @@ func run(main: Node) -> String:
 	await tree.create_timer(1.0).timeout
 	if me.piloting != sb:
 		return "boarding through the host didn't put me in the cockpit"
+	# Ship power is the host's to run: my cockpit draws with nothing to power it, and the host's word that
+	# it's short reaches my HUD.
+	var hud: Node = world.get("hud")
+	for i in 60:
+		if hud.call("ship_power_text") == "SHIP POWER SHORT 0%":
+			break
+		await tree.create_timer(0.05).timeout
+	if hud.call("ship_power_text") != "SHIP POWER SHORT 0%":
+		return "the host's ship power never reached me (HUD %s, share %s)" % [hud.call("ship_power_text"), sb.power_share]
 	var y0 := sb.global_position.y
 	Input.action_press("jump")
 	await tree.create_timer(3.0).timeout

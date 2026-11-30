@@ -214,6 +214,66 @@ func solar(daylight: float) -> float:
 	return kw * grows(2)
 
 
+## kW the ship makes at `daylight` (0 … 1): its reactors always, its solar panels by day.
+func power_made(daylight: float) -> float:
+	var kw := 0.0
+	for c: Vector3i in blocks:
+		kw += maxf(0.0, float(BLOCKS[blocks[c].kind].get("power", 0.0)))
+	return kw * grows(3) + solar(daylight)
+
+
+## kW the ship draws: every powered block but thrusters (flight stays free of the budget), drills only
+## while `drilling` (someone flies it) and refineries only while `refining` (the hold has ore).
+func power_drawn(drilling: bool, refining: bool) -> float:
+	var kw := 0.0
+	for c: Vector3i in blocks:
+		var def: Dictionary = BLOCKS[blocks[c].kind]
+		if def.has("thrust") or def.get("drill", false) and not drilling or def.get("refine", false) and not refining:
+			continue
+		kw += maxf(0.0, -float(def.get("power", 0.0)))
+	return kw * grows(3)
+
+
+## kJ (kW·s) the ship's batteries hold at most.
+func battery_capacity() -> float:
+	var kj := 0.0
+	for c: Vector3i in blocks:
+		kj += float(BLOCKS[blocks[c].kind].get("store", 0.0))
+	return kj * grows(3)
+
+
+## One step of `delta` seconds of the ship's power budget, from `charge` kJ in its batteries:
+## {charge, share, made, drawn}. What's made beyond the draw charges the batteries; a shortfall comes out of
+## them; once they're flat, `share` (0 … 1) is the part of the draw that's met, and drills, refineries and
+## turrets work that much slower.
+func power_step(charge: float, daylight: float, drilling: bool, refining: bool, delta: float) -> Dictionary:
+	var made := power_made(daylight)
+	var drawn := power_drawn(drilling, refining)
+	var cap := battery_capacity()
+	var held := clampf(charge, 0.0, cap)
+	var out := {"charge": held, "share": 1.0, "made": made, "drawn": drawn}
+	if made >= drawn:
+		out.charge = minf(cap, held + (made - drawn) * delta)
+		return out
+	var need := (drawn - made) * delta
+	if held > 0.0 and held >= need:
+		out.charge = held - need
+		return out
+	# The batteries run flat this step: what they had and what's made cover part of the draw.
+	out.charge = 0.0
+	out.share = clampf((made + (held / delta if delta > 0.0 else 0.0)) / drawn, 0.0, 1.0)
+	return out
+
+
+## The ship power readout: short of power, how much of the draw is met; else the batteries' charge.
+static func power_text(charge: float, capacity: float, share: float) -> String:
+	if share < 1.0:
+		return "SHIP POWER SHORT %d%%" % floori(share * 100.0)
+	if capacity <= 0.0:
+		return "SHIP POWER OK"
+	return "SHIP BATTERY %d%%" % roundi(clampf(charge / capacity, 0.0, 1.0) * 100.0)
+
+
 ## Air the ship holds for the cockpit (suit oxygen): its oxygen tanks, and a rover's own tank.
 func air_capacity() -> float:
 	var c := Expedition.ROVER_TANK if is_rover() else 0.0

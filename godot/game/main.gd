@@ -309,6 +309,7 @@ func _ready() -> void:
 		sb.tank = sd.tank
 		sb.sid = int(sd.get("sid", 0))
 		sb.hold = sd.get("hold", {})
+		sb.charge = float(sd.get("power", 0.0))
 		for w: Array in sd.get("wear", []):
 			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
 				sb.wear[Vector3i(w[0], w[1], w[2])] = float(w[3])
@@ -630,7 +631,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large, "power": sb.charge})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
 	save.module = player.module
@@ -1134,6 +1135,8 @@ func _update_expedition() -> float:
 		riding.tank -= given
 		player.vitals.oxygen += given
 	hud.show_rover_tank(riding.tank / riding.ship.air_capacity() if riding != null else -1.0)
+	var flown := player.piloting
+	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share) if flown != null else "")
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
 	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
@@ -2102,6 +2105,10 @@ func apply_ships(list: Array) -> void:
 			sb.wear = wear
 			for c: Vector3i in cells:
 				sb.call("_show_wear", c)
+		# Power is the host's too: its batteries' charge and how much of the draw is met.
+		if row.size() > 4 and row[3] is float and row[4] is float and is_finite(row[3]) and is_finite(row[4]):
+			sb.charge = maxf(0.0, row[3])
+			sb.power_share = clampf(row[4], 0.0, 1.0)
 
 
 ## Host: a guest's stick and keys for the ship they fly.
@@ -2157,11 +2164,12 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
 	if Net.role == Net.Role.HOST:
-		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear)]))
+		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear), s.charge, s.power_share]))
 	elif Net.is_guest() and player.piloting != null:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
 	_check_docks()
+	_run_power(get_process_delta_time())
 	_run_drills(get_process_delta_time())
 	_update_features(get_process_delta_time())
 	_run_refineries(get_process_delta_time())
@@ -2230,12 +2238,13 @@ var _ground_grit := 0.0
 ## asteroid rock give stone.
 func _run_drills(delta: float) -> void:
 	var sb := player.piloting
-	if sb == null or not sb.ship.has("ship_drill"):
+	if sb == null or not sb.ship.has("ship_drill") or sb.power_share <= 0.0:
 		return
 	_drill_tick += delta
 	if _drill_tick < 0.25:
 		return
-	var step := _drill_tick
+	# Short of power, the drills turn and grind that much slower.
+	var step := _drill_tick * sb.power_share
 	_drill_tick = 0.0
 	var space := get_world_3d().direct_space_state
 	var grinding := 0
@@ -2275,7 +2284,7 @@ func _run_turrets(delta: float) -> void:
 		return
 	var space := get_world_3d().direct_space_state
 	for sb in ships:
-		if sb.heads.is_empty() or sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE:
+		if sb.heads.is_empty() or sb.power_share <= 0.0 or sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE:
 			continue
 		for cell: Vector3i in sb.heads:
 			var head: Node3D = sb.heads[cell]
@@ -2285,7 +2294,7 @@ func _run_turrets(delta: float) -> void:
 			var aim := target.global_position + Vector3(0, float(target.def.size) * 0.5, 0)
 			if not head.global_position.is_equal_approx(aim):
 				head.look_at(aim, sb.global_basis.y)
-			sb.turret_ready[cell] = float(sb.turret_ready.get(cell, 0.0)) - delta
+			sb.turret_ready[cell] = float(sb.turret_ready.get(cell, 0.0)) - delta * sb.power_share
 			var bolt := Ranged.best_bolt(sb.hold)
 			if sb.turret_ready[cell] > 0.0 or bolt == "":
 				continue
@@ -2320,6 +2329,19 @@ func _turret_target(space: PhysicsDirectSpaceState3D, sb: ShipBody, from: Vector
 	return best
 
 
+## Each ship's power budget for this frame (`Ship.power_step`): reactors and solar panels charge its
+## batteries, its blocks draw from them, and short of power its drills, refineries and turrets slow or
+## stop. The world's authority runs it; guests hear the charge and share with the ship sync.
+func _run_power(delta: float) -> void:
+	if Net.is_guest():
+		return
+	var daylight := sky.daylight()
+	for sb in ships:
+		var p := sb.ship.power_step(sb.charge, daylight, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta)
+		sb.charge = p.charge
+		sb.power_share = p.share
+
+
 ## Refineries smelt ore in the hold, a batch each every few seconds; the world's authority runs them.
 func _run_refineries(delta: float) -> void:
 	if Net.is_guest():
@@ -2329,7 +2351,7 @@ func _run_refineries(delta: float) -> void:
 		if n == 0 or Ship.refinable(sb.hold) == "":
 			sb.refine_timer = 0.0
 			continue
-		sb.refine_timer += delta
+		sb.refine_timer += delta * sb.power_share
 		if sb.refine_timer >= Ship.REFINE_SECONDS:
 			sb.refine_timer -= Ship.REFINE_SECONDS
 			do_op({"op": "refine", "sid": sb.sid, "batches": n})
