@@ -11,6 +11,11 @@ static func make(name: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
 	match name:
+		"crickets":
+			# A living world's night insects: the engine's cricket bed.
+			return SoundGen.make(&"crickets", 0)
+		"frogs":
+			return _frogs(rng)
 		"swing":
 			return _render(0.28, func(t: float, n: float) -> float: return n * _env(t, 0.03, 0.25) * 0.5 * (0.4 + 0.6 * sin(t * 18.0)), rng, 0.6)
 		"hit_rock":
@@ -110,10 +115,30 @@ static func make(name: String) -> PackedFloat32Array:
 
 
 ## Sounds that loop seamlessly (the others play once).
-const LOOPS := ["thruster", "wind", "rain", "breath", "storm"]
+const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
-	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall"]
+	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs"]
+
+
+## Frog-like callers round a lake at night, on the engine's Synth: a few voices, each a low buzzy croak
+## (a saw gliding down, pulsed like a throat's trill) repeated at its own pace, over 6 s that loop.
+static func _frogs(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 6.0
+	var out := Synth.silence(length + 0.3)
+	for voice in 4:
+		var hz := rng.randf_range(150.0, 320.0)
+		var at := rng.randf_range(0.0, 1.0)
+		var gain := rng.randf_range(0.5, 1.0)
+		while at < length:
+			var croak := Synth.saw(Synth.glide(0.22, hz * 1.15, hz, 0.15))
+			var trill := rng.randf_range(22.0, 34.0)
+			for i in croak.size():
+				croak[i] *= 0.5 + 0.5 * sin(TAU * trill * i / Synth.RATE)
+			croak = Synth.bell(Synth.bandpass(croak, hz, hz * 3.0, hz * 8.0, 1.4))
+			out = Synth.mix(out, croak, gain, at)
+			at += rng.randf_range(0.7, 1.6) if rng.randf() < 0.7 else 0.28
+	return Synth.normalize(Synth.loop_seam(Synth.lowpass(out, 2400.0), 0.3), 0.4)
 
 
 ## A smooth hump from `from` to `to` seconds, 0 outside it.

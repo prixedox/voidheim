@@ -65,6 +65,9 @@ var stims := {}
 var module := ""
 ## The jump jet has fired since you left the ground.
 var _jetted := false
+## Seconds the jump jet's flame still shows: set by a one-shot boost, kept up while zero-g thrust is held.
+var jet_flame := 0.0
+const JET_FLAME_SECONDS := 0.35
 var rested_comfort := 0
 var damage_scale := 1.0
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
@@ -116,6 +119,8 @@ signal died
 signal swing_started
 ## A boost dodge fired (for its flame and sound).
 signal dodged
+## The jump jet fired its one-shot boost (for its flash and sound).
+signal jetted
 ## Hit the ground hard enough to hurt.
 signal landed_hard(damage: float)
 ## The suit cracked: `level` cracks now.
@@ -202,6 +207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	jet_flame = maxf(0.0, jet_flame - delta)
 	if _ghost_frames > 0:
 		_ghost_frames -= 1
 		if _ghost_frames == 0:
@@ -637,6 +643,8 @@ func jet() -> void:
 	vitals = left
 	_jetted = true
 	velocity.y = maxf(velocity.y, 0.0) + Modules.JET_SPEED
+	jet_flame = JET_FLAME_SECONDS
+	jetted.emit()
 
 
 ## A frame afloat: Space against rock pushes off it, held with a Jump Jet fitted it thrusts where you
@@ -648,6 +656,7 @@ func _drift(delta: float) -> void:
 	elif Input.is_action_pressed("jump") and Modules.jets(module) and vitals.stamina > 1.0:
 		velocity = ZeroG.thrust(velocity, -camera.global_basis.z, delta)
 		vitals.stamina = maxf(0.0, vitals.stamina - ZeroG.JET_DRAIN * delta)
+		jet_flame = maxf(jet_flame, 0.1)
 	velocity.y -= ZeroG.pull(FootMotor.GRAVITY * gravity_scale, true) * delta
 
 

@@ -37,6 +37,8 @@ var _cold_beep_left := 0.0
 var _compass_left := 0.0
 var _hiss_left := 0.0
 var _vapour: CPUParticles3D
+## The jump jet's flame on the pilot's pack (see _update_jet).
+var _jet: CPUParticles3D
 var _compass_markers := []
 var _since_save := 0.0
 var terrain: TerrainField
@@ -361,6 +363,10 @@ func _ready() -> void:
 	player.swing_started.connect(func() -> void: audio.play("swing", player.global_position + Vector3(0, 1.2, 0), -6.0))
 	player.died.connect(_on_player_died)
 	player.dodged.connect(_on_dodged)
+	player.jetted.connect(func() -> void:
+		var pack := player.global_position + Vector3(0, 1.1, 0) - player.rig.global_basis.z * 0.35
+		Effects.flash(self, pack, Color(1.0, 0.6, 0.25))
+		audio.play("boost", pack, -4.0))
 	player.charged.connect(func() -> void:
 		audio.play("charge", player.global_position + Vector3(0, 1.2, 0), -4.0)
 		Effects.flash(self, player.rig.tool_socket.global_position, Color(1.0, 0.8, 0.4)))
@@ -488,9 +494,11 @@ func _process(delta: float) -> void:
 	_update_cold_alarm(delta)
 	_update_breath()
 	_update_leak(delta)
+	_update_jet()
 	_update_comfort(delta)
 	_update_crops(delta)
 	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort, player.stims)
+	hud.show_module(player.module, player.jet_flame > 0.0)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
 	# teleports), rather than falling through it.
 	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
@@ -1433,6 +1441,8 @@ func _update_planet(delta: float) -> void:
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
 	terrain.material.set_shader_parameter("ice", float(air.ice))
+	# The ground darkens and shines as the world gets wetter, and for a while in the rain.
+	terrain.material.set_shader_parameter("wet", maxf(Terraform.wetness(planet), 0.7 * wet))
 	# Cinder's fissures dim as its sunshades crust the lava over; a thawing world's nights shorten.
 	if SolarSystem.BODIES[save.body].get("ground", "") == "lava":
 		terrain.material.set_shader_parameter("lava", 1.0 - Terraform.crust(planet))
@@ -1731,9 +1741,16 @@ func _update_sound(delta: float) -> void:
 	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)))
 	audio.loop_level("rain", wet)
 	audio.loop_level("storm", VoidWeather.dust(save.world_seed, sky.time, planet))
+	# A living world's nights: insects, then frog-like callers by the lakes; hushed by rain.
+	var chorus := Terraform.night_chorus(planet, 1.0 - sky.daylight())
+	for bed: String in chorus:
+		audio.loop_level(bed, float(chorus[bed]) * (1.0 - wet))
 	var firing := 0.0
 	if player.piloting != null:
 		firing = 0.15 + 0.85 * clampf(player.piloting.move_input.length(), 0.0, 1.0)
+	# The jump jet roars with the ship's thruster loop while it burns.
+	if player.jet_flame > 0.0:
+		firing = maxf(firing, 0.7)
 	audio.loop_level("thruster", firing)
 
 
@@ -3921,6 +3938,19 @@ func _on_dodged() -> void:
 	Effects.burst(self, back, Color(1.0, 0.7, 0.35), 10)
 	Effects.dust(self, player.global_position + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.2)
 	audio.play("boost", back, -4.0)
+
+
+## The jump jet burns from the pack while it fires: down for the one-shot boost, back against the way you
+## look while zero-g thrust is held.
+func _update_jet() -> void:
+	if _jet == null:
+		_jet = Effects.flame()
+		add_child(_jet)
+	var on := player.jet_flame > 0.0 and not player.dead
+	Effects.burn(_jet, on)
+	if on:
+		_jet.global_position = player.global_position + Vector3(0, 1.1, 0) - player.rig.global_basis.z * 0.35
+		_jet.direction = player.camera.global_basis.z if player.floating else Vector3.DOWN
 
 
 ## A cracked suit hisses and trails vapour from the pack while there's no air outside to hold it in.

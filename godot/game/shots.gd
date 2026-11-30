@@ -38,6 +38,23 @@ static func pose(main: Main, shot: String) -> void:
 				main.player.rig.act("kneel", 30.0)
 			main.player.view_yaw = node.global_rotation.y + PI / 2
 			main.player.view_pitch = -0.25
+		"jet":
+			# The pilot seen from behind, the jump jet fitted and burning from the pack (held lit for the shot).
+			main._pose_for_shot("pilot")
+			main.player.inventory = {"jump_jet": 1}
+			main._on_fit("jump_jet")
+			main.player.view_yaw = 0.3 + PI * 0.75
+			main.player.view_pitch = 0.1
+			main.player.jet_flame = 1000.0
+		"ground_dry", "ground_wet":
+			# The same ground by day on a dead moon and in a Living World, for the wet ground's look.
+			var ti: float = 0.0 if shot == "ground_dry" else 20000000.0
+			main.planet = {"heat": ti * 0.25, "pressure": ti * 0.25, "oxygen": ti * 0.25, "biomass": ti * 0.25}
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 1.0
+			main.player.view_pitch = -0.35
 		"landing":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.35
 			main.player.view_yaw = 0.6

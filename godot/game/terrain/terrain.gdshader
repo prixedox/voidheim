@@ -13,6 +13,8 @@ uniform float lava = 0.0;
 uniform float frost = 0.0;
 // 1 on a world grown over with fungus: its moss and grass violet and teal, dotted with glowing spore caps.
 uniform float spore = 0.0;
+// 0 … 1: how wet the ground is as terraforming soaks it (and in rain): darker, and glossy in the hollows.
+uniform float wet = 0.0;
 // Each body's ground has its own cast (Cinder's ochre, Rime's blue).
 uniform vec3 palette = vec3(1.0);
 // Life: up to 32 sources (x, z, reach), life everywhere (0 … 1), and which layers can grow.
@@ -101,9 +103,13 @@ void fragment() {
 		col = mix(col, vec3(0.4, 0.9, 0.7), cap * 0.6);
 		EMISSION += vec3(0.1, 0.5, 0.35) * cap * 0.8;
 	}
+	// Wet ground soaks dark; the low patches hold a sheen of water that catches the sky.
+	float damp = wet * (1.0 - slope * 0.6);
+	float sheen = damp * smoothstep(0.6, 0.35, mid);
+	col *= 1.0 - 0.42 * damp - 0.12 * sheen;
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.92, 0.75, icy * ice), 0.25, glint);
-	SPECULAR = 0.25 + glint * 0.6;
+	ROUGHNESS = mix(mix(mix(0.92, 0.75, icy * ice), 0.25, glint), 0.12, max(sheen, damp * 0.45));
+	SPECULAR = 0.25 + glint * 0.6 + sheen * 0.5;
 	// Bump: the relief's slope in world space tilts the normal; it fades out with distance, where it would
 	// only shimmer.
 	vec3 n = world_normal;
