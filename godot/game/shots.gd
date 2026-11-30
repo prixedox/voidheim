@@ -728,6 +728,23 @@ static func pose(main: Main, shot: String) -> void:
 				main.player.board(sb)
 				sb.piloted = true
 				main.player.view_pitch = -0.3
+		"ship_short":
+			# A drill ship with a flat battery, flown: the red SHIP POWER SHORT readout and the hint on what to build.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			main.save.told.erase("ship_power")
+			var at := main.player.global_position + Vector3(-25, 0, 25)
+			var sb := ShipBody.new()
+			sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 2.5, at.z)
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					sb.ship.add(Vector3i(x, 0, z), "armor")
+			sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+			sb.ship.add(Vector3i(1, 1, 0), "battery")
+			sb.ship.add(Vector3i(0, -1, 0), "ship_drill", 3)
+			main._add_ship(sb)
+			main.player.board(sb)
+			sb.piloted = true
+			main.player.view_pitch = -0.3
 		"worn":
 			main._pose_for_shot("rover")
 			var sb: ShipBody = main.ships[0]

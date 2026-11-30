@@ -317,12 +317,23 @@ func power_step(charge: float, daylight: float, drilling: bool, refining: bool, 
 	return out
 
 
-## The ship power readout: short of power, how much of the draw is met; else the batteries' charge.
-static func power_text(charge: float, capacity: float, share: float) -> String:
-	if share < 1.0:
+## Whether a block that slows short of power is at work: a drill while `drilling`, a refinery while
+## `refining`, any turret. Short of power with none at work, nothing changes but the cockpit's lights.
+func machines_working(drilling: bool, refining: bool) -> bool:
+	for c: Vector3i in blocks:
+		var def: Dictionary = BLOCKS[blocks[c].kind]
+		if def.get("turret", false) or def.get("drill", false) and drilling or def.get("refine", false) and refining:
+			return true
+	return false
+
+
+## The ship power readout: short of power while its machines are `working`, how much of the draw is met;
+## else the batteries' charge; with no batteries, OK while machines work and nothing ("") otherwise.
+static func power_text(charge: float, capacity: float, share: float, working: bool) -> String:
+	if share < 1.0 and working:
 		return "SHIP POWER SHORT %d%%" % floori(share * 100.0)
 	if capacity <= 0.0:
-		return "SHIP POWER OK"
+		return "SHIP POWER OK" if working else ""
 	return "SHIP BATTERY %d%%" % roundi(clampf(charge / capacity, 0.0, 1.0) * 100.0)
 
 

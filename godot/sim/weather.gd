@@ -46,6 +46,12 @@ const STORM_CREATURE_SIGHT := 0.35
 const STORM_SOLAR_LOSS := 0.7
 
 
+## Share (0 … 1) of full sun a solar panel gets at `daylight` with a storm blowing at `storm` (0 … 1):
+## the dust over it cuts STORM_SOLAR_LOSS of it at full strength. Base and ship panels alike.
+static func sunlight(daylight: float, storm_strength: float) -> float:
+	return daylight * (1.0 - STORM_SOLAR_LOSS * clampf(storm_strength, 0.0, 1.0))
+
+
 ## Whether window number `window` brings a dust storm.
 static func storm_window(world_seed: int, window: int, values: Dictionary) -> bool:
 	if window * WINDOW < STORM_GRACE:
