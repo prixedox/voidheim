@@ -1587,27 +1587,31 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	op["by"] = peer
 	if op.op == "remove" and str(op.key).begins_with("fac:"):
 		var cell := VoidBuild._cell_from(op.key)
+		var f := factory.storey(VoidBuild.level_of(op.key))
 		var held := {}
-		if factory.machines.has(cell):
-			held = Inventory.merge(factory.machines[cell].input, factory.machines[cell].output)
-		elif factory.belts.has(cell):
-			for item: Dictionary in factory.belts[cell].items:
+		if f.machines.has(cell):
+			held = Inventory.merge(f.machines[cell].input, f.machines[cell].output)
+		elif f.belts.has(cell):
+			for item: Dictionary in f.belts[cell].items:
 				held = Inventory.add(held, item.id, 1)
 		op["items"] = held
 	elif op.op == "ship_place" and int(op.sid) == 0:
 		op["sid"] = _next_sid
 		_next_sid += 1
 	elif op.op == "take":
-		var cell := VoidBuild._cell_from(op.key)
-		op["items"] = (factory.machines[cell].input as Dictionary).duplicate() if factory.machines.has(cell) else {}
+		op["items"] = (_machine_at(op.key).get("input", {}) as Dictionary).duplicate()
 	elif op.op == "hold_take":
 		op["items"] = (_ship(int(op.sid)).hold as Dictionary).duplicate()
 	elif op.op == "plant":
 		op["since"] = sky.time
 	elif op.op == "draw":
-		var cell := VoidBuild._cell_from(op.key)
-		op["items"] = Storage.clamp_to(op.items, factory.machines[cell].input if factory.machines.has(cell) else {})
+		op["items"] = Storage.clamp_to(op.items, _machine_at(op.key).get("input", {}))
 	return op
+
+
+## The factory machine at piece `key` on its storey, or {} (the same dict, to change it).
+func _machine_at(key: String) -> Dictionary:
+	return factory.machine_at(VoidBuild._cell_from(key), VoidBuild.level_of(key))
 
 
 ## Make a change happen in this copy of the world (every player's copy gets the same ones).
@@ -1636,11 +1640,12 @@ func apply_world_tick(state: Dictionary) -> void:
 		if base.beacon_phase != save.beacon:
 			base.beacon_phase = save.beacon
 	sky.time = state.time
-	for cell: Vector2i in factory.machines:
-		factory.machines[cell].input = {}
-		factory.machines[cell].output = {}
-	for cell: Vector2i in factory.belts:
-		factory.belts[cell].items = []
+	for f: Factory in factory.storeys().values():
+		for cell: Vector2i in f.machines:
+			f.machines[cell].input = {}
+			f.machines[cell].output = {}
+		for cell: Vector2i in f.belts:
+			f.belts[cell].items = []
 	_restore_factory_contents(state.factory)
 
 
@@ -2714,11 +2719,12 @@ func _vent_near(at: Vector2) -> bool:
 
 func _factory_add(key: String, piece: Dictionary) -> void:
 	var cell := VoidBuild._cell_from(key)
+	var level := VoidBuild.level_of(key)
 	var kind: String = piece.kind
 	if Factory.BELT_SPEEDS.has(kind):
-		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]))
+		factory.add_belt(cell, int(piece.dir), float(Factory.BELT_SPEEDS[kind]), level)
 	elif Factory.MACHINES.has(kind):
-		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")))
+		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")), level)
 		if kind == "landing_pad":
 			factory.machines[cell].filter = str(piece.get("filter", ""))
 
@@ -2825,10 +2831,9 @@ func per_minute() -> Dictionary:
 
 ## E on a factory machine: a crafter opens its recipe picker; a chest hands you what it holds.
 func _use_factory(key: String) -> bool:
-	var cell := VoidBuild._cell_from(key)
-	if not factory.machines.has(cell):
+	var m := _machine_at(key)
+	if m.is_empty():
 		return false
-	var m: Dictionary = factory.machines[cell]
 	if m.kind == "terminal":
 		_use_terminal(key)
 		return true
@@ -3066,7 +3071,7 @@ func _on_choice_picked(value: String) -> void:
 			do_op({"op": "dest", "key": _choice_key, "dest": id})
 			hud.message("Landing pad: receiving only." if id == "" else "Landing pad sends to %s." % SolarSystem.BODIES[id].name)
 		"chest":
-			var held: Dictionary = factory.machines[VoidBuild._cell_from(_choice_key)].input
+			var held: Dictionary = _machine_at(_choice_key).input
 			var items: Dictionary = {"stack": Storage.matching(player.inventory, held), "unload": Storage.unload(player.inventory)}.get(id, {})
 			if id == "take":
 				do_op({"op": "take", "key": _choice_key})
@@ -3118,12 +3123,15 @@ var _last_progress := {}
 ## glow dies down.
 func _mark_working() -> void:
 	var now := {}
-	for cell: Vector2i in factory.machines:
-		var p := float(factory.machines[cell].progress)
-		var burning := float(factory.machines[cell].get("burn", 0.0)) > 0.0
-		if burning or _last_progress.has(cell) and p != float(_last_progress[cell]):
-			now["fac:%d:%d" % [cell.x, cell.y]] = true
-		_last_progress[cell] = p
+	for level: int in factory.storeys():
+		var f := factory.storey(level)
+		for cell: Vector2i in f.machines:
+			var key := VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], level)
+			var p := float(f.machines[cell].progress)
+			var burning := float(f.machines[cell].get("burn", 0.0)) > 0.0
+			if burning or _last_progress.has(key) and p != float(_last_progress[key]):
+				now[key] = true
+			_last_progress[key] = p
 	for key: String in base.working:
 		if not now.has(key) and base.has_node_for(key):
 			base.cool(key)
@@ -3134,9 +3142,10 @@ func _draw_items() -> void:
 	var placed := {}
 	for shape: String in Items.BELT_SHAPES:
 		placed[shape] = []
-	for cell: Vector2i in factory.belts:
-		var belt: Dictionary = factory.belts[cell]
-		var key := "fac:%d:%d" % [cell.x, cell.y]
+	for spot: Vector3i in _all_belts():
+		var cell := Vector2i(spot.x, spot.z)
+		var belt: Dictionary = factory.storey(spot.y).belts[cell]
+		var key := VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], spot.y)
 		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
 		var c := VoidBuild.cell_centre(cell)
 		var dir := int(belt.dir)
@@ -3146,8 +3155,8 @@ func _draw_items() -> void:
 		# Where items come in from: behind, or the side a corner is fed from (in the belt's own frame).
 		var entry := Vector2(turn * 0.5, 0.0) if turn != 0 else Vector2(0.0, -0.5)
 		var from_side := (dir + 2) % 4 if turn == 0 else (dir + 1) % 4 if turn < 0 else (dir + 3) % 4
-		var y_in := (y + _belt_level(cell + Factory.DIRS[from_side], y)) * 0.5
-		var y_out := (y + _belt_level(cell + Factory.DIRS[dir], y)) * 0.5
+		var y_in := (y + _belt_level(cell + Factory.DIRS[from_side], spot.y, y)) * 0.5
+		var y_out := (y + _belt_level(cell + Factory.DIRS[dir], spot.y, y)) * 0.5
 		for item: Dictionary in belt.items:
 			var t := float(item.pos)
 			# A bend is a quadratic curve through the centre; straight belts are its special case.
@@ -3169,9 +3178,19 @@ func _draw_items() -> void:
 			mm.set_instance_color(i, list[i][1])
 
 
-## The level of the belt at `cell`, or `fallback` where there's none (items keep their height).
-func _belt_level(cell: Vector2i, fallback: float) -> float:
-	var key := "fac:%d:%d" % [cell.x, cell.y]
+## Every belt on every storey, as Vector3i(x, level, z).
+func _all_belts() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for level: int in factory.storeys():
+		for cell: Vector2i in factory.storey(level).belts:
+			out.append(Vector3i(cell.x, level, cell.y))
+	return out
+
+
+## The level of the belt at `cell` on storey `storey`, or `fallback` where there's none (items keep
+## their height).
+func _belt_level(cell: Vector2i, storey: int, fallback: float) -> float:
+	var key := VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], storey)
 	if base.pieces.has(key) and Factory.BELT_SPEEDS.has(base.pieces[key].kind):
 		return float(base.pieces[key].y)
 	return fallback
@@ -3185,28 +3204,31 @@ static func _item_color(id: String) -> Color:
 ## Everything held in the factory, by piece key, for the save: {key: {input, output, belt: [ids]}}.
 func _factory_contents() -> Dictionary:
 	var out := {}
-	for cell: Vector2i in factory.machines:
-		var m: Dictionary = factory.machines[cell]
-		if not (m.input as Dictionary).is_empty() or not (m.output as Dictionary).is_empty():
-			out["fac:%d:%d" % [cell.x, cell.y]] = {"input": m.input, "output": m.output, "belt": []}
-	for cell: Vector2i in factory.belts:
-		var ids: Array = factory.belts[cell].items.map(func(it: Dictionary) -> String: return it.id)
-		if not ids.is_empty():
-			out["fac:%d:%d" % [cell.x, cell.y]] = {"input": {}, "output": {}, "belt": ids}
+	for level: int in factory.storeys():
+		var f := factory.storey(level)
+		for cell: Vector2i in f.machines:
+			var m: Dictionary = f.machines[cell]
+			if not (m.input as Dictionary).is_empty() or not (m.output as Dictionary).is_empty():
+				out[VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], level)] = {"input": m.input, "output": m.output, "belt": []}
+		for cell: Vector2i in f.belts:
+			var ids: Array = f.belts[cell].items.map(func(it: Dictionary) -> String: return it.id)
+			if not ids.is_empty():
+				out[VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], level)] = {"input": {}, "output": {}, "belt": ids}
 	return out
 
 
 func _restore_factory_contents(held: Dictionary) -> void:
 	for key: String in held:
 		var cell := VoidBuild._cell_from(key)
+		var f := factory.storey(VoidBuild.level_of(key))
 		var h: Dictionary = held[key]
-		if factory.machines.has(cell):
-			factory.machines[cell].input = h.input
-			factory.machines[cell].output = h.output
-		elif factory.belts.has(cell):
+		if f.machines.has(cell):
+			f.machines[cell].input = h.input
+			f.machines[cell].output = h.output
+		elif f.belts.has(cell):
 			var ids: Array = h.belt
 			for i in ids.size():
-				(factory.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
+				(f.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
 
 
 ## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,

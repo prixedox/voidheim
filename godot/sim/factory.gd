@@ -50,6 +50,9 @@ const MACHINES := {
 	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
 	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
+	# A conveyor lift (v11 J9): stands on one storey and reaches the next one up. What a belt brings it from
+	# behind on either storey leaves in front on the other (see LIFT_CAP and _lift).
+	"lift": {"recipes": [], "seconds": 0.0, "power": 2.0},
 	# Takes in from belts what it will send away; puts out in front what arrived from other worlds.
 	"landing_pad": {"recipes": [], "seconds": 0.0, "power": 2.0},
 	# Generators make power instead (GENERATORS).
@@ -67,8 +70,12 @@ const GENERATORS := {
 const STORE_CAP := {"chest": 200, "big_chest": 1000}
 ## A generator holds this many of each fuel waiting.
 const FUEL_CAP := 10
-## Routers hold this many items in passing.
+## Routers hold this many items in passing, and a lift this many on their way up and down together.
 const ROUTER_CAP := 2
+const LIFT_CAP := 4
+## Pieces that stand only on the ground storey: miners dig the deposit under them, the generator sits on
+## its vent, the pad launches rockets, the turbine and the Beacon are too tall for a storey.
+const GROUND_ONLY: Array[String] = ["miner", "miner_2", "miner_3", "geothermal", "landing_pad", "wind_turbine", "beacon"]
 ## Catching up runs the real factory this long, then goes by its measured rate (seconds); at most a
 ## day is caught up.
 const CATCH_UP_SETTLE := 600.0
@@ -128,14 +135,44 @@ var belts := {}
 ## Cell -> {kind, dir, recipe, ore (miners), input {id: n}, output {id: n}, progress}
 var machines := {}
 var _carry := 0.0
+## The upper storeys' factories (level -> Factory), each a grid of its own run by this one, the ground
+## storey's; lifts carry items between them. Empty until something is built up there.
+var floors := {}
+## Lifts standing on the storey below, by the cell they rise through here (the same dicts as in the
+## lower storey's machines): a belt here that runs into one sends its item down.
+var _lift_tops := {}
 ## Credits the sink has paid since they were last collected (Main adds them to the save).
 var credits := 0
 ## Items made or dug since the counter was last read: {id: n}.
 var produced := {}
 
 
-func add_belt(cell: Vector2i, dir: int, speed: float = BELT_SPEED) -> void:
-	belts[cell] = {"dir": dir, "speed": speed, "items": []}
+func add_belt(cell: Vector2i, dir: int, speed: float = BELT_SPEED, level := 0) -> void:
+	storey(level).belts[cell] = {"dir": dir, "speed": speed, "items": []}
+
+
+## The factory of storey `level` (0 is this one, the ground's), made when first asked for.
+func storey(level: int) -> Factory:
+	if level == 0:
+		return self
+	if not floors.has(level):
+		floors[level] = Factory.new()
+	return floors[level]
+
+
+## Every storey's factory, by level, the ground's first.
+func storeys() -> Dictionary:
+	var out := {0: self}
+	for level: int in floors:
+		out[level] = floors[level]
+	return out
+
+
+## The machine at `cell` on storey `level`, or {} where there is none (the same dict, to change it).
+func machine_at(cell: Vector2i, level := 0) -> Dictionary:
+	if level != 0 and not floors.has(level):
+		return {}
+	return storey(level).machines.get(cell, {})
 
 
 ## What a landing pad can be set to load: ores, and everything the factory's machines make.
@@ -154,14 +191,24 @@ static func cargo_items() -> Array[String]:
 
 ## A machine facing `dir`: it takes from the cell behind and puts out to the cell in front. `ore` is what
 ## a miner digs; `recipe` what a crafter makes.
-func add_machine(cell: Vector2i, kind: String, dir: int, recipe := "", ore := "") -> void:
+## On storey `level`; a lift also reaches into the storey above. A lift's input holds what goes up, its
+## output what comes down.
+func add_machine(cell: Vector2i, kind: String, dir: int, recipe := "", ore := "", level := 0) -> void:
 	assert(MACHINES.has(kind), "unknown machine %s" % kind)
 	assert(recipe == "" or (MACHINES[kind].recipes as Array).has(recipe), "%s can't make %s" % [kind, recipe])
-	machines[cell] = {"kind": kind, "dir": dir, "recipe": recipe, "ore": ore, "input": {}, "output": {}, "progress": 0.0}
+	var m := {"kind": kind, "dir": dir, "recipe": recipe, "ore": ore, "input": {}, "output": {}, "progress": 0.0}
+	storey(level).machines[cell] = m
+	if kind == "lift":
+		storey(level + 1)._lift_tops[cell] = m
 
 
-## Take a piece out; whatever it held is returned so it isn't lost.
-func remove(cell: Vector2i) -> Dictionary:
+## Take a piece out (on storey `level`); whatever it held is returned so it isn't lost.
+func remove(cell: Vector2i, level := 0) -> Dictionary:
+	var f := storey(level)
+	if f.machines.has(cell) and f.machines[cell].kind == "lift":
+		storey(level + 1)._lift_tops.erase(cell)
+	if level != 0:
+		return f.remove(cell)
 	var held := {}
 	if belts.has(cell):
 		for item: Dictionary in belts[cell].items:
@@ -177,28 +224,31 @@ func remove(cell: Vector2i) -> Dictionary:
 ## Power the burning generators make (kW), by kind.
 func generated() -> Dictionary:
 	var out := {}
-	for cell: Vector2i in machines:
-		var m: Dictionary = machines[cell]
-		if GENERATORS.has(m.kind) and float(m.get("burn", 0.0)) > 0.0:
-			out[m.kind] = float(out.get(m.kind, 0.0)) + float(GENERATORS[m.kind].kw)
+	for f: Factory in storeys().values():
+		for cell: Vector2i in f.machines:
+			var m: Dictionary = f.machines[cell]
+			if GENERATORS.has(m.kind) and float(m.get("burn", 0.0)) > 0.0:
+				out[m.kind] = float(out.get(m.kind, 0.0)) + float(GENERATORS[m.kind].kw)
 	return out
 
 
 ## Power the machines draw (kW), by kind.
 func demand_by_kind() -> Dictionary:
 	var out := {}
-	for cell: Vector2i in machines:
-		var kind: String = machines[cell].kind
-		if float(MACHINES[kind].power) > 0.0:
-			out[kind] = float(out.get(kind, 0.0)) + float(MACHINES[kind].power)
+	for f: Factory in storeys().values():
+		for cell: Vector2i in f.machines:
+			var kind: String = f.machines[cell].kind
+			if float(MACHINES[kind].power) > 0.0:
+				out[kind] = float(out.get(kind, 0.0)) + float(MACHINES[kind].power)
 	return out
 
 
 ## Total power the running machines draw (kW).
 func demand() -> float:
 	var kw := 0.0
-	for cell: Vector2i in machines:
-		kw += float(MACHINES[machines[cell].kind].power)
+	for f: Factory in storeys().values():
+		for cell: Vector2i in f.machines:
+			kw += float(MACHINES[f.machines[cell].kind].power)
 	return kw
 
 
@@ -208,10 +258,24 @@ func run(dt: float, power: float = 1.0) -> void:
 	while _carry >= STEP:
 		_carry -= STEP
 		_tick(STEP, power)
+		for level: int in floors:
+			var f: Factory = floors[level]
+			f._tick(STEP, power)
+			credits += f.credits
+			f.credits = 0
+			produced = Inventory.merge(produced, f.produced)
+			f.produced = {}
+		for level: int in storeys():
+			var f := storey(level)
+			for cell: Vector2i in f.machines:
+				if f.machines[cell].kind == "lift":
+					_lift(cell, f.machines[cell], level)
 
 
 func _tick(dt: float, power: float) -> void:
 	for cell: Vector2i in machines:
+		if machines[cell].kind == "lift":
+			continue
 		if GENERATORS.has(machines[cell].kind):
 			_burn(machines[cell], dt)
 		else:
@@ -299,10 +363,23 @@ func _push_out(cell: Vector2i, m: Dictionary) -> void:
 		return
 
 
-func _put_on(belt: Dictionary, m: Dictionary) -> void:
-	var id: String = m.output.keys()[0]
-	m.output = Inventory.pay(m.output, {id: 1})
+func _put_on(belt: Dictionary, m: Dictionary, from := "output") -> void:
+	var id: String = (m[from] as Dictionary).keys()[0]
+	m[from] = Inventory.pay(m[from], {id: 1})
 	(belt.items as Array).push_back({"id": id, "pos": 0.0})
+
+
+## A lift on storey `level` at `cell`: what came up (its input) goes onto the belt in front of it on the
+## storey above, what came down (its output) onto the belt in front of it here, when there's room.
+## shortcut: items ride the lift in no time; give it a travel time if lifts feel too fast.
+func _lift(cell: Vector2i, m: Dictionary, level: int) -> void:
+	var front: Vector2i = cell + DIRS[int(m.dir)]
+	for way: Array in [["input", level + 1], ["output", level]]:
+		if (m[way[0]] as Dictionary).is_empty() or not (way[1] == 0 or floors.has(way[1])):
+			continue
+		var belt: Variant = storey(way[1]).belts.get(front)
+		if belt != null and _room_at_start(belt) and (int(belt.dir) + 2) % 4 != int(m.dir):
+			_put_on(belt, m, way[0])
 
 
 func _room_at_start(belt: Dictionary) -> bool:
@@ -343,6 +420,13 @@ func _hand_off(target: Vector2i, from_dir: int, id: String) -> bool:
 			return false
 		m.input = Inventory.add(m.input, id, 1)
 		return true
+	# Into the top of a lift from the storey below: it goes down.
+	if _lift_tops.has(target):
+		var lift: Dictionary = _lift_tops[target]
+		if not _accepts(lift, id):
+			return false
+		lift.output = Inventory.add(lift.output, id, 1)
+		return true
 	return false
 
 
@@ -357,6 +441,8 @@ func _accepts(m: Dictionary, id: String) -> bool:
 		return only == "" or id == only or id == "hydrogen_cell"
 	if m.kind in ["splitter", "merger"]:
 		return _held(m.input) + _held(m.output) < ROUTER_CAP
+	if m.kind == "lift":
+		return _held(m.input) + _held(m.output) < LIFT_CAP
 	if GENERATORS.has(m.kind):
 		return takes_fuel(m.kind, id) and Inventory.count(m.input, id) < FUEL_CAP
 	if m.recipe == "":
@@ -405,31 +491,34 @@ func catch_up(seconds: float, power: float = 1.0) -> void:
 	var after := _stored()
 	var rest := minf(seconds, CATCH_UP_MAX) - settle
 	var scale := rest / (settle * 0.5)
-	for cell: Vector2i in after:
-		var m: Dictionary = machines[cell]
+	for spot: Vector3i in after:
+		var m := machine_at(Vector2i(spot.x, spot.z), spot.y)
 		var gained := {}
-		for id: String in after[cell]:
-			var d := int(after[cell][id]) - int((before.get(cell, {}) as Dictionary).get(id, 0))
+		for id: String in after[spot]:
+			var d := int(after[spot][id]) - int((before.get(spot, {}) as Dictionary).get(id, 0))
 			if d > 0:
 				gained[id] = int(d * scale)
 		m.input = Inventory.merge(m.input, gained)
 
 
-## What chests and pads hold: {cell: {item: n}}.
+## What chests and pads hold, on every storey: {Vector3i(x, level, z): {item: n}}.
 func _stored() -> Dictionary:
 	var out := {}
-	for cell: Vector2i in machines:
-		if is_store(machines[cell].kind) or machines[cell].kind == "landing_pad":
-			out[cell] = (machines[cell].input as Dictionary).duplicate()
+	for level: int in storeys():
+		var f := storey(level)
+		for cell: Vector2i in f.machines:
+			if is_store(f.machines[cell].kind) or f.machines[cell].kind == "landing_pad":
+				out[Vector3i(cell.x, level, cell.y)] = (f.machines[cell].input as Dictionary).duplicate()
 	return out
 
 
 ## Every item anywhere in the factory (for tests: nothing appears or vanishes).
 func census() -> Dictionary:
 	var all := {}
-	for cell: Vector2i in belts:
-		for item: Dictionary in belts[cell].items:
-			all[item.id] = int(all.get(item.id, 0)) + 1
-	for cell: Vector2i in machines:
-		all = Inventory.merge(Inventory.merge(all, machines[cell].input), machines[cell].output)
+	for f: Factory in storeys().values():
+		for cell: Vector2i in f.belts:
+			for item: Dictionary in f.belts[cell].items:
+				all[item.id] = int(all.get(item.id, 0)) + 1
+		for cell: Vector2i in f.machines:
+			all = Inventory.merge(Inventory.merge(all, f.machines[cell].input), f.machines[cell].output)
 	return all

@@ -285,7 +285,8 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	var ps: Variant = d.get("pieces", {})
 	if typeof(ps) != TYPE_DICTIONARY:
 		return {"data": null, "error": "save pieces must be an object, got %s" % [ps]}
-	var key_shape := RegEx.create_from_string("^(cell|roof|device|fac|h|v):-?\\d+:-?\\d+$")
+	# A key may end in its storey's level (v11 L6), up to VoidBuild.STOREYS - 1.
+	var key_shape := RegEx.create_from_string("^(cell|roof|device|stair|fac|h|v):-?\\d+:-?\\d+(:[1-%d])?$" % (VoidBuild.STOREYS - 1))
 	for key: Variant in (ps as Dictionary):
 		var piece: Variant = (ps as Dictionary)[key]
 		if typeof(key) != TYPE_STRING or key_shape.search(str(key)) == null:
@@ -306,6 +307,11 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 			if entry.kind != "planter" or not Farm.CROPS.has(pd.crop) or not entry.has("since"):
 				return {"data": null, "error": "save piece at %s grows %s, which isn't a planter's crop" % [key, pd.crop]}
 			entry["crop"] = str(pd.crop)
+		# Stairs, ramps and roof slopes keep the way they face.
+		if not str(key).begins_with("fac:") and pd.has("dir"):
+			if typeof(pd.dir) != TYPE_FLOAT or not [0.0, 1.0, 2.0, 3.0].has(pd.dir):
+				return {"data": null, "error": "save piece at %s needs a dir 0–3, got %s" % [key, pd.dir]}
+			entry["dir"] = int(pd.dir)
 		if str(key).begins_with("fac:"):
 			if typeof(pd.get("dir")) != TYPE_FLOAT or not [0.0, 1.0, 2.0, 3.0].has(pd.get("dir")):
 				return {"data": null, "error": "save factory piece at %s needs a dir 0–3, got %s" % [key, pd.get("dir")]}

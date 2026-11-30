@@ -245,7 +245,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 			if not main.base.pieces.has(op.key):
 				return
 			if str(op.key).begins_with("fac:"):
-				main.factory.remove(VoidBuild._cell_from(op.key))
+				main.factory.remove(VoidBuild._cell_from(op.key), VoidBuild.level_of(op.key))
 			main.base.remove(op.key)
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.get("items", {}))
@@ -257,24 +257,24 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.hud.message("Placed the %s" % op.kind)
 				main._refresh_craft()
 		"take":
-			var cell := VoidBuild._cell_from(op.key)
-			if main.factory.machines.has(cell):
-				main.factory.machines[cell].input = Inventory.pay(main.factory.machines[cell].input, op.items) if Inventory.can_afford(main.factory.machines[cell].input, op.items) else {}
+			var m := main._machine_at(op.key)
+			if not m.is_empty():
+				m.input = Inventory.pay(m.input, op.items) if Inventory.can_afford(m.input, op.items) else {}
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
 				main.hud.message("Took everything from the chest.")
 		"draw":
-			var cell := VoidBuild._cell_from(op.key)
-			if main.factory.machines.has(cell):
-				var held: Dictionary = main.factory.machines[cell].input
-				main.factory.machines[cell].input = Inventory.pay(held, Storage.clamp_to(op.items, held))
+			var m := main._machine_at(op.key)
+			if not m.is_empty():
+				var held: Dictionary = m.input
+				m.input = Inventory.pay(held, Storage.clamp_to(op.items, held))
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
 				main._fetched(int(op.fetch))
 		"store":
-			var cell := VoidBuild._cell_from(op.key)
-			if main.factory.machines.has(cell):
-				main.factory.machines[cell].input = Inventory.merge(main.factory.machines[cell].input, op.items)
+			var m := main._machine_at(op.key)
+			if not m.is_empty():
+				m.input = Inventory.merge(m.input, op.items)
 			if mine:
 				# shortcut: the pack pays when the change comes back, so a guest who spends an item in that
 				# instant stores it and keeps it; holding it aside on send would lose it if the host refused.
@@ -282,9 +282,8 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.hud.message("Stored %s." % main._items_text(op.items))
 				main._refresh_craft()
 		"recipe":
-			var cell := VoidBuild._cell_from(op.key)
-			if main.factory.machines.has(cell):
-				var m: Dictionary = main.factory.machines[cell]
+			var m := main._machine_at(op.key)
+			if not m.is_empty():
 				if mine:
 					main.player.inventory = Inventory.merge(main.player.inventory, m.input)
 				m.input = {}
@@ -301,9 +300,9 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.base.set_offline(op.key, false)
 		"filter":
 			main.base.pieces[op.key]["filter"] = op.filter
-			var fc := VoidBuild._cell_from(op.key)
-			if main.factory.machines.has(fc):
-				main.factory.machines[fc].filter = op.filter
+			var m := main._machine_at(op.key)
+			if not m.is_empty():
+				m.filter = op.filter
 		"hit":
 			var c := main._creature(int(op.cid))
 			if c != null and not c.puppet:

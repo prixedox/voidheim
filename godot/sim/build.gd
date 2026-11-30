@@ -23,7 +23,7 @@ const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
 ## The build menu: every piece, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "lift", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device" | "stair" | "factory", cost, closes (edges only)}
 const PIECES := {
@@ -103,6 +103,8 @@ const PIECES := {
 	"beacon": {"name": "Holders' Beacon", "place": "factory", "cost": {"steel": 20, "frame": 6, "computer": 2}, "body": "outhold", "goal": "records"},
 	"splitter": {"name": "Splitter", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
+	# Carries items between a storey's belts and the next storey's (Factory "lift").
+	"lift": {"name": "Conveyor Lift", "place": "factory", "cost": {"plate": 6, "rotor": 2, "wire": 4}},
 	"landing_pad": {"name": "Landing Pad", "place": "factory", "cost": {"steel": 10, "plate": 12, "circuit": 6, "aluminium_ingot": 4, "motor": 2}},
 	"battery": {"name": "Battery", "place": "factory", "cost": {"plate": 4, "wire": 8, "copper_ingot": 4, "sulphur": 6}},
 	"fuel_generator": {"name": "Fuel Generator", "place": "factory", "cost": {"plate": 8, "rotor": 4, "wire": 10, "steel": 4}},
@@ -114,7 +116,8 @@ const PIECES := {
 
 ## Pieces are keyed by where they sit: "cell:x:z", "roof:x:z", "device:x:z", "stair:x:z" (stairs or a
 ## ramp whose foot is cell x,z), "h:x:z" (the edge on the -z side of cell x,z) and "v:x:z" (the edge on
-## the -x side of cell x,z); each with ":level" after it above the ground storey.
+## the -x side of cell x,z) and "fac:x:z" (a factory piece); each with ":level" after it above the
+## ground storey.
 
 
 static func cell_of(p: Vector3) -> Vector2i:
@@ -126,7 +129,7 @@ static func cell_centre(c: Vector2i) -> Vector2:
 
 
 ## The key for a piece of `kind` aimed at world point p on storey `level`: cells by the cell under it,
-## edges by the edge of that cell nearest the point. Factory pieces stand on the ground storey only.
+## edges by the edge of that cell nearest the point.
 static func key_at(kind: String, p: Vector3, level := 0) -> String:
 	var c := cell_of(p)
 	match PIECES[kind].place:
@@ -139,7 +142,7 @@ static func key_at(kind: String, p: Vector3, level := 0) -> String:
 		"stair":
 			return at_level("stair:%d:%d" % [c.x, c.y], level)
 		"factory":
-			return "fac:%d:%d" % [c.x, c.y]
+			return at_level("fac:%d:%d" % [c.x, c.y], level)
 	var lx := p.x / CELL - c.x
 	var lz := p.z / CELL - c.y
 	var near := minf(minf(lx, 1.0 - lx), minf(lz, 1.0 - lz))
@@ -264,7 +267,8 @@ static func breathable(pieces: Dictionary, room_list: Array[Dictionary], p: Vect
 
 ## Why piece `kind` (turned `dir`) can't go at `key` among `pieces` ({key: {kind, dir...}}), or "" if it
 ## can: storeys only so high; stairs on two floors with room over them; no floor over a roof or into a
-## stairwell, no roof under a floor.
+## stairwell, no roof under a floor; factory pieces above the ground on a floor, clear of lifts (a lift
+## reaches through the storey above), and some on the ground only.
 static func blocked(pieces: Dictionary, key: String, kind: String, dir := 0) -> String:
 	var level := level_of(key)
 	if level >= STOREYS:
@@ -299,6 +303,18 @@ static func blocked(pieces: Dictionary, key: String, kind: String, dir := 0) -> 
 			return "That is over the stairs."
 	elif place == "device" and wells.has(Vector3i(c.x, level + 1, c.y)):
 		return "The stairs stand there."
+	elif place == "factory":
+		if level > 0 and Factory.GROUND_ONLY.has(kind):
+			return "A %s stands on the ground storey only." % PIECES[kind].name
+		if level > 0 and not pieces.has(at_level("cell:%d:%d" % [c.x, c.y], level)):
+			return "Up here a factory piece needs a floor under it."
+		if level > 0 and (pieces.get(at_level("fac:%d:%d" % [c.x, c.y], level - 1), {}) as Dictionary).get("kind", "") == "lift":
+			return "A lift rises through there."
+		if kind == "lift":
+			if level + 1 >= STOREYS:
+				return "A lift can't reach past the top storey."
+			if pieces.has(at_level("fac:%d:%d" % [c.x, c.y], level + 1)):
+				return "Something is in the way of the lift (%s)." % PIECES[pieces[at_level("fac:%d:%d" % [c.x, c.y], level + 1)].kind].name
 	return ""
 
 
