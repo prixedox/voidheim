@@ -117,15 +117,33 @@ static func wetness(values: Dictionary) -> float:
 
 
 ## How loud a living world's night is, 0 … 1 per bed, at `night` (0 day … 1 night): insects chirp from
-## the Insects stage, frog-like callers join from Fish, each swelling in as its stage takes hold.
-static func night_chorus(values: Dictionary, night: float) -> Dictionary:
+## the Insects stage, frog-like callers join from Fish, each swelling in as its stage takes hold. Frogs call
+## only by the water: `shore` is how near it is (1 at the edge … 0 out of earshot, see `shore`).
+static func night_chorus(values: Dictionary, night: float, shore := 1.0) -> Dictionary:
 	var t := ti(values)
 	var swell := func(stage: String, full: float) -> float:
 		return lerpf(0.4, 1.0, smoothstep(0.0, full, t - _stage_ti(stage))) if reached(values, stage) else 0.0
 	return {
 		"crickets": night * float(swell.call("insects", 2000000.0)),
-		"frogs": night * float(swell.call("fish", 3000000.0)),
+		"frogs": night * shore * float(swell.call("fish", 3000000.0)),
 	}
+
+
+## How near water is to (x, z), 1 standing in or by it … 0 at `reach` m or more: `height` (x, z) -> ground
+## is sampled on rings every SHORE_STEP m, and ground below `level` is water.
+const SHORE_STEP := 10.0
+
+static func shore(height: Callable, x: float, z: float, level: float, reach := 60.0) -> float:
+	if float(height.call(x, z)) < level:
+		return 1.0
+	var r := SHORE_STEP
+	while r <= reach:
+		for i in 12:
+			var a := TAU * i / 12.0
+			if float(height.call(x + cos(a) * r, z + sin(a) * r)) < level:
+				return clampf(1.0 - (r - SHORE_STEP) / reach, 0.0, 1.0)
+		r += SHORE_STEP
+	return 0.0
 
 
 static func _stage_ti(stage: String) -> float:

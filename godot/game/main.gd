@@ -1724,6 +1724,11 @@ func footing(at: Vector3) -> StringName:
 	return &"dirt"
 
 
+## How near water the player is (Terraform.shore), refreshed twice a second for the frogs.
+var _shore := 0.0
+var _shore_timer := 0.0
+
+
 ## Footsteps while walking or running; wind as loud as the air is thick; rain; a ship's thrusters.
 func _update_sound(delta: float) -> void:
 	var moving := player.piloting == null and player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 1.0
@@ -1746,7 +1751,11 @@ func _update_sound(delta: float) -> void:
 	audio.loop_level("rain", wet)
 	audio.loop_level("storm", VoidWeather.dust(save.world_seed, sky.time, planet))
 	# A living world's nights: insects, then frog-like callers by the lakes; hushed by rain.
-	var chorus := Terraform.night_chorus(planet, 1.0 - sky.daylight())
+	_shore_timer -= delta
+	if _shore_timer <= 0.0:
+		_shore_timer = 0.5
+		_shore = Terraform.shore(terrain_gen.height, here.x, here.z, player.water_level)
+	var chorus := Terraform.night_chorus(planet, 1.0 - sky.daylight(), _shore)
 	for bed: String in chorus:
 		audio.loop_level(bed, float(chorus[bed]) * (1.0 - wet))
 	var firing := 0.0
