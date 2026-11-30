@@ -14,7 +14,7 @@ func run(main: Node) -> String:
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
 	var w := 1
-	while not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05):
+	while not Meteors.shower(save.world_seed, w, Meteors.at_night(w, save.body)):
 		w += 1
 	var aimed: Array = Meteors.impacts(save.world_seed, w).filter(func(h: Dictionary) -> bool: return h.aimed)
 	var spot := Vector3(60, gen.height(60.0, 0.0) + 0.3, 0)

@@ -199,6 +199,7 @@ const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm
 func _ready() -> void:
 	SuitTheme.install()
 	_ground = TerrainField.ground_material(save.world_seed, save.body)
+	terrain_gen.load_dug(save.dug)
 	terrain = TerrainField.new(terrain_gen, _ground)
 	add_child(terrain)
 	add_child(sky)
@@ -621,6 +622,7 @@ func _gather_save() -> void:
 		save.bed = ""
 	save.planet = planet.duplicate()
 	save.explored = Explore.encode(explored)
+	save.dug = terrain_gen.dug_save()
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
 	save.room_air = room_air
@@ -861,6 +863,11 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		# A drill on bare ground digs a little of it away.
+		if not on.is_empty() and on.collider is Node and terrain.is_ancestor_of(on.collider as Node) and Gear.best(player.inventory, "drill") != "" and (on.position as Vector3).distance_to(player.global_position + Vector3(0, 1.0, 0)) <= REACH:
+			Effects.dust(self, on.position, Color(0.55, 0.5, 0.45), 0.7)
+			audio.play("hit_rock", on.position, -6.0)
+			do_op({"op": "dig", "tool": "hand", "x": (on.position as Vector3).x, "z": (on.position as Vector3).z})
 		return
 	var at: Vector3 = hit.position
 	if at.distance_to(player.global_position + Vector3(0, 1.0, 0)) > REACH:
@@ -1277,7 +1284,7 @@ func _update_meteors() -> void:
 	var looked := false
 	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
-		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05, _pressure()):
+		if not Meteors.shower(save.world_seed, w, Meteors.at_night(w, save.body, float(planet.get("heat", 0.0))), _pressure()):
 			continue
 		for h: Dictionary in Meteors.impacts(save.world_seed, w):
 			var warn := float(h.at) - Meteors.LEAD
@@ -2258,6 +2265,8 @@ func _update_features(delta: float) -> void:
 var _drilling: ShipBody = null
 var _drill_tick := 0.0
 var _ground_grit := 0.0
+## Where a ship drill last ground bare ground.
+var _grind_at := Vector3.ZERO
 
 
 ## The ship you fly grinds what its drills touch: nodes wear down and break into its hold; bare ground and
@@ -2290,6 +2299,7 @@ func _run_drills(delta: float) -> void:
 			_drilling = null
 		elif on is Node and terrain.is_ancestor_of(on as Node):
 			grinding += 1
+			_grind_at = hit.position
 		else:
 			continue
 		Effects.dust(self, hit.position, Color(0.55, 0.5, 0.45), 1.2)
@@ -2299,6 +2309,8 @@ func _run_drills(delta: float) -> void:
 		var n := floori(_ground_grit / Ship.GROUND_SECONDS)
 		_ground_grit -= n * Ship.GROUND_SECONDS
 		do_op({"op": "hold_stow", "sid": sb.sid, "items": {"stone": n}})
+		# What it ground is gone from the ground.
+		do_op({"op": "dig", "tool": "ship", "x": _grind_at.x, "z": _grind_at.z, "n": mini(n, 8)})
 
 
 ## Turrets on ships track the nearest hostile creature they can see and shoot bolts from the hold at it.
@@ -3474,17 +3486,9 @@ func _on_craft(recipe: String) -> void:
 	_refresh_craft()
 
 
-## Chests within Storage.REACH of a point, nearest first: [[cell, {item: n}], …].
+## Chests within Storage.REACH of a point on every storey, nearest first: [[key, {item: n}], …].
 func _chests_near(at: Vector3) -> Array:
-	var found := []
-	for cell: Vector2i in factory.machines:
-		if Factory.is_store(factory.machines[cell].kind):
-			var c := VoidBuild.cell_centre(cell)
-			var d := Vector2(c.x - at.x, c.y - at.z).length()
-			if d <= Storage.REACH:
-				found.append([d, cell, factory.machines[cell].input])
-	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return found.map(func(e: Array) -> Array: return [e[1], e[2]])
+	return Storage.near(factory, Vector2(at.x, at.z))
 
 
 ## When the pack can't pay `cost`, fetch the rest from chests in reach and call `then` once it is all in
@@ -3499,8 +3503,8 @@ func _fetch_for(cost: Dictionary, then: Callable) -> bool:
 	_fetch_id += 1
 	_fetch_owed = (plan as Dictionary).size()
 	_after_fetch = then
-	for cell: Vector2i in plan:
-		do_op({"op": "draw", "key": "fac:%d:%d" % [cell.x, cell.y], "items": plan[cell], "fetch": _fetch_id})
+	for key: String in plan:
+		do_op({"op": "draw", "key": key, "items": plan[key], "fetch": _fetch_id})
 	return true
 
 
@@ -4002,7 +4006,7 @@ func _use_bed(key: String) -> void:
 	# shortcut: in co-op nobody sleeps, since every player would have to agree; add a vote if it's wanted.
 	if Net.role != Net.Role.OFFLINE:
 		hud.message("You'll wake at this bed. Sleeping through the night is for solo worlds.")
-	elif not Rest.can_sleep(sky.time, save.body):
+	elif not Rest.can_sleep(sky.time, save.body, sky.heat):
 		hud.message("You'll wake at this bed. You can sleep here once it's dark.")
 	elif not base.breathable(at) or room_air <= 0.0:
 		hud.message("You'll wake at this bed, but you can't sleep in a room without air.")
@@ -4012,7 +4016,7 @@ func _use_bed(key: String) -> void:
 
 ## Sleep until morning: the base and the planet run on through the hours slept, as after time away.
 func _sleep() -> void:
-	var hours := Rest.wake_at(sky.time, save.body) - sky.time
+	var hours := Rest.wake_at(sky.time, save.body, sky.heat) - sky.time
 	sky.time += hours
 	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), hours, 1.0)
 	factory.catch_up(hours)

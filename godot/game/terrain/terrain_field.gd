@@ -31,6 +31,8 @@ var _done: Array[Dictionary] = []
 var _task_ids: Array[int] = []
 var _last_focus := Vector3(INF, 0, 0)
 var _since_cover := 0.0
+## Tiles asked for again while already being built: the heights they were sampled from have changed.
+var _redo := {}
 
 
 func _init(terrain: TerrainGen, ground_material: Material) -> void:
@@ -52,7 +54,13 @@ func update_focus(delta: float, focus: Vector3) -> void:
 	for job: Dictionary in arrived:
 		_busy -= 1
 		_pending.erase(job.key)
+		if _tiles.has(job.key):
+			_free(job.key)
 		_add_tile(job.key, job.data)
+		if _redo.has(job.key):
+			_redo.erase(job.key)
+			_pending[job.key] = true
+			_queue.append(job.key)
 	# Walking the tree is the costly part: only when you've moved a little, a tile arrived, or now and then.
 	_since_cover += delta
 	if arrived.is_empty() and focus.distance_to(_last_focus) < 2.0 and _since_cover < 0.5:
@@ -102,6 +110,21 @@ func _distance(key: Vector3i, focus: Vector3) -> float:
 	var p := _place(key)
 	var half := p.z * CELLS * 0.5
 	return Vector2(p.x + half - focus.x, p.y + half - focus.z).length()
+
+
+## The ground's heights changed over `area` (x, z; a dig): every tile over it is built again, the old one
+## staying up until its new one arrives.
+func reshape(area: Rect2) -> void:
+	for key: Vector3i in _tiles.keys() + _pending.keys():
+		var p := _place(key)
+		if not Rect2(p.x, p.y, p.z * CELLS, p.z * CELLS).grow(p.z).intersects(area):
+			continue
+		if _pending.has(key):
+			_redo[key] = true
+		else:
+			_pending[key] = true
+			_queue.append(key)
+	_since_cover = INF
 
 
 ## Whether the finest tile under a point is built, so there is ground to collide with.

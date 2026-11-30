@@ -28,3 +28,14 @@ func test_rime_nights_shorten_as_it_thaws() -> void:
 	check(warm < dark, "a thawed Rime's nights are no shorter (%d vs %d of 200)" % [warm, dark])
 	check(SolarSystem.night("outhold", 99999.0).drop == SolarSystem.night("outhold").drop, "Outhold's night changed with heat")
 	check(VoidBuild.PIECES.sunshade.body == "cinder" and Terraform.MACHINES.has("sunshade") and Factory.TERRAFORM_POWER.has("sunshade"), "the sunshade isn't wired up")
+
+
+func test_a_thawed_rimes_shorter_night_brings_no_meteors_and_wakes_sooner() -> void:
+	var taken := 0
+	for w in 200:
+		if Meteors.at_night(w, "rime") and not Meteors.at_night(w, "rime", Cold.ENDS_AT_HEAT):
+			taken += 1
+		check(not Meteors.at_night(w, "rime", Cold.ENDS_AT_HEAT) or Meteors.at_night(w, "rime"), "warmth made window %d night" % w)
+	check(taken > 0, "no meteor window is taken from a thawed Rime's night")
+	var midnight := 0.0
+	check(Rest.wake_at(midnight, "rime", Cold.ENDS_AT_HEAT) < Rest.wake_at(midnight, "rime"), "a thawed Rime's mornings don't come sooner")

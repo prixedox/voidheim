@@ -55,6 +55,13 @@ func run(main: Node) -> String:
 	var saved: Dictionary = main.call("_factory_contents")
 	if (saved.get(upper_chest, {}) as Dictionary).get("input", {}).get("stone") != 6:
 		return "the upper chest's stone isn't saved under %s: %s" % [upper_chest, saved.keys()]
+	# The upper chest lends to building like one on the ground: a cost the pack can't pay is fetched from it.
+	player.inventory = {"hand_drill": 1}
+	var paid := [false]
+	if not main.call("_fetch_for", {"stone": 4}, func() -> void: paid[0] = true):
+		return "building found no stone in the upper storey's chest (chests near %s)" % [main.call("_chests_near", player.global_position)]
+	if not paid[0] or Inventory.count(player.inventory, "stone") != 4 or Inventory.count(factory.machine_at(Vector2i(a.x + 4, a.y), 1).input, "stone") != 2:
+		return "the upper chest didn't pay 4 stone: pack %s, chest %s" % [player.inventory, factory.machine_at(Vector2i(a.x + 4, a.y), 1).input]
 	var lift_key := "fac:%d:%d" % [a.x + 2, a.y]
 	if not base.has_node_for(lift_key):
 		return "the lift has no body"

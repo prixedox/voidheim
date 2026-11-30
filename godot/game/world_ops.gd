@@ -38,7 +38,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "nothing to knock out"
 			# A meteor falls around whoever it fell on, or on the base during a shower.
 			var window := floori(main.sky.time / VoidWeather.WINDOW)
-			var shower := Meteors.shower(main.save.world_seed, window, SkyCycle.daylight_at((window + 0.5) * VoidWeather.WINDOW, main.save.body) < 0.05, main._pressure())
+			var shower := Meteors.shower(main.save.world_seed, window, Meteors.at_night(window, main.save.body, float(main.planet.get("heat", 0.0))), main._pressure())
 			if main._key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0 and not shower:
 				return "out of reach"
 		"wear":
@@ -168,6 +168,14 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if kind == "hold_stow" and (not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty()):
 				return "malformed items"
+		"dig":
+			if not TerrainGen.DIGS.has(op.get("tool")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or not is_finite(float(op.x)) or not is_finite(float(op.z)):
+				return "malformed dig"
+			var n: Variant = op.get("n", 1)
+			if not typeof(n) in [TYPE_INT, TYPE_FLOAT] or int(n) < 1 or int(n) > 8:
+				return "malformed dig"
+			if Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > (Main.REACH + 6.0 if op.tool == "hand" else Main.BUILD_REACH + 20.0):
+				return "out of reach"
 		"hold_spend":
 			if peer != main.multiplayer.get_unique_id():
 				return "only the host spends from holds"
@@ -223,6 +231,9 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 static func apply(main: Main, op: Dictionary) -> void:
 	var mine: bool = int(op.get("by", 0)) == main.multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE
 	match str(op.op):
+		"dig":
+			var shape: Array = TerrainGen.DIGS[op.tool]
+			main.terrain.reshape(main.terrain_gen.dig(float(op.x), float(op.z), float(shape[0]), float(shape[1]) * int(op.get("n", 1))))
 		"place":
 			if main.base.pieces.has(op.key):
 				return

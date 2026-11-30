@@ -36,13 +36,14 @@ const WAKE_LIGHT := 0.4
 const SLEEP_DARK := 0.2
 
 
-static func can_sleep(t: float, body: String) -> bool:
-	return SkyCycle.daylight_at(t, body) <= SLEEP_DARK
+static func can_sleep(t: float, body: String, heat: float = 0.0) -> bool:
+	return SkyCycle.daylight_at(t, body, heat) <= SLEEP_DARK
 
 
-## The sky time a sleep begun at `t` wakes at: the morning's first light of WAKE_LIGHT.
-static func wake_at(t: float, body: String) -> float:
+## The sky time a sleep begun at `t` wakes at: the morning's first light of WAKE_LIGHT (`heat` as in
+## SkyCycle.daylight_at: a thawing Rime's mornings come sooner).
+static func wake_at(t: float, body: String, heat: float = 0.0) -> float:
 	var at := t
-	while SkyCycle.daylight_at(at, body) < WAKE_LIGHT and at < t + SkyCycle.DAY_SECONDS:
+	while SkyCycle.daylight_at(at, body, heat) < WAKE_LIGHT and at < t + SkyCycle.DAY_SECONDS:
 		at += 5.0
 	return at
