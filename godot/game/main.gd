@@ -1609,6 +1609,13 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		op["items"] = (_machine_at(op.key).get("input", {}) as Dictionary).duplicate()
 	elif op.op == "hold_take":
 		op["items"] = (_ship(int(op.sid)).hold as Dictionary).duplicate()
+	elif op.op == "dock":
+		# Docking at a station's port: what of the hold its cargo takes, decided here so every copy moves the same.
+		var sb := _ship(int(op.sid))
+		var port := _dock_partner(sb) if sb != null and _dock_of(sb) < 0 else null
+		if port != null and sb.ship.docks_at(port.ship):
+			op["port"] = port.sid
+			op["moved"] = _dock_supply(sb, port).moved
 	elif op.op == "plant":
 		op["since"] = sky.time
 	elif op.op == "draw":
@@ -2003,7 +2010,7 @@ func place_ship_block() -> bool:
 	var grid := Ship.new()
 	grid.large = target.ship.large if target != null else _ship_large
 	if not grid.fits(_ship_kind):
-		hud.message("A %s is small-grid only." % Ship.BLOCKS[_ship_kind].name)
+		hud.message("A %s is %s-grid only." % [Ship.BLOCKS[_ship_kind].name, "small" if grid.large else "large"])
 		return false
 	var cost := grid.block_cost(_ship_kind)
 	var paid: Variant = Inventory.pay(player.inventory, cost)
@@ -2074,6 +2081,12 @@ func _dock_partner(sb: ShipBody) -> ShipBody:
 		if other != sb and is_instance_valid(other) and sb.connects_to(other):
 			return other
 	return null
+
+
+## What docking `sb` at station `port` moves (Ship.dock_supply), from their holds and tanks as they are.
+func _dock_supply(sb: ShipBody, port: ShipBody) -> Dictionary:
+	return Ship.dock_supply({"hold": sb.hold, "h2": sb.h2, "air": minf(sb.tank, sb.ship.air_capacity()), "h2_cap": sb.ship.h2_capacity(), "air_cap": sb.ship.air_capacity()},
+		{"hold": port.hold, "h2": port.h2, "air": minf(port.tank, port.ship.air_capacity()), "cargo": port.ship.hold_capacity()})
 
 
 ## Docks come apart when a ship or its connector is gone.
@@ -2359,7 +2372,7 @@ func _run_refineries(delta: float) -> void:
 	if Net.is_guest():
 		return
 	for sb in ships:
-		var n := sb.ship.count("ship_refinery")
+		var n := sb.ship.refine_batches()
 		if n == 0 or Ship.refinable(sb.hold) == "":
 			sb.refine_timer = 0.0
 			continue

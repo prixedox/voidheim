@@ -142,11 +142,11 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				if sid == 0:
 					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > Main.BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
 						return "new ship out of reach"
-					if typeof(op.get("large", false)) != TYPE_BOOL or (op.get("large", false) and Ship.LARGE_ONLY_SMALL.has(op.kind)):
-						return "that block isn't made for the large grid"
+					if typeof(op.get("large", false)) != TYPE_BOOL or not Ship.fits_grid(op.kind, op.get("large", false)):
+						return "that block isn't made for this grid"
 					return ""
 				if sb != null and not sb.ship.fits(op.kind):
-					return "that block isn't made for the large grid"
+					return "that block isn't made for this grid"
 			if sb == null:
 				return "no such ship"
 			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
@@ -177,7 +177,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			if peer != main.multiplayer.get_unique_id():
 				return "only the host runs refineries"
 			var sb := main._ship(int(op.get("sid", -1)))
-			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.count("ship_refinery"):
+			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.refine_batches():
 				return "malformed refine"
 		"board", "unboard", "dock":
 			var sb := main._ship(int(op.get("sid", -1)))
@@ -447,8 +447,14 @@ static func apply(main: Main, op: Dictionary) -> void:
 				if mine and main.player.piloting == sb:
 					main.player.leave_ship()
 		"dock":
-			# Joints live where the physics runs: on the world's authority.
 			var sb := main._ship(int(op.sid))
+			var port := main._ship(int(op.get("port", -1)))
+			# At a station's port the hold goes into its cargo, on every copy alike.
+			if sb != null and port != null and op.get("moved") is Dictionary:
+				var moved := Storage.clamp_to(op.moved, sb.hold)
+				sb.hold = Inventory.pay(sb.hold, moved)
+				port.hold = Inventory.merge(port.hold, moved)
+			# Joints live where the physics runs: on the world's authority.
 			if sb == null or sb.remote:
 				return
 			var at := main._dock_of(sb)
@@ -459,7 +465,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				if mine:
 					main.hud.message("Undocked.")
 				return
-			var other := main._dock_partner(sb)
+			var other := port if port != null else main._dock_partner(sb)
 			if other == null:
 				return
 			var joint := Generic6DOFJoint3D.new()
@@ -468,12 +474,25 @@ static func apply(main: Main, op: Dictionary) -> void:
 			joint.node_a = joint.get_path_to(sb)
 			joint.node_b = joint.get_path_to(other)
 			main._docks.append({"a": sb, "b": other, "joint": joint})
+			main.audio.play("clunk", joint.global_position, 2.0)
+			if port != null:
+				# At a station's port the tanks fill from the station's, air as well as hydrogen.
+				var got := main._dock_supply(sb, port)
+				sb.h2 = got.ship.h2
+				port.h2 = got.station.h2
+				if got.air > 0.0:
+					sb.tank = got.ship.air
+					port.tank = got.station.air
+				if mine:
+					var moved: Dictionary = op.get("moved", {})
+					main.hud.message("Docked at the station%s%s. R undocks." % ["; unloaded %s into its cargo" % main._items_text(moved) if not moved.is_empty() else "",
+						"; took %d hydrogen and %d oxygen" % [int(got.h2), int(got.air)] if got.h2 > 0.0 or got.air > 0.0 else ""])
+				return
 			# Docked, the pilot's tanks fill from the other ship's.
 			var h2 := minf(other.h2, sb.ship.h2_capacity() - sb.h2)
 			if h2 > 0.0:
 				other.h2 -= h2
 				sb.h2 += h2
-			main.audio.play("clunk", joint.global_position, 2.0)
 			if mine:
 				main.hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
 		"plant":

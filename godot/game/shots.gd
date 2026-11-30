@@ -266,6 +266,30 @@ static func pose(main: Main, shot: String) -> void:
 				sb.ship.add(Vector3i(2, 0, 0), "wheel")
 				main._add_ship(sb)
 				sb.freeze = true
+		"station":
+			# A station of large-only blocks (large cargo, large refinery, docking port) with a small ship
+			# docked at the port's far side, by day.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = atan2(8.0, 24.0) - 0.3
+			main.player.view_pitch = -0.1
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-8, 0, -24)
+				var st := ShipBody.new()
+				st.ship.large = true
+				st.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 3.0, at.z)
+				for i in 3:
+					st.ship.add(Vector3i(i - 1, 0, 0), ["large_cargo", "large_refinery", "docking_port"][i])
+				st.ship.add(Vector3i(-1, 1, 0), "large_cargo")
+				main._add_ship(st)
+				var sb := ShipBody.new()
+				sb.position = st.position + st.basis.x * (Ship.BLOCK * Ship.LARGE * 1.5 + Ship.BLOCK * 1.5)
+				sb.ship.add(Vector3i(-1, 0, 0), "connector")
+				sb.ship.add(Vector3i(0, 0, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 0, 1), "cargo")
+				sb.ship.add(Vector3i(1, 0, 0), "hydrogen_tank")
+				sb.ship.add(Vector3i(0, -1, 0), "atmo_thruster", 3)
+				main._add_ship(sb)
+				sb.freeze = true
 		"variants":
 			# Every world's crawlers and stalkers side by side, close.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

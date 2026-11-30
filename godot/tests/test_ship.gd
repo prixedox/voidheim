@@ -181,6 +181,35 @@ func test_large_grid_scales_blocks_and_anchors_stations() -> void:
 	check(not big.fits("wheel") and small.fits("wheel") and big.fits("armor"), "wheels allowed on the large grid")
 
 
+func test_large_only_blocks_and_station_docking() -> void:
+	var small := Ship.new()
+	var station := Ship.new()
+	station.large = true
+	for kind: String in ["docking_port", "large_refinery", "large_cargo"]:
+		check(not small.fits(kind) and station.fits(kind), "%s isn't large-grid only" % kind)
+	station.add(Vector3i.ZERO, "docking_port")
+	station.add(Vector3i(1, 0, 0), "large_cargo")
+	station.add(Vector3i(2, 0, 0), "large_refinery")
+	station.add(Vector3i(3, 0, 0), "ship_refinery")
+	check(station.power_balance(false) < Ship.BLOCKS.large_refinery.power * 8.0, "the large refinery draws no power")
+	check(station.refine_batches() == 5, "a large refinery and a small one run %d batches" % station.refine_batches())
+	check(station.hold_capacity() == 8 * int(Ship.BLOCKS.large_cargo.cargo), "large cargo holds %d" % station.hold_capacity())
+	small.add(Vector3i.ZERO, "cockpit")
+	small.add(Vector3i(1, 0, 0), "connector")
+	check(small.docks_at(station) and not station.docks_at(small), "a small ship doesn't dock at a station's port")
+	var ship := Ship.new()
+	ship.large = true
+	ship.add(Vector3i.ZERO, "docking_port")
+	ship.add(Vector3i(0, -1, 0), "ion_thruster", 3)
+	check(not small.docks_at(ship), "a large ship with thrusters counted as a station")
+	# The hold goes into the station's cargo as far as there's room; bolts stay for the turrets; tanks fill.
+	var got := Ship.dock_supply({"hold": {"iron_ore": 30, "iron_bolt": 5}, "h2": 100.0, "air": 50.0, "h2_cap": 400.0, "air_cap": 300.0},
+		{"hold": {"stone": 90}, "h2": 1000.0, "air": 100.0, "cargo": 100})
+	check(got.moved == {"iron_ore": 10} and got.ship.hold == {"iron_ore": 20, "iron_bolt": 5} and got.station.hold == {"stone": 90, "iron_ore": 10}, "unloaded %s" % [got])
+	check(is_equal_approx(got.ship.h2, 400.0) and is_equal_approx(got.station.h2, 700.0), "hydrogen moved wrong: %s" % [got])
+	check(is_equal_approx(got.ship.air, 150.0) and is_equal_approx(got.station.air, 0.0), "air moved wrong: %s" % [got])
+
+
 func test_turret_kills_go_to_pilot_then_builder() -> void:
 	check(ShipBody.turret_credit(7, 5, [1, 5, 7]) == 7, "a flown ship's turret didn't credit its pilot")
 	check(ShipBody.turret_credit(0, 5, [1, 5]) == 5, "an unflown ship's turret didn't credit its builder")

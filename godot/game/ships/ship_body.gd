@@ -106,11 +106,11 @@ func cell_at(point: Vector3, normal: Vector3, inward: float) -> Vector3i:
 
 ## Wheels: each casts down for the ground and, where it touches, holds the ship up on a spring, grips
 ## sideways, and drives along the ship's forward axis; on the ground, left and right steer.
-## Where this ship's connectors are, in the world.
+## Where this ship's connectors (and a station's docking ports) are, in the world.
 func connector_points() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for cell: Vector3i in ship.blocks:
-		if ship.blocks[cell].kind == "connector":
+		if ship.blocks[cell].kind in ["connector", "docking_port"]:
 			out.append(global_transform * (Vector3(cell) * ship.cell_size()))
 	return out
 
