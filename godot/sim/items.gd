@@ -67,6 +67,34 @@ const DEFS := {
 	"acid": ["Sulphuric Acid", 1.0],
 	"board": ["Printed Board", 0.4],
 	"packaged_fuel": ["Packaged Fuel", 1.2],
+	# The late-game chain (v11 J8): salvage from the Holders' vaults and wrecks, the blender's and
+	# converter's chemistry, tier-4 and tier-5 parts, the accelerator's exotic goods and the encoder's
+	# Holder tech, all feeding the Beacon, milestones 9 and 10, the fission plant and the late habitats.
+	"holder_relic": ["Holder Relic", 1.5],
+	"coolant": ["Coolant Pack", 1.0],
+	"polymer": ["Polymer Sheet", 0.5],
+	"carbon_fibre": ["Carbon Fibre", 0.3],
+	"nutrient_gel": ["Nutrient Gel", 0.8],
+	"rare_earth": ["Rare Earth Concentrate", 1.5],
+	"plutonium": ["Plutonium Pellet", 2.0],
+	"cobalt_steel": ["Cobalt Steel", 2.0],
+	"alclad": ["Alclad Sheet", 0.8],
+	"silicon": ["Silicon Wafer", 0.2],
+	"superconductor": ["Superconductor", 0.6],
+	"magnet": ["Rare-Earth Magnet", 1.0],
+	"stator": ["Stator", 2.5],
+	"composite_plate": ["Composite Plate", 1.5],
+	"cooling_system": ["Cooling System", 3.0],
+	"heavy_frame": ["Heavy Modular Frame", 8.0],
+	"turbo_motor": ["Turbo Motor", 5.0],
+	"radio_module": ["Radio Control Unit", 2.0],
+	"plutonium_rod": ["Plutonium Fuel Rod", 3.0],
+	"exotic_matter": ["Exotic Matter", 0.5],
+	"antimatter_cell": ["Antimatter Cell", 1.5],
+	"plasma_lens": ["Plasma Lens", 2.0],
+	"holder_cipher": ["Holder Cipher", 0.2],
+	"quantum_chip": ["Quantum Chip", 0.3],
+	"holder_core": ["Holder Core", 4.0],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],
@@ -164,8 +192,8 @@ const BELT_SHAPES := ["ingot", "plate", "chunk"]
 
 ## The shape item `id` rides a belt as: "ingot" for refined bars, "plate" for flat parts, else "chunk".
 static func belt_shape(id: String) -> String:
-	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod"]:
+	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod", "cobalt_steel", "superconductor", "plutonium_rod"]:
 		return "ingot"
-	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame", "plastic", "board"]:
+	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame", "plastic", "board", "polymer", "alclad", "silicon", "composite_plate", "holder_cipher", "quantum_chip"]:
 		return "plate"
 	return "chunk"

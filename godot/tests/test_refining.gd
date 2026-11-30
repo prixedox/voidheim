@@ -5,7 +5,7 @@ extends TestCase
 
 ## Tiers 7 and 8 exist and gate the two machines; a save that finished all 8 loads.
 func test_tiers_open_the_machines() -> void:
-	check(Milestones.TIERS.size() == 8, "%d milestone tiers" % Milestones.TIERS.size())
+	check(Milestones.TIERS.size() >= 8, "%d milestone tiers" % Milestones.TIERS.size())
 	check(Milestones.tier_of("refinery") == 7 and Milestones.tier_of("packager") == 8, "refinery %d, packager %d" % [Milestones.tier_of("refinery"), Milestones.tier_of("packager")])
 	check(not Milestones.open("refinery", 6) and Milestones.open("refinery", 7) and not Milestones.open("packager", 7), "gates wrong")
 	check(VoidBuild.MENU.has("refinery") and VoidBuild.MENU.has("packager"), "not in the build menu")
@@ -14,8 +14,8 @@ func test_tiers_open_the_machines() -> void:
 	var back: Dictionary = SaveData.from_dict(JSON.parse_string(s.to_json()), false)
 	check(back.error == "" and back.data.milestone == 8, "a save past tier 8: %s" % back.error)
 	var d: Dictionary = JSON.parse_string(s.to_json())
-	d.milestone = 9
-	check(SaveData.from_dict(d, false).error != "", "milestone 9 accepted")
+	d.milestone = Milestones.TIERS.size() + 1
+	check(SaveData.from_dict(d, false).error != "", "a milestone past the last accepted")
 
 
 ## The refinery runs resin to plastic and sulphur with ice to acid; the assembler prints a board from them.

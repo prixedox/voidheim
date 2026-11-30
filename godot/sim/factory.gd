@@ -24,15 +24,22 @@ const MACHINES := {
 	"miner_3": {"recipes": [], "seconds": 0.5, "power": 30.0},
 	"smelter_m": {"recipes": ["iron_ingot", "copper_ingot", "glass", "steel", "aluminium_ingot", "nickel_ingot"], "seconds": 2.0, "power": 8.0},
 	"constructor": {"recipes": ["plate", "wire", "rod", "screw", "biofuel"], "seconds": 2.0, "power": 6.0},
-	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink", "board"], "seconds": 4.0, "power": 12.0},
+	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink", "board", "magnet", "stator", "composite_plate", "cooling_system"], "seconds": 4.0, "power": 12.0},
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
-	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot", "titanium_alloy"], "seconds": 1.0, "power": 16.0},
-	"manufacturer": {"recipes": ["motor", "computer", "supercomputer"], "seconds": 6.0, "power": 30.0},
+	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot", "titanium_alloy", "cobalt_steel", "alclad"], "seconds": 1.0, "power": 16.0},
+	"manufacturer": {"recipes": ["motor", "computer", "supercomputer", "heavy_frame", "turbo_motor", "radio_module", "plutonium_rod"], "seconds": 6.0, "power": 30.0},
 	# Refining (v11 J7): the refinery turns resin to plastic and sulphur with ice to acid; the packager
 	# fills canisters: biofuel in plastic, hydrogen and oxygen from ice.
-	"refinery": {"recipes": ["plastic", "acid"], "seconds": 3.0, "power": 25.0},
+	"refinery": {"recipes": ["plastic", "acid", "silicon"], "seconds": 3.0, "power": 25.0},
 	"packager": {"recipes": ["packaged_fuel", "hydrogen_cell", "oxygen_canister"], "seconds": 2.0, "power": 10.0},
+	# The late-game chain (v11 J8): the blender mixes dry chemistry (no fluids), the converter turns surplus
+	# ore into rare and spent rods into plutonium, the particle accelerator makes the exotic goods at a
+	# great draw of power, and the encoder decodes the Holders' relics into their tech.
+	"blender": {"recipes": ["coolant", "polymer", "carbon_fibre", "superconductor", "nutrient_gel"], "seconds": 4.0, "power": 35.0},
+	"converter": {"recipes": ["convert_cobalt", "convert_titanium", "rare_earth", "plutonium"], "seconds": 5.0, "power": 50.0},
+	"accelerator": {"recipes": ["exotic_matter", "antimatter_cell", "plasma_lens"], "seconds": 10.0, "power": 250.0},
+	"encoder": {"recipes": ["holder_cipher", "quantum_chip", "quantum_chip_wyrm", "holder_core", "holder_core_ember"], "seconds": 8.0, "power": 60.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"big_chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes anything off the belts and pays credits for it (see Sink).
@@ -53,8 +60,8 @@ const MACHINES := {
 ## burns}, waste: what each fuel leaves behind, which must be carried off or the plant stops}.
 ## shortcut: a generator burns at full rate whatever the demand; throttle by load if fuel runs short too fast.
 const GENERATORS := {
-	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0, "packaged_fuel": 120.0, "fusion_cell": 400.0}},
-	"fission_plant": {"kw": 400.0, "fuels": {"fuel_rod": 600.0}, "waste": "spent_rod"},
+	"fuel_generator": {"kw": 60.0, "fuels": {"hydrogen_cell": 40.0, "biofuel": 30.0, "packaged_fuel": 120.0, "fusion_cell": 400.0, "antimatter_cell": 2400.0}},
+	"fission_plant": {"kw": 400.0, "fuels": {"fuel_rod": 600.0, "plutonium_rod": 1800.0}, "waste": "spent_rod"},
 }
 ## Stores (chests) and how many items each holds.
 const STORE_CAP := {"chest": 200, "big_chest": 1000}

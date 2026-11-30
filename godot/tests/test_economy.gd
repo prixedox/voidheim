@@ -1,6 +1,6 @@
 extends TestCase
 ## The whole economy hangs together: everything any recipe, piece, ship block or milestone asks for can be
-## got from what the worlds give (deposits, creatures, fish, points' loot) through recipes, and every
+## got from what the worlds give (deposits, creatures, fish, points' loot, salvage) through recipes, and every
 ## item made is wanted by something or useful in itself.
 
 
@@ -14,6 +14,10 @@ static func obtainable() -> Dictionary:
 	for k: String in Creatures.DEFS:
 		for id: String in Creatures.DEFS[k].drops:
 			have[id] = true
+	# Salvage: vault lockers and wrecks (v11 J8: the Holders' relics come only from them).
+	for id: String in Vaults.LOOT.keys() + Wrecks.salvage("any:wreck:0").keys():
+		if id != "credits":
+			have[id] = true
 	for k: String in Points.LOOT:
 		for id: String in Points.LOOT[k]:
 			if id != "credits":
@@ -24,6 +28,11 @@ static func obtainable() -> Dictionary:
 		for c: String in Farm.CROPS:
 			if have.has(Farm.CROPS[c].seed) and not have.has(c):
 				have[c] = true
+				grew = true
+		# What a generator leaves behind once it burns something had (the fission plant's spent rods).
+		for g: Dictionary in Factory.GENERATORS.values():
+			if g.has("waste") and not have.has(g.waste) and (g.fuels as Dictionary).keys().any(func(id: String) -> bool: return have.has(id)):
+				have[g.waste] = true
 				grew = true
 		for r: String in Recipes.DEFS:
 			var def: Dictionary = Recipes.DEFS[r]

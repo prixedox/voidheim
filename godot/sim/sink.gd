@@ -17,7 +17,9 @@ static func value(id: String) -> int:
 	if _made_by.is_empty():
 		for r: String in Recipes.DEFS:
 			for out: String in Recipes.DEFS[r].out:
-				_made_by[out] = r
+				# What is dug stays worth 1, though a converter can make it too.
+				if not Factory.ORE_OF.values().has(out):
+					_made_by[out] = r
 	return int(_value_of(id, []))
 
 
