@@ -1999,9 +1999,18 @@ func _show_ship_hint() -> void:
 		var cost: PackedStringArray = []
 		for item: String in d.cost:
 			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
-		rows.append("%s%d  %s  (%s)" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost)])
+		var why := _ship_locked(k)
+		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost), "" if why == "" else "  [%s]" % why])
 	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · Y new ships %s grid · 0 next page · G leave" % [["+x", "-x", "up", "down", "+z", "-z"][_ship_dir], "large" if _ship_large else "small"])
 	hud.hint("\n".join(rows))
+
+
+## Why ship block `kind` can't be built yet ("" when it can): a milestone tier.
+func _ship_locked(kind: String) -> String:
+	var tier := Milestones.ship_tier_of(kind)
+	if tier > save.milestone:
+		return "opens at milestone %d, %s (Milestone Terminal)" % [tier, Milestones.TIERS[tier - 1].name]
+	return ""
 
 
 ## Place the chosen block: onto the face of a ship you aim at, or on the ground to start a new ship.
@@ -2016,6 +2025,10 @@ func place_ship_block() -> bool:
 	var target: ShipBody = h.collider as ShipBody if h.collider is ShipBody else null
 	var grid := Ship.new()
 	grid.large = target.ship.large if target != null else _ship_large
+	var why := _ship_locked(_ship_kind)
+	if why != "":
+		hud.message("The %s %s." % [Ship.BLOCKS[_ship_kind].name, why])
+		return false
 	if not grid.fits(_ship_kind):
 		hud.message("A %s is %s-grid only." % [Ship.BLOCKS[_ship_kind].name, "small" if grid.large else "large"])
 		return false
@@ -2982,9 +2995,7 @@ func _use_terminal(key: String) -> void:
 		return
 	var tier: Dictionary = Milestones.TIERS[save.milestone]
 	var need := Milestones.remaining(save.milestone, save.milestone_paid)
-	var opens := PackedStringArray()
-	for kind: String in tier.unlocks:
-		opens.append(VoidBuild.PIECES[kind].name)
+	var opens := Milestones.opens(tier)
 	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
 	var title := "Milestone %d: %s" % [save.milestone + 1, tier.name]
 	var hand_in := [] if offer.is_empty() else [["Hand in from pack and chests: %s" % _items_text(offer), "terminal:hand_in", false]]

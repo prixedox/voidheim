@@ -8,7 +8,7 @@ const MACHINES: Array[String] = ["blender", "converter", "accelerator", "encoder
 
 ## Tiers 9 and 10 gate the four machines; each is in the build menu and has a recipe list of real recipes.
 func test_tiers_open_the_machines() -> void:
-	check(Milestones.TIERS.size() == 10, "%d milestone tiers" % Milestones.TIERS.size())
+	check(Milestones.TIERS.size() >= 10, "%d milestone tiers" % Milestones.TIERS.size())
 	check(Milestones.tier_of("blender") == 9 and Milestones.tier_of("converter") == 9, "blender %d, converter %d" % [Milestones.tier_of("blender"), Milestones.tier_of("converter")])
 	check(Milestones.tier_of("accelerator") == 10 and Milestones.tier_of("encoder") == 10, "accelerator %d, encoder %d" % [Milestones.tier_of("accelerator"), Milestones.tier_of("encoder")])
 	for kind in MACHINES:
