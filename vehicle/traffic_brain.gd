@@ -22,6 +22,8 @@ var _rng := RandomNumberGenerator.new()
 var _route := PackedInt32Array()
 ## The lane taken at the end of this one, decided early so the car knows whether to slow.
 var _next := -1
+## A round driven again and again (a bus route); empty for random turns.
+var _loop := PackedInt32Array()
 
 
 func _init(lane_graph: LaneGraph, start_lane: int, seed: int) -> void:
@@ -49,6 +51,8 @@ func target_speed(pos: Vector2) -> float:
 
 ## The lane after this one: the route's next lane, else a random pick made once.
 func _upcoming() -> int:
+	if _next < 0 and _route.is_empty() and not _loop.is_empty():
+		_route = _round_from(lane)
 	if _next < 0:
 		var options: PackedInt32Array = graph.next[lane]
 		if not _route.is_empty() and _route[0] in options:
@@ -64,6 +68,21 @@ func set_route(lanes: PackedInt32Array) -> void:
 	_next = -1
 
 
+## Drive `lanes` round and round (LaneRoute.loop), from wherever the car is now.
+func set_loop(lanes: PackedInt32Array) -> void:
+	_loop = lanes
+	_route = _round_from(lane)
+	_next = -1
+
+
+## The lanes after `from` on the loop, once round; off the loop, the way back onto it first.
+func _round_from(from: int) -> PackedInt32Array:
+	var k := _loop.find(from)
+	if k >= 0:
+		return _loop.slice(k + 1) + _loop.slice(0, k + 1)
+	return LaneRoute.find_lane(graph, from, _loop[0]).slice(1) + _loop.slice(1) + _loop.slice(0, 1)
+
+
 func _advance(pos: Vector2) -> void:
 	var pts: PackedVector2Array = graph.lanes[lane].points
 	var dir: Vector2 = graph.lanes[lane].dir
@@ -77,4 +96,6 @@ func _advance(pos: Vector2) -> void:
 			_route = PackedInt32Array()
 		lane = chosen
 		_next = -1
-		_index = 1
+		# Aim at the new lane's first point too: skipping it cuts the corner of a turn into the
+		# oncoming lane, which on a narrow street meets the car waiting at its stop line.
+		_index = 0

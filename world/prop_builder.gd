@@ -18,6 +18,7 @@ const SMALL_PROP_RANGE := 120.0
 const LARGE_PROP_RANGE := 300.0
 const LARGE_PROPS: Array[StringName] = [
 	&"tree", &"kiosk", &"tram_stop", &"bus_stop", &"catenary_pole", &"column", &"stack", &"gantry_crane", &"wagon", &"market_stall",
+	&"shipping_container",
 ]
 ## Length of one fence prop along its local X.
 const FENCE_PANEL := 4.0
@@ -60,6 +61,12 @@ const RAMP_LENGTH := 7.0
 const RAMP_WIDTH := 3.2
 const RAMP_ANGLE := deg_to_rad(15.0)
 const CROWN_CLUSTERS := 12
+## A 40 ft box, length along local X. A prop's optional `tiers` (1..CONTAINER_TIERS, default 1)
+## stacks that many; its seed picks the bottom box's colour, and each box above takes another.
+const CONTAINER_SIZE := Vector3(12.2, 2.6, 2.44)
+const CONTAINER_TIERS := 4
+const CONTAINER_COLOURS: Array[Color] = [Color("a8402c"), Color("2f5a96"), Color("3f7448"), Color("8a8c88"), Color("c8742a")]
+const CONTAINER_RIBS := 24
 
 static var _lamp_glow: StandardMaterial3D
 static var _pool_material: StandardMaterial3D
@@ -150,6 +157,7 @@ static func build(prop: Dictionary) -> StaticBody3D:
 		&"market_stall": _market_stall(body, _look(prop))
 		&"washing_line": _washing_line(body, _look(prop))
 		&"ramp": _ramp(body)
+		&"shipping_container": _shipping_container(body, _look(prop))
 		_:
 			push_error("PropBuilder.build: unknown prop kind '%s' in %s" % [prop.kind, prop])
 	if prop.kind != &"tree":
@@ -176,6 +184,12 @@ static func _look(prop: Dictionary) -> int:
 		&"scrap": return posmod(prop.seed, 3)
 		&"market_stall": return posmod(prop.seed, AWNINGS.size())
 		&"washing_line": return posmod(prop.seed, WASHING_LOOKS)
+		&"shipping_container":
+			var tiers: int = prop.get("tiers", 1)
+			if tiers < 1 or tiers > CONTAINER_TIERS:
+				push_error("PropBuilder: shipping_container at %s has tiers %d, expected 1..%d" % [prop.pos, tiers, CONTAINER_TIERS])
+				tiers = 1
+			return posmod(prop.seed, CONTAINER_COLOURS.size()) + CONTAINER_COLOURS.size() * (tiers - 1)
 	return 0
 
 
@@ -216,7 +230,7 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 	var centre := Vector3(rng.randf_range(-0.3, 0.3), trunk + half_height, rng.randf_range(-0.3, 0.3))
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_limb(wood, Vector3.ZERO, centre + Vector3(0, half_height * 0.6, 0), TRUNK_RADIUS, 0.06)
+	limb(wood, Vector3.ZERO, centre + Vector3(0, half_height * 0.6, 0), TRUNK_RADIUS, 0.06)
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in CROWN_CLUSTERS:
@@ -228,14 +242,14 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 		var at := centre + Vector3(dir.x * radius, dir.y * half_height, dir.z * radius) * rng.randf_range(0.55, 0.75)
 		at.y = maxf(at.y, trunk + half * 0.6)
 		if at.y < centre.y:
-			_limb(wood, Vector3(0, trunk * rng.randf_range(0.85, 1.0), 0), at, 0.08, 0.03)
-		_cards(leaves, at, half, rng.randf() * PI, dir.normalized().lerp(Vector3.UP, 0.3).normalized(), trunk, centre.y + half_height + 1.3)
+			limb(wood, Vector3(0, trunk * rng.randf_range(0.85, 1.0), 0), at, 0.08, 0.03)
+		leaf_cards(leaves, at, half, rng.randf() * PI, dir.normalized().lerp(Vector3.UP, 0.3).normalized(), trunk, centre.y + half_height + 1.3)
 	wood.generate_normals()
 	var trunk_mesh := wood.commit()
-	trunk_mesh.surface_set_material(0, _bark())
+	trunk_mesh.surface_set_material(0, bark())
 	MeshKit.add_mesh(body, "Trunk", trunk_mesh, Vector3.ZERO)
 	var crown := leaves.commit()
-	crown.surface_set_material(0, _leaf_material(seed % 3))
+	crown.surface_set_material(0, leaf_material(seed % 3))
 	MeshKit.add_mesh(body, "Crown", crown, Vector3.ZERO)
 	var shape := CollisionShape3D.new()
 	var c := CylinderShape3D.new()
@@ -247,7 +261,7 @@ static func _tree(body: StaticBody3D, seed: int) -> void:
 
 
 ## A tapered six-sided tube from `a` to `b`, UVs in metres.
-static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float) -> void:
+static func limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float) -> void:
 	var axis := (b - a).normalized()
 	var side := axis.cross(Vector3.FORWARD if absf(axis.y) > 0.9 else Vector3.UP).normalized()
 	var length := a.distance_to(b)
@@ -266,7 +280,7 @@ static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float)
 ## Three cards crossed through `at`: two upright, one lying flat. They share
 ## `normal`, pointing out of the crown, so the crown shades as one rounded mass
 ## and the seams where the cards cross don't show.
-static func _cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal: Vector3, low: float, high: float) -> void:
+static func leaf_cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal: Vector3, low: float, high: float, tint := Color.WHITE) -> void:
 	var planes := [
 		[Vector3.RIGHT.rotated(Vector3.UP, yaw), Vector3.UP],
 		[Vector3.BACK.rotated(Vector3.UP, yaw), Vector3.UP],
@@ -281,7 +295,7 @@ static func _cards(st: SurfaceTool, at: Vector3, half: float, yaw: float, normal
 			var p: Vector3 = corners[k]
 			# Darker low in the crown, where the leaves shade each other.
 			var shade := lerpf(0.65, 1.0, clampf((p.y - low) / (high - low), 0.0, 1.0))
-			st.set_color(Color(shade, shade, shade))
+			st.set_color(Color(shade, shade, shade) * tint)
 			st.set_normal(normal)
 			st.set_uv(uvs[k])
 			st.add_vertex(p)
@@ -292,13 +306,13 @@ static var _bark_material: ShaderMaterial
 
 
 ## Leaf cards swaying in the wind; one material per leaf texture, shared by every tree.
-static func _leaf_material(variant: int) -> ShaderMaterial:
+static func leaf_material(variant: int) -> ShaderMaterial:
 	if not _leaf_cache.has(variant):
 		_leaf_cache[variant] = Wind.leaf_material(TexCache.texture(&"leaves", variant))
 	return _leaf_cache[variant]
 
 
-static func _bark() -> ShaderMaterial:
+static func bark() -> ShaderMaterial:
 	if _bark_material == null:
 		_bark_material = Wind.bark_material(TexCache.texture(&"bark", 0))
 	return _bark_material
@@ -901,3 +915,25 @@ static func _scrap(body: StaticBody3D, look: int) -> void:
 	for i in 3:
 		_cylinder(body, "Drum", 0.9, 0.3, Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-2.5, 2.5)), dark, false)
 	MeshKit.add_box_shape(body, Vector3(6.0, 1.6, 4.5), Vector3.ZERO)
+
+
+## Shipping containers stacked `look / colours + 1` high: corrugated sides, the doors with
+## their locking bars on the +X end, and one collision box for the whole stack.
+static func _shipping_container(body: StaticBody3D, look: int) -> void:
+	var n := CONTAINER_COLOURS.size()
+	var tiers := look / n + 1
+	var size := CONTAINER_SIZE
+	var dark := MeshKit.flat(Color("2a2a28"))
+	for k in tiers:
+		var paint := MeshKit.flat(CONTAINER_COLOURS[(look % n + k * 2) % n])
+		var y := k * size.y
+		MeshKit.add_box(body, "Box", size, Vector3(0, y, 0), paint)
+		var pitch := (size.x - 0.6) / CONTAINER_RIBS
+		for side: float in [-1.0, 1.0]:
+			for r in CONTAINER_RIBS:
+				MeshKit.add_box(body, "Rib", Vector3(pitch * 0.45, size.y - 0.3, 0.06), Vector3(-size.x / 2.0 + 0.3 + (r + 0.5) * pitch, y + 0.15, side * (size.z / 2.0 + 0.03)), paint)
+		for bar in 4:
+			var z := -size.z / 2.0 + (bar + 0.5) * size.z / 4.0
+			MeshKit.add_box(body, "LockBar", Vector3(0.05, size.y - 0.2, 0.05), Vector3(size.x / 2.0 + 0.03, y + 0.1, z), dark)
+		MeshKit.add_box(body, "DoorSeam", Vector3(0.04, size.y - 0.1, 0.03), Vector3(size.x / 2.0 + 0.02, y + 0.05, 0), dark)
+	MeshKit.add_box_shape(body, Vector3(size.x, size.y * tiers, size.z), Vector3.ZERO)

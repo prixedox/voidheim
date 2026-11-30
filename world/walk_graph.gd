@@ -17,8 +17,18 @@ var points := PackedVector2Array()
 var neighbours: Array[PackedInt32Array] = []
 
 
+## The layout built from, for the height of a point (bridges included); null for a graph made by hand.
+var layout: EstateLayout
+
+
+## The height under `xz` (EstateLayout.height_at): 0 on a flat layout or a graph made by hand.
+func height_at(xz: Vector2) -> float:
+	return 0.0 if layout == null else layout.height_at(xz)
+
+
 static func from_layout(layout: EstateLayout) -> WalkGraph:
 	var g := WalkGraph.new()
+	g.layout = layout
 	var strip_ends: Array[int] = []
 	var pavement_nodes := 0
 	for i in layout.roads.size():

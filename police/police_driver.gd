@@ -16,11 +16,14 @@ const ARRIVED_WITHIN := 10.0
 const STALLED_S := 1.0
 const GOOD_ENOUGH := 40.0
 const REROUTE_S := 3.0
-## Stuck (a car waiting at a junction, a lamp post): back up, then swing through
-## the other lane for a while.
+const VIEW_POINT_REACHED := 6.0
+## Stuck (a car waiting at a junction, a lamp post), or shoving a car along (one that pulled
+## over for the siren with no room to): back up, then swing through the other lane for a while.
 const STUCK_AFTER := 1.5
 const BACK_UP_S := 1.0
 const SWING_S := 4.0
+## A car in this box at the front bumper is being pushed, not followed: the police car backs off.
+const BUMPER_BOX := Vector3(2.0, 1.0, 1.2)
 
 var brain: TrafficBrain
 var car: Car
@@ -30,11 +33,15 @@ var arrived := false
 
 var _reroute_s := 0.0
 var _probe := PhysicsShapeQueryParameters3D.new()
+var _bumper := PhysicsShapeQueryParameters3D.new()
 var _stalled_s := 0.0
 var _stuck_s := 0.0
 var _back_up_s := 0.0
 var _swing_s := 0.0
 var _last_steer := 0.0
+## The lane point the player can be seen from, refreshed with each reroute; `_no_view` when none can.
+var _seen_from := Vector2.INF
+var _no_view := false
 
 
 static func attach(police_car: Car, graph: LaneGraph, lane: int, player: Player) -> PoliceDriver:
@@ -50,6 +57,11 @@ static func attach(police_car: Car, graph: LaneGraph, lane: int, player: Player)
 	d._probe.shape = box
 	d._probe.collision_mask = Layers.VEHICLES
 	d._probe.exclude = [police_car.get_rid()]
+	var touch := BoxShape3D.new()
+	touch.size = BUMPER_BOX
+	d._bumper.shape = touch
+	d._bumper.collision_mask = Layers.VEHICLES
+	d._bumper.exclude = [police_car.get_rid()]
 	police_car.occupied = true
 	police_car.siren = true
 	police_car.add_child(d)
@@ -86,14 +98,17 @@ func _physics_process(delta: float) -> void:
 			if not target.is_driving() and _car_ahead():
 				want = 0.0
 				held_by_car = true
-		elif dist <= GOOD_ENOUGH and not target.is_driving():
-			# Close but out of sight (behind a shop): pull up here, the officers walk.
-			want = 0.0
 		else:
 			_reroute_s -= delta
 			if _reroute_s <= 0.0:
 				_reroute_s = REROUTE_S
-				brain.set_route(LaneRoute.find(brain.graph, brain.lane, _approach(goal)))
+				_seen_from = _approach(goal)
+				_no_view = _seen_from == goal
+				brain.set_route(LaneRoute.find(brain.graph, brain.lane, _seen_from))
+			# Close but out of sight (behind a shop): drive on to the lane point that sees them, or with
+			# none, pull up here; the officers walk.
+			if dist <= GOOD_ENOUGH and not target.is_driving() and (_no_view or pos.distance_to(_seen_from) < VIEW_POINT_REACHED):
+				want = 0.0
 		var speed := absf(car.forward_speed())
 		# A car pulled over for the siren can stand in the way for good: then run too.
 		_stalled_s = _stalled_s + delta if speed < 0.5 and (dist <= GOOD_ENOUGH or held_by_car) else 0.0
@@ -107,7 +122,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _swing_s > 0.0:
 		var info: Dictionary = brain.graph.lanes[brain.lane]
-		aim -= LaneGraph.right_of(info.dir) * info.width / 2.0
+		aim -= LaneGraph.right_of(info.dir) * info.offset * 2.0
 	_drive(aim, want)
 
 
@@ -144,12 +159,20 @@ func _car_ahead() -> bool:
 	return not car.get_world_3d().direct_space_state.intersect_shape(_probe, 1).is_empty()
 
 
+func _car_at_bumper() -> bool:
+	var local := Vector3(0, 0.9, -car.spec.body.z / 2.0 - BUMPER_BOX.z / 2.0 + 0.2)
+	_bumper.transform = car.global_transform * Transform3D(Basis.IDENTITY, local)
+	return not car.get_world_3d().direct_space_state.intersect_shape(_bumper, 1).is_empty()
+
+
 func _unstick(delta: float, want: float) -> void:
 	_back_up_s = maxf(_back_up_s - delta, 0.0)
 	_swing_s = maxf(_swing_s - delta, 0.0)
-	var trying := want > 2.0 and not arrived
-	_stuck_s = _stuck_s + delta if trying and absf(car.forward_speed()) < 1.0 and _back_up_s == 0.0 else 0.0
-	if _stuck_s >= STUCK_AFTER:
+	var trying := want > 2.0 and not arrived and _back_up_s == 0.0
+	_stuck_s = _stuck_s + delta if trying and absf(car.forward_speed()) < 1.0 else 0.0
+	# A car at the bumper is being shoved along, which moves, so speed never shows it: back off
+	# at once rather than push it down the road.
+	if _stuck_s >= STUCK_AFTER or (trying and _car_at_bumper()):
 		_stuck_s = 0.0
 		_back_up_s = BACK_UP_S
 		_swing_s = BACK_UP_S + SWING_S
