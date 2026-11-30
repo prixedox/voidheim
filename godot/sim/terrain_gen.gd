@@ -57,6 +57,11 @@ const DIGS := {"ship": [1.8, 0.3], "hand": [0.9, 0.12]}
 var _dug := {}
 var _dug_any := false
 var _dig_lock := Mutex.new()
+## The canyons' caves (RegionFeatures.caves): the ground under their halls is levelled to their floors.
+## Read once from the uncarved land when made, then only read (height() runs on worker threads).
+var _caves: Array[Dictionary] = []
+## Past this from a cave's middle (m) its carving can't reach.
+const CAVE_REACH := 64.0
 
 
 func _init(for_seed: int, on_body: String = "outhold") -> void:
@@ -108,6 +113,7 @@ func _init(for_seed: int, on_body: String = "outhold") -> void:
 		n.frequency = 1.0 / SHARD_SIZE
 	_shard_value.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
 	_shard_edge.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	_caves = RegionFeatures.caves(self)
 
 
 ## Which region a point belongs to. Borders are warped so they meander instead of running straight.
@@ -152,6 +158,9 @@ func height(x: float, z: float) -> float:
 	if _void:
 		h = _shard(x, z, h)
 	h = lerpf(h, _landing_height(), _landing_weight(x, z))
+	for c: Dictionary in _caves:
+		if absf(x - float(c.x)) < CAVE_REACH and absf(z - float(c.z)) < CAVE_REACH:
+			h = RegionFeatures.carve(c, x, z, h)
 	return h - dug_at(x, z) if _dug_any else h
 
 

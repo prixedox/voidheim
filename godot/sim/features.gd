@@ -1,6 +1,7 @@
 ## Each region's signature place, so a region is worth the walk and not just a colour: geyser fields on
-## the dunes, smoking fumaroles on the basalt plains, glowing crystal grottoes in the ice fields, cave
-## mounds in the canyons and fresh impact sites in the craters. Placed by the seed on a jittered grid like
+## the dunes, smoking fumaroles on the basalt plains, glowing crystal grottoes in the ice fields, caves
+## you walk into in the canyons (a mouth in a rock hill, a chamber, a den and a crystal grotto; the ground
+## is levelled under their halls, see carve) and fresh impact sites in the craters. Placed by the seed on a jittered grid like
 ## the landmarks, each where its region lies, and each with its own rich nodes (see Nodes.in_cell). Vents
 ## warm whoever stands by them at night; geysers erupt on a clock every player shares, throwing anyone on
 ## top skyward and scalding them. Pure.
@@ -25,7 +26,7 @@ const KINDS := {
 	"geysers": {"name": "Geyser Field", "vents": 4, "reach": 18.0, "nodes": 3},
 	"fumaroles": {"name": "Fumaroles", "vents": 5, "reach": 16.0, "nodes": 2},
 	"grotto": {"name": "Crystal Grotto", "vents": 0, "reach": 16.0, "nodes": 4},
-	"cave": {"name": "Cave Mound", "vents": 0, "reach": 22.0, "nodes": 4},
+	"cave": {"name": "Cave", "vents": 0, "reach": 24.0, "nodes": 5},
 	"impact": {"name": "Impact Site", "vents": 0, "reach": 20.0, "nodes": 4},
 }
 ## A geyser erupts for BURST seconds every PERIOD, each vent at its own offset in the cycle.
@@ -37,6 +38,36 @@ const LAUNCH := 16.0
 const SCALD := 12.0
 ## Any vent warms you this close (m), like a heater.
 const WARM_REACH := 7.0
+
+## A cave's halls in its own frame (x across, z out of its mouth; metres): [from, to, radius at the floor].
+## The same layout as tools/blender/cave.py's HALLS (art/cave.glb): the mouth tunnel, the main chamber, the
+## passage to the den, the den, the passage to the grotto and the grotto.
+const CAVE_HALLS := [
+	[Vector2(0.0, 16.0), Vector2(0.5, 5.0), 2.4],
+	[Vector2(0.5, 0.0), Vector2(0.5, 0.0), 7.0],
+	[Vector2(-4.0, -4.0), Vector2(-8.5, -10.5), 2.0],
+	[Vector2(-10.0, -13.5), Vector2(-10.0, -13.5), 5.0],
+	[Vector2(5.0, -4.5), Vector2(9.5, -9.0), 1.9],
+	[Vector2(11.0, -12.0), Vector2(11.0, -12.0), 4.5],
+]
+## The cave's floor is the ground at its mouth, this far out (its frame).
+const CAVE_MOUTH := Vector2(0.0, 15.0)
+## The ground is levelled this far past a hall's wall, so it never pokes through the rock's foot; beyond,
+## it rises or falls back to the land no steeper than CAVE_SLOPE (m per m).
+const CAVE_MARGIN := 0.75
+const CAVE_SLOPE := 0.7
+## Inside, daylight fades out from CAVE_LIT (z, its frame) at the mouth to none past CAVE_DARK; a hall's roof
+## is at most CAVE_ROOF over the floor.
+const CAVE_LIT := 14.0
+const CAVE_DARK := 5.0
+const CAVE_ROOF := 7.0
+## Where a cave's rich nodes lie (its frame): the region's best ore in the main chamber and the den, crystal
+## in the grotto.
+const CAVE_ORE := [Vector2(-3.5, 2.5), Vector2(4.5, 1.5), Vector2(-11.5, -15.5)]
+const CAVE_CRYSTAL := [Vector2(12.2, -13.4), Vector2(9.6, -12.6)]
+## A den in the cave's den at this chance, of DEN_SIZE creatures, standing round its middle.
+const DEN_CHANCE := 0.7
+const DEN_SIZE := Vector2i(2, 3)
 
 static var _cache := {}
 
@@ -85,12 +116,115 @@ static func _lay_out(id: String, kind: String, at: Vector2, yaw: float, spin: in
 		vents.append(at + Vector2.from_angle(yaw + TAU * v / float(def.vents)) * rng.randf_range(5.0, float(def.reach) * 0.7))
 	var nodes: Array[Dictionary] = []
 	var rich := rich_node(kind, gen.body, gen.region(at.x, at.y))
+	if kind == "cave":
+		return _lay_out_cave(id, at, rng, rich, gen)
 	for n in int(def.nodes):
-		# Inside a cave the nodes lie deep in the mound; elsewhere round the rim.
-		var r := rng.randf_range(2.0, 7.0) if kind == "cave" else rng.randf_range(4.0, float(def.reach))
+		var r := rng.randf_range(4.0, float(def.reach))
 		var p := at + Vector2.from_angle(yaw + 0.6 + TAU * n / float(def.nodes)) * r
 		nodes.append({"id": "%s:%d" % [id, n], "kind": rich, "x": p.x, "z": p.y, "yaw": rng.randf() * TAU})
 	return {"id": id, "kind": kind, "x": at.x, "z": at.y, "yaw": yaw, "vents": vents, "nodes": nodes}
+
+
+## A cave: its mouth faces downhill (where the ground out to 34 m stays lowest), its floor is the ground at the mouth, its
+## rich nodes lie in its chambers and, by the seed, a den of the region's fighters waits at the back:
+## {…, floor, den: [{id, kind, x, z}]}. Read from the land before any cave is carved into it.
+static func _lay_out_cave(id: String, at: Vector2, rng: RandomNumberGenerator, rich: String, gen: TerrainGen) -> Dictionary:
+	var out := Vector2.UP
+	var low := INF
+	for i in 16:
+		var d := Vector2.from_angle(TAU * i / 16.0)
+		# The way whose highest ground from the mouth out to 34 m is lowest, so the mouth isn't hidden
+		# behind a rise.
+		var high := -INF
+		for r: float in [14.0, 20.0, 27.0, 34.0]:
+			var p := at + d * r
+			high = maxf(high, gen.height(p.x, p.y))
+		if high < low:
+			low = high
+			out = d
+	var vents: Array[Vector2] = []
+	var f := {"id": id, "kind": "cave", "x": at.x, "z": at.y, "yaw": atan2(out.x, out.y), "vents": vents}
+	var mouth := to_world(f, CAVE_MOUTH)
+	f.floor = gen.height(mouth.x, mouth.y)
+	var nodes: Array[Dictionary] = []
+	var spots: Array = CAVE_ORE + CAVE_CRYSTAL
+	for n in spots.size():
+		var p := to_world(f, spots[n])
+		nodes.append({"id": "%s:%d" % [id, n], "kind": rich if n < CAVE_ORE.size() else "crystal", "x": p.x, "z": p.y, "yaw": rng.randf() * TAU})
+	f.nodes = nodes
+	var den: Array[Dictionary] = []
+	var kinds := Creatures.vault_guards(gen.body)
+	var local := Creatures.for_region(gen.region(at.x, at.y), true, gen.body).filter(func(k: String) -> bool: return kinds.has(k))
+	if not local.is_empty():
+		kinds.assign(local)
+	if rng.randf() < DEN_CHANCE and not kinds.is_empty():
+		var centre: Vector2 = CAVE_HALLS[3][0]
+		for i in rng.randi_range(DEN_SIZE.x, DEN_SIZE.y):
+			var p := to_world(f, centre + Vector2.from_angle(TAU * i / 3.0 + rng.randf()) * rng.randf_range(1.0, 2.5))
+			den.append({"id": "%s:den:%d" % [id, i], "kind": kinds[rng.randi() % kinds.size()], "x": p.x, "z": p.y})
+	f.den = den
+	return f
+
+
+## A point in cave `f`'s own frame (x across, z out of its mouth) on the world's ground (x, z), and back.
+static func to_world(f: Dictionary, local: Vector2) -> Vector2:
+	var p := Vector3(local.x, 0, local.y).rotated(Vector3.UP, float(f.yaw))
+	return Vector2(f.x + p.x, f.z + p.z)
+
+
+static func to_local(f: Dictionary, at: Vector2) -> Vector2:
+	var p := Vector3(at.x - float(f.x), 0, at.y - float(f.z)).rotated(Vector3.UP, -float(f.yaw))
+	return Vector2(p.x, p.z)
+
+
+## How far `local` (a cave's frame) lies outside its halls (m; 0 or less inside, measured to the wall).
+static func hall_gap(local: Vector2) -> float:
+	var gap := INF
+	for h: Array in CAVE_HALLS:
+		var a: Vector2 = h[0]
+		var b: Vector2 = h[1]
+		var t := 0.0 if a == b else clampf((local - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		gap = minf(gap, local.distance_to(a.lerp(b, t)) - float(h[2]))
+	return gap
+
+
+## The caves of the world `gen` makes, for its height field: [{x, z, yaw, floor}].
+static func caves(gen: TerrainGen) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f: Dictionary in of(gen):
+		if f.kind == "cave":
+			out.append({"x": f.x, "z": f.z, "yaw": f.yaw, "floor": f.floor})
+	return out
+
+
+## Ground height `h` at (x, z) with cave `c` carved in: level with its floor under its halls (and
+## CAVE_MARGIN past), and back to the land no steeper than CAVE_SLOPE.
+static func carve(c: Dictionary, x: float, z: float, h: float) -> float:
+	var gap := maxf(0.0, hall_gap(to_local(c, Vector2(x, z))) - CAVE_MARGIN)
+	return clampf(h, float(c.floor) - gap * CAVE_SLOPE, float(c.floor) + gap * CAVE_SLOPE)
+
+
+## Whether (x, z) lies under a cave's rock or in its halls (within CAVE_WALL of a hall), where the plain
+## nodes, boulders and the like don't go.
+const CAVE_WALL := 4.5
+
+
+static func under_cave(gen: TerrainGen, x: float, z: float) -> bool:
+	for f: Dictionary in of(gen):
+		if f.kind == "cave" and Vector2(f.x, f.z).distance_to(Vector2(x, z)) < float(KINDS.cave.reach) + CAVE_WALL and hall_gap(to_local(f, Vector2(x, z))) < CAVE_WALL:
+			return true
+	return false
+
+
+## How dark it is at `at` inside a cave: 0 outside or by its mouth, 1 deep in.
+static func cave_dark(gen: TerrainGen, at: Vector3) -> float:
+	for f: Dictionary in of(gen):
+		if f.kind != "cave" or Vector2(f.x, f.z).distance_to(Vector2(at.x, at.z)) > float(KINDS.cave.reach):
+			continue
+		var local := to_local(f, Vector2(at.x, at.z))
+		if hall_gap(local) <= 0.0 and at.y < float(f.floor) + CAVE_ROOF:
+			return smoothstep(CAVE_LIT, CAVE_DARK, local.y)
+	return 0.0
 
 
 ## What a feature's rich nodes are: sulphur round vents, crystal in a grotto, meteorites at an impact,

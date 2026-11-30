@@ -53,3 +53,44 @@ func test_system_map_lists_bosses_and_places() -> void:
 	check("Rift Queen" in SolarSystem.highlights("outhold") and "Geyser Field" in SolarSystem.highlights("outhold"), "Outhold's highlights miss its boss or places: %s" % SolarSystem.highlights("outhold"))
 	check("Hulk Core" in SolarSystem.highlights("shard_belt") and not ("Geyser" in SolarSystem.highlights("shard_belt")), "the belt's highlights wrong: %s" % SolarSystem.highlights("shard_belt"))
 	check(SolarSystem.highlights("ring_station") == "", "the station has highlights")
+
+
+## A canyon cave you walk into: its mouth faces downhill, the ground under its halls is levelled to its
+## floor (the ground at its mouth) and runs back to the land no steeper than CAVE_SLOPE; its nodes lie in its
+## halls (the region's ore, crystal in the grotto) and none of the plain ones in its rock; a den, when it has
+## one, stands in the den; deep in, it is dark, by its mouth and outside it isn't. The same for every copy.
+func test_caves_are_carved_into_the_land() -> void:
+	var gen := _gen("outhold")
+	var caves := RegionFeatures.of(gen).filter(func(d: Dictionary) -> bool: return d.kind == "cave")
+	check(caves.size() >= 3, "only %d caves" % caves.size())
+	check(_gen("outhold").height(caves[0].x, caves[0].z) == gen.height(caves[0].x, caves[0].z), "a cave carves two copies differently")
+	var dens := 0
+	for f: Dictionary in caves:
+		var floor_y := float(f.floor)
+		for h: Array in RegionFeatures.CAVE_HALLS:
+			for t: float in [0.0, 0.5, 1.0]:
+				var p := RegionFeatures.to_world(f, (h[0] as Vector2).lerp(h[1], t))
+				check(absf(gen.height(p.x, p.y) - floor_y) < 0.01, "the ground in a hall of %s isn't its floor" % f.id)
+		var mouth := RegionFeatures.to_world(f, RegionFeatures.CAVE_MOUTH + Vector2(0, 8))
+		var back := RegionFeatures.to_world(f, Vector2(0, -30))
+		check(absf(gen.height(mouth.x, mouth.y) - floor_y) <= 8.0 * RegionFeatures.CAVE_SLOPE + 0.01, "the land drops sheer in front of %s" % f.id)
+		check(absf(gen.height(back.x, back.y) - floor_y) <= 20.0 * RegionFeatures.CAVE_SLOPE, "the land rises sheer behind %s" % f.id)
+		for n: Dictionary in f.nodes:
+			check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z))) < -1.0, "node %s isn't well inside a hall" % n.id)
+		check((f.nodes as Array).filter(func(n: Dictionary) -> bool: return n.kind == "crystal").size() == RegionFeatures.CAVE_CRYSTAL.size(), "%s has no crystal" % f.id)
+		var c := Vector2(f.x, f.z)
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for n: Dictionary in Nodes.in_cell(gen, floori(c.x / Nodes.CELL) + dx, floori(c.y / Nodes.CELL) + dz):
+					if not (n.id as String).begins_with(f.id + ":"):
+						check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z))) >= RegionFeatures.CAVE_WALL, "plain node %s inside %s" % [n.id, f.id])
+		for g: Dictionary in f.den:
+			dens += 1
+			check(RegionFeatures.to_local(f, Vector2(g.x, g.z)).distance_to(RegionFeatures.CAVE_HALLS[3][0]) < 3.0, "a den creature stands outside the den")
+			check(Creatures.vault_guards("outhold").has(g.kind), "%s isn't a fighter that walks" % g.kind)
+		var deep := RegionFeatures.to_world(f, RegionFeatures.CAVE_HALLS[3][0])
+		var lip := RegionFeatures.to_world(f, Vector2(0, 16.0))
+		check(RegionFeatures.cave_dark(gen, Vector3(deep.x, floor_y + 1.0, deep.y)) == 1.0, "the den of %s isn't dark" % f.id)
+		check(RegionFeatures.cave_dark(gen, Vector3(lip.x, floor_y + 1.0, lip.y)) == 0.0, "the mouth of %s is dark" % f.id)
+		check(RegionFeatures.cave_dark(gen, Vector3(deep.x, floor_y + 20.0, deep.y)) == 0.0, "on top of %s is dark" % f.id)
+	check(dens > 0, "no cave has a den")

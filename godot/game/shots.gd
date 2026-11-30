@@ -120,6 +120,29 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_pitch = -0.1 if shot == "outpost" else -0.35
 			if shot == "outpost_inside":
 				main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 0.6)
+		"cave", "cave_inside":
+			# The nearest canyon cave with a den by day: its mouth in the hillside from down the slope, or from
+			# the back of its main chamber by the suit lamp (the pilot's body hidden, not the lamp), looking down
+			# the passage into the den, its creatures out.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			var caves := RegionFeatures.of(main.terrain_gen).filter(func(d: Dictionary) -> bool: return d.kind == "cave" and not (d.den as Array).is_empty())
+			caves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
+			var f: Dictionary = caves[0]
+			var from := RegionFeatures.to_world(f, Vector2(6.0, 36.0) if shot == "cave" else Vector2(-2.0, -1.0))
+			var to := RegionFeatures.to_world(f, Vector2(0.0, 8.0) if shot == "cave" else Vector2(-9.5, -12.5))
+			var stand := Vector3(from.x, main.terrain_gen.height(from.x, from.y) + 0.2, from.y)
+			main.player.global_position = stand
+			main.player.view.global_position = stand + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)
+			main.player.view_yaw = atan2(-(to.x - from.x), -(to.y - from.y))
+			main.player.view_pitch = -0.12 if shot == "cave" else -0.1
+			main.player.set_lamp(shot == "cave_inside")
+			if shot == "cave":
+				main.player.rig.visible = false
+			else:
+				for g: GeometryInstance3D in main.player.rig.find_children("*", "GeometryInstance3D", true, false):
+					g.visible = false
+				main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 0.6)
+				main._rouse_vault_guards()
 		"grazer_walk":
 			# A Living World by day: a grazer walking 4 m ahead, side on, mid-stride (its legs
 			# swung from the hips), with the pilot out of the way.

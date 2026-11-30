@@ -2255,6 +2255,10 @@ func _update_features(delta: float) -> void:
 		if blowing and not player.dead and Vector2(at.x - here.x, at.z - here.z).length() < Vaults.VENT_REACH and absf(here.y - at.y) < 2.5:
 			player.vitals.health = maxf(0.0, player.vitals.health - Vaults.SCALD * delta)
 			player.hurt_by = "geyser"
+	# Deep in a cave daylight goes; the suit lamp is your light.
+	sky.shade = RegionFeatures.cave_dark(terrain_gen, here) if player.piloting == null else 0.0
+	if sky.shade > 0.8 and not player.lamp_on():
+		_hint("cave_dark")
 	var f := RegionFeatures.at_spot(terrain_gen, Vector2(here.x, here.z))
 	if not f.is_empty() and not _features_seen.has(f.id):
 		_features_seen[f.id] = true
@@ -3654,9 +3658,12 @@ func _rouse_guards() -> void:
 		spawn_band(kind, node.global_position + out, Creatures.band_size(kind, _night(), _rng.randf()))
 
 
-## Vault guards (Vaults guards) stand in their rooms while a player is down in the vault: each one not yet
-## killed (save.looted) and not already standing. The host's (or a lone player's) world decides.
+## Vault guards (Vaults guards) stand in their rooms while a player is down in the vault, and a cave's den
+## (RegionFeatures den) while one is near its mouth or inside: each one not yet killed (save.looted) and not
+## already standing. The host's (or a lone player's) world decides.
 var _vault_guards := {}
+## A cave's den wakes with a player this near its middle (m): at its mouth, or inside.
+const DEN_WAKE := 26.0
 
 
 func _rouse_vault_guards() -> void:
@@ -3676,6 +3683,15 @@ func _rouse_vault_guards() -> void:
 			c.floor_y = float(v.floor)
 			c.guard_id = g.id
 			c.position.y = c.floor_y
+			_vault_guards[g.id] = c
+	for f: Dictionary in RegionFeatures.of(terrain_gen):
+		if f.kind != "cave" or not down.any(func(n: Node3D) -> bool: return Vector2(n.global_position.x, n.global_position.z).distance_to(Vector2(f.x, f.z)) < DEN_WAKE):
+			continue
+		for g: Dictionary in f.den:
+			if save.looted.has(g.id) or is_instance_valid(_vault_guards.get(g.id)):
+				continue
+			var c := spawn_creature(g.kind, Vector3(g.x, 0, g.z))
+			c.guard_id = g.id
 			_vault_guards[g.id] = c
 
 
@@ -3801,7 +3817,7 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 		_burst(at, def)
 	_drop_carried(c)
 	if c.guard_id != "":
-		# A vault guard killed stays dead.
+		# A vault guard or a cave's den creature killed stays dead.
 		var slain := {"op": "slay_guard", "id": c.guard_id}
 		apply_op(slain)
 		Net.broadcast_op(slain)

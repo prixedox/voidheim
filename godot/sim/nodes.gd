@@ -86,6 +86,9 @@ static func in_cell(gen: TerrainGen, cx: int, cz: int) -> Array[Dictionary]:
 		# Keep the crash site's clearing open.
 		if Vector2(x, z).length() < 16.0 or gen.void_at(x, z):
 			continue
+		# Nor inside a cave's rock, nor among its own nodes.
+		if RegionFeatures.under_cave(gen, x, z):
+			continue
 		var kind := _pick(BY_BODY[gen.body][gen.region(x, z)], roll)
 		if kind != "":
 			out.append({"id": "%d:%d:%d" % [cx, cz, i], "kind": kind, "x": x, "z": z, "yaw": yaw})
