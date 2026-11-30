@@ -31,15 +31,17 @@ const STAGES := [
 
 ## Machine kind -> what it adds per second.
 const MACHINES := {
-	"heater": {"heat": 0.6},
-	"vent": {"pressure": 0.9},
-	"algae_generator": {"oxygen": 0.8, "biomass": 0.2},
-	"vegetube": {"biomass": 1.5, "oxygen": 0.4},
-	"tree_spreader": {"biomass": 5.0, "oxygen": 3.0},
+	# v11 A2: every machine before the air at a third of its first guess (the pacing model had the air
+	# breathable before the first trip, against the goal ladder; see docs/pacing.md).
+	"heater": {"heat": 0.2},
+	"vent": {"pressure": 0.3},
+	"algae_generator": {"oxygen": 0.27, "biomass": 0.07},
+	"vegetube": {"biomass": 0.5, "oxygen": 0.13},
+	"tree_spreader": {"biomass": 1.7, "oxygen": 1.0},
 	# Later tiers: ten times the first, then a fusion heater for the long climb to breathable air.
-	"heater_2": {"heat": 6.0},
-	"vent_2": {"pressure": 8.0},
-	"fusion_heater": {"heat": 45.0, "pressure": 10.0},
+	"heater_2": {"heat": 2.0},
+	"vent_2": {"pressure": 2.7},
+	"fusion_heater": {"heat": 15.0, "pressure": 3.3},
 	# Tier 3, after the air: the big heater and vent, and the machines that bring life.
 	"heater_3": {"heat": 150.0},
 	"vent_3": {"pressure": 120.0},
