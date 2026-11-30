@@ -348,6 +348,25 @@ static func pose(main: Main, shot: String) -> void:
 				var to := Vector3((c.x + 1) * VoidBuild.CELL, 0, (c.y + 1.5) * VoidBuild.CELL) - main.player.global_position
 				main.player.view_yaw = atan2(-to.x, -to.z)
 				main.player.view_pitch = -0.15
+		"dug":
+			# Ground dug away (v11 N2): a ship drill's deep hole 9 m ahead with the drill ship hovering over its
+			# edge, and a hand drill's shallow scoops nearer, by day.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var ahead := main.player.global_position + Vector3(0, 0, -9)
+			for i in 14:
+				main.terrain.reshape(main.terrain_gen.dig(ahead.x + sin(i) * 0.6, ahead.z + cos(i) * 0.6, 1.8, 0.3))
+			for i in 3:
+				main.terrain.reshape(main.terrain_gen.dig(ahead.x - 3.0 + i * 1.4, ahead.z + 5.0, 0.9, 0.12 * (i + 1)))
+			if main.ships.is_empty():
+				var sb := ShipBody.new()
+				sb.position = Vector3(ahead.x + 2.6, main.terrain_gen.height(ahead.x + 3.5, ahead.z) + 2.0, ahead.z - 0.5)
+				sb.ship.add(Vector3i.ZERO, "ship_drill", 3)
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit", 4)
+				sb.ship.add(Vector3i(1, 1, 0), "cargo", 4)
+				main._add_ship(sb)
+				sb.freeze = true
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.45
 		"lifts":
 			# A conveyor lift (v11 J9): on a ground floor, a chest of ore feeds a belt into a lift that carries
 			# it up to a belt on an upper deck over the east half, into a smelter and a chest up there.

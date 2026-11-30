@@ -55,3 +55,31 @@ func test_no_cliffs_between_regions() -> void:
 			prev = h
 	# 1.5 m apart: steeper than about 63 degrees reads as a cliff.
 	check(worst < 3.0, "height jumps %.2f m over 1.5 m at %s" % [worst, at])
+
+
+func test_digging_sinks_the_ground_and_is_saved() -> void:
+	var gen := TerrainGen.new(42)
+	var x := 61.3
+	var z := -20.2
+	var before := gen.height(x, z)
+	var aside := gen.height(x + 6.0, z)
+	var area := gen.dig(x, z, 1.8, 0.6)
+	check(area.has_point(Vector2(x, z)), "the dig's area %s misses its middle" % [area])
+	check(before - gen.height(x, z) > 0.3 and before - gen.height(x, z) <= 0.6, "dug %.2f m, not about 0.6" % (before - gen.height(x, z)))
+	check(gen.height(x + 6.0, z) == aside, "the ground 6 m off moved")
+	for i in 40:
+		gen.dig(x, z, 1.8, 0.6)
+	check(before - gen.height(x, z) <= TerrainGen.DIG_MAX + 0.001, "dug past DIG_MAX: %.2f" % (before - gen.height(x, z)))
+	var s := SaveData.new()
+	s.dug = gen.dug_save()
+	var back: Dictionary = SaveData.parse(s.to_json())
+	check(back.data != null, "a dug world won't load: %s" % [back.error])
+	var again := TerrainGen.new(42)
+	again.load_dug((back.data as SaveData).dug)
+	check(absf(again.height(x, z) - gen.height(x, z)) < 0.02, "the hole wasn't saved: %.2f vs %.2f" % [again.height(x, z), gen.height(x, z)])
+	var old: Dictionary = JSON.parse_string(s.to_json())
+	old.erase("dug")
+	var undug: Dictionary = SaveData.from_dict(old, false)
+	check(undug.data != null and (undug.data as SaveData).dug.is_empty(), "a save from before digging isn't undug: %s" % [undug.error])
+	for bad: Variant in [[], {"1:2": -1.0}, {"1:2": 0.5}, {"a:2": 10.0}, {"1": 10.0}, {"1:2": 99999.0}]:
+		check(not SaveData.valid_dug(bad), "took %s as a dig map" % [bad])

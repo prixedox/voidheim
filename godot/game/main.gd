@@ -199,6 +199,7 @@ const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm
 func _ready() -> void:
 	SuitTheme.install()
 	_ground = TerrainField.ground_material(save.world_seed, save.body)
+	terrain_gen.load_dug(save.dug)
 	terrain = TerrainField.new(terrain_gen, _ground)
 	add_child(terrain)
 	add_child(sky)
@@ -618,6 +619,7 @@ func _gather_save() -> void:
 		save.bed = ""
 	save.planet = planet.duplicate()
 	save.explored = Explore.encode(explored)
+	save.dug = terrain_gen.dug_save()
 	save.factory_items = _factory_contents()
 	save.battery = battery_charge
 	save.room_air = room_air
@@ -858,6 +860,11 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		# A drill on bare ground digs a little of it away.
+		if not on.is_empty() and on.collider is Node and terrain.is_ancestor_of(on.collider as Node) and Gear.best(player.inventory, "drill") != "" and (on.position as Vector3).distance_to(player.global_position + Vector3(0, 1.0, 0)) <= REACH:
+			Effects.dust(self, on.position, Color(0.55, 0.5, 0.45), 0.7)
+			audio.play("hit_rock", on.position, -6.0)
+			do_op({"op": "dig", "tool": "hand", "x": (on.position as Vector3).x, "z": (on.position as Vector3).z})
 		return
 	var at: Vector3 = hit.position
 	if at.distance_to(player.global_position + Vector3(0, 1.0, 0)) > REACH:
@@ -2224,6 +2231,8 @@ func _update_features(delta: float) -> void:
 var _drilling: ShipBody = null
 var _drill_tick := 0.0
 var _ground_grit := 0.0
+## Where a ship drill last ground bare ground.
+var _grind_at := Vector3.ZERO
 
 
 ## The ship you fly grinds what its drills touch: nodes wear down and break into its hold; bare ground and
@@ -2255,6 +2264,7 @@ func _run_drills(delta: float) -> void:
 			_drilling = null
 		elif on is Node and terrain.is_ancestor_of(on as Node):
 			grinding += 1
+			_grind_at = hit.position
 		else:
 			continue
 		Effects.dust(self, hit.position, Color(0.55, 0.5, 0.45), 1.2)
@@ -2264,6 +2274,8 @@ func _run_drills(delta: float) -> void:
 		var n := floori(_ground_grit / Ship.GROUND_SECONDS)
 		_ground_grit -= n * Ship.GROUND_SECONDS
 		do_op({"op": "hold_stow", "sid": sb.sid, "items": {"stone": n}})
+		# What it ground is gone from the ground.
+		do_op({"op": "dig", "tool": "ship", "x": _grind_at.x, "z": _grind_at.z, "n": mini(n, 8)})
 
 
 ## Turrets on ships near you track the nearest hostile creature they can see and shoot bolts from the hold

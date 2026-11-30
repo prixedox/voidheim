@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted", "bed"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted", "bed", "dug"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -56,6 +56,8 @@ var logs := PackedStringArray()
 var told := PackedStringArray()
 ## The goal you're on (an index into Goals.LIST; its size once all are done).
 var goal := 0
+## Ground this world's drills have dug away (TerrainGen.dug_save: {"i:j": centimetres}).
+var dug := {}
 ## What of this world you've seen, packed (see Explore).
 var explored := Explore.encode(Explore.blank())
 ## Cargo in flight between worlds: [{from, to, items, arrive_at}]. Yours, not a world's.
@@ -113,6 +115,7 @@ func to_dict() -> Dictionary:
 		"shipments": shipments,
 		"explored": explored,
 		"looted": looted,
+		"dug": dug,
 		"bed": bed,
 		"logs": logs,
 		"told": told,
@@ -505,6 +508,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		if cargo.error != "":
 			return {"data": null, "error": cargo.error}
 		s.shipments.append({"from": str(sd.from), "to": str(sd.to), "items": cargo.items, "arrive_at": float(sd.arrive_at)})
+	var dg: Variant = d.get("dug", {})
+	if not valid_dug(dg):
+		return {"data": null, "error": "save dug must map \"i:j\" to centimetres 0–%d" % int(TerrainGen.DIG_MAX * 100.0)}
+	s.dug = (dg as Dictionary).duplicate()
 	var ws: Variant = d.get("worlds", {})
 	if typeof(ws) != TYPE_DICTIONARY or (nested and not (ws as Dictionary).is_empty()):
 		return {"data": null, "error": "save worlds must be an object (and empty inside a stored world), got %s" % [ws]}
@@ -520,6 +527,19 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		if mp != "":
 			return {"data": null, "error": mp}
 	return {"data": s, "error": ""}
+
+
+## Whether `dg` is a saved dig map (see TerrainGen.dug_save).
+static func valid_dug(dg: Variant) -> bool:
+	if typeof(dg) != TYPE_DICTIONARY:
+		return false
+	for k: Variant in (dg as Dictionary):
+		var v: Variant = (dg as Dictionary)[k]
+		if typeof(k) != TYPE_STRING or (k as String).split(":").size() != 2 or not Array((k as String).split(":")).all(func(n: String) -> bool: return n.is_valid_int()):
+			return false
+		if typeof(v) != TYPE_FLOAT or float(v) != floorf(float(v)) or float(v) < 0.0 or float(v) > TerrainGen.DIG_MAX * 100.0:
+			return false
+	return true
 
 
 ## Reads the milestone fields into `s`; a save from before them counts the tiers its built machines imply.

@@ -46,6 +46,17 @@ const VOID_DEPTH := -60.0
 const SHARD_SIZE := 46.0
 ## Whether this land is a void body's shards, looked up once: height() runs on worker threads.
 var _void := false
+## Ground dug away by drills: metres sunk at the points of a DIG_STEP grid ({Vector2i: depth}), blended
+## between them. Written on the main thread, read by height() on worker threads, so behind a lock.
+const DIG_STEP := 1.5
+## No hole goes deeper than this (metres).
+const DIG_MAX := 8.0
+## What one dig takes by tool: a ship drill's per stone it grinds, a hand drill's per blow on bare
+## ground: {tool: [radius, depth]} (metres).
+const DIGS := {"ship": [1.8, 0.3], "hand": [0.9, 0.12]}
+var _dug := {}
+var _dug_any := false
+var _dig_lock := Mutex.new()
 
 
 func _init(for_seed: int, on_body: String = "outhold") -> void:
@@ -140,7 +151,63 @@ func height(x: float, z: float) -> float:
 	h += relief * region_inside(x, z, BORDER_BLEND * 2.0 if r == Region.ICE else BORDER_BLEND)
 	if _void:
 		h = _shard(x, z, h)
-	return lerpf(h, _landing_height(), _landing_weight(x, z))
+	h = lerpf(h, _landing_height(), _landing_weight(x, z))
+	return h - dug_at(x, z) if _dug_any else h
+
+
+## How deep the ground has been dug at a point (metres), blended between the dig grid's points.
+func dug_at(x: float, z: float) -> float:
+	var fx := x / DIG_STEP
+	var fz := z / DIG_STEP
+	var i := floori(fx)
+	var j := floori(fz)
+	var tx := fx - i
+	var tz := fz - j
+	_dig_lock.lock()
+	var a: float = _dug.get(Vector2i(i, j), 0.0)
+	var b: float = _dug.get(Vector2i(i + 1, j), 0.0)
+	var c: float = _dug.get(Vector2i(i, j + 1), 0.0)
+	var d: float = _dug.get(Vector2i(i + 1, j + 1), 0.0)
+	_dig_lock.unlock()
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
+## Dig a bowl `depth` metres deep at its middle and `radius` wide at (x, z), never past DIG_MAX. Returns
+## the ground it changed (x, z), for the terrain to redraw.
+func dig(x: float, z: float, radius: float, depth: float) -> Rect2:
+	var lo := Vector2i(floori((x - radius) / DIG_STEP), floori((z - radius) / DIG_STEP))
+	var hi := Vector2i(ceili((x + radius) / DIG_STEP), ceili((z + radius) / DIG_STEP))
+	_dig_lock.lock()
+	for j in range(lo.y, hi.y + 1):
+		for i in range(lo.x, hi.x + 1):
+			var t := Vector2(i * DIG_STEP - x, j * DIG_STEP - z).length() / radius
+			if t < 1.0:
+				var p := Vector2i(i, j)
+				_dug[p] = minf(DIG_MAX, float(_dug.get(p, 0.0)) + depth * (1.0 - t * t))
+	_dug_any = not _dug.is_empty()
+	_dig_lock.unlock()
+	return Rect2(lo.x * DIG_STEP, lo.y * DIG_STEP, (hi.x - lo.x) * DIG_STEP, (hi.y - lo.y) * DIG_STEP)
+
+
+## What has been dug, for the save: {"i:j": depth in centimetres}.
+func dug_save() -> Dictionary:
+	var out := {}
+	_dig_lock.lock()
+	for p: Vector2i in _dug:
+		out["%d:%d" % [p.x, p.y]] = roundi(float(_dug[p]) * 100.0)
+	_dig_lock.unlock()
+	return out
+
+
+## Put back what dug_save() gave (checked by SaveData.valid_dug).
+func load_dug(saved: Dictionary) -> void:
+	_dig_lock.lock()
+	_dug.clear()
+	for k: String in saved:
+		var parts := k.split(":")
+		_dug[Vector2i(int(parts[0]), int(parts[1]))] = float(saved[k]) / 100.0
+	_dug_any = not _dug.is_empty()
+	_dig_lock.unlock()
 
 
 ## A void body's land: spires of rock, each standing at its own height over the land's shape, with gaps
