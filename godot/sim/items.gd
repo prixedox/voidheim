@@ -62,6 +62,11 @@ const DEFS := {
 	"heat_sink": ["Heat Sink", 1.5],
 	"motor": ["Motor", 3.0],
 	"computer": ["Computer", 1.0],
+	# Refined from Verdance's resin and sulphur (the refinery), and what they make (v11 J7).
+	"plastic": ["Plastic", 0.4],
+	"acid": ["Sulphuric Acid", 1.0],
+	"board": ["Printed Board", 0.4],
+	"packaged_fuel": ["Packaged Fuel", 1.2],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],
@@ -161,6 +166,6 @@ const BELT_SHAPES := ["ingot", "plate", "chunk"]
 static func belt_shape(id: String) -> String:
 	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod"]:
 		return "ingot"
-	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame"]:
+	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame", "plastic", "board"]:
 		return "plate"
 	return "chunk"

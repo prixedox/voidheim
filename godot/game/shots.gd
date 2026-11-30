@@ -17,6 +17,15 @@ static func pose(main: Main, shot: String) -> void:
 			main.base.beacon_phase = Beacon.PHASES.size() if shot == "beacon" else 2
 			main.player.view_yaw = PI
 			main.player.view_pitch = 0.35
+		"refinery":
+			# A refinery and a packager 6 m ahead either side of the pilot by day (v11 J7).
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			for i in 2:
+				var c := VoidBuild.cell_of(main.player.global_position + Vector3(-2.6 + i * 5.2, 0, 6))
+				var key := "fac:%d:%d" % [c.x, c.y]
+				main.base.place(key, ["refinery", "packager"][i], main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
+			main.player.view_yaw = PI
+			main.player.view_pitch = -0.3
 		"sitting", "lying", "kneeling":
 			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

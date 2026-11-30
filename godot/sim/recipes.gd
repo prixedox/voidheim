@@ -95,6 +95,12 @@ const DEFS := {
 	"iron_bolt": {"station": "fabricator", "in": {"rod": 1}, "out": {"iron_bolt": 4}},
 	"titanium_bolt": {"station": "fabricator", "in": {"titanium_ingot": 1, "rod": 1}, "out": {"titanium_bolt": 4}},
 	"cobalt_blade": {"station": "fabricator", "level": 3, "in": {"steel": 3, "cobalt_ore": 4}, "out": {"cobalt_blade": 1}},
+	# Refining (v11 J7): resin melted to plastic, sulphur and ice to acid; boards printed from both; biofuel
+	# packed in plastic burns longer. By hand slowly, or by the refinery, assembler and packager.
+	"plastic": {"station": "smelter", "in": {"resin": 3}, "out": {"plastic": 2}},
+	"acid": {"station": "fabricator", "level": 2, "in": {"sulphur": 2, "ice": 1}, "out": {"acid": 1}},
+	"board": {"station": "fabricator", "level": 2, "in": {"plastic": 2, "wire": 4, "acid": 1}, "out": {"board": 1}},
+	"packaged_fuel": {"station": "fabricator", "level": 2, "in": {"biofuel": 2, "plastic": 1}, "out": {"packaged_fuel": 1}},
 }
 
 
