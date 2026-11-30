@@ -4,3 +4,5 @@ dist
 scripts/.zoo/
 __pycache__/
 /build/
+.claude/worktrees/
+.claude/settings.local.json

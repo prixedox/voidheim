@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Verifies Outhold headless: import, unit tests, every play-check, then co-op. Exits 0 only if all pass.
+#   tools/verify.sh              everything
+#   tools/verify.sh tests        import and unit tests only (about a minute)
+#   tools/verify.sh checks [n…]  import and play-checks (all, or the named ones)
+#   tools/verify.sh coop         import and the two-instance co-op check
+# JOBS sets how many checks run at once (default: a third of the cores, at least 2). Logs go to
+# $VERIFY_LOGS (default /tmp/outhold-verify-<pid>); a failure prints its log's last lines.
+# Run it from a worktree of the commit you mean to verify, not a tree you are still editing.
+set -u
+cd "$(dirname "$0")/.."
+mode=${1:-all}
+[ $# -gt 0 ] && shift
+logs=${VERIFY_LOGS:-/tmp/outhold-verify-$$}
+mkdir -p "$logs"
+jobs=${JOBS:-$(( $(nproc) / 3 > 2 ? $(nproc) / 3 : 2 ))}
+failed=0
+
+# A new class_name resolves only after an import.
+if ! timeout 900 godot --headless --import > "$logs/import.log" 2>&1; then
+	tail -20 "$logs/import.log"
+	echo "verify: import failed ($logs/import.log)" >&2
+	exit 1
+fi
+
+run_tests() {
+	if timeout 900 godot --headless --script res://tests/run.gd > "$logs/tests.log" 2>&1; then
+		echo "tests: $(tail -1 "$logs/tests.log")"
+	else
+		grep -A3 '^FAIL' "$logs/tests.log" | head -40
+		echo "tests: FAILED, $(tail -1 "$logs/tests.log") ($logs/tests.log)"
+		failed=1
+	fi
+}
+
+run_checks() {
+	local names=("$@")
+	if [ ${#names[@]} -eq 0 ]; then
+		names=($(ls checks/*.gd | xargs -n1 basename | sed 's/\.gd$//' | grep -v '^net_'))
+	fi
+	rm -f "$logs/checks.txt"
+	printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} sh -c \
+		'timeout 300 godot --headless --path . -- --check={} > "$1/{}.log" 2>&1; echo "$? {}" >> "$1/checks.txt"' _ "$logs"
+	local bad
+	bad=$(grep -v '^0 ' "$logs/checks.txt" | cut -d' ' -f2)
+	for n in $bad; do
+		echo "== $n"
+		grep -E '^check|SCRIPT ERROR' "$logs/$n.log" | head -5
+	done
+	echo "checks: $(( $(wc -l < "$logs/checks.txt") - $(echo -n "$bad" | grep -c .) )) of $(wc -l < "$logs/checks.txt") passed"
+	[ -z "$bad" ] || failed=1
+}
+
+run_coop() {
+	if timeout 300 tools/check_coop.sh > "$logs/coop.log" 2>&1; then
+		echo "coop: passed"
+	else
+		cat "$logs/coop.log"
+		echo "coop: FAILED"
+		failed=1
+	fi
+}
+
+case $mode in
+	tests) run_tests ;;
+	checks) run_checks "$@" ;;
+	coop) run_coop ;;
+	all) run_tests; run_checks; run_coop ;;
+	*) echo "verify: unknown mode $mode (all, tests, checks, coop)" >&2; exit 2 ;;
+esac
+echo "logs: $logs"
+exit $failed

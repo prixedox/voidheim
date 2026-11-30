@@ -1,0 +1,2 @@
+# Copied into each new Claude worktree (claude -w): the Godot import cache, so a worktree starts warm.
+godot/.godot/
