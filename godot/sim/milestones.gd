@@ -5,7 +5,8 @@
 class_name Milestones
 extends RefCounted
 
-## In order: {name, cost {item: n}, unlocks [Build piece kinds]}. Pieces not listed are open from the start.
+## In order: {name, cost {item: n}, unlocks [Build piece kinds], ships [Ship.BLOCKS kinds] (optional)}.
+## Pieces and blocks not listed are open from the start.
 const TIERS := [
 	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery", "lift"]},
 	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
@@ -17,8 +18,10 @@ const TIERS := [
 	{"name": "Refining", "cost": {"titanium_alloy": 20, "motor": 20, "computer": 10, "plastic": 30}, "unlocks": ["refinery"]},
 	{"name": "Packaging", "cost": {"board": 40, "plastic": 80, "supercomputer": 4, "heat_sink": 30}, "unlocks": ["packager"]},
 	# v11 J8: the late-game chain's parts are made by hand at a level-3 fabricator before their machines.
-	{"name": "Advanced Materials", "cost": {"cobalt_steel": 40, "alclad": 60, "carbon_fibre": 30, "coolant": 30}, "unlocks": ["blender", "converter"]},
-	{"name": "Holder Tech", "cost": {"heavy_frame": 10, "superconductor": 20, "cooling_system": 10, "holder_cipher": 8}, "unlocks": ["accelerator", "encoder"]},
+	{"name": "Advanced Materials", "cost": {"cobalt_steel": 40, "alclad": 60, "carbon_fibre": 30, "coolant": 30, "insulated_cable": 60}, "unlocks": ["blender", "converter"]},
+	{"name": "Holder Tech", "cost": {"heavy_frame": 10, "superconductor": 20, "cooling_system": 10, "holder_cipher": 8, "servo": 10, "sensor": 10}, "unlocks": ["accelerator", "encoder"]},
+	# v11, J10's leftovers: the late parts open the late drive: the plasma thruster and the fusion reactor.
+	{"name": "Fusion Drive", "cost": {"capacitor": 20, "ai_core": 4, "plasma_nozzle": 8, "ballistic_plate": 20}, "unlocks": [], "ships": ["plasma_thruster", "fusion_reactor"]},
 ]
 
 
@@ -28,6 +31,24 @@ static func tier_of(kind: String) -> int:
 		if (TIERS[i].unlocks as Array).has(kind):
 			return i + 1
 	return 0
+
+
+## The tier (1-based) that opens ship block `kind` (Ship.BLOCKS); 0 when it is open from the start.
+static func ship_tier_of(kind: String) -> int:
+	for i in TIERS.size():
+		if (TIERS[i].get("ships", []) as Array).has(kind):
+			return i + 1
+	return 0
+
+
+## The names of what tier `t` ({unlocks, ships}) opens, ship blocks marked as such.
+static func opens(t: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for kind: String in t.unlocks:
+		out.append(VoidBuild.PIECES[kind].name)
+	for kind: String in t.get("ships", []):
+		out.append("ship %s" % Ship.BLOCKS[kind].name)
+	return out
 
 
 ## Whether `kind` can be built with `done` tiers finished.

@@ -139,6 +139,8 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			if kind == "ship_place":
 				if not Ship.BLOCKS.has(op.get("kind")) or int(op.get("dir", -1)) < 0 or int(op.get("dir", -1)) > 5:
 					return "unknown block"
+				if Milestones.ship_tier_of(op.kind) > main.save.milestone:
+					return "that block opens at a later milestone"
 				if sid == 0:
 					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > Main.BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
 						return "new ship out of reach"
@@ -549,10 +551,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 			if int(st.done) > main.save.milestone:
 				main.save.milestone = st.done
 				var tier: Dictionary = Milestones.TIERS[main.save.milestone - 1]
-				var opens := PackedStringArray()
-				for kind: String in tier.unlocks:
-					opens.append(VoidBuild.PIECES[kind].name)
-				main.hud.message("Milestone %d, %s, done: %s can be built." % [main.save.milestone, tier.name, ", ".join(opens)])
+				main.hud.message("Milestone %d, %s, done: %s can be built." % [main.save.milestone, tier.name, ", ".join(Milestones.opens(tier))])
 				main.audio.play("chime", main.player.global_position)
 			elif mine:
 				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.milestone, main.save.milestone_paid))])
