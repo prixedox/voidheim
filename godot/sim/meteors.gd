@@ -25,6 +25,12 @@ const BASE_PER_MACHINE := 0.015
 const BASE_MAX := 0.35
 
 
+## Whether window number `window`'s middle falls at night on `body`, whose nights its `heat` shortens
+## (Rime, see SolarSystem.night): the `night` that shower takes.
+static func at_night(window: int, body: String, heat: float = 0.0) -> bool:
+	return SkyCycle.daylight_at((window + 0.5) * VoidWeather.WINDOW, body, heat) < 0.05
+
+
 ## Whether window number `window` brings a shower; `night` is whether its middle falls at night. A kept
 ## world's `pressure` (see Pressure) makes showers likelier.
 static func shower(world_seed: int, window: int, night: bool, pressure: float = 1.0) -> bool:

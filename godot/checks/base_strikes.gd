@@ -45,7 +45,7 @@ func _shower(main: Node, from: int, keys: Array[String]) -> int:
 	var save: SaveData = main.get("save")
 	var base: Base = main.get("base")
 	var w := from
-	while not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05):
+	while not Meteors.shower(save.world_seed, w, Meteors.at_night(w, save.body)):
 		w += 1
 	main.set("_meteor_clock", -1.0)
 	sky.time = w * VoidWeather.WINDOW

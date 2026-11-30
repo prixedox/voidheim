@@ -1272,7 +1272,7 @@ func _update_meteors() -> void:
 	var looked := false
 	var window := floori((t + Meteors.LEAD) / VoidWeather.WINDOW)
 	for w: int in [window - 1, window]:
-		if not Meteors.shower(save.world_seed, w, SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, save.body) < 0.05, _pressure()):
+		if not Meteors.shower(save.world_seed, w, Meteors.at_night(w, save.body, float(planet.get("heat", 0.0))), _pressure()):
 			continue
 		for h: Dictionary in Meteors.impacts(save.world_seed, w):
 			var warn := float(h.at) - Meteors.LEAD
@@ -3904,7 +3904,7 @@ func _use_bed(key: String) -> void:
 	# shortcut: in co-op nobody sleeps, since every player would have to agree; add a vote if it's wanted.
 	if Net.role != Net.Role.OFFLINE:
 		hud.message("You'll wake at this bed. Sleeping through the night is for solo worlds.")
-	elif not Rest.can_sleep(sky.time, save.body):
+	elif not Rest.can_sleep(sky.time, save.body, sky.heat):
 		hud.message("You'll wake at this bed. You can sleep here once it's dark.")
 	elif not base.breathable(at) or room_air <= 0.0:
 		hud.message("You'll wake at this bed, but you can't sleep in a room without air.")
@@ -3914,7 +3914,7 @@ func _use_bed(key: String) -> void:
 
 ## Sleep until morning: the base and the planet run on through the hours slept, as after time away.
 func _sleep() -> void:
-	var hours := Rest.wake_at(sky.time, save.body) - sky.time
+	var hours := Rest.wake_at(sky.time, save.body, sky.heat) - sky.time
 	sky.time += hours
 	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), hours, 1.0)
 	factory.catch_up(hours)

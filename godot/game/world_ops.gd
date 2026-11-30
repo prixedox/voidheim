@@ -38,7 +38,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "nothing to knock out"
 			# A meteor falls around whoever it fell on, or on the base during a shower.
 			var window := floori(main.sky.time / VoidWeather.WINDOW)
-			var shower := Meteors.shower(main.save.world_seed, window, SkyCycle.daylight_at((window + 0.5) * VoidWeather.WINDOW, main.save.body) < 0.05, main._pressure())
+			var shower := Meteors.shower(main.save.world_seed, window, Meteors.at_night(window, main.save.body, float(main.planet.get("heat", 0.0))), main._pressure())
 			if main._key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0 and not shower:
 				return "out of reach"
 		"wear":
