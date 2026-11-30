@@ -1,7 +1,8 @@
 ## Holder vaults: small dungeons dug under some of a world's landmarks. A hatch by the landmark's foot opens
 ## onto a shaft down to a chain of rooms on an 8 m grid, VAULT_DEPTH under the lowest ground above them:
 ## dark, airless, some rooms with steam vents that burst on a beat, a locker of rare salvage at the far
-## end and a terminal holding one of the Holders' vault records. Laid out by the seed. Pure.
+## end and a terminal holding one of the Holders' vault records, and the world's walkers standing guard in
+## the rooms past the entry (a guard killed stays dead). Laid out by the seed. Pure.
 class_name Vaults
 extends RefCounted
 
@@ -13,6 +14,9 @@ const HEIGHT := 4.0
 const VAULT_DEPTH := 30.0
 const ROOMS_MIN := 3
 const ROOMS_MAX := 5
+## Each room past the entry has a guard at this chance; the locker's room always has one.
+const GUARD_CHANCE := 0.6
+
 ## Standing this close (m) to the hatch, the ladder, the locker or the terminal lets you use it.
 const REACH := 3.0
 ## A vent bursts for BURST seconds every PERIOD, scalding (SCALD a second) whoever stands within VENT_REACH.
@@ -27,7 +31,8 @@ const _STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)
 
 
 ## The vaults under the landmarks `marks` of the world `gen` makes: [{id, x, z (the hatch), floor,
-## rooms: [Vector2i grid cells, entry first], vents: [Vector2 world x, z], record}].
+## rooms: [Vector2i grid cells, entry first], vents: [Vector2 world x, z], record, guards: [{id, kind, x,
+## z}]}].
 static func of(gen: TerrainGen, marks: Array[Dictionary]) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var records := HolderLogs.records_for(gen.body)
@@ -58,8 +63,29 @@ static func of(gen: TerrainGen, marks: Array[Dictionary]) -> Array[Dictionary]:
 			if rng.randf() < 0.7:
 				vents.append(hatch + Vector2(rooms[i]) * ROOM + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-2.0, 2.0)))
 		var n := out.size()
-		out.append({"id": "%s:vault:%d" % [gen.body, n], "x": hatch.x, "z": hatch.y, "floor": low - VAULT_DEPTH, "rooms": rooms, "vents": vents,
-			"record": records[n] if n < records.size() else ""})
+		var v := {"id": "%s:vault:%d" % [gen.body, n], "x": hatch.x, "z": hatch.y, "floor": low - VAULT_DEPTH, "rooms": rooms, "vents": vents,
+			"record": records[n] if n < records.size() else ""}
+		v.guards = _guards(v, gen.body)
+		out.append(v)
+	return out
+
+
+## Who stands guard in vault `v`: one of the body's vault kinds (Creatures.vault_guards) in some rooms past
+## the entry, always in the locker's, off the room's middle. By the vault's own seed, so the layout above
+## is unchanged.
+static func _guards(v: Dictionary, body: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var kinds := Creatures.vault_guards(body)
+	if kinds.is_empty():
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([v.id, "guards"])
+	var last := (v.rooms as Array).size() - 1
+	for i in range(1, last + 1):
+		if i != last and rng.randf() > GUARD_CHANCE:
+			continue
+		var at := room_centre(v, i) + Vector3(rng.randf_range(-2.0, 2.0), 0, rng.randf_range(-2.0, 2.0))
+		out.append({"id": "%s:guard:%d" % [v.id, i], "kind": kinds[rng.randi() % kinds.size()], "x": at.x, "z": at.z})
 	return out
 
 

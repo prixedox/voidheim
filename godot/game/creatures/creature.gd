@@ -35,6 +35,9 @@ var last_hit_by := 0
 var carried := {}
 var _puppet_speed := 0.0
 var gen: TerrainGen
+## A vault guard's floor (it walks there, not on the ground above), and its id (Vaults guards); else NAN, "".
+var floor_y := NAN
+var guard_id := ""
 var target: Node3D
 ## The pack or herd it came with, or null when alone.
 var band: CreatureBand = null
@@ -794,7 +797,7 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(move.x, 0, move.z) + _knock
 	_knock = _knock.move_toward(Vector3.ZERO, delta * 30.0)
 	move_and_slide()
-	position.y = gen.height(position.x, position.z)
+	position.y = ground_at(position.x, position.z)
 	_animate(delta, move.length())
 
 
@@ -1147,13 +1150,13 @@ func _tunnel(delta: float) -> void:
 func _plant_feet(delta: float) -> void:
 	var size := float(def.size)
 	var rate := minf(1.0, delta * 10.0)
-	var lean := Creatures.slope_lean(gen.height, global_position, global_basis.z, global_basis.x, size)
+	var lean := Creatures.slope_lean(ground_at, global_position, global_basis.z, global_basis.x, size)
 	_ground.rotation.x = lerpf(_ground.rotation.x, lean.x, rate)
 	_ground.rotation.z = lerpf(_ground.rotation.z, lean.y, rate)
 	var gaps: Array[float] = []
 	for i in _legs.size():
 		var foot := _ground.global_transform * _foot_rest[i]
-		gaps.append(gen.height(foot.x, foot.z) - foot.y)
+		gaps.append(ground_at(foot.x, foot.z) - foot.y)
 	var sink := clampf(gaps.min(), -Creatures.MAX_SINK * size, 0.0)
 	_sink = lerpf(_sink, sink, rate)
 	for i in _legs.size():
@@ -1164,6 +1167,11 @@ func _plant_feet(delta: float) -> void:
 			_knees[i].rotation.x += fold.y
 		else:
 			_legs[i].rotation.z += asin(clampf(_plant[i] / _foot_out[i], -0.8, 0.8))
+
+
+## The ground it stands on at (x, z): a vault guard's floor, else the land's.
+func ground_at(x: float, z: float) -> float:
+	return gen.height(x, z) if is_nan(floor_y) else floor_y
 
 
 ## A guest's copy follows what the host says this creature is doing.

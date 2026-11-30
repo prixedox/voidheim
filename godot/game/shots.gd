@@ -92,6 +92,27 @@ static func pose(main: Main, shot: String) -> void:
 			if shot == "crafting" and not main.craft.visible:
 				main.craft.toggle()
 				main._refresh_craft()
+		"vault_guards":
+			# Down in the first vault by your lamp, looking from the entry into the next room, where its first
+			# guard stands (moved to the room's middle and held still).
+			var v: Dictionary = main.vaults[0]
+			var g: Dictionary = v.guards[0]
+			var at := Vaults.room_centre(v, int((g.id as String).get_slice(":guard:", 1)))
+			var from := Vaults.room_centre(v, 0)
+			main.player.global_position = from + Vector3(0, 0.1, 0)
+			# The camera eases after you; 30 m down it must start there.
+			main.player.view.global_position = main.player.global_position + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)
+			main.player.set_lamp(true)
+			var look := at - from
+			main.player.view_yaw = atan2(-look.x, -look.z)
+			main.player.view_pitch = -0.2
+			main.player.rig.visible = false
+			main._rouse_vault_guards()
+			for c: Creature in main.creatures:
+				if c.guard_id == g.id:
+					c.global_position = at - look * 0.35
+					c.rotation.y = atan2(look.x, look.z) + 0.5
+					c.process_mode = Node.PROCESS_MODE_DISABLED
 		"creatures":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = 0.0

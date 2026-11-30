@@ -46,3 +46,24 @@ func test_records_loot_and_vents() -> void:
 	var s := SaveData.new()
 	s.logs = PackedStringArray(["v03"])
 	check(SaveData.parse(s.to_json()).data != null, "a save with a vault record didn't load")
+
+
+## Every vault on every world is guarded, in its locker's room at least, by the world's own walkers that
+## fight hand to hand, each standing inside a room past the entry, with an id that names its vault.
+func test_vaults_are_guarded() -> void:
+	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
+		var kinds := Creatures.vault_guards(body)
+		check(not kinds.is_empty(), "nothing guards %s's vaults" % body)
+		for kind in kinds:
+			var d: Dictionary = Creatures.DEFS[kind]
+			check(d.get("body", "outhold") == body and not d.get("boss", false) and not d.get("flies", false) and not d.get("burrower", false), "%s guards a vault on %s" % [kind, body])
+		for v: Dictionary in _vaults(body):
+			var guards: Array = v.guards
+			check(not guards.is_empty(), "%s is unguarded" % v.id)
+			var far := Vaults.room_centre(v, (v.rooms as Array).size() - 1)
+			check(guards.any(func(g: Dictionary) -> bool: return Vector2(g.x - far.x, g.z - far.z).length() < 3.0), "%s's locker is unguarded" % v.id)
+			for g: Dictionary in guards:
+				var at := Vector3(g.x, float(v.floor) + 1.0, g.z)
+				check(kinds.has(g.kind) and Vaults.inside(v, at) and Vector2(g.x - v.x, g.z - v.z).length() > Vaults.ROOM * 0.5, "%s stands wrong: %s" % [g.id, g])
+				check((g.id as String).begins_with(v.id + ":guard:"), "guard id %s isn't its vault's" % g.id)
+	check(_vaults("cinder") == _vaults("cinder"), "guards differ for the same seed")

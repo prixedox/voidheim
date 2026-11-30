@@ -475,6 +475,7 @@ func _process(delta: float) -> void:
 		_compass_left = 0.5
 		points.refresh(player.global_position)
 		_rouse_guards()
+		_rouse_vault_guards()
 		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
 		_heaters = _heater_spots()
 		_wake_lairs()
@@ -3574,6 +3575,39 @@ func _rouse_guards() -> void:
 		spawn_band(kind, node.global_position + out, Creatures.band_size(kind, _night(), _rng.randf()))
 
 
+## Vault guards (Vaults guards) stand in their rooms while a player is down in the vault: each one not yet
+## killed (save.looted) and not already standing. The host's (or a lone player's) world decides.
+var _vault_guards := {}
+
+
+func _rouse_vault_guards() -> void:
+	if Net.is_guest():
+		return
+	var down: Array[Node3D] = [player]
+	for id: int in _puppets:
+		if (_puppets[id] as Node3D).visible:
+			down.append(_puppets[id])
+	for v: Dictionary in vaults:
+		if not down.any(func(n: Node3D) -> bool: return Vaults.inside(v, n.global_position)):
+			continue
+		for g: Dictionary in v.guards:
+			if save.looted.has(g.id) or is_instance_valid(_vault_guards.get(g.id)):
+				continue
+			var c := spawn_creature(g.kind, Vector3(g.x, 0, g.z))
+			c.floor_y = float(v.floor)
+			c.guard_id = g.id
+			c.position.y = c.floor_y
+			_vault_guards[g.id] = c
+
+
+## Where a creature at `at` stands if it's down in a vault (its floor), else NAN.
+func _vault_floor(at: Vector3) -> float:
+	for v: Dictionary in vaults:
+		if Vaults.inside(v, at):
+			return float(v.floor)
+	return NAN
+
+
 ## The player (you, or another's pilot on this body) nearest a point.
 func _nearest_player(at: Vector3) -> Node3D:
 	var best: Node3D = player
@@ -3651,6 +3685,7 @@ func apply_creatures(list: Array) -> void:
 			c.telegraphed.connect(_on_telegraphed)
 			c.surfacing.connect(_on_surfacing)
 			c.position = row[2]
+			c.floor_y = _vault_floor(row[2])
 			add_child(c)
 			remote_creatures[cid] = c
 		c.follow_host(row[2], float(row[3]), int(row[4]), float(row[5]), get_process_delta_time())
@@ -3682,10 +3717,15 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 		_slow_beat()
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
-	splats.splat(Vector3(at.x, terrain_gen.height(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
+	splats.splat(Vector3(at.x, c.ground_at(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
 	if def.has("burst"):
 		_burst(at, def)
 	_drop_carried(c)
+	if c.guard_id != "":
+		# A vault guard killed stays dead.
+		var slain := {"op": "slay_guard", "id": c.guard_id}
+		apply_op(slain)
+		Net.broadcast_op(slain)
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
