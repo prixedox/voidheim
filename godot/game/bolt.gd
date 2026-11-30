@@ -8,6 +8,8 @@ signal landed(bolt: Bolt, collider: Object, at: Vector3)
 var from := Vector3.ZERO
 var dir := Vector3.FORWARD
 var damage := 0.0
+## The peer a kill by this bolt is credited to (0: whoever fired it here).
+var by := 0
 var exclude: Array[RID] = []
 var _t := 0.0
 

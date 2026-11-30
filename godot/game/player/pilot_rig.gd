@@ -199,7 +199,10 @@ func strap(id: String) -> void:
 		return
 	var scene := (preload("res://art/arms.glb") as PackedScene).instantiate()
 	var found := scene.find_child(id, true, false) as MeshInstance3D
-	assert(found != null, "arms.glb has no %s" % id)
+	if found == null:
+		# A shield with no model yet (iridium) straps on unseen rather than failing.
+		scene.free()
+		return
 	_shield_model = MeshInstance3D.new()
 	_shield_model.mesh = found.mesh
 	scene.free()

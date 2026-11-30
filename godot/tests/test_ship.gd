@@ -147,6 +147,19 @@ func test_air_scrap_and_welding() -> void:
 	check(Recipes.DEFS.scrap_iron.in.has("scrap_metal") and Recipes.DEFS.scrap_iron.out.has("iron_ingot"), "scrap doesn't smelt back to iron")
 
 
+func test_wear_packs_for_guests_and_drops_bad_rows() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(0, -1, 0), "armor")
+	var wear := {Vector3i(0, -1, 0): 40.5}
+	check(s.unpack_wear(Ship.pack_wear(wear)) == {Vector3i(0, -1, 0): 41.0}, "wear didn't round-trip: %s" % s.unpack_wear(Ship.pack_wear(wear)))
+	check(s.unpack_wear(Ship.pack_wear({})) == {}, "no wear unpacked as some")
+	check(s.unpack_wear(PackedInt32Array([5, 5, 5, 10])) == {}, "wear on a block the ship lacks was kept")
+	check(s.unpack_wear(PackedInt32Array([0, -1, 0, int(s.hp("armor"))])) == {}, "wear past a block's hit points was kept")
+	check(s.unpack_wear(PackedInt32Array([0, -1, 0, -3])) == {}, "negative wear was kept")
+	check(s.unpack_wear(PackedInt32Array([0, -1, 0])) == {} and s.unpack_wear([0, -1, 0, 10]) == {}, "a malformed row was read")
+
+
 func test_large_grid_scales_blocks_and_anchors_stations() -> void:
 	var small := Ship.new()
 	var big := Ship.new()
