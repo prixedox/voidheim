@@ -1,7 +1,8 @@
 ## Co-op, guest side (run with --join=127.0.0.1): the host's world arrives (with the floor the host
 ## placed); the host is drawn as a pilot; the host's planet values arrive; a floor I build goes through
 ## the host and back; plate fetched from the host's chest comes into my pack, and stored goes back.
-## The host's copy carries its shield; the cockpit the host wears shows worn here, and I weld it.
+## The host's copy carries its shield and wears its suit; the host's milestone and Beacon progress
+## replace mine; the cockpit the host wears shows worn here, and I weld it.
 extends RefCounted
 
 
@@ -35,6 +36,23 @@ func run(main: Node) -> String:
 			break
 	if host_rig.shield_shown() != "iron_shield":
 		return "the host's shield isn't on its copy here (strapped %s)" % [host_rig.shield_shown()]
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if host_rig.suit_shown() == "cobalt_suit":
+			break
+	if host_rig.suit_shown() != "cobalt_suit":
+		return "the host's suit isn't on its copy here (wearing %s)" % [host_rig.suit_shown()]
+	# My own count of the game's progress goes; the host's comes in with its next world tick.
+	var save: SaveData = world.get("save")
+	save.milestone = 0
+	save.milestone_paid = {}
+	save.beacon = 0
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if save.milestone == 2 and save.beacon == 1:
+			break
+	if save.milestone != 2 or save.milestone_paid != {"circuit": 5} or save.beacon != 1 or save.beacon_paid != {"rod": 7}:
+		return "the host's progress didn't reach me: milestone %d %s, beacon %d %s" % [save.milestone, save.milestone_paid, save.beacon, save.beacon_paid]
 	# Dodge, then walk a few strides: the host's copy of me must boost and print the ground.
 	var walker: VoidPlayer = world.get("player")
 	# The ground under a joining guest took 6.1 s to build on 2026-11-24; allow a slow machine plenty.

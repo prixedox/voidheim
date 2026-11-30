@@ -216,6 +216,10 @@ func shield_shown() -> String:
 	return _shield
 
 
+func suit_shown() -> String:
+	return _suit
+
+
 func wear(suit: String) -> void:
 	if suit == _suit or _shell == null:
 		return

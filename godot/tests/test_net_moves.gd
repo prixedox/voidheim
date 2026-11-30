@@ -20,3 +20,29 @@ func test_malformed_moves_are_refused() -> void:
 func test_only_shields_strap_on() -> void:
 	check(NetScript.valid_shield("") and NetScript.valid_shield("cobalt_shield"), "a shield or none is refused")
 	check(not NetScript.valid_shield("iron_blade") and not NetScript.valid_shield("bogus"), "a non-shield straps on")
+
+
+func test_only_suits_are_worn() -> void:
+	check(NetScript.valid_suit("") and NetScript.valid_suit("hide_suit") and NetScript.valid_suit("iridium_suit"), "a suit or none is refused")
+	check(not NetScript.valid_suit("iron_shield") and not NetScript.valid_suit("bogus"), "a non-suit is worn")
+
+
+func test_progress_from_the_host_is_checked() -> void:
+	var ok := {"milestone": 2, "milestone_paid": {"circuit": 5}, "beacon": 1, "beacon_paid": {}}
+	check(NetScript.valid_progress(ok), "well-formed progress is refused")
+	check(NetScript.valid_progress({"milestone": Milestones.TIERS.size(), "milestone_paid": {}, "beacon": Beacon.PHASES.size(), "beacon_paid": {}}), "finished progress is refused")
+	var bad := [
+		null,
+		{"milestone": 2, "milestone_paid": {"circuit": 5}, "beacon": 1},
+		{"milestone": -1, "milestone_paid": {}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": Milestones.TIERS.size() + 1, "milestone_paid": {}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": 0, "milestone_paid": {}, "beacon": Beacon.PHASES.size() + 1, "beacon_paid": {}},
+		{"milestone": 1.5, "milestone_paid": {}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": 0, "milestone_paid": {"plate": 999}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": 0, "milestone_paid": {"circuit": 1}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": 0, "milestone_paid": {"bogus": 1}, "beacon": 0, "beacon_paid": {}},
+		{"milestone": 0, "milestone_paid": {}, "beacon": 0, "beacon_paid": {"steel": -4}},
+		{"milestone": Milestones.TIERS.size(), "milestone_paid": {"plate": 1}, "beacon": 0, "beacon_paid": {}},
+	]
+	for p: Variant in bad:
+		check(not NetScript.valid_progress(p), "malformed progress passes: %s" % [p])

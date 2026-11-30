@@ -20,6 +20,8 @@ var sid := 0
 var remote := false
 ## Who flies it (peer id), 0 for nobody.
 var pilot_peer := 0
+## Who built it (peer id) this session, 0 if unknown (peer ids don't outlive a session, so it isn't saved).
+var builder := 0
 ## The pilot's asks this frame: move (-1 … 1 on x right, y up, z back) and turn (pitch, yaw rates).
 var move_input := Vector3.ZERO
 var turn_input := Vector2.ZERO
@@ -36,6 +38,14 @@ var wear := {}
 var hold := {}
 ## Seconds towards the refineries' next batch (counted by the world's authority).
 var refine_timer := 0.0
+## Whose kills a turret's bolts are: the pilot's, else its builder's while they're still here (in
+## `present`, the peers in the game), else 0, the world's authority.
+static func turret_credit(pilot: int, built_by: int, present: Array) -> int:
+	if pilot != 0:
+		return pilot
+	return built_by if present.has(built_by) else 0
+
+
 ## Impacts harder than this (change in speed, m/s) break blocks where they hit.
 const CRASH_SPEED := 9.0
 

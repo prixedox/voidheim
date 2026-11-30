@@ -1,6 +1,8 @@
 ## Co-op, host side (run with --host): place a floor so the guest can tell it got this world, then wait
 ## for a guest to join and be seen; the guest's building and its use of a chest must reach this world.
-## I carry a shield for the guest to see on my copy, and wear its ship's cockpit for it to see and weld.
+## I carry a shield and wear a suit for the guest to see on my copy, and wear its ship's cockpit for it to
+## see and weld. Once it's here I move the game-wide progress on (a milestone and a Beacon phase): it
+## must reach the guest.
 extends RefCounted
 
 
@@ -15,7 +17,7 @@ func run(main: Node) -> String:
 	(main.get("factory") as Factory).machines[Vector2i(41, 40)].input = {"plate": 5}
 	main.set("planet", {"heat": 777.0})
 	var me: VoidPlayer = main.get("player")
-	me.inventory = Inventory.merge(me.inventory, {"iron_shield": 1})
+	me.inventory = Inventory.merge(me.inventory, {"iron_shield": 1, "cobalt_suit": 1})
 	var seen := false
 	for i in 1200:
 		await tree.create_timer(0.05).timeout
@@ -24,6 +26,11 @@ func run(main: Node) -> String:
 			break
 	if not seen:
 		return "no guest showed up within 60 s (others %s)" % [Net.others]
+	var save: SaveData = main.get("save")
+	save.milestone = 2
+	save.milestone_paid = {"circuit": 5}
+	save.beacon = 1
+	save.beacon_paid = {"rod": 7}
 	# The guest dodges and walks first: its copy here must boost and leave boot prints.
 	var copy: PilotRig = (tree.current_scene.get("_puppets") as Dictionary).values()[0]
 	var copy_body: BodyMesh = copy.get("_body")

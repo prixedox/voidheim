@@ -1617,7 +1617,8 @@ func apply_op(op: Dictionary) -> void:
 
 ## Host, once a second: the planet, the batteries and what the factory holds, so guests see the same.
 func world_tick_state() -> Dictionary:
-	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time, "credits": save.credits}
+	return {"planet": planet, "battery": battery_charge, "factory": _factory_contents(), "time": sky.time, "credits": save.credits,
+		"progress": {"milestone": save.milestone, "milestone_paid": save.milestone_paid, "beacon": save.beacon, "beacon_paid": save.beacon_paid}}
 
 
 ## Guest: take the host's latest planet and factory state.
@@ -1625,6 +1626,15 @@ func apply_world_tick(state: Dictionary) -> void:
 	planet = state.planet
 	battery_charge = state.battery
 	save.credits = int(state.get("credits", save.credits))
+	# The game-wide progress is the host's: a guest who joined late, or missed a hand-in, catches up.
+	var progress: Variant = state.get("progress")
+	if Net.valid_progress(progress):
+		save.milestone = progress.milestone
+		save.milestone_paid = (progress.milestone_paid as Dictionary).duplicate()
+		save.beacon = progress.beacon
+		save.beacon_paid = (progress.beacon_paid as Dictionary).duplicate()
+		if base.beacon_phase != save.beacon:
+			base.beacon_phase = save.beacon
 	sky.time = state.time
 	for cell: Vector2i in factory.machines:
 		factory.machines[cell].input = {}
@@ -1792,7 +1802,7 @@ func _update_net(delta: float) -> void:
 		Net.send_world_tick(delta, world_tick_state())
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
-		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown()})
+		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown(), "suit": player.rig.suit_shown()})
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			# Creatures after the one who left turn to you at once, not at the next retarget, by when it is freed.
@@ -1825,6 +1835,7 @@ func _update_net(delta: float) -> void:
 		r.blocking = st.guard
 		r.lamp.visible = st.lamp
 		r.strap(st.shield)
+		r.wear(st.suit)
 		_play_move(id, r, st.mv)
 		# Their boots print the ground for you as yours do.
 		var walked: Dictionary = _puppet_prints.get(id, {"from": r.global_position, "foot": 1.0})
@@ -2126,6 +2137,7 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 		var wreck := ShipBody.new()
 		wreck.transform = sb.transform
 		wreck.ship.large = sb.ship.large
+		wreck.builder = sb.builder
 		for c: Vector3i in parts[i]:
 			wreck.ship.add(c, parts[i][c].kind, parts[i][c].dir)
 			sb.ship.blocks.erase(c)
@@ -2278,8 +2290,8 @@ func _run_turrets(delta: float) -> void:
 			b.from = head.global_position - head.global_basis.z * 1.6
 			b.dir = (aim - b.from).normalized()
 			b.damage = Ship.TURRET_DAMAGE * float(Ranged.BOLTS[bolt])
-			# Its kills are the pilot's (a guest flying gets the loot), else the authority's.
-			b.by = sb.pilot_peer
+			# Its kills are the pilot's (a guest flying gets the loot), else its builder's, else the authority's.
+			b.by = ShipBody.turret_credit(sb.pilot_peer, sb.builder, Array(multiplayer.get_peers()) + [multiplayer.get_unique_id()])
 			b.exclude = [sb.get_rid(), player.get_rid()]
 			b.landed.connect(_bolt_landed)
 			add_child(b)
