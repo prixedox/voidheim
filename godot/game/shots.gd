@@ -26,6 +26,15 @@ static func pose(main: Main, shot: String) -> void:
 				main.base.place(key, ["refinery", "packager"][i], main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
 			main.player.view_yaw = PI
 			main.player.view_pitch = -0.3
+		"late_machines":
+			# The blender, converter, accelerator and encoder in a row 6 m ahead of the pilot by day (v11 J8).
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			for i in 4:
+				var c := VoidBuild.cell_of(main.player.global_position + Vector3(-6.0 + i * 4.0, 0, 7))
+				var key := "fac:%d:%d" % [c.x, c.y]
+				main.base.place(key, ["blender", "converter", "accelerator", "encoder"][i], main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
+			main.player.view_yaw = PI
+			main.player.view_pitch = -0.25
 		"sitting", "lying", "kneeling":
 			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

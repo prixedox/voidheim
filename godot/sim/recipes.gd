@@ -101,6 +101,44 @@ const DEFS := {
 	"acid": {"station": "fabricator", "level": 2, "in": {"sulphur": 2, "ice": 1}, "out": {"acid": 1}},
 	"board": {"station": "fabricator", "level": 2, "in": {"plastic": 2, "wire": 4, "acid": 1}, "out": {"board": 1}},
 	"packaged_fuel": {"station": "fabricator", "level": 2, "in": {"biofuel": 2, "plastic": 1}, "out": {"packaged_fuel": 1}},
+	# The late-game chain (v11 J8), each by hand slowly or by a machine (Factory.MACHINES). The blender's
+	# dry chemistry: coolant, polymer, carbon fibre, superconductor and the habitats' nutrient gel.
+	"coolant": {"station": "fabricator", "level": 2, "in": {"acid": 1, "ice": 2, "aluminium_ingot": 1}, "out": {"coolant": 2}},
+	"polymer": {"station": "fabricator", "level": 2, "in": {"plastic": 2, "biofiber": 2, "acid": 1}, "out": {"polymer": 2}},
+	"carbon_fibre": {"station": "fabricator", "level": 3, "in": {"resin": 2, "biofiber": 4, "sulphur": 1}, "out": {"carbon_fibre": 2}},
+	"superconductor": {"station": "fabricator", "level": 3, "in": {"nickel_ingot": 2, "rare_earth": 1, "coolant": 1}, "out": {"superconductor": 2}},
+	"nutrient_gel": {"station": "fabricator", "level": 2, "in": {"biofiber": 4, "fish": 1, "acid": 1}, "out": {"nutrient_gel": 2}},
+	# The converter: surplus common ore into rare, a rare-earth concentrate from sand and rock, and
+	# plutonium from the fission plant's spent rods; acid is the catalyst throughout.
+	"convert_cobalt": {"station": "fabricator", "level": 3, "in": {"iron_ore": 6, "acid": 1}, "out": {"cobalt_ore": 2}},
+	"convert_titanium": {"station": "fabricator", "level": 3, "in": {"aluminium_ore": 6, "acid": 1}, "out": {"titanium_ore": 2}},
+	"rare_earth": {"station": "fabricator", "level": 3, "in": {"silica": 6, "stone": 4, "acid": 1}, "out": {"rare_earth": 1}},
+	"plutonium": {"station": "fabricator", "level": 3, "in": {"spent_rod": 2, "acid": 2}, "out": {"plutonium": 1}},
+	# Alloys (foundry), wafers (refinery).
+	"cobalt_steel": {"station": "smelter", "in": {"steel": 2, "cobalt_ore": 2}, "out": {"cobalt_steel": 1}},
+	"alclad": {"station": "smelter", "in": {"aluminium_ingot": 3, "copper_ingot": 1}, "out": {"alclad": 3}},
+	"silicon": {"station": "fabricator", "level": 2, "in": {"silica": 3, "acid": 1}, "out": {"silicon": 2}},
+	# Tier-4 parts (assembler), tier-5 parts and the plutonium rod (manufacturer).
+	"magnet": {"station": "fabricator", "level": 3, "in": {"rare_earth": 1, "steel": 1}, "out": {"magnet": 2}},
+	"stator": {"station": "fabricator", "level": 3, "in": {"cobalt_steel": 1, "wire": 8, "magnet": 2}, "out": {"stator": 1}},
+	"composite_plate": {"station": "fabricator", "level": 3, "in": {"carbon_fibre": 4, "polymer": 2, "titanium_alloy": 1}, "out": {"composite_plate": 1}},
+	"cooling_system": {"station": "fabricator", "level": 3, "in": {"heat_sink": 2, "coolant": 2, "alclad": 3}, "out": {"cooling_system": 1}},
+	"heavy_frame": {"station": "fabricator", "level": 3, "in": {"frame": 4, "cobalt_steel": 4, "screw": 30, "composite_plate": 2}, "out": {"heavy_frame": 1}},
+	"turbo_motor": {"station": "fabricator", "level": 3, "in": {"motor": 2, "stator": 2, "cooling_system": 1, "superconductor": 2}, "out": {"turbo_motor": 1}},
+	"radio_module": {"station": "fabricator", "level": 3, "in": {"board": 4, "alclad": 4, "computer": 1, "silicon": 4}, "out": {"radio_module": 1}},
+	"plutonium_rod": {"station": "fabricator", "level": 3, "in": {"plutonium": 4, "cobalt_steel": 2, "heat_sink": 1}, "out": {"plutonium_rod": 1}},
+	# The particle accelerator's exotic goods.
+	"exotic_matter": {"station": "fabricator", "level": 3, "in": {"helium3": 4, "superconductor": 1, "iridium_ingot": 1}, "out": {"exotic_matter": 1}},
+	"antimatter_cell": {"station": "fabricator", "level": 3, "in": {"fusion_cell": 2, "magnet": 4, "exotic_matter": 1}, "out": {"antimatter_cell": 1}},
+	"plasma_lens": {"station": "fabricator", "level": 3, "in": {"glass": 6, "exotic_matter": 2, "titanium_alloy": 2}, "out": {"plasma_lens": 1}},
+	# The encoder's Holder tech: relics from vaults and wrecks decoded into ciphers, then quantum chips and
+	# the Holder cores the Beacon's ignition takes. A Rime Wyrm's scale or an Ember Titan's heart stands in
+	# for some of the work (listed first, so the Sink values the plain recipes).
+	"quantum_chip_wyrm": {"station": "fabricator", "level": 3, "in": {"wyrm_scale": 1, "holder_cipher": 2, "supercomputer": 1}, "out": {"quantum_chip": 3}},
+	"holder_core_ember": {"station": "fabricator", "level": 3, "in": {"ember_heart": 1, "quantum_chip": 1, "exotic_matter": 1}, "out": {"holder_core": 2}},
+	"holder_cipher": {"station": "fabricator", "level": 3, "in": {"holder_relic": 1, "computer": 1}, "out": {"holder_cipher": 4}},
+	"quantum_chip": {"station": "fabricator", "level": 3, "in": {"holder_cipher": 2, "supercomputer": 1, "superconductor": 2, "silicon": 2}, "out": {"quantum_chip": 1}},
+	"holder_core": {"station": "fabricator", "level": 3, "in": {"quantum_chip": 2, "exotic_matter": 2, "heavy_frame": 1}, "out": {"holder_core": 1}},
 }
 
 

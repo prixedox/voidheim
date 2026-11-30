@@ -27,7 +27,7 @@ static func of(gen: TerrainGen) -> Array[Dictionary]:
 static func salvage(id: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
-	var table := {"circuit": [2, 5], "steel": [2, 4], "plate": [6, 12], "credits": [30, 90], "hydrogen_cell": [1, 3]}
+	var table := {"circuit": [2, 5], "steel": [2, 4], "plate": [6, 12], "credits": [30, 90], "hydrogen_cell": [1, 3], "holder_relic": [0, 2]}
 	var out := {}
 	for item: String in table:
 		out[item] = rng.randi_range(int(table[item][0]), int(table[item][1]))

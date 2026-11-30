@@ -21,7 +21,7 @@ const BURST := 1.6
 const VENT_REACH := 1.5
 const SCALD := 25.0
 ## kind -> [least, most] in a vault's locker.
-const LOOT := {"computer": [1, 2], "heat_sink": [2, 4], "steel": [4, 8], "credits": [80, 200], "fusion_cell": [0, 1], "titanium_ingot": [0, 4]}
+const LOOT := {"computer": [1, 2], "heat_sink": [2, 4], "steel": [4, 8], "credits": [80, 200], "fusion_cell": [0, 1], "titanium_ingot": [0, 4], "holder_relic": [2, 4]}
 
 const _STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 

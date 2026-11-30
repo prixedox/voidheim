@@ -634,6 +634,7 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62), "big_chest": Color(0.35, 0.4, 0.48), "sink": Color(0.95, 0.45, 0.75),
 				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95), "refinery": Color(0.55, 0.35, 0.85), "packager": Color(0.2, 0.7, 0.6),
+				"blender": Color(0.35, 0.8, 0.95), "converter": Color(0.95, 0.55, 0.2), "accelerator": Color(0.85, 0.75, 0.2), "encoder": Color(0.65, 0.55, 0.95),
 				"fuel_generator": Color(0.85, 0.2, 0.2), "fission_plant": Color(0.3, 0.9, 0.35)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
@@ -655,6 +656,14 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					var auger := _machine_part("miner_drill", paint, false)
 					auger.position.y = h + 0.4
 					spin.add_child(auger)
+				"blender", "converter", "accelerator", "encoder":
+					# v11 J8: the moving part modelled where it sits (tools/blender/late_machines.py): the
+					# blender's drive head, the converter's rings, the accelerator's particle bunch and the
+					# encoder's halo, all turning about the cell's upright while the machine runs.
+					var part: String = {"blender": "blender_head", "converter": "converter_rings", "accelerator": "accelerator_bunch", "encoder": "encoder_halo"}[kind]
+					var mover := _machine_part(part, paint, false)
+					mover.name = "Spin"
+					body.add_child(mover)
 				"smelter_m", "foundry", "fuel_generator", "fission_plant", "refinery":
 					# A furnace mouth under the hood that glows and flickers while it smelts.
 					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
@@ -733,8 +742,9 @@ static func item_mesh(shape: String) -> Mesh:
 static func _load_machine_meshes() -> void:
 	if not _machine_meshes.is_empty():
 		return
-	# The Beacon's parts (tools/blender/beacon.py), the refinery and packager (tools/blender/refinery.py) are machine parts too.
-	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb"), preload("res://art/refinery.glb")]:
+	# The Beacon's parts (tools/blender/beacon.py), the refinery and packager (tools/blender/refinery.py) and the
+	# late-game chain's machines (tools/blender/late_machines.py) are machine parts too.
+	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb"), preload("res://art/refinery.glb"), preload("res://art/late_machines.glb")]:
 		var scene := glb.instantiate()
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_machine_meshes[String(mi.name)] = mi.mesh

@@ -16,6 +16,9 @@ const TIERS := [
 	# v11 J7: plastic is melted by hand at a smelter before the refinery; boards printed by hand before the packager.
 	{"name": "Refining", "cost": {"titanium_alloy": 20, "motor": 20, "computer": 10, "plastic": 30}, "unlocks": ["refinery"]},
 	{"name": "Packaging", "cost": {"board": 40, "plastic": 80, "supercomputer": 4, "heat_sink": 30}, "unlocks": ["packager"]},
+	# v11 J8: the late-game chain's parts are made by hand at a level-3 fabricator before their machines.
+	{"name": "Advanced Materials", "cost": {"cobalt_steel": 40, "alclad": 60, "carbon_fibre": 30, "coolant": 30}, "unlocks": ["blender", "converter"]},
+	{"name": "Holder Tech", "cost": {"heavy_frame": 10, "superconductor": 20, "cooling_system": 10, "holder_cipher": 8}, "unlocks": ["accelerator", "encoder"]},
 ]
 
 
