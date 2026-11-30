@@ -32,6 +32,13 @@ func test_player_keys_fit_a_save() -> void:
 	check(not NetScript.valid_key(0) and not NetScript.valid_key(-3) and not NetScript.valid_key(NetScript.KEY_TOP), "a key out of range passes")
 
 
+func test_host_tokens_are_secret_and_checked() -> void:
+	var a := NetScript.new_token()
+	check(NetScript.valid_token(a), "a fresh token is refused: %s" % a)
+	check(a != NetScript.new_token(), "two fresh tokens are the same")
+	check(not NetScript.valid_token("") and not NetScript.valid_token(2222) and not NetScript.valid_token("zz" + a.substr(2)) and not NetScript.valid_token(a + "0"), "a malformed token passes")
+
+
 func test_progress_from_the_host_is_checked() -> void:
 	var ok := {"milestone": 2, "milestone_paid": {"circuit": 5}, "beacon": 1, "beacon_paid": {}}
 	check(NetScript.valid_progress(ok), "well-formed progress is refused")

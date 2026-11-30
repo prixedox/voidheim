@@ -33,6 +33,8 @@ var puppet := false
 var last_hit_by := 0
 ## What a thief carries off from a dropped pack (item -> count); dropped where it dies.
 var carried := {}
+## Whose pack that was (player key), so what it drops is still theirs.
+var carried_owner := 0
 var _puppet_speed := 0.0
 var gen: TerrainGen
 ## A vault guard's floor (it walks there, not on the ground above), and its id (Vaults guards); else NAN, "".

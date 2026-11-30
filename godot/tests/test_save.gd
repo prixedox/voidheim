@@ -97,6 +97,19 @@ func test_room_air_is_kept_and_old_saves_load_it_full() -> void:
 
 
 ## Every field set away from its default comes back unchanged: catches a field written but never read.
+## Dropped packs are shared world: each keeps its id and its owner's key; older saves have neither (0).
+func test_dropped_packs_keep_id_and_owner() -> void:
+	var s := SaveData.new()
+	s.caches = [{"x": 1.0, "z": 2.0, "items": {"stone": 4}, "id": 7, "owner": 2147000123}]
+	var back := (SaveData.parse(s.to_json()).data as SaveData).caches
+	check(back.size() == 1 and back[0].id == 7 and back[0].owner == 2147000123 and back[0].items == {"stone": 4}, "a pack changed in a save: %s" % [back])
+	check(SaveData.parse(s.to_json().replace("2147000123", "-5")).data == null, "accepted a negative pack owner")
+	check(SaveData.parse(s.to_json().replace("2147000123", "0.5")).data == null, "accepted a fractional pack owner")
+	s.caches = [{"x": 1.0, "z": 2.0, "items": {"stone": 4}}]
+	back = (SaveData.parse(s.to_json()).data as SaveData).caches
+	check(back[0].id == 0 and back[0].owner == 0, "an old pack loaded with an id or owner: %s" % [back])
+
+
 func test_every_field_round_trips() -> void:
 	var s := SaveData.new()
 	s.world_seed = 77
@@ -109,7 +122,7 @@ func test_every_field_round_trips() -> void:
 	s.inventory = {"stone": 3}
 	s.mined = PackedStringArray(["1:2:0"])
 	s.stations = [{"kind": "smelter", "x": 1.0, "z": 2.0, "yaw": 0.5}]
-	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}}]
+	s.caches = [{"x": 4.0, "z": 5.0, "items": {"ice": 2}, "id": 3, "owner": 2222}]
 	s.defeated = PackedStringArray(["queen"])
 	s.meals = {"ration": 120.0, "fish_fillet": 30.0}
 	s.pieces = {"cell:0:0": {"kind": "floor", "y": 1.0}, "fac:2:0": {"kind": "chest", "y": 1.0, "dir": 1}, "device:3:3": {"kind": "vegetube", "y": 1.0, "since": 50.0}, "fac:4:0": {"kind": "landing_pad", "y": 1.0, "dir": 0, "dest": "rime", "filter": "steel"}}

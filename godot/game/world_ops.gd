@@ -217,6 +217,26 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "it still sleeps"
 			if (main.altars[op.boss] as Altar).global_position.distance_to(near) > Altar.REACH + 4.0:
 				return "not at the lair"
+		"pack_drop":
+			if typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or not is_finite(float(op.x)) or not is_finite(float(op.z)):
+				return "malformed pack"
+			if not Storage.valid_items(op.get("items")) or typeof(op.get("replace", false)) != TYPE_BOOL or ((op.items as Dictionary).is_empty() and not op.get("replace", false)):
+				return "malformed pack"
+			# A player drops where they fell (or last stood, over the void); the authority's thieves anywhere.
+			if peer != main.multiplayer.get_unique_id() and Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > 60.0:
+				return "out of reach"
+		"pack_take":
+			var pack := main._pack(int(op.get("pid", 0))) if typeof(op.get("pid")) in [TYPE_INT, TYPE_FLOAT] else null
+			if pack == null:
+				return "no such pack"
+			if pack.global_position.distance_to(near) > Cache.PICKUP_RADIUS + 6.0:
+				return "out of reach"
+		"pack_steal":
+			if peer != main.multiplayer.get_unique_id():
+				return "only the world's authority runs thieves"
+			var pack := main._pack(int(op.get("pid", 0))) if typeof(op.get("pid")) in [TYPE_INT, TYPE_FLOAT] else null
+			if pack == null or not Storage.valid_items(op.get("items")) or Storage.clamp_to(op.items, pack.items) != op.items or not Creatures.DEFS.has(op.get("thief")):
+				return "nothing to steal"
 		"station":
 			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
 				return "malformed station"
@@ -262,6 +282,31 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.get("items", {}))
 		"mined":
 			main.nodes.remove_node(op.id)
+		"pack_drop":
+			if op.get("replace", false):
+				for c: Cache in main.caches.duplicate():
+					if c.owner_key == int(op.owner) or c.owner_key == 0:
+						main._remove_cache(c)
+			if not (op.items as Dictionary).is_empty():
+				main._add_cache(Vector3(float(op.x), 0, float(op.z)), (op.items as Dictionary).duplicate(), int(op.pid), int(op.owner))
+		"pack_take":
+			var pack := main._pack(int(op.pid))
+			if pack != null:
+				main._remove_cache(pack)
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
+				main.hud.message("Recovered your pack." if pack == null or main._is_mine(pack) else "Picked up a dropped pack: %s." % main._items_text(op.items))
+				main._refresh_craft()
+		"pack_steal":
+			var pack := main._pack(int(op.pid))
+			if pack == null:
+				return
+			pack.items = Inventory.pay(pack.items, Storage.clamp_to(op.items, pack.items))
+			if main._is_mine(pack):
+				for id: String in op.items:
+					main.hud.message("A %s is making off with your %s." % [Creatures.DEFS[op.thief].name, Items.display_name(id)])
+			if pack.items.is_empty():
+				main._remove_cache(pack)
 		"station":
 			main._add_station(op.kind, Vector3(float(op.x), 0, float(op.z)), float(op.yaw))
 			if mine:

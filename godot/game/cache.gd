@@ -1,15 +1,25 @@
 ## What you carried when you fell, left where you fell: your pack with a beacon light rising from it.
-## Walk up to it to take everything back.
+## Walk up to it to take everything back. Part of the shared world: every copy has every pack, by its id
+## (`pid`), and dropping, taking and stealing from one are ops (WorldOps "pack_drop", "pack_take",
+## "pack_steal").
 class_name Cache
 extends Node3D
 
 const PICKUP_RADIUS := 2.0
 
 var items: Dictionary
+## Its id in the world, the same on every copy (Main._next_pid).
+var pid := 0
+## Whose it is, by player key (Net.key_of); 0 if unknown (saves from before packs had owners).
+var owner_key := 0
+## When this copy last asked to take it (msec), so a guest asks once while the host answers.
+var asked := -100000
 
 
-func _init(held: Dictionary) -> void:
+func _init(held: Dictionary, id: int = 0, whose: int = 0) -> void:
 	items = held
+	pid = id
+	owner_key = whose
 
 
 func _ready() -> void:

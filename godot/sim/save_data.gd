@@ -268,7 +268,14 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var held := _items((c as Dictionary).get("items"), "cache")
 		if held.error != "":
 			return {"data": null, "error": held.error}
-		s.caches.append({"x": float(c.x), "z": float(c.z), "items": held.items})
+		# Its id in the world and whose it is (a player key); saves from before shared packs have neither (0).
+		var whole := {}
+		for f: String in ["id", "owner"]:
+			var n: Variant = (c as Dictionary).get(f, 0.0)
+			if typeof(n) != TYPE_FLOAT or float(n) != floorf(float(n)) or float(n) < 0.0 or float(n) >= 2147483647.0:
+				return {"data": null, "error": "save cache %s must be a whole number below 2^31, got %s" % [f, n]}
+			whole[f] = int(n)
+		s.caches.append({"x": float(c.x), "z": float(c.z), "items": held.items, "id": whole.id, "owner": whole.owner})
 	var df: Variant = d.get("defeated", [])
 	if typeof(df) != TYPE_ARRAY or (df as Array).any(func(x: Variant) -> bool: return not Bosses.DEFS.has(x)):
 		return {"data": null, "error": "save defeated must list known bosses, got %s" % [df]}
