@@ -86,6 +86,9 @@ func run(main: Node) -> String:
 				return "the guest's ship lost its builder in a save: %s" % [kept]
 			if ShipBody.turret_credit(0, Net.peer_of(sb.builder), Array(main.multiplayer.get_peers())) != sb.pilot_peer:
 				return "an unflown guest's ship's turrets wouldn't credit the guest"
+			# Its tanks are mine to keep: the guest must hear them with the ship sync.
+			sb.h2 = 777.0
+			sb.tank = 55.0
 		elif sb.global_position.y > start_y + 3.0:
 			# Wear its cockpit here, the authority's copy: the guest must see it and weld it through me.
 			sb.damage(Vector3i.ZERO, 60.0)

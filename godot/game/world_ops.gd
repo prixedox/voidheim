@@ -189,6 +189,28 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.refine_batches():
 				return "malformed refine"
+		"assemble":
+			if peer != main.multiplayer.get_unique_id():
+				return "only the host runs assemblers"
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null or not Ship.assembles().has(op.get("recipe")) or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.assemblers():
+				return "malformed assemble"
+		"assembly", "refuel", "station_load", "air_draw":
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0 * sb.ship.grows(1):
+				return "out of reach"
+			if kind == "assembly" and (sb.ship.assemblers() == 0 or not (op.get("recipe") == "" or Ship.assembles().has(op.get("recipe")))):
+				return "no assembler, or it can't make that"
+			if kind == "refuel" and (typeof(op.get("cells")) != TYPE_INT or int(op.cells) < 1 or int(op.cells) > 10000):
+				return "malformed refuel"
+			if kind == "air_draw" and (sb.pilot_peer != peer or not op.get("air") is float or not is_finite(op.air) or float(op.air) < 0.0 or float(op.air) > 50.0):
+				return "malformed air draw"
+			if kind == "station_load":
+				var port := main._ship(int(op.get("port", -1)))
+				if port == null or typeof(op.get("item")) != TYPE_STRING or not sb.ship.docks_at(port.ship) or not sb.connects_to(port):
+					return "not docked at that station"
 		"board", "unboard", "dock":
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null:
@@ -481,6 +503,42 @@ static func apply(main: Main, op: Dictionary) -> void:
 			var sb := main._ship(int(op.sid))
 			if sb != null:
 				sb.hold = Inventory.pay(sb.hold, Storage.clamp_to(op.items, sb.hold))
+		"assemble":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.hold = Ship.assemble(sb.hold, str(op.recipe), int(op.batches))
+		"assembly":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.assembly = str(op.recipe)
+				sb.assemble_timer = 0.0
+			if mine:
+				main.hud.message("The station assembler makes %s." % Items.display_name(str(op.recipe)) if op.recipe != "" else "The station assembler stopped.")
+		"refuel":
+			# Hydrogen cells from the loader's pack into the tanks, on every copy (the host's goes out with the ship sync).
+			var sb := main._ship(int(op.sid))
+			var cells := int(op.cells)
+			if sb != null:
+				cells = mini(cells, maxi(0, floori((sb.ship.h2_capacity() - sb.h2) / Main.HYDROGEN_PER_CELL)))
+				sb.h2 += cells * Main.HYDROGEN_PER_CELL
+			if mine:
+				main.player.inventory = Inventory.pay(main.player.inventory, Storage.clamp_to({"hydrogen_cell": cells}, main.player.inventory))
+				main.hud.message("Loaded %d hydrogen cells." % cells)
+				main._refresh_craft()
+		"air_draw":
+			# A guest breathing from a rover's tank: the rider's own copy already took it.
+			var sb := main._ship(int(op.sid))
+			if sb != null and not mine:
+				sb.tank = maxf(0.0, sb.tank - float(op.air))
+		"station_load":
+			var sb := main._ship(int(op.sid))
+			var port := main._ship(int(op.port))
+			if sb != null and port != null and op.get("moved") is Dictionary:
+				var moved := Storage.clamp_to(op.moved, port.hold)
+				port.hold = Inventory.pay(port.hold, moved)
+				sb.hold = Inventory.merge(sb.hold, moved)
+				if mine:
+					main.hud.message("Loaded %s from the station. Hold %d / %d." % [main._items_text(moved), Ship.held(sb.hold), sb.ship.hold_capacity()] if not moved.is_empty() else "Nothing loaded: the hold is full or the station has none.")
 		"ship_gone":
 			var sb := main._ship(int(op.sid))
 			if sb != null:

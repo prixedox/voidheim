@@ -40,6 +40,8 @@ const BLOCKS := {
 	"docking_port": {"name": "Docking Port", "mass": 1500.0, "cost": {"steel": 4, "plate": 4, "motor": 1, "circuit": 2}, "power": -2.0, "large_only": true, "port": true},
 	"large_refinery": {"name": "Large Refinery", "mass": 6000.0, "cost": {"steel": 12, "plate": 8, "motor": 3, "heat_sink": 3}, "power": -100.0, "refine": 4, "large_only": true},
 	"large_cargo": {"name": "Large Cargo Container", "mass": 1500.0, "cost": {"plate": 16, "steel": 4}, "cargo": 1600, "large_only": true},
+	# A station's assembler: makes the constructor's and assembler's recipes from the station's cargo.
+	"station_assembler": {"name": "Station Assembler", "mass": 4000.0, "cost": {"steel": 8, "plate": 8, "motor": 2, "circuit": 4}, "power": -60.0, "assemble": true, "large_only": true},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 	# Late blocks (v11 J10): the late chain's parts in stronger takes on the early blocks.
 	"composite_armor": {"name": "Composite Armour", "mass": 1600.0, "cost": {"composite_plate": 2, "ballistic_plate": 2}, "hp": 2000.0},
@@ -51,7 +53,7 @@ const BLOCKS := {
 }
 
 ## The ship build menu: every block, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret", "docking_port", "large_refinery", "large_cargo", "composite_armor", "plasma_thruster", "servo_gyro", "supercapacitor", "fusion_reactor", "reinforced_cargo"]
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret", "docking_port", "large_refinery", "large_cargo", "station_assembler", "composite_armor", "plasma_thruster", "servo_gyro", "supercapacitor", "fusion_reactor", "reinforced_cargo"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
@@ -71,6 +73,8 @@ const GROUND_SECONDS := 1.5
 ## A refinery smelts one batch every this many seconds, taking the first of these recipes the hold can pay.
 const REFINE_SECONDS := 4.0
 const REFINES: Array[String] = ["iron_ingot", "copper_ingot", "aluminium_ingot", "nickel_ingot", "titanium_ingot", "iridium_ingot", "glass"]
+## A station assembler makes one of its recipe each this many seconds (the factory assembler's pace).
+const ASSEMBLE_SECONDS := 4.0
 ## A turret fires a bolt from the hold every TURRET_COOLDOWN seconds at the nearest hostile creature it
 ## can see within TURRET_REACH (m), each bolt hitting for TURRET_DAMAGE times the bolt's own strength.
 const TURRET_REACH := 45.0
@@ -139,6 +143,35 @@ func refine_batches() -> int:
 	return n
 
 
+## What a station assembler can make: the factory constructor's and assembler's recipes.
+static func assembles() -> Array:
+	return Factory.MACHINES.constructor.recipes + Factory.MACHINES.assembler.recipes
+
+
+## Station assemblers aboard: each makes one of the chosen recipe a cycle.
+func assemblers() -> int:
+	var n := 0
+	for cell: Vector3i in blocks:
+		if BLOCKS[blocks[cell].kind].get("assemble", false):
+			n += 1
+	return n
+
+
+## Whether `hold` can pay for one of `recipe` (an assembler recipe, or "" for none chosen).
+static func assemblable(hold: Dictionary, recipe: String) -> bool:
+	return recipe != "" and Inventory.can_afford(hold, Recipes.DEFS[recipe].in)
+
+
+## The hold after up to `batches` of `recipe`, as many as it can pay for.
+static func assemble(hold: Dictionary, recipe: String, batches: int) -> Dictionary:
+	var out := hold.duplicate()
+	for i in batches:
+		if not assemblable(out, recipe):
+			break
+		out = Inventory.merge(Inventory.pay(out, Recipes.DEFS[recipe].in), Recipes.DEFS[recipe].out)
+	return out
+
+
 ## Whether `other` is a station this ship docks at: one with a docking port.
 func docks_at(other: Ship) -> bool:
 	return other.is_station() and other.has("docking_port")
@@ -164,6 +197,13 @@ static func dock_supply(ship: Dictionary, station: Dictionary) -> Dictionary:
 	s.air = float(ship.air) + air
 	st.air = float(station.air) - air
 	return {"ship": s, "station": st, "moved": put.stowed, "h2": h2, "air": air}
+
+
+## What a ship docked at a station loads from the station's cargo: all it holds of `item`, or with ""
+## everything, as far as the ship's `capacity` leaves room in `hold`.
+static func station_load(hold: Dictionary, station_hold: Dictionary, capacity: int, item: String) -> Dictionary:
+	var want := station_hold.duplicate() if item == "" else {item: int(station_hold.get(item, 0))}
+	return stow(hold, want, capacity).stowed
 
 
 ## A station: a large grid with no thrusters, anchored where it stands.
@@ -275,12 +315,13 @@ func power_made(daylight: float) -> float:
 
 
 ## kW the ship draws: every powered block but thrusters (flight stays free of the budget), drills only
-## while `drilling` (someone flies it) and refineries only while `refining` (the hold has ore).
-func power_drawn(drilling: bool, refining: bool) -> float:
+## while `drilling` (someone flies it), refineries only while `refining` (the hold has ore) and assemblers
+## only while `assembling` (their recipe is chosen and paid for).
+func power_drawn(drilling: bool, refining: bool, assembling: bool = false) -> float:
 	var kw := 0.0
 	for c: Vector3i in blocks:
 		var def: Dictionary = BLOCKS[blocks[c].kind]
-		if def.has("thrust") or def.get("drill", false) and not drilling or def.get("refine", false) and not refining:
+		if def.has("thrust") or def.get("drill", false) and not drilling or def.get("refine", false) and not refining or def.get("assemble", false) and not assembling:
 			continue
 		kw += maxf(0.0, -float(def.get("power", 0.0)))
 	return kw * grows(3)
@@ -296,11 +337,11 @@ func battery_capacity() -> float:
 
 ## One step of `delta` seconds of the ship's power budget, from `charge` kJ in its batteries:
 ## {charge, share, made, drawn}. What's made beyond the draw charges the batteries; a shortfall comes out of
-## them; once they're flat, `share` (0 … 1) is the part of the draw that's met, and drills, refineries and
-## turrets work that much slower.
-func power_step(charge: float, daylight: float, drilling: bool, refining: bool, delta: float) -> Dictionary:
+## them; once they're flat, `share` (0 … 1) is the part of the draw that's met, and drills, refineries,
+## assemblers and turrets work that much slower.
+func power_step(charge: float, daylight: float, drilling: bool, refining: bool, delta: float, assembling: bool = false) -> Dictionary:
 	var made := power_made(daylight)
-	var drawn := power_drawn(drilling, refining)
+	var drawn := power_drawn(drilling, refining, assembling)
 	var cap := battery_capacity()
 	var held := clampf(charge, 0.0, cap)
 	var out := {"charge": held, "share": 1.0, "made": made, "drawn": drawn}
@@ -318,11 +359,12 @@ func power_step(charge: float, daylight: float, drilling: bool, refining: bool, 
 
 
 ## Whether a block that slows short of power is at work: a drill while `drilling`, a refinery while
-## `refining`, any turret. Short of power with none at work, nothing changes but the cockpit's lights.
-func machines_working(drilling: bool, refining: bool) -> bool:
+## `refining`, a station assembler while `assembling`, any turret. Short of power with none at work,
+## nothing changes but the cockpit's lights.
+func machines_working(drilling: bool, refining: bool, assembling: bool = false) -> bool:
 	for c: Vector3i in blocks:
 		var def: Dictionary = BLOCKS[blocks[c].kind]
-		if def.get("turret", false) or def.get("drill", false) and drilling or def.get("refine", false) and refining:
+		if def.get("turret", false) or def.get("drill", false) and drilling or def.get("refine", false) and refining or blocks[c].kind == "station_assembler" and assembling:
 			return true
 	return false
 

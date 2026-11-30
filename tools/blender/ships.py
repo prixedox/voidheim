@@ -1,5 +1,5 @@
 # Builds the ship blocks — armour, cockpit, thruster housings (ion and chemical nozzles), gyro, battery,
-# reactor, cargo, hydrogen tank, wheel, connector, landing gear, the N1–N3 blocks and the large-grid only docking port, large refinery and large cargo —
+# reactor, cargo, hydrogen tank, wheel, connector, landing gear, the N1–N3 blocks and the large-grid only docking port, large refinery, large cargo and station assembler —
 # into godot/art/ships.glb. Each is
 # one 2.5 m block about its own centre; thrusters' nozzles point down -y (the game turns them).
 # Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre", "Furnace".
@@ -439,6 +439,29 @@ def large_cargo():
     join("large_cargo", p)
 
 
+def station_assembler():
+    """Large-grid only: an open hull-framed bay with a glowing work bed, an orange two-jointed arm over it,
+    a parts hopper on top and a dark control panel with lit keys on the front."""
+    p = frame(B * 0.96, 0.2, HULL)
+    p.append(box((0, -B * 0.42, 0), (B * 0.94, B * 0.14, B * 0.94), DARK, bevel=0.04))
+    p.append(box((0, -B * 0.34, 0), (B * 0.6, 0.04, B * 0.6), GLOW, bevel=0.0))
+    p.append(box((0, B * 0.44, 0), (B * 0.94, B * 0.1, B * 0.94), DARK, bevel=0.03))
+    p.append(lathe([(B * 0.28, H + 0.45), (B * 0.12, H), (B * 0.11, H), (B * 0.26, H + 0.45)], CARGO, steps=4))
+    # The arm hangs from the roof: a shoulder, an upper arm, an elbow, a forearm and a glowing tool tip.
+    p.append(cyl((B * 0.25, B * 0.39, B * 0.2), (B * 0.25, B * 0.3, B * 0.2), 0.22, DARK, 16))
+    p.append(cyl((B * 0.25, B * 0.3, B * 0.2), (B * 0.05, B * 0.05, B * 0.05), 0.11, TRIM, 12))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.17, location=g(B * 0.05, B * 0.05, B * 0.05))
+    p.append(finish(bpy.context.active_object, DARK, smooth=True))
+    p.append(cyl((B * 0.05, B * 0.05, B * 0.05), (-B * 0.08, -B * 0.22, -B * 0.05), 0.09, TRIM, 12))
+    p.append(cyl((-B * 0.08, -B * 0.22, -B * 0.05), (-B * 0.1, -B * 0.28, -B * 0.06), 0.05, GLOW, 10))
+    # The control panel on the front (+z), with three rows of lit keys.
+    p.append(box((-B * 0.3, -B * 0.18, B * 0.47), (B * 0.3, B * 0.36, 0.08), DARK, bevel=0.02))
+    for row in range(3):
+        for col in range(3):
+            p.append(box((-B * 0.38 + col * B * 0.08, -B * 0.08 - row * B * 0.08, B * 0.515), (B * 0.05, B * 0.04, 0.02), GLOW if (row + col) % 2 else TRIM, bevel=0.0))
+    join("station_assembler", p)
+
+
 armor()
 cockpit()
 thruster("thruster_ion", ION, 0.2, 0.36)
@@ -465,6 +488,7 @@ turret()
 docking_port()
 large_refinery()
 large_cargo()
+station_assembler()
 # The late blocks (v11 J10): the early blocks' shapes in the late chain's colours: composite armour dark
 # with trim-orange plates, the plasma thruster a glowing bell, the servo gyro ion-blue rings, the
 # supercapacitor ion-blue strips, the fusion reactor a furnace core, reinforced cargo in hull plating.
@@ -476,7 +500,7 @@ reactor("fusion_reactor", FURNACE)
 cargo("reinforced_cargo", HULL, TRIM)
 
 if PREVIEW and "--large" in args:
-    names = ["docking_port", "large_refinery", "large_cargo"]
+    names = ["docking_port", "large_refinery", "large_cargo", "station_assembler"]
     for o in bpy.data.objects:
         o.hide_render = o.name not in names
     preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -12.0, 3.5), target=(0, 0, 0), lens=35)

@@ -38,6 +38,9 @@ var wear := {}
 var hold := {}
 ## Seconds towards the refineries' next batch (counted by the world's authority).
 var refine_timer := 0.0
+## The recipe its station assemblers make from the hold ("" none), and seconds towards the next one.
+var assembly := ""
+var assemble_timer := 0.0
 ## kJ in its batteries, and the share (0 … 1) of its power draw met (`Ship.power_step`, run by the
 ## world's authority; guests hear both with the ship sync).
 var charge := 0.0
