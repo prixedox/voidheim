@@ -14,7 +14,7 @@ enum Role { OFFLINE, HOST, GUEST }
 var role := Role.OFFLINE
 ## Set on a guest once the host's world has arrived and been loaded.
 var joined := false
-## peer id -> latest state {pos, yaw, loop, air, body}
+## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield}
 var others := {}
 var _send_timer := 0.0
 
@@ -23,11 +23,16 @@ signal peers_changed
 
 
 func _ready() -> void:
+	# --port=<n> hosts or joins on another port than PORT (so parallel co-op checks don't collide).
+	var port := PORT
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port=") and arg.trim_prefix("--port=").is_valid_int():
+			port = int(arg.trim_prefix("--port="))
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--host":
-			host.call_deferred()
+			host.call_deferred(port)
 		elif arg.begins_with("--join="):
-			join.call_deferred(arg.trim_prefix("--join="))
+			join.call_deferred(arg.trim_prefix("--join="), port)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
@@ -234,7 +239,7 @@ func send_state(delta: float, state: Dictionary) -> void:
 	if _send_timer > 0.0:
 		return
 	_send_timer = 1.0 / SEND_RATE
-	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp)
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield)
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).
@@ -248,13 +253,18 @@ static func valid_move(mv: Array) -> bool:
 		and (mv[4] is float or mv[4] is int) and Vector2(float(mv[3]), float(mv[4])).length() <= 1.01
 
 
+## Whether `id` is a shield a peer's copy can strap on: none, or a Gear shield.
+static func valid_shield(id: String) -> bool:
+	return id == "" or (Gear.DEFS.has(id) and Gear.DEFS[id].slot == "shield")
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool) -> void:
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String) -> void:
 	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
-	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv):
+	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield):
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var fresh := not others.has(id)
-	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp}
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield}
 	if fresh:
 		peers_changed.emit()

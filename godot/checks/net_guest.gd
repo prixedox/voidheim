@@ -1,6 +1,7 @@
 ## Co-op, guest side (run with --join=127.0.0.1): the host's world arrives (with the floor the host
 ## placed); the host is drawn as a pilot; the host's planet values arrive; a floor I build goes through
 ## the host and back; plate fetched from the host's chest comes into my pack, and stored goes back.
+## The host's copy carries its shield; the cockpit the host wears shows worn here, and I weld it.
 extends RefCounted
 
 
@@ -27,6 +28,13 @@ func run(main: Node) -> String:
 			break
 	if not drawn:
 		return "the host isn't drawn (others %s)" % [Net.others]
+	var host_rig: PilotRig = (world.get("_puppets") as Dictionary).values()[0]
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if host_rig.shield_shown() == "iron_shield":
+			break
+	if host_rig.shield_shown() != "iron_shield":
+		return "the host's shield isn't on its copy here (strapped %s)" % [host_rig.shield_shown()]
 	# Dodge, then walk a few strides: the host's copy of me must boost and print the ground.
 	var walker: VoidPlayer = world.get("player")
 	# The ground under a joining guest took 6.1 s to build on 2026-11-24; allow a slow machine plenty.
@@ -148,4 +156,20 @@ func run(main: Node) -> String:
 	Input.action_release("jump")
 	if sb.global_position.y < y0 + 3.0:
 		return "flying through the host, my ship rose only %.2f m" % (sb.global_position.y - y0)
+	# The host wears my cockpit; the wear shows on my copy, and I weld it through the host.
+	for i in 200:
+		await tree.create_timer(0.05).timeout
+		if sb.wear.has(Vector3i.ZERO):
+			break
+	if not sb.wear.has(Vector3i.ZERO):
+		return "the host's wear on my cockpit never showed here (wear %s)" % [sb.wear]
+	me.inventory = Inventory.merge(me.inventory, {"plate": 2})
+	var plates := Inventory.count(me.inventory, "plate")
+	world.call("_weld", sb, Vector3i.ZERO, sb.global_position, Vector3.UP)
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if sb.wear.is_empty():
+			break
+	if not sb.wear.is_empty() or Inventory.count(me.inventory, "plate") != plates - 1:
+		return "welding through the host: wear %s, plate %d of %d" % [sb.wear, Inventory.count(me.inventory, "plate"), plates]
 	return ""

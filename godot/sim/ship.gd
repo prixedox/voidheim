@@ -233,6 +233,28 @@ static func weld_cost(wear: float) -> int:
 	return ceili(wear / WELD_PER_PLATE)
 
 
+## Block wear as the ship sync carries it to guests: flat [x, y, z, hit points, …], whole hit points.
+static func pack_wear(wear: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for c: Vector3i in wear:
+		out.append_array([c.x, c.y, c.z, ceili(float(wear[c]))])
+	return out
+
+
+## Wear read back from `packed` for this ship: only blocks it has, worn by less than their hit points;
+## anything else in it is dropped.
+func unpack_wear(packed: Variant) -> Dictionary:
+	var out := {}
+	if not packed is PackedInt32Array or (packed as PackedInt32Array).size() % 4 != 0:
+		return out
+	var p: PackedInt32Array = packed
+	for i in range(0, p.size(), 4):
+		var c := Vector3i(p[i], p[i + 1], p[i + 2])
+		if blocks.has(c) and p[i + 3] > 0 and float(p[i + 3]) < hp(blocks[c].kind):
+			out[c] = float(p[i + 3])
+	return out
+
+
 ## Items the cargo containers hold at most.
 func hold_capacity() -> int:
 	var c := 0

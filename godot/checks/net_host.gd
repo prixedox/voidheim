@@ -1,5 +1,6 @@
 ## Co-op, host side (run with --host): place a floor so the guest can tell it got this world, then wait
 ## for a guest to join and be seen; the guest's building and its use of a chest must reach this world.
+## I carry a shield for the guest to see on my copy, and wear its ship's cockpit for it to see and weld.
 extends RefCounted
 
 
@@ -13,6 +14,8 @@ func run(main: Node) -> String:
 	main.call("_factory_add", "fac:41:40", (main.get("base") as Base).pieces["fac:41:40"])
 	(main.get("factory") as Factory).machines[Vector2i(41, 40)].input = {"plate": 5}
 	main.set("planet", {"heat": 777.0})
+	var me: VoidPlayer = main.get("player")
+	me.inventory = Inventory.merge(me.inventory, {"iron_shield": 1})
 	var seen := false
 	for i in 1200:
 		await tree.create_timer(0.05).timeout
@@ -64,8 +67,18 @@ func run(main: Node) -> String:
 		if start_y == 0.0:
 			start_y = sb.global_position.y
 		elif sb.global_position.y > start_y + 3.0:
+			# Wear its cockpit here, the authority's copy: the guest must see it and weld it through me.
+			sb.damage(Vector3i.ZERO, 60.0)
+			var welded := false
+			for j in 300:
+				await tree.create_timer(0.05).timeout
+				if sb.wear.is_empty():
+					welded = true
+					break
+			if not welded:
+				return "the guest never welded its worn cockpit (wear %s)" % [sb.wear]
 			# Stay up a little so the guest can finish its own checks.
-			await tree.create_timer(4.0).timeout
+			await tree.create_timer(2.0).timeout
 			var chest: Dictionary = (main.get("factory") as Factory).machines[Vector2i(41, 40)].input
 			if chest != {"plate": 5}:
 				return "after the guest drew 3 plate and stored them back the chest holds %s" % [chest]

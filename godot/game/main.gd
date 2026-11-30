@@ -779,7 +779,7 @@ func _bolt_landed(b: Bolt, collider: Object, at: Vector3) -> void:
 			c.rock(b.from, Creatures.recoil_power(b.damage, c.max_hp, 1.0))
 		else:
 			if Net.role == Net.Role.HOST:
-				c.last_hit_by = multiplayer.get_unique_id()
+				c.last_hit_by = b.by if b.by != 0 else multiplayer.get_unique_id()
 			c.take_hit(b.damage, b.from, 1.0)
 		audio.play("hit_plate" if c.def.has("armor") else "hit_flesh", at)
 		_blow_fx(c, false, b.from)
@@ -1771,7 +1771,7 @@ func _update_net(delta: float) -> void:
 		Net.send_world_tick(delta, world_tick_state())
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
-		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on()})
+		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown()})
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			# Creatures after the one who left turn to you at once, not at the next retarget, by when it is freed.
@@ -1803,6 +1803,7 @@ func _update_net(delta: float) -> void:
 		r.airborne = st.air
 		r.blocking = st.guard
 		r.lamp.visible = st.lamp
+		r.strap(st.shield)
 		_play_move(id, r, st.mv)
 		# Their boots print the ground for you as yours do.
 		var walked: Dictionary = _puppet_prints.get(id, {"from": r.global_position, "foot": 1.0})
@@ -2049,7 +2050,7 @@ func _announce_ship(sb: ShipBody) -> void:
 		Net.broadcast_op({"op": "ship_set", "sid": sb.sid, "transform": sb.transform, "blocks": sb.block_list(), "large": sb.ship.large})
 
 
-## Guest: where the host says each ship is.
+## Guest: where the host says each ship is, and how worn its blocks are.
 func apply_ships(list: Array) -> void:
 	for row: Array in list:
 		var sb := _ship(int(row[0]))
@@ -2057,6 +2058,13 @@ func apply_ships(list: Array) -> void:
 			continue
 		var t: Transform3D = row[1]
 		sb.global_transform = t if sb.global_position.distance_to(t.origin) > 20.0 else sb.global_transform.interpolate_with(t, 0.5)
+		# Wear lives on the host's copy; ours shows it, so its blocks scorch and the welder finds them.
+		var wear := sb.ship.unpack_wear(row[2] if row.size() > 2 else null)
+		if wear != sb.wear:
+			var cells := sb.wear.keys() + wear.keys()
+			sb.wear = wear
+			for c: Vector3i in cells:
+				sb.call("_show_wear", c)
 
 
 ## Host: a guest's stick and keys for the ship they fly.
@@ -2111,7 +2119,7 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
 	if Net.role == Net.Role.HOST:
-		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform]))
+		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear)]))
 	elif Net.is_guest() and player.piloting != null:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
@@ -2249,6 +2257,8 @@ func _run_turrets(delta: float) -> void:
 			b.from = head.global_position - head.global_basis.z * 1.6
 			b.dir = (aim - b.from).normalized()
 			b.damage = Ship.TURRET_DAMAGE * float(Ranged.BOLTS[bolt])
+			# Its kills are the pilot's (a guest flying gets the loot), else the authority's.
+			b.by = sb.pilot_peer
 			b.exclude = [sb.get_rid(), player.get_rid()]
 			b.landed.connect(_bolt_landed)
 			add_child(b)
