@@ -92,6 +92,24 @@ static func pose(main: Main, shot: String) -> void:
 			if shot == "crafting" and not main.craft.visible:
 				main.craft.toggle()
 				main._refresh_craft()
+		"grazer_walk":
+			# A Living World by day: a grazer walking 4 m ahead, side on, mid-stride (its legs
+			# swung from the hips), with the pilot out of the way.
+			main.planet = {"heat": 5000000.0, "pressure": 5000000.0, "oxygen": 5000000.0, "biomass": 5000000.0}
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.sky.time = SkyCycle.DAY_SECONDS * 3.4
+			var spot := main.player.global_position + Vector3(0, 0, -4.0)
+			spot.y = main.terrain_gen.height(spot.x, spot.z)
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.2
+			main.player.rig.visible = false
+			var g := {"pos": spot, "heading": PI / 2.0, "stride": PI / 2.0, "pace": 1.0, "rest": 0.0}
+			main.fauna.grazers.push_front(g)
+			# Held mid-stride and walking for the frame (the capture runs too slowly for a real walk's pace).
+			RenderingServer.frame_pre_draw.connect(func() -> void:
+				g.merge({"pos": spot, "heading": PI / 2.0, "stride": PI / 2.0, "pace": 1.0}, true)
+				main.fauna._draw())
 		"vault_guards":
 			# Down in the first vault by your lamp, looking from the entry into the next room, where its first
 			# guard stands (moved to the room's middle and held still).
