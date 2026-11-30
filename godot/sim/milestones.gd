@@ -7,7 +7,7 @@ extends RefCounted
 
 ## In order: {name, cost {item: n}, unlocks [Build piece kinds]}. Pieces not listed are open from the start.
 const TIERS := [
-	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery"]},
+	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery", "lift"]},
 	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
 	{"name": "Throughput", "cost": {"circuit": 20, "steel": 10, "rotor": 10, "frame": 5}, "unlocks": ["fast_belt", "fuel_generator"]},
 	{"name": "Shipping", "cost": {"computer": 5, "motor": 10, "aluminium_ingot": 20}, "unlocks": ["landing_pad", "geothermal"]},

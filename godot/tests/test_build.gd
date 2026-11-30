@@ -79,7 +79,7 @@ func test_storey_keys() -> void:
 	check(VoidBuild.level_of("cell:1:2") == 0 and VoidBuild.level_of("h:-1:2:2") == 2, "levels read wrong")
 	check(VoidBuild.at_level("cell:1:2", 1) == "cell:1:2:1" and VoidBuild.at_level("cell:1:2:1", 0) == "cell:1:2", "at_level wrong")
 	check(VoidBuild.key_at("wall", Vector3(1.0, 0, 0.1), 1) == "h:0:0:1", "a wall's key on storey 1")
-	check(VoidBuild.key_at("belt", Vector3(1.0, 0, 1.0), 2) == "fac:0:0", "a factory piece left the ground storey")
+	check(VoidBuild.key_at("belt", Vector3(1.0, 0, 1.0), 2) == "fac:0:0:2", "a factory piece on storey 2 lost its level")
 	check(VoidBuild.storey(10.0, 10.0) == 0 and VoidBuild.storey(12.6, 10.0) == 1 and VoidBuild.storey(11.3, 10.0) == 0, "storey of a height wrong")
 	check(VoidBuild.storey(30.0, 0.0) == VoidBuild.STOREYS - 1, "storeys go past the top")
 

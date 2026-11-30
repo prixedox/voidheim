@@ -144,10 +144,11 @@ static func belt_turn(pieces: Dictionary, key: String) -> int:
 	if not pieces.has(key) or not pieces[key].has("dir"):
 		return 0
 	var cell := VoidBuild._cell_from(key)
+	var level := VoidBuild.level_of(key)
 	var dir := int(pieces[key].dir)
 	var feeds := func(side: int) -> bool:
 		var n := cell + Factory.DIRS[side]
-		var nk := "fac:%d:%d" % [n.x, n.y]
+		var nk := VoidBuild.at_level("fac:%d:%d" % [n.x, n.y], level)
 		return pieces.has(nk) and int(pieces[nk].get("dir", -1)) == (side + 2) % 4
 	if feeds.call((dir + 2) % 4):
 		return 0
@@ -165,7 +166,7 @@ func _refresh_belts_around(key: String) -> void:
 	var cell := VoidBuild._cell_from(key)
 	for d: Vector2i in [Vector2i.ZERO] + Factory.DIRS:
 		var n := cell + d
-		var nk := "fac:%d:%d" % [n.x, n.y]
+		var nk := VoidBuild.at_level("fac:%d:%d" % [n.x, n.y], VoidBuild.level_of(key))
 		if not pieces.has(nk) or not Factory.BELT_SPEEDS.has(pieces[nk].kind):
 			continue
 		var p: Dictionary = pieces[nk]
@@ -610,6 +611,10 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		"splitter", "merger":
 			body.add_child(_machine_part(kind, _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), ghost)
+		"lift":
+			# A tower up to the next storey's deck (tools/blender/lift.py), its trays climbing inside.
+			body.add_child(_machine_part("lift", _power_paint(), ghost))
+			_shape(body, Vector3(c * 0.8, VoidBuild.WALL_HEIGHT + 0.3, c * 0.8), Vector3(0, (VoidBuild.WALL_HEIGHT + 0.3) / 2, 0), ghost)
 		"landing_pad":
 			body.add_child(_machine_part("landing_pad", _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), ghost)
@@ -733,8 +738,9 @@ static func item_mesh(shape: String) -> Mesh:
 static func _load_machine_meshes() -> void:
 	if not _machine_meshes.is_empty():
 		return
-	# The Beacon's parts (tools/blender/beacon.py), the refinery and packager (tools/blender/refinery.py) are machine parts too.
-	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb"), preload("res://art/refinery.glb")]:
+	# The Beacon's parts (tools/blender/beacon.py), the refinery and packager (tools/blender/refinery.py) and
+	# the conveyor lift (tools/blender/lift.py) are machine parts too.
+	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb"), preload("res://art/refinery.glb"), preload("res://art/lift.glb")]:
 		var scene := glb.instantiate()
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_machine_meshes[String(mi.name)] = mi.mesh

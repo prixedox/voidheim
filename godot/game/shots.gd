@@ -339,6 +339,38 @@ static func pose(main: Main, shot: String) -> void:
 				var to := Vector3((c.x + 1) * VoidBuild.CELL, 0, (c.y + 1.5) * VoidBuild.CELL) - main.player.global_position
 				main.player.view_yaw = atan2(-to.x, -to.z)
 				main.player.view_pitch = -0.15
+		"lifts":
+			# A conveyor lift (v11 J9): on a ground floor, a chest of ore feeds a belt into a lift that carries
+			# it up to a belt on an upper deck over the east half, into a smelter and a chest up there.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.38
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var y := -INF
+			for dx in 7:
+				y = maxf(y, main._cell_ground("cell:%d:%d" % [c.x + dx, c.y]))
+			y = ceilf(y * 4.0) / 4.0 + 0.05
+			var up := y + VoidBuild.WALL_HEIGHT
+			for dx in 7:
+				main.base.place("cell:%d:%d" % [c.x + dx, c.y], "floor", y)
+				if dx >= 3:
+					main.base.place("cell:%d:%d:1" % [c.x + dx, c.y], "floor", up)
+					main.base.place("h:%d:%d:1" % [c.x + dx, c.y], "half_wall", up)
+			var line := [["chest", 0, 0, y], ["belt", 1, 0, y], ["lift", 2, 0, y], ["belt", 3, 1, up], ["smelter_m", 4, 1, up], ["belt", 5, 1, up], ["chest", 6, 1, up]]
+			for p: Array in line:
+				var key := VoidBuild.at_level("fac:%d:%d" % [c.x + int(p[1]), c.y], int(p[2]))
+				var extra := {"dir": 1}
+				if p[0] == "smelter_m":
+					extra["recipe"] = "iron_ingot"
+				main.base.place(key, p[0], float(p[3]), extra)
+				main._factory_add(key, main.base.pieces[key])
+			main.factory.machine_at(c).output = {"iron_ore": 50}
+			main.factory.run(20.0)
+			# Seen from a rise to the south-east, over the upper deck to the lift.
+			var at := Vector3((c.x + 4.5) * VoidBuild.CELL, 0, (c.y + 4.5) * VoidBuild.CELL)
+			main.player.global_position = Vector3(at.x, up + 1.5, at.z)
+			main.player.process_mode = Node.PROCESS_MODE_DISABLED
+			var look := Vector3((c.x + 4.5) * VoidBuild.CELL, 0, (c.y + 0.5) * VoidBuild.CELL) - main.player.global_position
+			main.player.view_yaw = atan2(-look.x, -look.z)
+			main.player.view_pitch = -0.35
 		"stage_dead", "stage_haze", "stage_blue", "stage_lakes":
 			var ti: float = {"stage_dead": 0.0, "stage_haze": 600.0, "stage_blue": 9000.0, "stage_lakes": 80000.0}[shot]
 			main.planet = {"heat": ti * 0.4, "pressure": ti * 0.4, "oxygen": ti * 0.2, "biomass": 0.0}
