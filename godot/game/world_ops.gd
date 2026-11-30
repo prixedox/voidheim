@@ -1,0 +1,572 @@
+## Co-op world ops, moved out of Main: every change to the shared world is an op ({op: kind, …}) that the
+## world's authority validates (validate) and every copy then applies (apply). Main keeps validate_op and
+## apply_op as the entry points Net and the checks call. Static, on the running Main.
+class_name WorldOps
+extends RefCounted
+
+
+
+## Is this change one a player may make? "" if so, else why not. Guests' changes are untrusted input.
+static func validate(main: Main, op: Dictionary, peer: int) -> String:
+	var kind: String = str(op.get("op", ""))
+	var near: Vector3 = main.player.global_position if peer == main.multiplayer.get_unique_id() else (Net.others.get(peer, {}) as Dictionary).get("pos", Vector3(INF, 0, 0))
+	match kind:
+		"place":
+			if typeof(op.get("key")) != TYPE_STRING or not VoidBuild.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
+				return "malformed place"
+			if VoidBuild.key_at(op.kind, Vector3(VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).x, 0, VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).y)) == "" or main.base.pieces.has(op.key):
+				return "spot taken or not a grid place"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+		"paste":
+			if typeof(op.get("pieces")) != TYPE_DICTIONARY or (op.pieces as Dictionary).is_empty() or (op.pieces as Dictionary).size() > Blueprint.MAX_PIECES:
+				return "malformed paste"
+			var closest := INF
+			for key: Variant in op.pieces:
+				var piece: Variant = op.pieces[key]
+				if typeof(key) != TYPE_STRING or typeof(piece) != TYPE_DICTIONARY or not VoidBuild.PIECES.has((piece as Dictionary).get("kind")) or typeof((piece as Dictionary).get("y")) != TYPE_FLOAT:
+					return "malformed paste piece"
+				if main.base.pieces.has(key):
+					return "spot taken"
+				closest = minf(closest, main._key_distance(key, near))
+			if closest > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+		"knock":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or not LifeSupport.knockable(main.base.pieces[op.key].kind):
+				return "nothing to knock out"
+			# A meteor falls around whoever it fell on, or on the base during a shower.
+			var window := floori(main.sky.time / VoidWeather.WINDOW)
+			var shower := Meteors.shower(main.save.world_seed, window, SkyCycle.daylight_at((window + 0.5) * VoidWeather.WINDOW, main.save.body) < 0.05, main._pressure())
+			if main._key_distance(op.key, near) > Meteors.FAR + LifeSupport.KNOCK_REACH + 6.0 and not shower:
+				return "out of reach"
+		"wear":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or not Factory.SOURCES.has(main.base.pieces[op.key].kind):
+				return "nothing a storm can wear"
+			if VoidWeather.storm(main.save.world_seed, main.sky.time, main.planet) <= 0.0:
+				return "no storm blowing"
+		"repair":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.is_offline(op.key):
+				return "nothing to repair"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+		"remove", "take", "recipe", "dest", "filter":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key):
+				return "no such piece"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+			if kind == "recipe" and not (Factory.MACHINES.get(main.base.pieces[op.key].kind, {}).get("recipes", []) as Array).has(op.get("recipe")):
+				return "machine can't make that"
+			if kind == "dest" and not (op.get("dest") == "" or SolarSystem.BODIES.has(op.get("dest"))):
+				return "unknown body"
+			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
+				return "not cargo"
+		"plant", "harvest":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "planter":
+				return "no such planter"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+			var bp: Dictionary = main.base.pieces[op.key]
+			if kind == "plant" and (bp.has("crop") or not Farm.CROPS.has(op.get("crop"))):
+				return "planter taken or no such crop"
+			if kind == "harvest" and (not bp.has("crop") or not Farm.ripe(bp.crop, bp.since, main.sky.time)):
+				return "nothing ripe"
+		"deliver":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "terminal":
+				return "no such terminal"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
+				return "malformed items"
+			# Two players handing in at once: the later one's delivery may be for a tier already closed.
+			if int(op.get("tier", -1)) != main.save.milestone or Milestones.takes(main.save.milestone, main.save.milestone_paid, op.items) != op.items:
+				return "the milestone doesn't take that"
+		"beacon_deliver":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "beacon":
+				return "no such beacon"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
+				return "malformed items"
+			if int(op.get("phase", -1)) != main.save.beacon or Milestones.takes(main.save.beacon, main.save.beacon_paid, op.items, Beacon.PHASES) != op.items:
+				return "the beacon doesn't take that"
+		"buy":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "terminal":
+				return "no such terminal"
+			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
+				return "out of reach"
+			if typeof(op.get("item")) != TYPE_STRING or not Sink.SHOP.has(op.item):
+				return "the terminal doesn't sell that"
+			if main.save.credits < int(Sink.SHOP[op.item]):
+				return "not enough credits"
+		"draw", "store":
+			var fuelling := kind == "store" and typeof(op.get("key")) == TYPE_STRING and main.base.pieces.has(op.key) and Factory.GENERATORS.has(main.base.pieces[op.key].kind)
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or (not Factory.is_store(main.base.pieces[op.key].kind) and not fuelling):
+				return "no such chest"
+			if fuelling and typeof(op.get("items")) == TYPE_DICTIONARY and (op.items as Dictionary).keys().any(func(id: Variant) -> bool: return not Factory.takes_fuel(main.base.pieces[op.key].kind, str(id))):
+				return "that generator doesn't burn that"
+			# Drawing reaches every chest in the base; storing is done standing at one.
+			if main._key_distance(op.key, near) > (Storage.REACH if kind == "draw" else Main.BUILD_REACH) + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")):
+				return "malformed items"
+			if kind == "draw" and typeof(op.get("fetch")) != TYPE_INT and typeof(op.get("fetch")) != TYPE_FLOAT:
+				return "malformed draw"
+		"mined":
+			if typeof(op.get("id")) != TYPE_STRING or (op.id as String).length() > 32:
+				return "malformed mined"
+		"hit", "stun":
+			if typeof(op.get("cid")) != TYPE_INT and typeof(op.get("cid")) != TYPE_FLOAT:
+				return "malformed %s" % kind
+			var c := main._creature(int(op.cid))
+			if c == null:
+				return "no such creature"
+			var reach := Ranged.REACH + 5.0 if op.get("ranged", false) else Main.MELEE_RANGE + float(c.def.size) + 3.0
+			if c.global_position.distance_to(near) > reach:
+				return "out of reach"
+			# The strongest blade's heavy swing, with room to spare.
+			if kind == "hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) < 0.0 or float(op.damage) > main._strongest_blow()):
+				return "implausible damage"
+			if kind == "hit" and (typeof(op.get("stagger")) != TYPE_FLOAT or float(op.stagger) < 1.0 or float(op.stagger) > VoidCombat.HEAVY_STAGGER):
+				return "implausible stagger"
+		"ship_place", "ship_unplace", "ship_hit":
+			var cell: Variant = op.get("cell")
+			if typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return (typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT) or absf(float(v)) > 100.0):
+				return "malformed ship cell"
+			var sid := int(op.get("sid", -1))
+			var sb := main._ship(sid)
+			if kind == "ship_place":
+				if not Ship.BLOCKS.has(op.get("kind")) or int(op.get("dir", -1)) < 0 or int(op.get("dir", -1)) > 5:
+					return "unknown block"
+				if sid == 0:
+					if typeof(op.get("at")) != TYPE_VECTOR3 or (op.at as Vector3).distance_to(near) > Main.BUILD_REACH + 6.0 or typeof(op.get("yaw")) != TYPE_FLOAT:
+						return "new ship out of reach"
+					if typeof(op.get("large", false)) != TYPE_BOOL or (op.get("large", false) and Ship.LARGE_ONLY_SMALL.has(op.kind)):
+						return "that block isn't made for the large grid"
+					return ""
+				if sb != null and not sb.ship.fits(op.kind):
+					return "that block isn't made for the large grid"
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
+				return "out of reach"
+			if kind == "ship_hit" and (typeof(op.get("damage")) != TYPE_FLOAT or float(op.damage) > 60.0):
+				return "implausible damage"
+		"ship_weld":
+			var sb := main._ship(int(op.get("sid", -1)))
+			var cell: Variant = op.get("cell")
+			if sb == null or typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT):
+				return "malformed weld"
+			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
+				return "out of reach"
+		"hold_stow", "hold_take":
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
+				return "out of reach"
+			if kind == "hold_stow" and (not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty()):
+				return "malformed items"
+		"hold_spend":
+			if peer != main.multiplayer.get_unique_id():
+				return "only the host spends from holds"
+			if main._ship(int(op.get("sid", -1))) == null or not Storage.valid_items(op.get("items")):
+				return "malformed spend"
+		"refine":
+			if peer != main.multiplayer.get_unique_id():
+				return "only the host runs refineries"
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.count("ship_refinery"):
+				return "malformed refine"
+		"board", "unboard", "dock":
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null:
+				return "no such ship"
+			if kind == "board" and (sb.pilot_peer != 0 or not sb.ship.has_cockpit() or sb.global_position.distance_to(near) > Main.BUILD_REACH + 8.0):
+				return "can't board"
+			if kind in ["unboard", "dock"] and sb.pilot_peer != peer:
+				return "not your ship"
+		"loot_point":
+			var pt := main.points.near(near, Points.REACH + 6.0)
+			if pt.is_empty() or pt.id != op.get("id") or main.save.looted.has(op.id):
+				return "no such point in reach, or already searched"
+		"loot_vault":
+			var v: Array = main.vaults.filter(func(d: Dictionary) -> bool: return d.id == op.get("id"))
+			if v.is_empty() or main.save.looted.has(op.id):
+				return "no such vault, or already searched"
+			if Vaults.locker(v[0]).distance_to(near) > Vaults.REACH + 6.0:
+				return "out of reach"
+		"loot_wreck":
+			if not main.wrecks.has(op.get("id")) or main.save.looted.has(op.id):
+				return "no such wreck, or already searched"
+			if (main.wrecks[op.id].node as Node3D).global_position.distance_to(near) > Wrecks.REACH + 6.0:
+				return "out of reach"
+		"summon":
+			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != main.save.body or main.defeated.has(op.boss) or main.boss != null:
+				return "can't summon that now"
+			if not Bosses.awake(op.boss, main._home_planet()):
+				return "it still sleeps"
+			if (main.altars[op.boss] as Altar).global_position.distance_to(near) > Altar.REACH + 4.0:
+				return "not at the lair"
+		"station":
+			if not Station.KINDS.values().has(op.get("kind")) or typeof(op.get("x")) != TYPE_FLOAT or typeof(op.get("z")) != TYPE_FLOAT or typeof(op.get("yaw")) != TYPE_FLOAT:
+				return "malformed station"
+			if Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > 12.0:
+				return "out of reach"
+		_:
+			return "unknown change %s" % kind
+	return ""
+
+
+## Make a change happen in this copy of the world (every player's copy gets the same ones).
+static func apply(main: Main, op: Dictionary) -> void:
+	var mine: bool = int(op.get("by", 0)) == main.multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE
+	match str(op.op):
+		"place":
+			if main.base.pieces.has(op.key):
+				return
+			main.base.place(op.key, op.kind, float(op.y), op.extra)
+			if str(op.key).begins_with("fac:"):
+				main._factory_add(op.key, main.base.pieces[op.key])
+		"paste":
+			for key: String in op.pieces:
+				if main.base.pieces.has(key):
+					continue
+				var piece: Dictionary = (op.pieces[key] as Dictionary).duplicate()
+				var kind: String = piece.kind
+				var y := float(piece.y)
+				piece.erase("kind")
+				piece.erase("y")
+				main.base.place(key, kind, y, piece)
+				if key.begins_with("fac:"):
+					main._factory_add(key, main.base.pieces[key])
+		"remove":
+			if not main.base.pieces.has(op.key):
+				return
+			if str(op.key).begins_with("fac:"):
+				main.factory.remove(VoidBuild._cell_from(op.key))
+			main.base.remove(op.key)
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.get("items", {}))
+		"mined":
+			main.nodes.remove_node(op.id)
+		"station":
+			main._add_station(op.kind, Vector3(float(op.x), 0, float(op.z)), float(op.yaw))
+			if mine:
+				main.hud.message("Placed the %s" % op.kind)
+				main._refresh_craft()
+		"take":
+			var cell := VoidBuild._cell_from(op.key)
+			if main.factory.machines.has(cell):
+				main.factory.machines[cell].input = Inventory.pay(main.factory.machines[cell].input, op.items) if Inventory.can_afford(main.factory.machines[cell].input, op.items) else {}
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
+				main.hud.message("Took everything from the chest.")
+		"draw":
+			var cell := VoidBuild._cell_from(op.key)
+			if main.factory.machines.has(cell):
+				var held: Dictionary = main.factory.machines[cell].input
+				main.factory.machines[cell].input = Inventory.pay(held, Storage.clamp_to(op.items, held))
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
+				main._fetched(int(op.fetch))
+		"store":
+			var cell := VoidBuild._cell_from(op.key)
+			if main.factory.machines.has(cell):
+				main.factory.machines[cell].input = Inventory.merge(main.factory.machines[cell].input, op.items)
+			if mine:
+				# shortcut: the pack pays when the change comes back, so a guest who spends an item in that
+				# instant stores it and keeps it; holding it aside on send would lose it if the host refused.
+				main.player.inventory = Inventory.pay(main.player.inventory, Storage.clamp_to(op.items, main.player.inventory))
+				main.hud.message("Stored %s." % main._items_text(op.items))
+				main._refresh_craft()
+		"recipe":
+			var cell := VoidBuild._cell_from(op.key)
+			if main.factory.machines.has(cell):
+				var m: Dictionary = main.factory.machines[cell]
+				if mine:
+					main.player.inventory = Inventory.merge(main.player.inventory, m.input)
+				m.input = {}
+				m.progress = 0.0
+				m.recipe = op.recipe
+			main.base.pieces[op.key]["recipe"] = op.recipe
+		"dest":
+			main.base.pieces[op.key]["dest"] = op.dest
+		"knock", "wear":
+			if main.base.pieces.has(op.key):
+				main.base.set_offline(op.key, true)
+		"repair":
+			if main.base.pieces.has(op.key):
+				main.base.set_offline(op.key, false)
+		"filter":
+			main.base.pieces[op.key]["filter"] = op.filter
+			var fc := VoidBuild._cell_from(op.key)
+			if main.factory.machines.has(fc):
+				main.factory.machines[fc].filter = op.filter
+		"hit":
+			var c := main._creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.last_hit_by = int(op.by)
+				var by: Vector3 = main.player.global_position if int(op.by) == main.multiplayer.get_unique_id() or Net.role == Net.Role.OFFLINE else (Net.others.get(int(op.by), {}) as Dictionary).get("pos", c.global_position)
+				c.take_hit(float(op.damage), by, float(op.stagger))
+				# Someone else's blow: the striker drew their own spray; draw it here too.
+				if int(op.by) != main.multiplayer.get_unique_id() and Net.role != Net.Role.OFFLINE:
+					main._blow_fx(c, float(op.stagger) > 1.0, by)
+		"stun":
+			var c := main._creature(int(op.cid))
+			if c != null and not c.puppet:
+				c.stun(VoidCombat.PARRY_STUN)
+		"summon":
+			if not Net.is_guest():
+				main.summon(op.boss)
+		"loot":
+			if mine:
+				main._loot(op.kind)
+		"ship_place":
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			var sb := main._ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.position = op.at
+				sb.rotation.y = float(op.yaw)
+				sb.ship.large = op.get("large", false)
+				sb.ship.add(cell, op.kind, int(op.dir))
+				main._add_ship(sb)
+			elif not sb.ship.blocks.has(cell):
+				sb.add_block(cell, op.kind, int(op.dir))
+		"ship_unplace":
+			var sb := main._ship(int(op.sid))
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			if sb != null and sb.ship.blocks.has(cell):
+				sb.remove_block(cell)
+				if sb.ship.blocks.is_empty():
+					main._drop_ship(sb)
+		"ship_hit":
+			# Only the world's authority wears blocks down; a guest's copy hears the outcome as ship_set.
+			var sb := main._ship(int(op.sid))
+			if sb != null and not sb.remote:
+				var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+				main._grinder = int(op.by)
+				if sb.damage(cell, float(op.damage)):
+					var refund := {"op": "refund", "items": sb.ship.block_cost(op.get("kind", "armor")), "by": int(op.by), "kind": op.get("kind", "armor")}
+					main.apply_op(refund)
+					Net.broadcast_op(refund)
+				main._grinder = 0
+		"refund":
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
+				main.hud.message("Ground down the %s." % Ship.BLOCKS.get(op.kind, {"name": "block"}).name)
+		"ship_set":
+			var sb := main._ship(int(op.sid))
+			if sb == null:
+				sb = ShipBody.new()
+				sb.sid = int(op.sid)
+				sb.remote = Net.is_guest()
+				sb.transform = op.transform
+				sb.ship.large = op.get("large", false)
+				for b: Array in op.blocks:
+					sb.ship.add(Vector3i(b[0], b[1], b[2]), b[3], b[4])
+				main._add_ship(sb)
+			elif sb.remote:
+				sb.set_blocks(op.blocks)
+		"hold_stow":
+			var sb := main._ship(int(op.sid))
+			var from_pack: bool = op.get("from_pack", false)
+			var put := Ship.stow(sb.hold, op.items, sb.ship.hold_capacity()) if sb != null else {"stowed": {}, "left": op.items}
+			if sb != null:
+				sb.hold = put.hold
+			if mine:
+				if from_pack:
+					main.player.inventory = Inventory.pay(main.player.inventory, Storage.clamp_to(put.stowed, main.player.inventory))
+					main._refresh_craft()
+				else:
+					# Drilled with the hold full: the rest comes in through the cockpit hatch.
+					main.player.inventory = Inventory.merge(main.player.inventory, put.left)
+				var room := "" if sb == null else " Hold %d / %d." % [Ship.held(sb.hold), sb.ship.hold_capacity()]
+				if not put.stowed.is_empty():
+					main.hud.message("Into the hold: %s.%s" % [main._items_text(put.stowed), room])
+				elif from_pack:
+					main.hud.message("The hold is full.%s" % room)
+				else:
+					main.hud.message("The hold is full: %s into your pack." % main._items_text(put.left))
+		"ship_weld":
+			# Wear lives on the world authority's copy, so the weld happens there; the plates come from the
+			# welder's pack, sent along with the change.
+			var sb := main._ship(int(op.sid))
+			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
+			if sb != null and not sb.remote and sb.wear.has(cell):
+				var mended := minf(float(sb.wear[cell]), float(op.get("plates", 0)) * Ship.WELD_PER_PLATE)
+				sb.wear[cell] = float(sb.wear[cell]) - mended
+				if sb.wear[cell] <= 0.0:
+					sb.wear.erase(cell)
+				sb.call("_show_wear", cell)
+			if mine:
+				main.player.inventory = Inventory.pay(main.player.inventory, Storage.clamp_to({"plate": int(op.get("plates", 0))}, main.player.inventory))
+				main.hud.message("Welded the block with %d plate%s." % [int(op.get("plates", 0)), "" if int(op.get("plates", 0)) == 1 else "s"])
+				main._refresh_craft()
+		"hold_take":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.hold = Inventory.pay(sb.hold, Storage.clamp_to(op.items, sb.hold))
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
+				main.hud.message("Took %s from the hold." % main._items_text(op.items) if not (op.items as Dictionary).is_empty() else "The hold is empty.")
+				main._refresh_craft()
+		"refine":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.hold = Ship.refine(sb.hold, int(op.batches))
+		"hold_spend":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.hold = Inventory.pay(sb.hold, Storage.clamp_to(op.items, sb.hold))
+		"ship_gone":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				main._drop_ship(sb)
+		"board":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = int(op.by)
+				if not sb.remote:
+					sb.piloted = true
+				if mine:
+					main.player.board(sb)
+					main.hud.message("Flying: WASD, Space up, Shift down, mouse steers, E to leave.%s" % (" Its drills grind what they touch into the hold." if sb.ship.has("ship_drill") else ""))
+		"unboard":
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				sb.pilot_peer = 0
+				if not sb.remote:
+					sb.piloted = false
+					sb.move_input = Vector3.ZERO
+					sb.turn_input = Vector2.ZERO
+				if mine and main.player.piloting == sb:
+					main.player.leave_ship()
+		"dock":
+			# Joints live where the physics runs: on the world's authority.
+			var sb := main._ship(int(op.sid))
+			if sb == null or sb.remote:
+				return
+			var at := main._dock_of(sb)
+			if at >= 0:
+				var d: Dictionary = main._docks[at]
+				(d.joint as Node).queue_free()
+				main._docks.remove_at(at)
+				if mine:
+					main.hud.message("Undocked.")
+				return
+			var other := main._dock_partner(sb)
+			if other == null:
+				return
+			var joint := Generic6DOFJoint3D.new()
+			main.add_child(joint)
+			joint.global_position = (sb.global_position + other.global_position) * 0.5
+			joint.node_a = joint.get_path_to(sb)
+			joint.node_b = joint.get_path_to(other)
+			main._docks.append({"a": sb, "b": other, "joint": joint})
+			# Docked, the pilot's tanks fill from the other ship's.
+			var h2 := minf(other.h2, sb.ship.h2_capacity() - sb.h2)
+			if h2 > 0.0:
+				other.h2 -= h2
+				sb.h2 += h2
+			main.audio.play("clunk", joint.global_position, 2.0)
+			if mine:
+				main.hud.message("Docked%s. R undocks." % ("; took %d hydrogen" % int(h2) if h2 > 0.0 else ""))
+		"plant":
+			if not main.base.pieces[op.key].has("crop"):
+				main.base.set_crop(op.key, op.crop, float(op.since))
+		"harvest":
+			var bp: Dictionary = main.base.pieces[op.key]
+			if not bp.has("crop"):
+				return
+			var got := Farm.harvest(bp.crop, op.key, bp.since)
+			main.base.set_crop(op.key, "", 0.0)
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, got)
+				main.hud.message("Harvested %s." % main._items_text(got))
+		"buy":
+			main.save.credits = maxi(0, main.save.credits - int(Sink.SHOP[op.item]))
+			if mine:
+				main.player.inventory = Inventory.add(main.player.inventory, op.item, 1)
+				main.hud.message("Bought %s; %d credits left." % [Items.display_name(op.item), main.save.credits])
+				main.audio.play("chime", main.player.global_position)
+		"beacon_deliver":
+			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.beacon, main.save.beacon_paid, Beacon.PHASES))
+			if int(op.get("phase", -1)) != main.save.beacon or items.is_empty():
+				return
+			var st := Milestones.deliver(main.save.beacon, main.save.beacon_paid, items, Beacon.PHASES)
+			main.save.beacon_paid = st.paid
+			if int(st.done) > main.save.beacon:
+				main.save.beacon = st.done
+				main.base.beacon_phase = main.save.beacon
+				if Beacon.lit(main.save.beacon):
+					main.hud.message("The Beacon is lit.")
+				else:
+					main.hud.message("Beacon phase %d, %s, built. Next: %s." % [main.save.beacon, Beacon.PHASES[main.save.beacon - 1].name, Beacon.PHASES[main.save.beacon].name])
+				main.audio.play("chime", main.player.global_position)
+			elif mine:
+				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.beacon, main.save.beacon_paid, Beacon.PHASES))])
+		"deliver":
+			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.milestone, main.save.milestone_paid))
+			if int(op.get("tier", -1)) != main.save.milestone or items.is_empty():
+				return
+			var st := Milestones.deliver(main.save.milestone, main.save.milestone_paid, items)
+			main.save.milestone_paid = st.paid
+			if int(st.done) > main.save.milestone:
+				main.save.milestone = st.done
+				var tier: Dictionary = Milestones.TIERS[main.save.milestone - 1]
+				var opens := PackedStringArray()
+				for kind: String in tier.unlocks:
+					opens.append(VoidBuild.PIECES[kind].name)
+				main.hud.message("Milestone %d, %s, done: %s can be built." % [main.save.milestone, tier.name, ", ".join(opens)])
+				main.audio.play("chime", main.player.global_position)
+			elif mine:
+				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.milestone, main.save.milestone_paid))])
+		"loot_point":
+			if main.save.looted.has(op.id):
+				return
+			main.save.looted.append(op.id)
+			main.points.mark_searched(op.id)
+			if mine:
+				var found := Points.loot(op.id, op.kind)
+				main.player.inventory = Inventory.merge(main.player.inventory, found)
+				var note := main.points.note_of(op.id)
+				if note != "" and not main.save.logs.has(note):
+					main.save.logs.append(note)
+					main.hud.message("%s: %s, and a field note: \"%s\" (L to read)." % [Points.label(op.kind), main._items_text(found), HolderLogs.NOTES[note][1]])
+				else:
+					main.hud.message("%s: %s." % [Points.label(op.kind), main._items_text(found)])
+				if op.kind == "survey_tower":
+					var tower: Dictionary = main.points.points.filter(func(p: Dictionary) -> bool: return p.id == op.id)[0]
+					Explore.reveal(main.explored, tower.x, tower.z, Points.SURVEY_REACH)
+					main.hud.message("Survey tower: %s, and its maps put the land for %d m round it on yours (M)." % [main._items_text(found), int(Points.SURVEY_REACH)])
+				main.audio.play("chime", main.player.global_position, -8.0)
+		"loot_vault":
+			if main.save.looted.has(op.id):
+				return
+			main.save.looted.append(op.id)
+			main.vault_field.searched(op.id)
+			if mine:
+				var found := Vaults.loot(op.id)
+				main.player.inventory = Inventory.merge(main.player.inventory, found)
+				main.hud.message("The Holders' locker: %s." % main._items_text(found))
+				main.audio.play("chime", main.player.global_position, -8.0)
+		"loot_wreck":
+			if main.save.looted.has(op.id):
+				return
+			main.save.looted.append(op.id)
+			(main.wrecks[op.id].node as Wreck).searched()
+			if mine:
+				main.player.inventory = Inventory.merge(main.player.inventory, Wrecks.salvage(op.id))
+				var log_id: String = main.wrecks[op.id].log
+				if log_id != "" and not main.save.logs.has(log_id):
+					main.save.logs.append(log_id)
+					main.hud.message("Salvage, and a log: \"%s\" (L to read)." % HolderLogs.LOGS[log_id][1])
+				else:
+					main.hud.message("Salvaged the wreck.")
+		"defeated":
+			main.defeated[op.boss] = true
+			if main.altars.has(op.boss):
+				(main.altars[op.boss] as Altar).quiet()

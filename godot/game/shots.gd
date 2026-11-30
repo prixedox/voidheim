@@ -1,0 +1,532 @@
+## The capture shots (tools/capture.gd): each poses Main's world for one named screenshot (time of day,
+## view, what stands in frame). Moved out of Main, which keeps _pose_for_shot as the signal's target.
+## Static, on the running Main.
+class_name Shots
+extends RefCounted
+
+
+
+## Poses for the capture tool's named shots.
+static func pose(main: Main, shot: String) -> void:
+	match shot:
+		"beacon", "beacon_mast":
+			# The Beacon 14 m ahead at dusk: lit, or with its mast standing and the core still to come.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.74
+			var key := "fac:%d:%d" % [VoidBuild.cell_of(main.player.global_position + Vector3(0, 0, 14)).x, VoidBuild.cell_of(main.player.global_position + Vector3(0, 0, 14)).y]
+			main.base.place(key, "beacon", main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
+			main.base.beacon_phase = Beacon.PHASES.size() if shot == "beacon" else 2
+			main.player.view_yaw = PI
+			main.player.view_pitch = 0.35
+		"sitting", "lying", "kneeling":
+			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var c := VoidBuild.cell_of(main.player.global_position + Vector3(0, 0, 6))
+			var key := "cell:%d:%d" % [c.x, c.y]
+			var y := main.base.level_for(key, main._cell_ground(key))
+			main.base.place(key, "floor", y)
+			var kind := {"sitting": "chair", "lying": "bed", "kneeling": "planter"}[shot] as String
+			var device := "device:%d:%d" % [c.x, c.y]
+			main.base.place(device, kind, y)
+			var node := main.base.get("_nodes")[device] as Node3D
+			if shot == "sitting":
+				main.player.settle("sit", node.to_global(Main.CHAIR_SEAT), node.global_rotation.y)
+			elif shot == "lying":
+				main.player.settle("lie", node.to_global(Main.BED_HIPS), node.global_rotation.y)
+			else:
+				main.player.global_position = node.to_global(Vector3(0, 0.1, 1.1))
+				main.player.act("kneel", node.global_position)
+				main.player.rig.act("kneel", 30.0)
+			main.player.view_yaw = node.global_rotation.y + PI / 2
+			main.player.view_pitch = -0.25
+		"landing":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.35
+			main.player.view_yaw = 0.6
+			main.player.view_pitch = -0.25
+		"vista":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			main.player.view_yaw = 1.0
+			main.player.view_pitch = -0.05
+		"nodes":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.38
+			main.player.view_yaw = -0.8
+			main.player.view_pitch = -0.45
+		"stations", "crafting":
+			if main.stations.is_empty():
+				main.player.inventory = {"hand_drill": 1, "stone": 40, "iron_ore": 30, "copper_ore": 8, "silica": 6, "ice": 4}
+				main._on_craft("fabricator_kit")
+				main._on_place("fabricator_kit")
+				main._on_craft("smelter_kit")
+				main.player.view_yaw += 1.2
+				main._on_place("smelter_kit")
+				main.player.view_yaw += 2.4
+				for i in 4:
+					main._on_craft("iron_ingot")
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_pitch = -0.3
+			if shot == "crafting" and not main.craft.visible:
+				main.craft.toggle()
+				main._refresh_craft()
+		"creatures":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.2
+			if main.creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-2.2, 0, -3.5)], ["stalker", Vector3(2.4, 0, -5)], ["night_crawler", Vector3(-0.5, 0, -7.5)], ["grazer", Vector3(5.5, 0, -9)]]:
+					var c := main.spawn_creature(spec[0], main.player.global_position + spec[1])
+					c.rotation.y = PI
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"action":
+			# Mid-swing, a puff of dust at the feet, a crawler throwing its strike.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.38
+			main.player.view_yaw = 0.9
+			main.player.view_pitch = -0.1
+			main.player.rig.swing(0)
+			Effects.dust(main, main.player.global_position + Vector3(0.3, 0.1, 0.2), (SolarSystem.BODIES[main.save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0)
+			if main.creatures.is_empty():
+				var c := main.spawn_creature("stalker", main.player.global_position + Vector3(-1.8, 0, -2.2))
+				c.rotation.y = 0.7
+				c.state = Creature.State.RECOVER
+				c.set("_state_time", 0.15)
+				c.set("_flinch", 0.6)
+			for c: Creature in main.creatures:
+				main._blow_fx(c, false, main.player.global_position)
+		"stations":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			if main.stations.is_empty():
+				var ahead := Vector3(-sin(main.player.view_yaw), 0, -cos(main.player.view_yaw))
+				var side := ahead.cross(Vector3.UP)
+				main._add_station("fabricator", main.player.global_position + ahead * 4.0 - side * 1.6, main.player.view_yaw + PI)
+				main._add_station("smelter", main.player.global_position + ahead * 4.5 + side * 2.0, main.player.view_yaw + PI)
+			main.player.view_pitch = -0.2
+		"queen":
+			# The Rift Queen in the open, turned toward you.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.62
+			if main.boss == null:
+				var q := main.summon("queen")
+				var at := main.player.global_position + Vector3(-sin(main.player.view_yaw), 0, -cos(main.player.view_yaw)) * 9.0
+				q.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z), at.z)
+				q.rotation.y = main.player.view_yaw
+				q.process_mode = Node.PROCESS_MODE_DISABLED
+			main.player.view_pitch = -0.08
+		"ghost":
+			# Placing a wall: its hologram where you aim.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.build_mode = true
+			main.player.building = true
+			main._build_kind = "floor"
+			main.player.view_pitch = -0.45
+		"pilot":
+			# The pilot turned to face the camera, close.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.3
+			main.player.view_pitch = -0.05
+			main.player.set("_facing", main.player.view_yaw)
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.4)
+		"hand_drill", "plasma_drill", "cobalt_drill":
+			# The pilot shot with that drill in hand (the best one carried is the one held).
+			main._pose_for_shot("pilot")
+			main.player.inventory = {shot: 1}
+		"crawler":
+			# A crawler close up and three-quarters on, as on its concept render (art_refs/concepts/crawler.jpeg),
+			# with the pilot out of the way.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.5
+			main.player.rig.visible = false
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 1.0)
+			if main.creatures.is_empty():
+				var c := main.spawn_creature("crawler", main.player.global_position + Vector3(0, 0, -2.2))
+				c.rotation.y = -0.61
+				c.process_mode = Node.PROCESS_MODE_DISABLED
+		"titan", "wyrm":
+			# The Ember Titan or the Rime Wyrm close up, about as on its concept render
+			# (art_refs/concepts/boss_titan.jpeg, boss_wyrm.jpeg); capture it on its world with
+			# --capture-body=cinder or --capture-body=rime.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.12 if shot == "titan" else -0.6
+			main.player.rig.visible = false
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.0 if shot == "titan" else 7.0)
+			if main.creatures.is_empty():
+				var c := main.spawn_creature("ember_titan" if shot == "titan" else "rime_wyrm", main.player.global_position + Vector3(0, 0, -17 if shot == "titan" else -6))
+				c.rotation.y = -0.3 if shot == "titan" else 1.15
+				c.process_mode = Node.PROCESS_MODE_DISABLED
+		"ship":
+			# A small lander of every kind of block, parked beside you.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = atan2(6.0, 12.0) + 0.15
+			main.player.view_pitch = -0.12
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-6, 0, -12)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 3.4, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), ["armor", "cargo", "armor", "battery", "reactor", "hydrogen_tank", "armor", "connector", "armor"][(x + 1) * 3 + z + 1])
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(1, 1, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 1, 0), "ion_thruster", 2)
+				for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, 1)]:
+					sb.ship.add(c, "landing_gear")
+				for c: Vector3i in [Vector3i(1, -1, -1), Vector3i(-1, -1, 1)]:
+					sb.ship.add(c, "atmo_thruster", 3)
+				sb.ship.add(Vector3i(2, 0, 0), "wheel")
+				main._add_ship(sb)
+				sb.freeze = true
+		"variants":
+			# Every world's crawlers and stalkers side by side, close.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.2
+			if main.creatures.is_empty():
+				var row := ["ember_crawler", "magma_stalker", "night_crawler", "ice_crawler", "frost_stalker"]
+				for i in row.size():
+					var c := main.spawn_creature(row[i], main.player.global_position + Vector3(-4.0 + i * 2.0, 0, -4.5 - (i % 2) * 1.5))
+					c.rotation.y = PI + 0.6
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"closeup":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.36
+			main.player.view_yaw = 0.6
+			main.player.view_pitch = -0.12
+			if main.creatures.is_empty():
+				for spec: Array in [["crawler", Vector3(-1.2, 0, -1.6)], ["stalker", Vector3(1.6, 0, -2.8)], ["grazer", Vector3(-3.5, 0, -4.5)]]:
+					var c := main.spawn_creature(spec[0], main.player.global_position + spec[1])
+					c.rotation.y = 2.4
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+					# Caught mid-stride.
+					c.call("_animate", 0.3, 4.0)
+		"boss":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.62
+			if main.boss == null:
+				var altar: Altar = main.altars["queen"]
+				var at := altar.global_position + Vector3(-6, 0, 10)
+				main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var q := main.summon("queen")
+				# Between you and the altar, standing on the ground, clear of anything around it.
+				var near := at.lerp(altar.global_position, 0.55)
+				q.global_position = Vector3(near.x, main.terrain_gen.height(near.x, near.z), near.z)
+				# Turned three-quarters on, so her length shows.
+				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z) + 0.8
+				q.process_mode = Node.PROCESS_MODE_DISABLED
+				main.player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
+				main.player.view_pitch = -0.15
+		"wreck":
+			# The nearest wreck from a little way off, side on.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var w := (main.wrecks.values()[0].node as Node3D).global_position
+			var at := w + Vector3(9, 0, 9)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(w.x - at.x), -(w.z - at.z))
+			main.player.view_pitch = -0.12
+		"base":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.36
+			if main.base.pieces.is_empty():
+				var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+				var keys: Array[String] = []
+				var y := -INF
+				for dx in 3:
+					for dz in 2:
+						var k := "cell:%d:%d" % [c.x + dx, c.y + dz]
+						y = maxf(y, main._cell_ground(k))
+				y = ceilf(y * 4.0) / 4.0 + 0.05
+				for dx in 3:
+					for dz in 2:
+						main.base.place("cell:%d:%d" % [c.x + dx, c.y + dz], "floor", y)
+						main.base.place("roof:%d:%d" % [c.x + dx, c.y + dz], "roof", y)
+					main.base.place("h:%d:%d" % [c.x + dx, c.y], "window" if dx == 1 else "wall", y)
+					main.base.place("h:%d:%d" % [c.x + dx, c.y + 2], "wall", y)
+				for dz in 2:
+					main.base.place("v:%d:%d" % [c.x, c.y + dz], "wall", y)
+					main.base.place("v:%d:%d" % [c.x + 3, c.y + dz], "airlock" if dz == 0 else "wall", y)
+				main.base.place("device:%d:%d" % [c.x + 1, c.y + 1], "o2_generator", y)
+				# Terraformers outside the front wall.
+				for t: Array in [[0, "heater"], [1, "vegetube"], [2, "algae_generator"], [-1, "vent"]]:
+					var dk := "device:%d:%d" % [c.x + t[0], c.y - 2]
+					main.base.place(dk, t[1], main._cell_ground(dk))
+				var at := Vector3(-24 + 4, 0, 24 - 7)
+				main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
+				main.player.view_yaw = atan2(-look.x, -look.z) + 0.3
+				main.player.view_pitch = -0.3
+		"stage_dead", "stage_haze", "stage_blue", "stage_lakes":
+			var ti: float = {"stage_dead": 0.0, "stage_haze": 600.0, "stage_blue": 9000.0, "stage_lakes": 80000.0}[shot]
+			main.planet = {"heat": ti * 0.4, "pressure": ti * 0.4, "oxygen": ti * 0.2, "biomass": 0.0}
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			main.player.view_yaw = 1.0
+			main.player.view_pitch = -0.12
+		"storm":
+			var w := 0
+			while not VoidWeather.storm_window(main.save.world_seed, w, main.planet) or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
+				w += 1
+			main.sky.time = (w + 0.5) * VoidWeather.WINDOW
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.player.view_yaw = 1.0
+			main.player.view_pitch = -0.1
+		"rain", "rain_later":
+			main.planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
+			var t := 0.0
+			while VoidWeather.rain(main.save.world_seed, t, main.planet) < 0.9:
+				t += VoidWeather.WINDOW * 0.5
+			main.sky.time = floorf(t / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
+			while VoidWeather.rain(main.save.world_seed, main.sky.time, main.planet) < 0.9:
+				main.sky.time += VoidWeather.WINDOW * 0.5
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.player.view_yaw = 1.0
+			main.player.view_pitch = -0.05
+		"factory", "factory_later":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.45
+			if main.factory.machines.is_empty():
+				var c := VoidBuild.cell_of(Vector3(-16, 0, 20))
+				var line: Array = [["miner", {"ore": "iron_ore"}], ["belt", {}], ["belt", {}], ["belt", {}], ["smelter_m", {"recipe": "iron_ingot"}], ["belt", {}], ["belt", {}], ["constructor", {"recipe": "plate"}], ["belt", {}], ["chest", {}]]
+				for i in line.size():
+					var key := "fac:%d:%d" % [c.x + i, c.y]
+					var extra: Dictionary = line[i][1].duplicate()
+					extra["dir"] = 1
+					main.base.place(key, line[i][0], main.base.level_for(key, main._cell_ground(key)), extra)
+					main._factory_add(key, main.base.pieces[key])
+				for i in 5:
+					var pk := "fac:%d:%d" % [c.x + i * 2, c.y + 3]
+					main.base.place(pk, "solar_panel", main.base.level_for(pk, main._cell_ground(pk)), {"dir": 0})
+				# A fast stone line in front that turns a corner: chest, down, round, along, into a chest.
+				var fast: Array = [[Vector2i(2, -5), "chest", 2], [Vector2i(2, -4), "fast_belt", 2], [Vector2i(2, -3), "fast_belt", 1], [Vector2i(3, -3), "fast_belt", 1], [Vector2i(4, -3), "fast_belt", 1], [Vector2i(5, -3), "fast_belt", 1], [Vector2i(6, -3), "chest", 1]]
+				for f: Array in fast:
+					var fk := "fac:%d:%d" % [c.x + f[0].x, c.y + f[0].y]
+					main.base.place(fk, f[1], main.base.level_for(fk, main._cell_ground(fk)), {"dir": f[2]})
+					main._factory_add(fk, main.base.pieces[fk])
+				main.factory.machines[c + Vector2i(2, -5)].output = {"stone": 200}
+				var wk := "fac:%d:%d" % [c.x + 11, c.y + 2]
+				main.base.place(wk, "wind_turbine", main.base.level_for(wk, main._cell_ground(wk)), {"dir": 0})
+				# A cargo rocket standing on its pad, and a battery bank beside it, in the foreground.
+				var lk := "fac:%d:%d" % [c.x + 8, c.y - 4]
+				main.base.place(lk, "landing_pad", main.base.level_for(lk, main._cell_ground(lk)), {"dir": 0})
+				main._factory_add(lk, main.base.pieces[lk])
+				var bk := "fac:%d:%d" % [c.x + 8, c.y - 2]
+				main.base.place(bk, "battery", main.base.level_for(bk, main._cell_ground(bk)), {"dir": 0})
+				var at := Vector3((c.x + 5) * VoidBuild.CELL, 0, (c.y - 6) * VoidBuild.CELL)
+				main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				main.player.view_yaw = PI + 0.25
+				main.player.view_pitch = -0.4
+		"recipes":
+			main._pose_for_shot("factory")
+			for cell: Vector2i in main.factory.machines:
+				if main.factory.machines[cell].kind == "smelter_m":
+					main._use_factory("fac:%d:%d" % [cell.x, cell.y])
+		"ending":
+			if not Goals.breathes(main.save.goal):
+				main.save.goal = Goals.index("breathable")
+				main.save.logs = PackedStringArray(["h01", "h02", "h03", "h09"])
+				main.planet = {"heat": 400000.0, "pressure": 400000.0, "oxygen": 300000.0, "biomass": 200000.0}
+				main._update_planet(0.0)
+				main.sky.snap_atmosphere()
+				main.sky.time = SkyCycle.DAY_SECONDS * 41.5
+		"suit":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.inventory = Inventory.add(main.player.inventory, "cobalt_suit", 1)
+			main.player.meals = {"ember_skewer": 700.0, "frost_broth": 300.0, "fish_fillet": 90.0}
+			main.player.view_yaw = -1.2
+			main.player.view_pitch = -0.2
+		"tiers":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.8
+			var kinds := ["heater", "heater_2", "fusion_heater", "vent", "vent_2"]
+			for i in kinds.size():
+				var k := "device:%d:%d" % [i * 2 - 4, -4]
+				if not main.base.pieces.has(k):
+					main.base.place(k, kinds[i], main.base.level_for(k, main._cell_ground(k)))
+			var c := VoidBuild.cell_centre(Vector2i(0, 4))
+			main.player.global_position = Vector3(c.x, main.terrain_gen.height(c.x, c.y) + 0.3, c.y)
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.15
+		"pad":
+			var pk := "fac:3:3"
+			if not main.base.pieces.has(pk):
+				main.base.place(pk, "landing_pad", main.base.level_for(pk, main._cell_ground(pk)), {"dir": 0, "dest": "cinder", "filter": "steel"})
+				main._factory_add(pk, main.base.pieces[pk])
+			main._use_factory(pk)
+		"life_moss", "life_grass", "life_trees":
+			var ti: float = {"life_moss": 120000.0, "life_grass": 300000.0, "life_trees": 800000.0}[shot]
+			main.planet = {"heat": ti * 0.35, "pressure": ti * 0.35, "oxygen": ti * 0.2, "biomass": ti * 0.1}
+			if main.life_sources().is_empty():
+				for spot: Vector2 in [Vector2(-20, 30), Vector2(10, 40), Vector2(-40, 10)]:
+					var k := "device:%d:%d" % [floori(spot.x / VoidBuild.CELL), floori(spot.y / VoidBuild.CELL)]
+					main.base.place(k, "vegetube", main.base.level_for(k, main._cell_ground(k)), {"since": 0.0})
+				var tk := "device:%d:%d" % [floori(-10.0 / VoidBuild.CELL), floori(60.0 / VoidBuild.CELL)]
+				main.base.place(tk, "tree_spreader", main.base.level_for(tk, main._cell_ground(tk)), {"since": 0.0})
+			main.sky.time = SkyCycle.DAY_SECONDS * 3.4
+			main._life_timer = 0.0
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.player.global_position = Vector3(-8, main.terrain_gen.height(-8, 14) + 0.3, 14)
+			main.player.view_yaw = PI + 0.3
+			main.player.view_pitch = -0.2
+		"ship", "ship_later":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(0, 0, -14)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 6.0, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), "armor")
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 0, -2), "armor")
+				for c: Vector3i in [Vector3i(-1, -1, -1), Vector3i(1, -1, -1), Vector3i(-1, -1, 1), Vector3i(1, -1, 1)]:
+					sb.ship.add(c, "ion_thruster", 3)
+				sb.ship.add(Vector3i(1, 1, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 1, 0), "battery")
+				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				for c: Vector3i in [Vector3i(2, 0, 1), Vector3i(-2, 0, 1)]:
+					sb.ship.add(c, "landing_gear")
+				main._add_ship(sb)
+				main.player.board(sb)
+				main.player.view_pitch = -0.25
+		"go_cinder", "go_rime":
+			var sb := ShipBody.new()
+			sb.position = main.player.global_position + Vector3(0, SolarSystem.ESCAPE_ALTITUDE + 60.0, 0)
+			sb.ship.add(Vector3i.ZERO, "cockpit")
+			sb.ship.add(Vector3i(0, -1, 0), "hydrogen_thruster", 3)
+			sb.ship.add(Vector3i(1, 0, 0), "hydrogen_tank")
+			sb.h2 = 4000.0
+			main._add_ship(sb)
+			main.player.board(sb)
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.travel.call_deferred("cinder" if shot == "go_cinder" else "rime")
+		"arrived":
+			# Step out onto the new world and look around.
+			if main.player.piloting != null:
+				var sb := main.player.piloting
+				main.player.leave_ship()
+				sb.global_position = main.player.global_position + Vector3(8, 4, -8)
+			var at := Vector3(30, 0, 30)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = 2.4
+			main.player.view_pitch = -0.12
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+		"trade":
+			main.player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
+			main.trade.open(main.player.inventory)
+		"paused":
+			if not main.pause.visible:
+				main.pause.show_hardship(main.save.difficulty)
+				main.pause.toggle()
+		"map":
+			# A walk out to the canyons and back, as if explored.
+			for i in 60:
+				var t := i / 60.0
+				Explore.reveal(main.explored, lerpf(0.0, 520.0, t), lerpf(0.0, 380.0, t) + sin(t * 9.0) * 60.0, Explore.SIGHT)
+			for b: String in main.altars:
+				var a: Altar = main.altars[b]
+				Explore.reveal(main.explored, a.global_position.x, a.global_position.z, 150.0)
+			main.world_map.open(main.explored, main._map_markers())
+		"wreck":
+			var w: Wreck = main.wrecks[main.wrecks.keys()[0]].node
+			var at := w.global_position + Vector3(14, 0, 10)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := w.global_position - at
+			main.player.view_yaw = atan2(-look.x, -look.z) + 0.25
+			main.player.view_pitch = -0.2
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.7
+		"lake":
+			main.planet = {"heat": 32000.0, "pressure": 32000.0, "oxygen": 16000.0}
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			# Stand on a shore: the first ground just above the water, looking out over it.
+			var level := float(Terraform.atmosphere(main.planet).water_level)
+			var best := Vector3.ZERO
+			for r in range(40, 1400, 20):
+				for i in 24:
+					var a := TAU * i / 24.0
+					var x := cos(a) * r
+					var z := sin(a) * r
+					var h := main.terrain_gen.height(x, z)
+					var inner := main.terrain_gen.height(x * 0.9, z * 0.9)
+					if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
+						var out := main.terrain_gen.height(x * 1.06, z * 1.06)
+						if out < level - 1.0:
+							best = Vector3(x, h, z)
+			if best != Vector3.ZERO:
+				main.player.global_position = best + Vector3(0, 0.3, 0)
+				main.player.view_yaw = atan2(best.x, best.z) + PI
+				main.player.view_pitch = -0.25
+		"rover":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-25, 0, 25)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 2.5, at.z)
+				for x in range(-1, 2):
+					for z in range(-1, 2):
+						sb.ship.add(Vector3i(x, 0, z), "armor")
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 1, 1), "cargo")
+				sb.ship.add(Vector3i(0, 0, 2), "connector")
+				for c: Vector3i in [Vector3i(-2, 0, -1), Vector3i(2, 0, -1), Vector3i(-2, 0, 1), Vector3i(2, 0, 1)]:
+					sb.ship.add(c, "wheel")
+				main._add_ship(sb)
+				main.player.board(sb)
+				sb.piloted = true
+				main.player.view_pitch = -0.3
+		"worn":
+			main._pose_for_shot("rover")
+			var sb: ShipBody = main.ships[0]
+			for c: Vector3i in [Vector3i(1, 0, 1), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 1)]:
+				sb.damage(c, Ship.block_hp(sb.ship.blocks[c].kind) * (0.3 + 0.2 * c.x + 0.2 * c.y))
+		"liftoff":
+			# A ship climbing on its thrusters, seen from the chase camera.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.45
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-20, 0, 20)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 9.0, at.z)
+				sb.ship.add(Vector3i(0, 0, 0), "cockpit")
+				sb.ship.add(Vector3i(0, 0, 1), "hydrogen_tank")
+				sb.ship.add(Vector3i(1, 0, 0), "gyro")
+				sb.ship.add(Vector3i(-1, 0, 0), "battery")
+				for c: Vector3i in [Vector3i(0, -1, 0), Vector3i(0, -1, 1), Vector3i(1, -1, 0), Vector3i(-1, -1, 0)]:
+					sb.ship.add(c, "hydrogen_thruster", 3)
+				sb.ship.add(Vector3i(0, 0, 2), "ion_thruster", 4)
+				sb.h2 = 4000.0
+				main._add_ship(sb)
+				main.player.board(sb)
+				sb.piloted = true
+			main.player.piloting.move_input = Vector3(0, 1, -1)
+			main.player.view_pitch = -0.25
+		"rocks":
+			# The nearest iron outcrop (art/rocks.glb), up close beside the pilot, other rocks behind it.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.38
+			var best := Vector3.INF
+			for body: Node3D in main.nodes.get_children():
+				if body.get_meta("kind") == "iron" and body.global_position.distance_to(main.player.global_position) < best.distance_to(main.player.global_position):
+					best = body.global_position
+			assert(best != Vector3.INF, "rocks shot: no iron outcrop loaded near the player")
+			var at := best + Vector3(3.5, 0, 2)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(best.x - at.x), -(best.z - at.z)) + 0.4
+			main.player.view_pitch = -0.2
+		"airlock":
+			# The base's airlock, in its east wall, from a few metres out and a little to the side.
+			main._pose_for_shot("base")
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var door := Vector3((c.x + 3) * VoidBuild.CELL, 0, (c.y + 0.5) * VoidBuild.CELL)
+			var at := door + Vector3(3, 0, -2)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(door.x - at.x), -(door.z - at.z)) + 0.45
+			main.player.view_pitch = -0.15
+		"base_night":
+			main._pose_for_shot("base")
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.9
+		"night":
+			# Facing east, where Cinder rides high before dawn.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.02
+			main.player.view_yaw = -1.35
+			main.player.view_pitch = 0.5
+		"dusk":
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.72
+			main.player.view_yaw = -1.2
+			main.player.view_pitch = -0.15
