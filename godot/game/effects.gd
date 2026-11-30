@@ -260,6 +260,63 @@ static func vapour() -> CPUParticles3D:
 	return p
 
 
+## A jet's flame: a short tongue of hot puffs, white at the nozzle through gold to a fading red, with a
+## warm light ("Glow") on it. A running emitter the caller places, points (`direction`, in world space, as
+## it keeps an unturned basis) and switches with `burn`.
+static func flame() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = 24
+	p.lifetime = 0.3
+	p.local_coords = false
+	p.direction = Vector3.DOWN
+	p.spread = 9.0
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 4.5
+	p.gravity = Vector3.ZERO
+	p.damping_min = 6.0
+	p.damping_max = 9.0
+	p.scale_amount_min = 0.3
+	p.scale_amount_max = 0.45
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.25))
+	p.scale_amount_curve = shrink
+	var heat := Gradient.new()
+	heat.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
+	heat.set_color(1, Color(0.5, 0.06, 0.0, 0.0))
+	heat.add_point(0.3, Color(1.0, 0.35, 0.04, 1.0))
+	p.color_ramp = heat
+	var q := QuadMesh.new()
+	q.size = Vector2(0.5, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = _puff_texture()
+	mat.disable_fog = true
+	mat.vertex_color_is_srgb = true
+	q.material = mat
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	var glow := OmniLight3D.new()
+	glow.name = "Glow"
+	glow.light_color = Color(1.0, 0.6, 0.25)
+	glow.light_energy = 2.5
+	glow.omni_range = 4.0
+	glow.visible = false
+	p.add_child(glow)
+	return p
+
+
+## Light or put out a flame() and its glow.
+static func burn(p: CPUParticles3D, on: bool) -> void:
+	p.emitting = on
+	(p.get_node("Glow") as OmniLight3D).visible = on
+
+
 ## A creature opened by a blow: droplets of its `blood` spray out along `along` (the blow's direction) and
 ## fall, with a puff of mist. `amount` grows with the blow; `glow` makes it molten (Cinder's kinds).
 static func wound(parent: Node, at: Vector3, along: Vector3, blood: Color, glow: bool, amount: int) -> void:

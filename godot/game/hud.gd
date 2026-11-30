@@ -27,6 +27,8 @@ var _hint := Label.new()
 var _planet := Label.new()
 var _goal := Label.new()
 var _meals := Label.new()
+## The suit module fitted, as a small tag over the bars; it flares while the jump jet burns.
+var _module := Label.new()
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -58,6 +60,10 @@ func _ready() -> void:
 	_meals.add_theme_constant_override("outline_size", 5)
 	_meals.add_theme_font_size_override("font_size", 14)
 	box.add_child(_meals)
+	_module = _small_label("", SuitTheme.TRIM)
+	_module.add_theme_font_override(&"font", SuitTheme.face(700, 2))
+	_module.visible = false
+	box.add_child(_module)
 	for spec: Array in [["health", "HP", Color(0.9, 0.3, 0.28)], ["stamina", "STA", Color(0.95, 0.75, 0.25)], ["oxygen", "O2", Color(0.35, 0.8, 1.0)], ["heat", "HEAT", Color(1.0, 0.55, 0.3)]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -229,6 +235,19 @@ func show_meals(meals: Dictionary, trauma: Dictionary, rested := 0.0, comfort :=
 		parts.append("%s %dm" % [Items.display_name(id).to_upper(), ceili(float(stims[id]) / 60.0)])
 	_meals.text = "  ·  ".join(parts)
 	_meals.visible = not parts.is_empty()
+
+
+## The fitted suit module (see Modules), "" for none; `burning` while the jump jet fires.
+func show_module(id: String, burning: bool) -> void:
+	_module.visible = id != ""
+	if _module.visible:
+		_module.text = "MODULE  ◆ %s" % Items.display_name(id).to_upper()
+		_module.add_theme_color_override("font_color", Color(1.0, 0.93, 0.6) if burning else SuitTheme.TRIM)
+
+
+## The module tag's text, empty while hidden; read by checks.
+func module_text() -> String:
+	return _module.text if _module.visible else ""
 
 
 ## The vitals, with `air_left` the seconds of air at the current drain (INF while it refills).

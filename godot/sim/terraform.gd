@@ -108,6 +108,33 @@ static func progress(values: Dictionary) -> float:
 	return clampf(log(1.0 + ti(values)) / log(1.0 + top), 0.0, 1.0)
 
 
+## 0 … 1: how wet the ground looks, darker and glossier, from nothing before First Rain to soaked in a
+## Living World (eased on the TI's log, like progress). First guesses.
+static func wetness(values: Dictionary) -> float:
+	var from := log(1.0 + _stage_ti("rain"))
+	var to := log(1.0 + _stage_ti("living"))
+	return clampf((log(1.0 + ti(values)) - from) / (to - from), 0.0, 1.0)
+
+
+## How loud a living world's night is, 0 … 1 per bed, at `night` (0 day … 1 night): insects chirp from
+## the Insects stage, frog-like callers join from Fish, each swelling in as its stage takes hold.
+static func night_chorus(values: Dictionary, night: float) -> Dictionary:
+	var t := ti(values)
+	var swell := func(stage: String, full: float) -> float:
+		return lerpf(0.4, 1.0, smoothstep(0.0, full, t - _stage_ti(stage))) if reached(values, stage) else 0.0
+	return {
+		"crickets": night * float(swell.call("insects", 2000000.0)),
+		"frogs": night * float(swell.call("fish", 3000000.0)),
+	}
+
+
+static func _stage_ti(stage: String) -> float:
+	for s: Array in STAGES:
+		if s[0] == stage:
+			return float(s[2])
+	return INF
+
+
 ## What the sky and land look like: {sky_top, sky_horizon, fog_density, cloud_cover, ice, water_level}.
 ## Pressure thickens the haze then turns the sky blue; heat melts ice; oxygen and pressure bring clouds
 ## and water.
