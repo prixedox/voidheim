@@ -3,8 +3,8 @@
 ##
 ## A blueprint is {relative key: piece}, where a piece is what VoidBuild keeps ({kind, y, dir, recipe...})
 ## with y made relative to the lowest piece copied. Keys follow VoidBuild's: "cell:x:z", "roof:x:z",
-## "device:x:z", "fac:x:z" sit on cell x,z; "h:x:z" is the edge on the -z side of cell x,z and "v:x:z" the
-## edge on its -x side.
+## "device:x:z", "stair:x:z", "fac:x:z" sit on cell x,z; "h:x:z" is the edge on the -z side of cell x,z and
+## "v:x:z" the edge on its -x side; above the ground storey each ends in ":level", which a copy keeps.
 class_name Blueprint
 extends RefCounted
 
@@ -37,7 +37,7 @@ static func copy(pieces: Dictionary, a: Vector2i, b: Vector2i) -> Dictionary:
 		var piece: Dictionary = (pieces[key] as Dictionary).duplicate()
 		for field: String in LOCAL:
 			piece.erase(field)
-		out["%s:%d:%d" % [parts[0], c.x - lo.x, c.y - lo.y]] = piece
+		out[VoidBuild.at_level("%s:%d:%d" % [parts[0], c.x - lo.x, c.y - lo.y], VoidBuild.level_of(key))] = piece
 		floor_y = minf(floor_y, float(piece.y))
 	for key: String in out:
 		out[key].y = float(out[key].y) - floor_y
@@ -58,13 +58,15 @@ static func rotated(bp: Dictionary, turns: int) -> Dictionary:
 				piece.dir = (int(piece.dir) + 1) % 4
 			# A point (x, z) goes to (-z, x): a cell to the one whose -x, -z corner lands there, an edge
 			# along x becomes one along z and back.
+			var to: String
 			match parts[0]:
 				"h":
-					next["v:%d:%d" % [-z, x]] = piece
+					to = "v:%d:%d" % [-z, x]
 				"v":
-					next["h:%d:%d" % [-z - 1, x]] = piece
+					to = "h:%d:%d" % [-z - 1, x]
 				_:
-					next["%s:%d:%d" % [parts[0], -z - 1, x]] = piece
+					to = "%s:%d:%d" % [parts[0], -z - 1, x]
+			next[VoidBuild.at_level(to, VoidBuild.level_of(key))] = piece
 		out = next
 	return out
 
@@ -74,7 +76,7 @@ static func placed(bp: Dictionary, origin: Vector2i) -> Dictionary:
 	var out := {}
 	for key: String in bp:
 		var parts := key.split(":")
-		out["%s:%d:%d" % [parts[0], int(parts[1]) + origin.x, int(parts[2]) + origin.y]] = bp[key]
+		out[VoidBuild.at_level("%s:%d:%d" % [parts[0], int(parts[1]) + origin.x, int(parts[2]) + origin.y], VoidBuild.level_of(key))] = bp[key]
 	return out
 
 

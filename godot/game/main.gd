@@ -2423,7 +2423,16 @@ func _aimed_key() -> String:
 		return ""
 	# Step a hair back along the aim so a hit on a wall's face picks the cell in front of it.
 	var p: Vector3 = (hit as Dictionary).position - (-player.camera.global_basis.z) * 0.05
-	return VoidBuild.key_at(_build_kind, p)
+	return VoidBuild.key_at(_build_kind, p, _aim_storey(p))
+
+
+## The storey you aim at: by the height of the aim over the cell's ground floor. A roof goes on the
+## storey whose walls you aim at, up to their tops.
+func _aim_storey(p: Vector3) -> int:
+	var c := VoidBuild.cell_of(p)
+	var ground := "cell:%d:%d" % [c.x, c.y]
+	var up := 0.7 if VoidBuild.PIECES[_build_kind].place == "roof" else 0.0
+	return VoidBuild.storey(p.y - up, base.level_for(ground, _cell_ground(ground)))
 
 
 func _update_ghost() -> void:
@@ -2455,6 +2464,10 @@ func place_aimed() -> bool:
 	if _locked(_build_kind) != "":
 		hud.message("%s: %s." % [VoidBuild.PIECES[_build_kind].name, _locked(_build_kind)])
 		return false
+	var why := VoidBuild.blocked(base.pieces, key, _build_kind, _build_dir)
+	if why != "":
+		hud.message(why)
+		return false
 	if _build_kind == "fish_farm" and not _over_water(key):
 		hud.message("A fish farm floats on a lake: build it over water at least %.1f m deep." % FISH_DEPTH)
 		return false
@@ -2466,6 +2479,8 @@ func place_aimed() -> bool:
 	var extra := {}
 	if Flora.SOURCES.has(_build_kind):
 		extra = {"since": sky.time}
+	if VoidBuild.PIECES[_build_kind].place == "stair" or VoidBuild.PIECES[_build_kind].get("turns", false):
+		extra = {"dir": _build_dir}
 	if VoidBuild.PIECES[_build_kind].place == "factory":
 		extra = {"dir": _build_dir}
 		if Factory.is_miner(_build_kind):

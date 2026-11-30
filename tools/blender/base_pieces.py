@@ -14,6 +14,9 @@
 # Also the floor plate, the roof panel and its ceiling lamp ("Lamp", a warm light), one cell each, and the
 # airlock's two door leaves ("airlock_leaf_l", "airlock_leaf_r"): each half the doorway wide, its meeting
 # edge at x = 0, so the game slides them apart into the wall's core.
+# The storey pieces: "stairs" and "ramp" climb a storey (2.6 m) toward -z over two cells, from their foot
+# cell's back edge (z = +1) to the next cell's far edge (z = -3); "beam" runs along the top of an edge;
+# "roof_slope" covers a cell like a roof, rising 1 m toward -z.
 # Run: blender -b -P tools/blender/base_pieces.py -- [--preview out_dir]
 import math
 import os
@@ -539,8 +542,92 @@ def glass_roof():
     return finish("glass_roof", parts)
 
 
+RUN = 4 * C  # stairs and ramps climb over two cells
+SLOPE = math.atan2(H, RUN)
+
+
+def along(t, lift=0.0):
+    """The point a share `t` up a stair's or ramp's slope, `lift` over it: (z, y)."""
+    return C - t * RUN, t * H + lift
+
+
+def stringer(x0, x1, mat):
+    """A dark side beam along a climb, from the floor at its foot to the storey's floor at its head."""
+    return slab([(C, 0.0), (C - 0.45, 0.0), (C - RUN, H - 0.32), (C - RUN, H + 0.02), (C, 0.36)], "x", x0, x1, mat, 0.01)
+
+
+def stairs():
+    """Stairs up a storey: thirteen off-white treads with orange nosings on dark risers, between dark
+    stringers, and two posts under the head."""
+    n = 13
+    rise, run = H / n, RUN / n
+    parts = []
+    for i in range(n):
+        top = (i + 1) * rise
+        z0 = C - i * run
+        parts += [box((0, top - 0.03, z0 - run / 2), (1.66, 0.06, run + 0.01), PANEL, bevel=0.006),
+                  box((0, top - 0.012, z0 - 0.025), (1.6, 0.026, 0.05), TRIM, bevel=0.004),
+                  box((0, top - rise / 2 - 0.03, z0 - 0.02), (1.64, rise - 0.06, 0.03), DARK, bevel=0.0)]
+    parts += [stringer(-0.97, -0.83, DARK), stringer(0.97, 0.83, DARK)]
+    parts += [box((x, (H - 0.3) / 2, C - RUN + 0.2), (0.12, H - 0.3, 0.12), DARK, bevel=0.01) for x in (-0.9, 0.9)]
+    return finish("stairs", parts)
+
+
+def ramp():
+    """A ramp up a storey: a plated deck ribbed for grip, orange edge strips, dark side beams and posts."""
+    length = math.hypot(RUN, H)
+    mid = along(0.5, -0.06)
+    parts = [box((0, mid[1], mid[0]), (1.66, 0.12, length), PANEL, rot=(SLOPE, 0, 0), bevel=0.006)]
+    for i in range(1, 16):
+        z, y = along(i / 16, 0.01)
+        parts.append(box((0, y, z), (1.5, 0.025, 0.05), DARK, rot=(SLOPE, 0, 0), bevel=0.0))
+    for x in (-0.76, 0.76):
+        z, y = along(0.5, 0.005)
+        parts.append(box((x, y, z), (0.06, 0.02, length - 0.1), TRIM, rot=(SLOPE, 0, 0), bevel=0.0))
+    parts += [stringer(-0.97, -0.83, DARK), stringer(0.97, 0.83, DARK)]
+    parts += [box((x, (H - 0.3) / 2, C - RUN + 0.2), (0.12, H - 0.3, 0.12), DARK, bevel=0.01) for x in (-0.9, 0.9)]
+    return finish("ramp", parts)
+
+
+def beam():
+    """A steel I-beam along the top of an edge: dark flanges and web, an orange stripe along the web, and
+    bolted plates at its ends."""
+    top, deep = H, 0.3
+    parts = [box((0, top - 0.025, 0), (2 * W, 0.05, 0.2), DARK, bevel=0.008),
+             box((0, top - deep + 0.025, 0), (2 * W, 0.05, 0.2), DARK, bevel=0.008),
+             box((0, top - deep / 2, 0), (2 * W, deep - 0.1, 0.06), DARK, bevel=0.0)]
+    for s in (1, -1):
+        parts.append(box((0, top - deep / 2, s * 0.032), (2 * W - 0.4, 0.05, 0.006), TRIM, bevel=0.0))
+        for x in (-W + 0.1, W - 0.1):
+            parts.append(box((x, top - deep / 2, s * 0.04), (0.14, deep - 0.1, 0.02), PANEL, bevel=0.004))
+            parts += [box((x, top - deep / 2 + d, s * 0.052), (0.03, 0.03, 0.012), DARK, bevel=0.0) for d in (-0.06, 0.06)]
+    return finish("beam", parts)
+
+
+ROOF_RISE = 1.0
+
+
+def roof_slope():
+    """A roof panel tilted to rise 1 m toward -z over one cell: ribbed off-white plates on a dark core, an
+    orange strip at the eave, dark gables closing its sides and back, and a flat ceiling plate under it."""
+    r = C + 0.05
+    length = math.hypot(2 * r, ROOF_RISE)
+    tilt = math.atan2(ROOF_RISE, 2 * r)
+    parts = [box((0, 0.015, 0), (2 * r, 0.03, 2 * r), PANEL, bevel=0.005),
+             box((0, ROOF_RISE / 2 + 0.09, 0), (2 * r, 0.1, length), DARK, rot=(tilt, 0, 0), bevel=0.0),
+             box((0, ROOF_RISE / 2 + 0.15, 0), (2 * r - 0.06, 0.03, length - 0.04), PANEL, rot=(tilt, 0, 0), bevel=0.005)]
+    for x in (-0.75, -0.25, 0.25, 0.75):
+        parts.append(box((x, ROOF_RISE / 2 + 0.175, 0), (0.05, 0.03, length - 0.06), DARK, rot=(tilt, 0, 0), bevel=0.006))
+    parts.append(box((0, 0.17, r - 0.06), (2 * r - 0.04, 0.035, 0.12), TRIM, rot=(tilt, 0, 0), bevel=0.006))
+    for x0, x1 in ((-r, -r + 0.06), (r, r - 0.06)):
+        parts.append(slab([(r, 0.0), (-r, 0.0), (-r, ROOF_RISE + 0.1)], "x", x0, x1, DARK, 0.0))
+    parts.append(box((0, (ROOF_RISE + 0.1) / 2, -r + 0.03), (2 * r, ROOF_RISE + 0.1, 0.06), DARK, bevel=0.006))
+    return finish("roof_slope", parts)
+
+
 build = [wall(), window(), airlock(), airlock_leaf(-1), airlock_leaf(1), floor(), roof(), roof_lamp(),
-         metal_wall(), glass_wall(), half_wall(), doorway(), metal_floor(), glass_roof()]
+         metal_wall(), glass_wall(), half_wall(), doorway(), metal_floor(), glass_roof(),
+         stairs(), ramp(), beam(), roof_slope()]
 for o in build:
     print(o.name, sum(len(f.vertices) - 2 for f in o.data.polygons), "triangles")
 
