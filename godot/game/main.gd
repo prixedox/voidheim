@@ -118,6 +118,8 @@ var _ship_dir := 3
 var _ship_large := false
 ## Ships far from you hold still, since the ground there has no collision (metres).
 const SHIP_FREEZE_DISTANCE := 90.0
+## How near a ship short of power its machines need you for the ship power hint (metres).
+const SHIP_POWER_HINT_REACH := 15.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
 var _fps_label := Label.new()
@@ -1145,7 +1147,8 @@ func _update_expedition() -> float:
 		player.vitals.oxygen += given
 	hud.show_rover_tank(riding.tank / riding.ship.air_capacity() if riding != null else -1.0)
 	var flown := player.piloting
-	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share) if flown != null else "")
+	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share, flown.ship.machines_working(true, Ship.refinable(flown.hold) != "")) if flown != null else "")
+	_hint_ship_power()
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
 	if outside and Expedition.switch_canister(player.vitals.air_seconds(false, player.sprinting), canisters):
@@ -2372,7 +2375,7 @@ func _turret_target(space: PhysicsDirectSpaceState3D, sb: ShipBody, from: Vector
 func _run_power(delta: float) -> void:
 	if Net.is_guest():
 		return
-	var daylight := sky.daylight()
+	var daylight := _sun()
 	for sb in ships:
 		var p := sb.ship.power_step(sb.charge, daylight, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta)
 		sb.charge = p.charge
@@ -2795,12 +2798,16 @@ var _makers := {}
 var _users := {}
 
 
+## Share of full sun solar panels get now, base and ship alike: dust over the panels, a storm cuts it.
+func _sun() -> float:
+	return VoidWeather.sunlight(sky.daylight(), VoidWeather.storm(save.world_seed, sky.time, planet))
+
+
 ## Power: sources make it, the factory and terraforming machines draw it; everything runs at the share
 ## that's met.
 func _update_power(delta: float) -> void:
 	var wind := clampf(float(planet.get("pressure", 0.0)) / 20000.0, 0.0, 1.0)
-	# Dust over the panels: a storm cuts solar output.
-	var sun := sky.daylight() * (1.0 - VoidWeather.STORM_SOLAR_LOSS * VoidWeather.storm(save.world_seed, sky.time, planet))
+	var sun := _sun()
 	var sources := base.count_of(Factory.SOURCES)
 	_makers = factory.generated()
 	for kind: String in sources:
@@ -4055,6 +4062,16 @@ func _on_telegraphed(c: Creature) -> void:
 	audio.play(Creatures.windup_sound(c.kind), c.global_position + Vector3(0, 0.6, 0), -2.0)
 	if c.global_position.distance_to(player.global_position) < 12.0:
 		_hint("dodge")
+
+
+## The first time a ship you fly or stand by has machines at work short of power, say what to build.
+func _hint_ship_power() -> void:
+	if save.told.has("ship_power"):
+		return
+	for sb in ships:
+		if is_instance_valid(sb) and sb.power_share < 1.0 and (sb == player.piloting or sb.global_position.distance_to(player.global_position) < SHIP_POWER_HINT_REACH) and sb.ship.machines_working(sb.pilot_peer != 0 or sb == player.piloting, Ship.refinable(sb.hold) != ""):
+			_hint("ship_power")
+			return
 
 
 ## Explain rule `id` (see Hints) the first time it matters for your character; once told, never again,

@@ -250,7 +250,7 @@ func test_power_budget_charges_drains_and_runs_short() -> void:
 	# A reactor runs everything, day or night.
 	s.add(Vector3i(0, 3, 0), "reactor")
 	check(s.power_step(0.0, 0.0, true, true, 1.0).share == 1.0, "a reactor didn't power the ship")
-	check(Ship.power_text(0.0, 0.0, 0.4) == "SHIP POWER SHORT 40%" and Ship.power_text(cap * 0.5, cap, 1.0) == "SHIP BATTERY 50%" and Ship.power_text(0.0, 0.0, 1.0) == "SHIP POWER OK", "power readout wrong")
+	check(Ship.power_text(0.0, 0.0, 0.4, true) == "SHIP POWER SHORT 40%" and Ship.power_text(cap * 0.5, cap, 1.0, true) == "SHIP BATTERY 50%" and Ship.power_text(0.0, 0.0, 1.0, true) == "SHIP POWER OK", "power readout wrong")
 	# Large grid: eight times the draw and store.
 	var big := Ship.new()
 	big.large = true
@@ -269,3 +269,67 @@ func test_power_budget_charges_drains_and_runs_short() -> void:
 	check(is_equal_approx(SaveData.parse(JSON.stringify(old)).data.ships[0].power, cap), "charge past capacity kept")
 	old.ships[0].power = -1.0
 	check(SaveData.parse(JSON.stringify(old)).data == null, "negative charge accepted")
+
+
+## Short of power with nothing at work that slows (a fresh lander: cockpit, gyro), the readout doesn't
+## warn: it shows the battery, or nothing without one. Drills count while flown, refineries while the hold
+## has ore, turrets always.
+func test_power_readout_warns_only_for_machines_at_work() -> void:
+	var lander := _lander()
+	check(not lander.machines_working(true, true), "a lander's cockpit and gyro counted as machines")
+	check(lander.power_step(0.0, 0.0, true, true, 1.0).share == 0.0, "a flat lander's draw was met")
+	check(Ship.power_text(0.0, lander.battery_capacity(), 0.0, false) == "SHIP BATTERY 0%", "a flat lander warned: %s" % Ship.power_text(0.0, lander.battery_capacity(), 0.0, false))
+	check(Ship.power_text(0.0, 0.0, 0.0, false) == "", "a ship with no battery and no machines showed a readout")
+	var drill := Ship.new()
+	drill.add(Vector3i.ZERO, "ship_drill")
+	check(drill.machines_working(true, false) and not drill.machines_working(false, true), "a drill works only while flown")
+	var refinery := Ship.new()
+	refinery.add(Vector3i.ZERO, "ship_refinery")
+	check(refinery.machines_working(false, true) and not refinery.machines_working(true, false), "a refinery works only with ore")
+	var turret := Ship.new()
+	turret.add(Vector3i.ZERO, "turret")
+	check(turret.machines_working(false, false), "a turret didn't count as working")
+	check(Ship.power_text(0.0, 15000.0, 0.0, true) == "SHIP POWER SHORT 0%", "a flat turret ship didn't warn")
+	check(Hints.known("ship_power") and Hints.text("ship_power").contains("Solar") and Hints.text("ship_power").contains("Reactor"), "the ship power hint doesn't say what to build")
+
+
+## The late power blocks: a fusion reactor makes 450 kW day and night (eightfold on a large grid), a
+## supercapacitor stores four batteries' worth, and both run a short ship's machines.
+func test_fusion_reactor_and_supercapacitor_power() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "cockpit")
+	s.add(Vector3i(1, 0, 0), "ship_refinery")
+	s.add(Vector3i(0, -1, 0), "ship_drill", 3)
+	s.add(Vector3i(0, 1, 0), "supercapacitor")
+	check_near(s.battery_capacity(), 60000.0, 0.001, "supercapacitor store")
+	check(s.power_made(1.0) == 0.0, "a supercapacitor made power")
+	# Draining it: 51 kW for 100 s comes out of the 60 000 kJ, the machines run full.
+	var run := s.power_step(60000.0, 0.0, true, true, 100.0)
+	check(run.share == 1.0 and is_equal_approx(run.charge, 60000.0 - 5100.0), "supercapacitor didn't carry the draw: %s" % [run])
+	s.add(Vector3i(0, 2, 0), "battery")
+	check_near(s.battery_capacity(), 75000.0, 0.001, "supercapacitor and battery store together")
+	s.add(Vector3i(-1, 0, 0), "fusion_reactor")
+	check_near(s.power_made(0.0), 450.0, 0.001, "fusion reactor output at night")
+	var fused := s.power_step(0.0, 0.0, true, true, 10.0)
+	check(fused.share == 1.0 and is_equal_approx(fused.charge, (450.0 - 51.0) * 10.0), "a fusion reactor didn't run and charge the ship: %s" % [fused])
+	var big := Ship.new()
+	big.large = true
+	big.add(Vector3i.ZERO, "fusion_reactor")
+	big.add(Vector3i(1, 0, 0), "supercapacitor")
+	check_near(big.power_made(0.0), 8.0 * 450.0, 0.001, "large fusion reactor")
+	check_near(big.battery_capacity(), 8.0 * 60000.0, 0.001, "large supercapacitor")
+	# Saves cap a supercapacitor ship's charge at its store, not a battery's.
+	var save := SaveData.new()
+	save.ships = [{"transform": Transform3D(), "blocks": [[0, 0, 0, "cockpit", 0], [1, 0, 0, "supercapacitor", 0]], "h2": 0.0, "power": 50000.0}]
+	var back: Dictionary = SaveData.parse(save.to_json())
+	check(back.error == "" and is_equal_approx(back.data.ships[0].power, 50000.0), "a supercapacitor's charge didn't survive a save: %s" % [back])
+
+
+## Dust storms cut ship solar as they cut the base's: the panel gets the storm-cut sunlight.
+func test_storm_cuts_ship_solar() -> void:
+	var s := Ship.new()
+	s.add(Vector3i.ZERO, "ship_solar")
+	check_near(s.power_made(VoidWeather.sunlight(1.0, 0.0)), 8.0, 0.001, "clear noon")
+	check_near(s.power_made(VoidWeather.sunlight(1.0, 1.0)), 8.0 * (1.0 - VoidWeather.STORM_SOLAR_LOSS), 0.001, "full storm noon")
+	check_near(VoidWeather.sunlight(0.5, 0.5), 0.5 * (1.0 - VoidWeather.STORM_SOLAR_LOSS * 0.5), 0.001, "half storm, half light")
+	check(VoidWeather.sunlight(0.0, 1.0) == 0.0, "storm at night made light")
