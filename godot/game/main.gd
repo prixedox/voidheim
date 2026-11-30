@@ -120,6 +120,9 @@ var _ship_large := false
 const SHIP_FREEZE_DISTANCE := 90.0
 ## Hydrogen in one cell.
 const HYDROGEN_PER_CELL := 500.0
+## A guest riding a rover: air breathed from its tank not yet told to the host, and seconds until it is.
+var _air_drawn := 0.0
+var _air_draw_timer := 1.0
 var _fps_label := Label.new()
 ## The terrain's material, kept so the quality setting can change its detail.
 var _ground: ShaderMaterial
@@ -312,6 +315,7 @@ func _ready() -> void:
 		sb.builder = int(sd.get("builder", 0))
 		sb.hold = sd.get("hold", {})
 		sb.charge = float(sd.get("power", 0.0))
+		sb.assembly = str(sd.get("assembly", ""))
 		for w: Array in sd.get("wear", []):
 			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
 				sb.wear[Vector3i(w[0], w[1], w[2])] = float(w[3])
@@ -635,7 +639,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large, "builder": sb.builder, "power": sb.charge})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large, "builder": sb.builder, "power": sb.charge, "assembly": sb.assembly})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
 	save.module = player.module
@@ -1143,6 +1147,14 @@ func _update_expedition() -> float:
 		var given := Expedition.tank_gives(riding.tank, player.vitals.max_oxygen - player.vitals.oxygen, get_process_delta_time())
 		riding.tank -= given
 		player.vitals.oxygen += given
+		# A guest's breathing goes to the host's tank, a second's worth at a time.
+		if Net.is_guest():
+			_air_drawn += given
+			_air_draw_timer -= get_process_delta_time()
+			if _air_draw_timer <= 0.0 and _air_drawn > 0.0:
+				do_op({"op": "air_draw", "sid": riding.sid, "air": _air_drawn})
+				_air_drawn = 0.0
+				_air_draw_timer = 1.0
 	hud.show_rover_tank(riding.tank / riding.ship.air_capacity() if riding != null else -1.0)
 	var flown := player.piloting
 	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share) if flown != null else "")
@@ -1185,7 +1197,7 @@ func _relay_near(at: Vector2) -> bool:
 
 ## Ships with air (rovers, and ships with oxygen tanks) top their tanks up parked by a relay or the pod.
 ## Returns those ships.
-## shortcut: each instance keeps its own tanks, like hydrogen, so a guest's rover air isn't shared; sync it with the ship state if co-op rovers need it.
+## Every copy tops them up alike; the world's authority's tanks go to guests with the ship sync.
 func _update_rover_tanks() -> Array[ShipBody]:
 	var rovers: Array[ShipBody] = []
 	var pod_at := Vector2(pod.global_position.x, pod.global_position.z)
@@ -1623,6 +1635,11 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		if port != null and sb.ship.docks_at(port.ship):
 			op["port"] = port.sid
 			op["moved"] = _dock_supply(sb, port).moved
+	elif op.op == "station_load":
+		# Loading from a station's cargo: what fits in the ship's hold, decided here so every copy moves the same.
+		var sb := _ship(int(op.sid))
+		var port := _ship(int(op.port))
+		op["moved"] = Ship.station_load(sb.hold, port.hold, sb.ship.hold_capacity(), str(op.item))
 	elif op.op == "plant":
 		op["since"] = sky.time
 	elif op.op == "draw":
@@ -1982,9 +1999,7 @@ func _refuel(sb: ShipBody) -> void:
 	elif cells <= 0:
 		hud.message("Tanks full, or no hydrogen cells (make them from ice at a fabricator).")
 	else:
-		player.inventory = Inventory.pay(player.inventory, {"hydrogen_cell": cells})
-		sb.h2 += cells * HYDROGEN_PER_CELL
-		hud.message("Loaded %d hydrogen cells." % cells)
+		do_op({"op": "refuel", "sid": sb.sid, "cells": cells})
 
 
 func _show_ship_hint() -> void:
@@ -2142,6 +2157,12 @@ func apply_ships(list: Array) -> void:
 		if row.size() > 4 and row[3] is float and row[4] is float and is_finite(row[3]) and is_finite(row[4]):
 			sb.charge = maxf(0.0, row[3])
 			sb.power_share = clampf(row[4], 0.0, 1.0)
+		# So are its tanks: hydrogen burns where it flies, and air fills and empties there too. A rover we
+		# ride keeps our own air reading (we breathe it here and tell the host, `air_draw`).
+		if row.size() > 6 and row[5] is float and row[6] is float and is_finite(row[5]) and is_finite(row[6]):
+			sb.h2 = maxf(0.0, row[5])
+			if player.piloting != sb or sb.ship.air_capacity() <= 0.0:
+				sb.tank = clampf(row[6], 0.0, maxf(Expedition.ROVER_TANK, sb.ship.air_capacity()))
 
 
 ## Host: a guest's stick and keys for the ship they fly.
@@ -2197,7 +2218,7 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
 	if Net.role == Net.Role.HOST:
-		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear), s.charge, s.power_share]))
+		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear), s.charge, s.power_share, s.h2, s.tank]))
 	elif Net.is_guest() and player.piloting != null:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 60000.0, 0.0, 1.0)
@@ -2206,6 +2227,7 @@ func _update_ships() -> void:
 	_run_drills(get_process_delta_time())
 	_update_features(get_process_delta_time())
 	_run_refineries(get_process_delta_time())
+	_run_assemblers(get_process_delta_time())
 	_run_turrets(get_process_delta_time())
 	for sb in ships:
 		sb.air = air
@@ -2374,7 +2396,7 @@ func _run_power(delta: float) -> void:
 		return
 	var daylight := sky.daylight()
 	for sb in ships:
-		var p := sb.ship.power_step(sb.charge, daylight, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta)
+		var p := sb.ship.power_step(sb.charge, daylight, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta, Ship.assemblable(sb.hold, sb.assembly))
 		sb.charge = p.charge
 		sb.power_share = p.share
 
@@ -2392,6 +2414,22 @@ func _run_refineries(delta: float) -> void:
 		if sb.refine_timer >= Ship.REFINE_SECONDS:
 			sb.refine_timer -= Ship.REFINE_SECONDS
 			do_op({"op": "refine", "sid": sb.sid, "batches": n})
+
+
+## Station assemblers make their chosen recipe from the hold, one each every few seconds; the world's
+## authority runs them.
+func _run_assemblers(delta: float) -> void:
+	if Net.is_guest():
+		return
+	for sb in ships:
+		var n := sb.ship.assemblers()
+		if n == 0 or not Ship.assemblable(sb.hold, sb.assembly):
+			sb.assemble_timer = 0.0
+			continue
+		sb.assemble_timer += delta * sb.power_share
+		if sb.assemble_timer >= Ship.ASSEMBLE_SECONDS:
+			sb.assemble_timer -= Ship.ASSEMBLE_SECONDS
+			do_op({"op": "assemble", "sid": sb.sid, "recipe": sb.assembly, "batches": n})
 
 
 ## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
@@ -3092,17 +3130,50 @@ func _weld(sb: ShipBody, cell: Vector3i, at: Vector3, normal: Vector3) -> void:
 	do_op({"op": "ship_weld", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z], "plates": plates})
 
 
-## A cargo container: what the ship's hold carries, to take into the pack or fill from it.
+## A cargo container, or a station's terminal: what the ship's hold carries, to take into the pack or fill
+## from it; hydrogen cells to load into its tanks (no cockpit needed); what its station assemblers make;
+## and, docked at a station, its cargo to load aboard.
 func _use_hold(sb: ShipBody) -> void:
 	_choice_key = "ship:%d" % sb.sid
 	var held := _items_text(sb.hold) if not sb.hold.is_empty() else "nothing"
 	var acts := [["Take everything", "hold:take", false], ["Unload the pack into it (not gear or food)", "hold:unload", false]]
-	choices.open("Cargo hold (%d / %d)" % [Ship.held(sb.hold), sb.ship.hold_capacity()], [["Holds %s." % held, acts]])
+	if sb.ship.h2_capacity() > 0.0:
+		acts.append(["Load hydrogen cells from the pack (tanks %d / %d)" % [int(sb.h2), int(sb.ship.h2_capacity())], "hold:h2", false])
+	var sections := [["Holds %s." % held, acts]]
+	var station := _station_of(sb)
+	if station != null:
+		var loads := [["Everything that fits", "hold:load=", false]]
+		for id: String in station.hold:
+			loads.append([_items_text({id: station.hold[id]}), "hold:load=" + id, false])
+		sections.append(["Load from the station's cargo (%d / %d)" % [Ship.held(station.hold), station.ship.hold_capacity()], loads])
+	if sb.ship.assemblers() > 0:
+		var makes := [["Nothing", "hold:make=", sb.assembly == ""]]
+		for r: String in Ship.assembles():
+			makes.append(["%s from %s" % [_items_text(Recipes.DEFS[r].out), _items_text(Recipes.DEFS[r].in)], "hold:make=" + r, sb.assembly == r])
+		sections.append(["Station assembler: makes from the cargo", makes])
+	var what := "Station" if sb.ship.is_station() else "Cargo hold"
+	choices.open("%s (%d / %d)" % [what, Ship.held(sb.hold), sb.ship.hold_capacity()], sections)
+
+
+## The station `sb`'s connector meets the docking port of, or null.
+func _station_of(sb: ShipBody) -> ShipBody:
+	var other := _dock_partner(sb)
+	return other if other != null and sb.ship.docks_at(other.ship) else null
 
 
 func _on_hold_picked(sb: ShipBody, id: String) -> void:
 	if sb == null:
 		hud.message("That ship is gone.")
+	elif id == "h2":
+		_refuel(sb)
+	elif id.begins_with("load="):
+		var station := _station_of(sb)
+		if station == null:
+			hud.message("This ship isn't docked at a station.")
+		else:
+			do_op({"op": "station_load", "sid": sb.sid, "port": station.sid, "item": id.trim_prefix("load=")})
+	elif id.begins_with("make="):
+		do_op({"op": "assembly", "sid": sb.sid, "recipe": id.trim_prefix("make=")})
 	elif id == "take":
 		do_op({"op": "hold_take", "sid": sb.sid})
 	else:
@@ -3331,10 +3402,9 @@ func interact() -> void:
 		var cell := sb.cell_at(hit.position, hit.normal, sb.ship.cell_size() * 0.5)
 		if sb.wear.has(cell) and Inventory.count(player.inventory, "welder") > 0:
 			_weld(sb, cell, hit.position, hit.normal)
-		elif sb.ship.blocks.has(cell) and sb.ship.blocks[cell].kind == "cargo":
+		elif sb.ship.blocks.has(cell) and (Ship.BLOCKS[sb.ship.blocks[cell].kind].has("cargo") or Ship.BLOCKS[sb.ship.blocks[cell].kind].has("assemble")) or not sb.ship.has_cockpit():
+			# Its cargo, or a station's terminal: a station has no cockpit, so any block of it opens one.
 			_use_hold(sb)
-		elif not sb.ship.has_cockpit():
-			hud.message("This ship has no cockpit.")
 		elif sb.pilot_peer != 0:
 			hud.message("Someone else is flying this ship.")
 		else:

@@ -269,3 +269,40 @@ func test_power_budget_charges_drains_and_runs_short() -> void:
 	check(is_equal_approx(SaveData.parse(JSON.stringify(old)).data.ships[0].power, cap), "charge past capacity kept")
 	old.ships[0].power = -1.0
 	check(SaveData.parse(JSON.stringify(old)).data == null, "negative charge accepted")
+
+
+## Stations' gaps: a large-only assembler makes the constructor's and assembler's recipes from the cargo,
+## drawing power only while it works; a docked ship loads from the station's cargo; saves keep what the
+## assembler makes, and saves from before it make nothing.
+func test_station_assembler_and_loading() -> void:
+	var small := Ship.new()
+	var station := Ship.new()
+	station.large = true
+	check(not small.fits("station_assembler") and station.fits("station_assembler"), "the station assembler isn't large-grid only")
+	check(Ship.assembles().has("plate") and Ship.assembles().has("circuit") and not Ship.assembles().has("iron_ingot"), "assembler recipes wrong: %s" % [Ship.assembles()])
+	station.add(Vector3i.ZERO, "station_assembler")
+	station.add(Vector3i(1, 0, 0), "station_assembler")
+	check(station.assemblers() == 2, "counted %d assemblers" % station.assemblers())
+	check(station.power_drawn(false, false, false) == 0.0, "an idle assembler drew power")
+	check_near(station.power_drawn(false, false, true), -2.0 * float(Ship.BLOCKS.station_assembler.power) * 8.0, 0.001, "working assemblers' draw")
+	check(station.power_step(0.0, 1.0, false, false, 1.0, true).share == 0.0, "assemblers ran with no power")
+	check(not Ship.assemblable({"iron_ingot": 1}, "") and Ship.assemblable({"iron_ingot": 1}, "plate") and not Ship.assemblable({}, "plate"), "assemblable wrong")
+	var hold := Ship.assemble({"iron_ingot": 3, "stone": 5}, "plate", 2)
+	check(hold == {"iron_ingot": 1, "stone": 5, "plate": 4}, "two plate batches gave %s" % [hold])
+	check(Ship.assemble({"iron_ingot": 1}, "plate", 4) == {"plate": 2}, "assembled past what the hold pays for")
+	# Loading from the station: one item's stock, or everything, as far as the ship's hold has room.
+	var st_hold := {"iron_ingot": 30, "plate": 50}
+	check(Ship.station_load({"stone": 90}, st_hold, 100, "plate") == {"plate": 10}, "loading plate past the hold's room")
+	check(Ship.station_load({}, st_hold, 100, "") == {"iron_ingot": 30, "plate": 50}, "loading everything")
+	check(Ship.station_load({}, st_hold, 100, "glass").is_empty(), "loaded what the station hasn't")
+	# Saves keep what the assembler makes; older saves make nothing; an unknown recipe is refused.
+	var save := SaveData.new()
+	save.ships = [{"transform": Transform3D(), "blocks": [[0, 0, 0, "station_assembler", 0]], "h2": 0.0, "large": true, "assembly": "circuit"}]
+	var back: Dictionary = SaveData.parse(save.to_json())
+	check(back.error == "" and back.data.ships[0].assembly == "circuit", "assembly didn't survive a save: %s" % [back])
+	var old: Dictionary = JSON.parse_string(save.to_json())
+	(old.ships[0] as Dictionary).erase("assembly")
+	back = SaveData.parse(JSON.stringify(old))
+	check(back.error == "" and back.data.ships[0].assembly == "", "an old save's ship assembles: %s" % [back])
+	old.ships[0].assembly = "iron_ingot"
+	check(SaveData.parse(JSON.stringify(old)).error != "", "an assembler recipe it can't make loaded")

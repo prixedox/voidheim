@@ -289,9 +289,10 @@ static func pose(main: Main, shot: String) -> void:
 				sb.ship.add(Vector3i(2, 0, 0), "wheel")
 				main._add_ship(sb)
 				sb.freeze = true
-		"station":
-			# A station of large-only blocks (large cargo, large refinery, docking port) with a small ship
-			# docked at the port's far side, by day.
+		"station", "station_terminal":
+			# A station of large-only blocks (large cargo, large refinery, docking port, a station
+			# assembler on top) with a small ship docked at the port's far side, by day; or the docked
+			# ship's cargo panel open, loading from the station and choosing what its assembler makes.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = atan2(8.0, 24.0) - 0.3
 			main.player.view_pitch = -0.1
@@ -303,6 +304,9 @@ static func pose(main: Main, shot: String) -> void:
 				for i in 3:
 					st.ship.add(Vector3i(i - 1, 0, 0), ["large_cargo", "large_refinery", "docking_port"][i])
 				st.ship.add(Vector3i(-1, 1, 0), "large_cargo")
+				st.ship.add(Vector3i(0, 1, 0), "station_assembler")
+				st.hold = {"iron_ingot": 40, "plate": 24, "wire": 30}
+				st.assembly = "plate"
 				main._add_ship(st)
 				var sb := ShipBody.new()
 				sb.position = st.position + st.basis.x * (Ship.BLOCK * Ship.LARGE * 1.5 + Ship.BLOCK * 1.5)
@@ -313,6 +317,8 @@ static func pose(main: Main, shot: String) -> void:
 				sb.ship.add(Vector3i(0, -1, 0), "atmo_thruster", 3)
 				main._add_ship(sb)
 				sb.freeze = true
+			if shot == "station_terminal":
+				main._use_hold.call_deferred(main.ships[1])
 		"variants":
 			# Every world's crawlers and stalkers side by side, close.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

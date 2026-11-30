@@ -177,6 +177,13 @@ func run(main: Node) -> String:
 		await tree.create_timer(0.05).timeout
 	if hud.call("ship_power_text") != "SHIP POWER SHORT 0%":
 		return "the host's ship power never reached me (HUD %s, share %s)" % [hud.call("ship_power_text"), sb.power_share]
+	# So are its tanks: the host sets them, and they reach my copy with the ship sync.
+	for i in 100:
+		if is_equal_approx(sb.h2, 777.0) and is_equal_approx(sb.tank, 55.0):
+			break
+		await tree.create_timer(0.05).timeout
+	if not is_equal_approx(sb.h2, 777.0) or not is_equal_approx(sb.tank, 55.0):
+		return "the host's ship tanks never reached me (hydrogen %s, air %s)" % [sb.h2, sb.tank]
 	var y0 := sb.global_position.y
 	Input.action_press("jump")
 	await tree.create_timer(3.0).timeout
