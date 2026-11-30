@@ -143,7 +143,7 @@ func to_dict() -> Dictionary:
 		"room_air": room_air,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {}), "large": sh.get("large", false), "builder": sh.get("builder", 0)}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {}), "large": sh.get("large", false), "builder": sh.get("builder", 0), "power": sh.get("power", 0.0)}),
 	}
 
 
@@ -426,7 +426,11 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var builder: Variant = (sh as Dictionary).get("builder", 0.0)
 		if typeof(builder) != TYPE_FLOAT or float(builder) != floorf(float(builder)) or float(builder) < 0.0 or float(builder) >= 2147483647.0:
 			return {"data": null, "error": "save ship builder must be a whole number below 2^31, got %s" % [builder]}
-		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items, "large": large, "builder": int(builder)})
+		# kJ in its batteries; saves from before ship power load them full.
+		var power: Variant = (sh as Dictionary).get("power", shape.battery_capacity())
+		if typeof(power) != TYPE_FLOAT or not is_finite(float(power)) or float(power) < 0.0:
+			return {"data": null, "error": "save ship power must be 0 or more, got %s" % [power]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items, "large": large, "builder": int(builder), "power": minf(float(power), shape.battery_capacity())})
 	var bd: Variant = d.get("body", "outhold")
 	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
 		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}

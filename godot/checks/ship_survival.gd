@@ -22,6 +22,8 @@ func run(main: Node) -> String:
 	sb.ship.add(Vector3i(-1, 0, 0), "turret", 4)
 	sb.ship.add(Vector3i(0, 0, 1), "light", 4)
 	sb.ship.add(Vector3i(0, 0, -1), "heavy_armor", 4)
+	# Turrets draw power: a reactor runs them.
+	sb.ship.add(Vector3i(1, 1, 0), "reactor", 4)
 	sb.tank = 0.0
 	main.call("_add_ship", sb)
 	player.global_position = sb.global_position + Vector3(0, 0, 6)
