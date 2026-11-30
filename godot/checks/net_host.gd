@@ -2,7 +2,8 @@
 ## for a guest to join and be seen; the guest's building and its use of a chest must reach this world.
 ## I carry a shield and wear a suit for the guest to see on my copy, and wear its ship's cockpit for it to
 ## see and weld. Once it's here I move the game-wide progress on (a milestone and a Beacon phase): it
-## must reach the guest.
+## must reach the guest. The guest's ship remembers it built it by its player key (run with --key=2222),
+## through a save, so its turrets credit the guest while it's here.
 extends RefCounted
 
 
@@ -73,6 +74,15 @@ func run(main: Node) -> String:
 		var sb: ShipBody = flown[0]
 		if start_y == 0.0:
 			start_y = sb.global_position.y
+			# It remembers its builder by the guest's player key, through a save; unflown, its turrets
+			# would credit the guest.
+			if sb.builder != 2222 or Net.peer_of(sb.builder) != sb.pilot_peer:
+				return "the guest's ship didn't remember its builder by key (builder %d, guest keys %s)" % [sb.builder, Net.keys]
+			var kept: Array = (SaveData.parse(main.call("snapshot")).data as SaveData).ships.filter(func(d: Dictionary) -> bool: return d.sid == sb.sid)
+			if kept.is_empty() or kept[0].builder != 2222:
+				return "the guest's ship lost its builder in a save: %s" % [kept]
+			if ShipBody.turret_credit(0, Net.peer_of(sb.builder), Array(main.multiplayer.get_peers())) != sb.pilot_peer:
+				return "an unflown guest's ship's turrets wouldn't credit the guest"
 		elif sb.global_position.y > start_y + 3.0:
 			# Wear its cockpit here, the authority's copy: the guest must see it and weld it through me.
 			sb.damage(Vector3i.ZERO, 60.0)

@@ -60,6 +60,12 @@ func test_ships_round_trip_and_reject_bad_blocks() -> void:
 	s.ships[0]["large"] = true
 	check((SaveData.parse(s.to_json()).data as SaveData).ships[0].large == true, "the large grid lost in a save")
 	s.ships[0].erase("large")
+	check(back[0].builder == 0, "an old ship loaded with a builder: %s" % [back[0].builder])
+	s.ships[0]["builder"] = 2147000123
+	check((SaveData.parse(s.to_json()).data as SaveData).ships[0].builder == 2147000123, "the ship's builder lost in a save")
+	check(SaveData.parse(s.to_json().replace("2147000123", "-5")).data == null, "accepted a negative builder")
+	check(SaveData.parse(s.to_json().replace("2147000123", "0.5")).data == null, "accepted a fractional builder")
+	s.ships[0].erase("builder")
 	s.ships[0]["hold"] = {"iron_ore": 12}
 	var held: Dictionary = (SaveData.parse(s.to_json()).data as SaveData).ships[0].hold
 	check(held == {"iron_ore": 12}, "ship hold lost in a save: %s" % [held])
