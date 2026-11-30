@@ -95,6 +95,15 @@ const DEFS := {
 	"holder_cipher": ["Holder Cipher", 0.2],
 	"quantum_chip": ["Quantum Chip", 0.3],
 	"holder_core": ["Holder Core", 4.0],
+	# Late consumers (v11 J10): parts made from boards, plastic, alloys and supercomputers for the tier-6
+	# gear, the late suit modules and the late ship blocks.
+	"insulated_cable": ["Insulated Cable", 0.3],
+	"servo": ["Servo", 2.0],
+	"sensor": ["Sensor Array", 1.0],
+	"capacitor": ["Capacitor Bank", 1.5],
+	"ballistic_plate": ["Ballistic Plate", 3.0],
+	"ai_core": ["AI Core", 3.5],
+	"plasma_nozzle": ["Plasma Nozzle", 4.0],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],
@@ -117,6 +126,15 @@ const DEFS := {
 	"iridium_blade": ["Iridium Blade", 3.5],
 	"iridium_suit": ["Iridium Suit", 10.0],
 	"iridium_shield": ["Iridium Shield", 6.5],
+	"composite_drill": ["Composite Drill", 3.5],
+	"composite_blade": ["Carbon Blade", 2.0],
+	"composite_suit": ["Composite Suit", 7.0],
+	"composite_shield": ["Composite Shield", 5.0],
+	"plasma_caster": ["Plasma Caster", 4.0],
+	"shock_bolt": ["Shock Bolt", 0.1],
+	"thermal_regulator": ["Thermal Regulator", 2.0],
+	"rebreather": ["Rebreather", 1.5],
+	"hazmat_filter": ["Hazmat Filter", 1.0],
 	"bolt_caster": ["Bolt Caster", 3.0],
 	"biofuel": ["Biofuel", 1.0],
 	"spent_rod": ["Spent Fuel Rod", 4.0],
@@ -192,8 +210,8 @@ const BELT_SHAPES := ["ingot", "plate", "chunk"]
 
 ## The shape item `id` rides a belt as: "ingot" for refined bars, "plate" for flat parts, else "chunk".
 static func belt_shape(id: String) -> String:
-	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod", "cobalt_steel", "superconductor", "plutonium_rod"]:
+	if id.ends_with("_ingot") or id in ["steel", "fuel_rod", "spent_rod", "rod", "cobalt_steel", "superconductor", "plutonium_rod", "insulated_cable"]:
 		return "ingot"
-	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame", "plastic", "board", "polymer", "alclad", "silicon", "composite_plate", "holder_cipher", "quantum_chip"]:
+	if id in ["plate", "glass", "circuit", "hide", "heat_sink", "computer", "frame", "plastic", "board", "polymer", "alclad", "silicon", "composite_plate", "holder_cipher", "quantum_chip", "ballistic_plate", "capacitor"]:
 		return "plate"
 	return "chunk"

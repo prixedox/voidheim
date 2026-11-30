@@ -11,11 +11,11 @@ static func block(kind: String, dir: int) -> Node3D:
 	var root := Node3D.new()
 	var b := Ship.BLOCK
 	match kind:
-		"ion_thruster", "atmo_thruster", "hydrogen_thruster":
+		"ion_thruster", "atmo_thruster", "hydrogen_thruster", "plasma_thruster":
 			var pivot := Node3D.new()
 			pivot.basis = _towards(Ship.AXES[dir])
 			root.add_child(pivot)
-			pivot.add_child(_model("thruster_ion" if kind == "ion_thruster" else "thruster"))
+			pivot.add_child(_model({"ion_thruster": "thruster_ion", "plasma_thruster": "thruster_plasma"}.get(kind, "thruster")))
 			# The flame hangs off the nozzle in its own holder, named so ShipBody can find and show it.
 			var holder := Node3D.new()
 			holder.name = "Flame"
@@ -145,10 +145,10 @@ static func _mat(name: String) -> Material:
 			m.emission = Color(0.3, 1.0, 0.8)
 			m.emission_energy_multiplier = 2.0
 		_:
-			# Flames: blue for ion, orange for the others.
+			# Flames: blue for ion, violet for plasma, orange for the others.
 			var flame := ShaderMaterial.new()
 			flame.shader = preload("res://game/ships/flame.gdshader")
-			flame.set_shader_parameter("tint", Color(0.4, 0.7, 1.0) if name == "flame_ion_thruster" else Color(1.0, 0.55, 0.2))
+			flame.set_shader_parameter("tint", {"flame_ion_thruster": Color(0.4, 0.7, 1.0), "flame_plasma_thruster": Color(0.8, 0.45, 1.0)}.get(name, Color(1.0, 0.55, 0.2)))
 			_mats[name] = flame
 			return flame
 	_mats[name] = m

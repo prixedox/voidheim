@@ -41,10 +41,17 @@ const BLOCKS := {
 	"large_refinery": {"name": "Large Refinery", "mass": 6000.0, "cost": {"steel": 12, "plate": 8, "motor": 3, "heat_sink": 3}, "power": -100.0, "refine": 4, "large_only": true},
 	"large_cargo": {"name": "Large Cargo Container", "mass": 1500.0, "cost": {"plate": 16, "steel": 4}, "cargo": 1600, "large_only": true},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
+	# Late blocks (v11 J10): the late chain's parts in stronger takes on the early blocks.
+	"composite_armor": {"name": "Composite Armour", "mass": 1600.0, "cost": {"composite_plate": 2, "ballistic_plate": 2}, "hp": 2000.0},
+	"plasma_thruster": {"name": "Plasma Thruster", "mass": 1500.0, "cost": {"plasma_nozzle": 1, "turbo_motor": 1, "insulated_cable": 6, "titanium_alloy": 4}, "thrust": 600000.0, "atmo": "any", "power": -80.0},
+	"servo_gyro": {"name": "Servo Gyroscope", "mass": 1200.0, "cost": {"servo": 4, "cobalt_steel": 2, "board": 2}, "torque": 4000000.0, "power": -10.0},
+	"supercapacitor": {"name": "Supercapacitor", "mass": 900.0, "cost": {"capacitor": 4, "alclad": 4, "insulated_cable": 4}, "power": 0.0, "store": 60000.0},
+	"fusion_reactor": {"name": "Fusion Reactor", "mass": 3000.0, "cost": {"heavy_frame": 1, "ai_core": 1, "cooling_system": 2, "superconductor": 4, "insulated_cable": 8}, "power": 450.0},
+	"reinforced_cargo": {"name": "Reinforced Cargo", "mass": 1000.0, "cost": {"alclad": 12, "cobalt_steel": 4, "servo": 2}, "cargo": 1200},
 }
 
 ## The ship build menu: every block, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret", "docking_port", "large_refinery", "large_cargo"]
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret", "docking_port", "large_refinery", "large_cargo", "composite_armor", "plasma_thruster", "servo_gyro", "supercapacitor", "fusion_reactor", "reinforced_cargo"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
