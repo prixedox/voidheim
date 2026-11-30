@@ -179,3 +179,10 @@ func test_large_grid_scales_blocks_and_anchors_stations() -> void:
 	small.blocks.erase(Vector3i(0, -1, 0))
 	check(big.is_station() and not small.is_station(), "only a large grid without thrusters is a station")
 	check(not big.fits("wheel") and small.fits("wheel") and big.fits("armor"), "wheels allowed on the large grid")
+
+
+func test_turret_kills_go_to_pilot_then_builder() -> void:
+	check(ShipBody.turret_credit(7, 5, [1, 5, 7]) == 7, "a flown ship's turret didn't credit its pilot")
+	check(ShipBody.turret_credit(0, 5, [1, 5]) == 5, "an unflown ship's turret didn't credit its builder")
+	check(ShipBody.turret_credit(0, 5, [1]) == 0, "a builder who left was credited")
+	check(ShipBody.turret_credit(0, 0, [1]) == 0, "a ship with no builder credited someone")

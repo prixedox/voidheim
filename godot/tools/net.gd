@@ -14,7 +14,7 @@ enum Role { OFFLINE, HOST, GUEST }
 var role := Role.OFFLINE
 ## Set on a guest once the host's world has arrived and been loaded.
 var joined := false
-## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield}
+## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit}
 var others := {}
 var _send_timer := 0.0
 
@@ -239,7 +239,7 @@ func send_state(delta: float, state: Dictionary) -> void:
 	if _send_timer > 0.0:
 		return
 	_send_timer = 1.0 / SEND_RATE
-	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield)
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit)
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).
@@ -258,13 +258,37 @@ static func valid_shield(id: String) -> bool:
 	return id == "" or (Gear.DEFS.has(id) and Gear.DEFS[id].slot == "shield")
 
 
+## Whether `id` is a suit a peer's copy can wear: none, or a Gear suit the pilot has a colour for.
+static func valid_suit(id: String) -> bool:
+	return PilotRig.SUIT_COLORS.has(id) and (id == "" or (Gear.DEFS.has(id) and Gear.DEFS[id].slot == "suit"))
+
+
+## Whether `p` is well-formed game-wide progress from the host: {milestone, milestone_paid, beacon,
+## beacon_paid}, each count in range and each part payment no more than its tier or phase takes.
+static func valid_progress(p: Variant) -> bool:
+	if typeof(p) != TYPE_DICTIONARY:
+		return false
+	for f: String in ["milestone", "beacon"]:
+		var n: Variant = p.get(f)
+		var top := Milestones.TIERS.size() if f == "milestone" else Beacon.PHASES.size()
+		if typeof(n) != TYPE_INT or int(n) < 0 or int(n) > top:
+			return false
+		var paid: Variant = p.get(f + "_paid")
+		if not Storage.valid_items(paid):
+			return false
+		var tiers: Array = Milestones.TIERS if f == "milestone" else Beacon.PHASES
+		if Milestones.takes(int(n), {}, paid, tiers) != paid:
+			return false
+	return true
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String) -> void:
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String, suit: String) -> void:
 	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
-	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield):
+	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield) or not valid_suit(suit):
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var fresh := not others.has(id)
-	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield}
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield, "suit": suit}
 	if fresh:
 		peers_changed.emit()
