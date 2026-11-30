@@ -272,8 +272,55 @@ static func pose(main: Main, shot: String) -> void:
 				var at := Vector3(-24 + 4, 0, 24 - 7)
 				main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
 				var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
-				main.player.view_yaw = atan2(-look.x, -look.z) + 0.3
+				main.player.view_yaw = atan2(-look.x, -look.z)
 				main.player.view_pitch = -0.3
+		"storeys", "storeys_stairs":
+			# A two-storey house by day (or its stairs, seen from inside): a 4 x 2 ground floor open at the front (glass and a doorway), stairs
+			# along its back climbing east into a stairwell; upstairs a railed deck along the front and a room
+			# at the back under sloped roofs, its doorway onto the stairs' head, a beam over the deck.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.38
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var y := -INF
+			for dx in 4:
+				for dz in 2:
+					y = maxf(y, main._cell_ground("cell:%d:%d" % [c.x + dx, c.y + dz]))
+			y = ceilf(y * 4.0) / 4.0 + 0.05
+			var up := y + VoidBuild.WALL_HEIGHT
+			for dx in 4:
+				for dz in 2:
+					main.base.place("cell:%d:%d" % [c.x + dx, c.y + dz], "floor", y)
+					if dz == 0 or dx >= 2:
+						main.base.place("cell:%d:%d:1" % [c.x + dx, c.y + dz], "floor", up)
+				main.base.place("h:%d:%d" % [c.x + dx, c.y + 2], "wall", y)
+				main.base.place("h:%d:%d" % [c.x + dx, c.y], "doorway" if dx == 1 else "glass_wall", y)
+				main.base.place("h:%d:%d:1" % [c.x + dx, c.y], "half_wall", up)
+				main.base.place("h:%d:%d:1" % [c.x + dx, c.y + 2], "half_wall" if dx < 2 else "wall", up)
+				main.base.place("h:%d:%d:1" % [c.x + dx, c.y + 1], "half_wall" if dx < 2 else "glass_wall", up)
+			main.base.place("stair:%d:%d" % [c.x, c.y + 1], "stairs", y, {"dir": 1})
+			for dz in 2:
+				main.base.place("v:%d:%d" % [c.x, c.y + dz], "wall", y)
+				main.base.place("v:%d:%d" % [c.x + 4, c.y + dz], "airlock" if dz == 0 else "wall", y)
+				main.base.place("v:%d:%d:1" % [c.x, c.y + dz], "half_wall", up)
+				main.base.place("v:%d:%d:1" % [c.x + 4, c.y + dz], "half_wall" if dz == 0 else "wall", up)
+			main.base.place("v:%d:%d:1" % [c.x + 2, c.y + 1], "doorway", up)
+			main.base.place("v:%d:%d:1" % [c.x + 2, c.y], "beam", up)
+			for dx in range(2, 4):
+				main.base.place("roof:%d:%d:1" % [c.x + dx, c.y + 1], "roof_slope", up, {"dir": 0})
+			main.base.place("device:%d:%d" % [c.x + 3, c.y], "o2_generator", y)
+			var at := Vector3(-24 - 6, 0, 24 - 9)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := Vector3((c.x + 2) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
+			main.player.view_yaw = atan2(-look.x, -look.z)
+			main.player.view_pitch = -0.3
+			if shot == "storeys_stairs":
+				# Cut away the west end so the stairs show from outside.
+				for k: String in ["v:%d:%d" % [c.x, c.y], "v:%d:%d" % [c.x, c.y + 1], "h:%d:%d" % [c.x, c.y], "v:%d:%d:1" % [c.x, c.y], "v:%d:%d:1" % [c.x, c.y + 1]]:
+					main.base.remove(k)
+				var out := Vector3(-24 - 5, 0, 24 - 3)
+				main.player.global_position = Vector3(out.x, main.terrain_gen.height(out.x, out.z) + 0.3, out.z)
+				var to := Vector3((c.x + 1) * VoidBuild.CELL, 0, (c.y + 1.5) * VoidBuild.CELL) - main.player.global_position
+				main.player.view_yaw = atan2(-to.x, -to.z)
+				main.player.view_pitch = -0.15
 		"stage_dead", "stage_haze", "stage_blue", "stage_lakes":
 			var ti: float = {"stage_dead": 0.0, "stage_haze": 600.0, "stage_blue": 9000.0, "stage_lakes": 80000.0}[shot]
 			main.planet = {"heat": ti * 0.4, "pressure": ti * 0.4, "oxygen": ti * 0.2, "biomass": 0.0}

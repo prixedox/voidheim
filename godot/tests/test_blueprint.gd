@@ -47,3 +47,11 @@ func test_placing_moves_it_and_the_cost_adds_up() -> void:
 	# The wall on the row's far edge comes too: a copy takes the edges round its cells.
 	var wall: Dictionary = VoidBuild.PIECES.wall.cost
 	check(Blueprint.cost(bp) == Inventory.merge(Inventory.merge(Inventory.merge(belt, belt), chest), wall), "cost %s" % [Blueprint.cost(bp)])
+
+
+## Pieces on an upper storey keep their level through a copy, a turn and a placing.
+func test_storeys_keep_their_level() -> void:
+	var base := {"cell:0:0": {"kind": "floor", "y": 1.0}, "cell:0:0:1": {"kind": "floor", "y": 3.6}, "h:0:0:1": {"kind": "wall", "y": 3.6}, "stair:1:0": {"kind": "stairs", "y": 1.0, "dir": 0}}
+	var bp := Blueprint.placed(Blueprint.rotated(Blueprint.copy(base, Vector2i(0, 0), Vector2i(1, 0)), 1), Vector2i(5, 5))
+	check(bp.has("cell:4:5:1") and bp.has("v:5:5:1") and bp.has("cell:4:5"), "levels lost: %s" % [bp.keys()])
+	check(bp.has("stair:4:6") and int(bp["stair:4:6"].dir) == 1, "stairs didn't turn with the copy: %s" % [bp])

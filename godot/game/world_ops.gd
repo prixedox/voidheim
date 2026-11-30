@@ -16,6 +16,8 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "malformed place"
 			if VoidBuild.key_at(op.kind, Vector3(VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).x, 0, VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).y)) == "" or main.base.pieces.has(op.key):
 				return "spot taken or not a grid place"
+			if VoidBuild.blocked(main.base.pieces, op.key, op.kind, int((op.extra as Dictionary).get("dir", 0))) != "":
+				return "blocked: %s" % VoidBuild.blocked(main.base.pieces, op.key, op.kind, int((op.extra as Dictionary).get("dir", 0)))
 			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
 				return "out of reach"
 		"paste":

@@ -180,7 +180,17 @@ func _refresh_belts_around(key: String) -> void:
 
 
 func breathable(p: Vector3) -> bool:
-	return VoidBuild.breathable(_kinds(), rooms, p)
+	return VoidBuild.breathable(_kinds(), rooms, p, storey_at(p))
+
+
+## The storey a point stands on, by the floors built in its cell (the ground storey where none are).
+func storey_at(p: Vector3) -> int:
+	var c := VoidBuild.cell_of(p)
+	for lv in VoidBuild.STOREYS:
+		var key := VoidBuild.at_level("cell:%d:%d" % [c.x, c.y], lv)
+		if pieces.has(key):
+			return VoidBuild.storey(p.y, float(pieces[key].y) - lv * VoidBuild.WALL_HEIGHT)
+	return 0
 
 
 ## The piece key a body belongs to, or "" (for removing what you aim at).
@@ -191,21 +201,30 @@ func key_of(body: Object) -> String:
 	return ""
 
 
-## The level a piece at `key` sits on: the floor of its cell (or of either cell beside an edge), else
-## `ground`, the highest ground under that cell, rounded up so a new floor never sinks into a slope.
+## The level a piece at `key` sits on: the floor of its cell (or of either cell beside an edge) on its
+## storey, else a storey's height over or under a floor on another storey there or next door, else
+## `ground`, the highest ground under that cell, rounded up so a new floor never sinks into a slope (and
+## a storey up for each level).
 func level_for(key: String, ground: float) -> float:
 	var parts := key.split(":")
 	var x := int(parts[1])
 	var z := int(parts[2])
-	var cells: Array[String] = ["cell:%d:%d" % [x, z]]
+	var level := VoidBuild.level_of(key)
+	var cells: Array[Vector2i] = [Vector2i(x, z)]
 	if parts[0] == "h":
-		cells.append("cell:%d:%d" % [x, z - 1])
+		cells.append(Vector2i(x, z - 1))
 	elif parts[0] == "v":
-		cells.append("cell:%d:%d" % [x - 1, z])
-	for c in cells:
-		if pieces.has(c):
-			return float(pieces[c].y)
-	return ceilf(ground * 4.0) / 4.0 + 0.05
+		cells.append(Vector2i(x - 1, z))
+	var around: Array[Vector2i] = cells.duplicate()
+	for step in VoidBuild.DIRS:
+		around.append(Vector2i(x, z) + step)
+	for near: Array[Vector2i] in [cells, around]:
+		for lv: int in [level] + range(VoidBuild.STOREYS):
+			for c in near:
+				var k := VoidBuild.at_level("cell:%d:%d" % [c.x, c.y], lv)
+				if pieces.has(k):
+					return float(pieces[k].y) + (level - lv) * VoidBuild.WALL_HEIGHT
+	return ceilf(ground * 4.0) / 4.0 + 0.05 + level * VoidBuild.WALL_HEIGHT
 
 
 ## A piece's body, solid or as a see-through placing preview; factory pieces face `dir`.
@@ -222,6 +241,13 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			_shape(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), ghost)
 		"roof":
 			body.position = Vector3((x + 0.5) * c, y + VoidBuild.WALL_HEIGHT, (z + 0.5) * c)
+			if kind == "roof_slope":
+				# Rises a metre toward its dir: its ceiling is flat, its top walkable.
+				body.rotation.y = -dir * PI / 2
+				body.add_child(_wall_part("roof_slope", ghost))
+				_shape(body, Vector3(c + 0.1, 0.1, c + 0.1), Vector3(0, 0.05, 0), ghost)
+				_slope(body, c + 0.1, Vector2(c / 2 + 0.05, 0.15), Vector2(-c / 2 - 0.05, ROOF_RISE + 0.15), ghost)
+				return body
 			body.add_child(_wall_part("glass_roof" if kind == "glass_roof" else "roof", ghost))
 			_shape(body, Vector3(c + 0.1, 0.15, c + 0.1), Vector3(0, 0.07, 0), ghost)
 			# A warm ceiling lamp over every other cell: a base reads as shelter at night.
@@ -233,6 +259,13 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 				lamp.omni_range = 4.5
 				lamp.position = Vector3(0, -0.4, 0)
 				body.add_child(lamp)
+		"stair":
+			# Climbs a storey over two cells toward its dir, from its foot cell's back edge to the next
+			# cell's far edge; stairs and ramp alike walk as a smooth slope.
+			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
+			body.rotation.y = -dir * PI / 2
+			body.add_child(_wall_part(kind, ghost))
+			_slope(body, 1.8, Vector2(c / 2, 0.0), Vector2(-c * 1.5, VoidBuild.WALL_HEIGHT), ghost)
 		"fac":
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			body.rotation.y = [PI, PI / 2, 0.0, -PI / 2][dir]
@@ -253,6 +286,9 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 				"wall", "metal_wall", "glass_wall":
 					body.add_child(_wall_part(kind, ghost))
 					_shape(body, Vector3(c, h, 0.2), Vector3(0, h / 2, 0), ghost)
+				"beam":
+					body.add_child(_wall_part("beam", ghost))
+					_shape(body, Vector3(c, 0.3, 0.2), Vector3(0, h - 0.15, 0), ghost)
 				"half_wall":
 					body.add_child(_wall_part("half_wall", ghost))
 					_shape(body, Vector3(c, 1.15, 0.2), Vector3(0, 0.575, 0), ghost)
@@ -892,17 +928,22 @@ func set_floodlights(share: float, shadows: bool) -> void:
 
 
 func _refresh_rooms() -> void:
-	rooms = VoidBuild.rooms(_kinds())
+	var dirs := {}
+	for key: String in pieces:
+		if key.begins_with("stair:"):
+			dirs[key] = int(pieces[key].get("dir", 0))
+	rooms = VoidBuild.rooms(_kinds(), dirs)
 
 
 ## The devices standing in the room with air that holds `p`; empty outside one.
 func room_kinds(p: Vector3) -> Array:
 	var c := VoidBuild.cell_of(p)
+	var here := Vector3i(c.x, storey_at(p), c.y)
 	for room: Dictionary in rooms:
-		if room.air and (room.cells as Array).has(c):
+		if room.air and (room.spots as Array).has(here):
 			var out := []
-			for cell: Vector2i in room.cells:
-				var key := "device:%d:%d" % [cell.x, cell.y]
+			for spot: Vector3i in room.spots:
+				var key := VoidBuild.at_level("device:%d:%d" % [spot.x, spot.z], spot.y)
 				if pieces.has(key) and not is_offline(key):
 					out.append(pieces[key].kind)
 			return out
@@ -932,6 +973,24 @@ func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, material: Material, ghost: b
 	m.material_override = GHOST if ghost else material
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(m)
+
+
+## How far a roof slope rises over its cell (m).
+const ROOF_RISE := 1.0
+
+
+## A walkable slope `width` wide in the body's frame, its top face from (z, y) `low` to `high`, 0.2 m thick.
+func _slope(parent: Node3D, width: float, low: Vector2, high: Vector2, ghost: bool) -> void:
+	if ghost:
+		return
+	var run := high - low
+	var box := BoxShape3D.new()
+	box.size = Vector3(width, 0.2, run.length())
+	var col := CollisionShape3D.new()
+	col.shape = box
+	col.rotation.x = atan2(run.y, -run.x)
+	col.position = Vector3(0, (low.y + high.y) / 2, (low.x + high.x) / 2) - col.basis.y * 0.1
+	parent.add_child(col)
 
 
 func _shape(parent: Node3D, size: Vector3, at: Vector3, ghost: bool) -> void:
