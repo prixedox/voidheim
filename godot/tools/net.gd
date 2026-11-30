@@ -18,11 +18,23 @@ var joined := false
 var others := {}
 var _send_timer := 0.0
 ## Who this player is across sessions (peer ids last only one): a number kept per install in KEY_PATH,
-## or given by --key=<n>. Ships remember their builder by it, so it survives a save.
+## or given by --key=<n>. Ships remember their builder by it, so it survives a save. In another's game
+## the host gives each guest its key instead (game_key), against a token only that guest holds.
 var key := 0
-## Host: each guest's key, by peer id (as the guest says; it only steers turret credit).
+## Host: each guest's key, by peer id, from the token it presented (see _hello).
 var keys := {}
 const KEY_PATH := "user://player.cfg"
+## Guest: the key the host gave this player in its game (0 until it says).
+var game_key := 0
+## Guest: where it joined, "address:port", so the host's token is kept per host.
+var joined_at := ""
+## Guest: the token each host issued this player, by "address:port" (kept in HOSTS_PATH).
+var _tokens := {}
+const HOSTS_PATH := "user://hosts.cfg"
+## Host: the key behind each token it issued (kept in GUESTS_PATH). A token is a secret only the guest
+## it was issued to holds, so no guest can play as another.
+var _issued := {}
+const GUESTS_PATH := "user://guests.cfg"
 ## Keys are whole numbers below this, so a save's JSON numbers hold them exactly.
 const KEY_TOP := 2147483647
 
@@ -34,6 +46,8 @@ func _ready() -> void:
 	# --port=<n> hosts or joins on another port than PORT (so parallel co-op checks don't collide).
 	var port := PORT
 	key = _load_key()
+	_tokens = _load_section(HOSTS_PATH, "tokens")
+	_issued = _load_section(GUESTS_PATH, "keys")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--key=") and valid_key(arg.trim_prefix("--key=").to_int()):
 			key = arg.trim_prefix("--key=").to_int()
@@ -45,7 +59,7 @@ func _ready() -> void:
 		elif arg.begins_with("--join="):
 			join.call_deferred(arg.trim_prefix("--join="), port)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, key))
+	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, str(_tokens.get(joined_at, ""))))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
 		keys.erase(id)
@@ -77,6 +91,7 @@ func join(address: String, port: int = PORT) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	role = Role.GUEST
+	joined_at = "%s:%d" % [address, port]
 	return OK
 
 
@@ -87,6 +102,7 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = null
 	role = Role.OFFLINE
 	joined = false
+	game_key = 0
 	others.clear()
 	keys.clear()
 
@@ -112,19 +128,81 @@ static func valid_key(k: int) -> bool:
 	return k > 0 and k < KEY_TOP
 
 
-## Host: a guest says who it is. A key already in the game (yours or another guest's) is ignored.
+## Every value of `section` in the config file at `path`, by key.
+static func _load_section(path: String, section: String) -> Dictionary:
+	var cfg := ConfigFile.new()
+	var out := {}
+	if cfg.load(path) == OK and cfg.has_section(section):
+		for k: String in cfg.get_section_keys(section):
+			out[k] = cfg.get_value(section, k)
+	return out
+
+
+## Write one value into the config file at `path`, keeping what else it holds (other sessions on this
+## machine may have written it since).
+static func _store(path: String, section: String, k: String, v: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(section, k, v)
+	cfg.save(path)
+
+
+## Whether `t` looks like a token a host issues: 32 hex digits.
+static func valid_token(t: Variant) -> bool:
+	return t is String and (t as String).length() == 32 and (t as String).is_valid_hex_number()
+
+
+## A fresh secret token: 128 random bits.
+static func new_token() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+
+## Host: a guest says who it is with the token this host issued it, or none the first time (a new token
+## and key are issued then). A token already in the game (a copy of it) gets nothing.
 @rpc("any_peer", "call_remote", "reliable")
-func _hello(k: int) -> void:
+func _hello(token: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if role != Role.HOST or not valid_key(k) or k == key or keys.values().has(k):
+	if role != Role.HOST or keys.has(id):
 		return
+	var k := int(_issued.get(token, 0)) if valid_token(token) else 0
+	if k != 0 and keys.values().has(k):
+		return
+	if k == 0:
+		token = new_token()
+		k = randi_range(1, KEY_TOP - 1)
+		while k == key or _issued.values().has(k):
+			k = randi_range(1, KEY_TOP - 1)
+		_issued[token] = k
+		_store(GUESTS_PATH, "keys", token, k)
 	keys[id] = k
+	_welcome.rpc_id(id, token, k)
 
 
-## The key of a peer in this game (you, or a guest who said hello), else 0.
+## Guest: the host knows us by `k`; `token` is what to show it next time.
+@rpc("authority", "call_remote", "reliable")
+func _welcome(token: String, k: int) -> void:
+	if role != Role.GUEST or not valid_token(token) or not valid_key(k):
+		return
+	game_key = k
+	if _tokens.get(joined_at) != token:
+		_tokens[joined_at] = token
+		_store(HOSTS_PATH, "tokens", joined_at, token)
+
+
+## The token the host at `at` ("address:port") issued this player, or "".
+func token_for(at: String) -> String:
+	return str(_tokens.get(at, ""))
+
+
+## This player's key in the game it's in: the host's word for a guest, else its own.
+func my_key() -> int:
+	return game_key if role == Role.GUEST else key
+
+
+## The key of a peer in this game (you, or a guest the host knows), else 0.
 func key_of(peer: int) -> int:
 	if role == Role.OFFLINE or peer == multiplayer.get_unique_id():
-		return key
+		return my_key()
 	return keys.get(peer, 0)
 
 
@@ -132,7 +210,7 @@ func key_of(peer: int) -> int:
 func peer_of(k: int) -> int:
 	if k == 0:
 		return 0
-	if k == key:
+	if k == my_key():
 		return multiplayer.get_unique_id()
 	for id: int in keys:
 		if keys[id] == k:

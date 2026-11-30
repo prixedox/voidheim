@@ -70,6 +70,8 @@ var creatures: Array[Creature] = []
 var remote_creatures := {}
 var _next_cid := 1
 var _next_sid := 1
+## The next dropped pack's id (Cache.pid); the host's count is the one that matters.
+var _next_pid := 1
 ## Who is grinding right now (peer id), so a split's news goes out with the right owner.
 var _grinder := 0
 var _target_timer := 0.0
@@ -405,7 +407,13 @@ func _ready() -> void:
 		if not defeated.has(b) and Bosses.awake(b, _home_planet()):
 			altar.wake()
 	for c: Dictionary in save.caches:
-		_add_cache(Vector3(c.x, 0, c.z), c.items)
+		_next_pid = maxi(_next_pid, int(c.get("id", 0)) + 1)
+	for c: Dictionary in save.caches:
+		# Id 0: a pack from before packs had ids, or what a thief was carrying at the save. A guest leaves
+		# those to the host, who gives them ids on its load (a thief's haul is still in its claws there).
+		if int(c.get("id", 0)) == 0 and Net.is_guest():
+			continue
+		_add_cache(Vector3(c.x, 0, c.z), c.items, int(c.get("id", 0)), int(c.get("owner", 0)))
 	add_child(pod)
 	pod.position = Vector3(6, terrain_gen.height(6, -4), -4)
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -646,11 +654,11 @@ func _gather_save() -> void:
 	save.levels = player.levels.duplicate()
 	save.caches = []
 	for c in caches:
-		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
-	# What thieves are carrying off is saved as dropped where they are.
+		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items, "id": c.pid, "owner": c.owner_key})
+	# What thieves are carrying off is saved as dropped where they are (a pack still to get its id).
 	for c: Creature in creatures:
 		if is_instance_valid(c) and not c.carried.is_empty():
-			save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.carried})
+			save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.carried, "id": 0, "owner": c.carried_owner})
 	save.stations = []
 	for st in stations:
 		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
@@ -1617,6 +1625,14 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		op["builder"] = Net.key_of(peer)
 	elif op.op == "take":
 		op["items"] = (_machine_at(op.key).get("input", {}) as Dictionary).duplicate()
+	elif op.op == "pack_drop":
+		op["pid"] = _next_pid
+		_next_pid += 1
+		# A player's own pack is theirs; a thief's haul keeps the owner the world's authority names.
+		if peer != multiplayer.get_unique_id() or not op.has("owner"):
+			op["owner"] = Net.key_of(peer)
+	elif op.op == "pack_take":
+		op["items"] = (_pack(int(op.pid)).items as Dictionary).duplicate()
 	elif op.op == "hold_take":
 		op["items"] = (_ship(int(op.sid)).hold as Dictionary).duplicate()
 	elif op.op == "dock":
@@ -1694,7 +1710,7 @@ func _map_markers() -> Array[Dictionary]:
 		elif kind == "o2_relay":
 			out.append({"at": VoidBuild.cell_centre(VoidBuild._cell_from(key)), "color": Color(0.4, 0.75, 1.0), "label": "Relay", "size": 4.0})
 	for c in caches:
-		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack"})
+		out.append({"at": flat.call(c.global_position), "color": Color(1.0, 0.6, 0.2), "label": "Your pack" if _is_mine(c) else "A pack"})
 	for p in points.points:
 		if not save.looted.has(p.id) and Explore.seen(explored, p.x, p.z):
 			out.append({"at": Vector2(p.x, p.z), "color": Color(1.0, 0.78, 0.4), "label": Points.label(p.kind), "size": 4.0})
@@ -3834,24 +3850,23 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	_loot(kind)
 
 
-## A thief reached your dropped pack: it takes the biggest stack and runs.
+## A thief reached a dropped pack (anyone's): it takes the biggest stack and runs.
 func _on_creature_stole(c: Creature, cache: Node3D) -> void:
 	var pack := cache as Cache
 	if pack == null or not caches.has(pack):
 		return
-	c.carried = Creatures.steal(pack.items)
-	for id: String in c.carried:
-		pack.items.erase(id)
-		hud.message("A %s is making off with your %s." % [c.def.name, Items.display_name(id)])
-	if pack.items.is_empty():
-		caches.erase(pack)
-		pack.queue_free()
+	var took := Creatures.steal(pack.items)
+	if took.is_empty():
+		return
+	do_op({"op": "pack_steal", "pid": pack.pid, "items": took, "thief": c.kind})
+	c.carried = took
+	c.carried_owner = pack.owner_key
 
 
-## What a thief carried falls where it is, as a dropped pack with its beacon.
+## What a thief carried falls where it is, as a dropped pack with its beacon, still its owner's.
 func _drop_carried(c: Creature) -> void:
 	if not c.carried.is_empty():
-		_add_cache(c.global_position, c.carried)
+		do_op({"op": "pack_drop", "x": c.global_position.x, "z": c.global_position.z, "items": c.carried, "owner": c.carried_owner})
 		c.carried = {}
 
 
@@ -3888,10 +3903,9 @@ func _on_player_died() -> void:
 	player.rig.collapse()
 	var told := "You fell."
 	if mode.drops:
-		if mode.takes_old_pack and not caches.is_empty():
-			for c in caches:
-				c.queue_free()
-			caches.clear()
+		# Ironman: the drop takes your earlier pack with it (only yours, in co-op).
+		var replace: bool = mode.takes_old_pack and caches.any(_is_mine)
+		if replace:
 			told += " The planet took the pack you left before."
 		var dropped := {}
 		var kept := {}
@@ -3900,9 +3914,11 @@ func _on_player_died() -> void:
 				kept[id] = player.inventory[id]
 			else:
 				dropped[id] = player.inventory[id]
+		# Lost to the void, the pack stays where you last stood, not in the dark below.
+		var at := _last_footing if player.hurt_by == "void" else player.global_position
+		if not dropped.is_empty() or replace:
+			do_op({"op": "pack_drop", "x": at.x, "z": at.z, "items": dropped, "replace": replace})
 		if not dropped.is_empty():
-			# Lost to the void, the pack stays where you last stood, not in the dark below.
-			_add_cache(_last_footing if player.hurt_by == "void" else player.global_position, dropped)
 			told += " Your pack waits where you dropped."
 		player.inventory = kept
 	player.trauma = Hardship.after_death(player.trauma, save.difficulty)
@@ -4051,20 +4067,44 @@ func _sleep() -> void:
 var _last_footing := Vector3.ZERO
 
 
-func _add_cache(at: Vector3, items: Dictionary) -> void:
-	var c := Cache.new(items)
+## Put a dropped pack in this copy of the world: with id `pid` (one of the host's), or the next id.
+func _add_cache(at: Vector3, items: Dictionary, pid: int = 0, owner_key: int = 0) -> void:
+	if pid == 0:
+		pid = _next_pid
+	_next_pid = maxi(_next_pid, pid + 1)
+	var c := Cache.new(items, pid, owner_key)
 	c.position = Vector3(at.x, terrain_gen.height(at.x, at.z), at.z)
 	add_child(c)
 	caches.append(c)
 
 
+## The dropped pack with id `pid`, or null.
+func _pack(pid: int) -> Cache:
+	for c in caches:
+		if c.pid == pid:
+			return c
+	return null
+
+
+## Take a dropped pack out of this copy of the world.
+func _remove_cache(c: Cache) -> void:
+	caches.erase(c)
+	c.queue_free()
+
+
+## Whether a dropped pack is this player's (or nobody's in particular).
+func _is_mine(c: Cache) -> bool:
+	return c.owner_key == 0 or c.owner_key == Net.my_key()
+
+
+## Walking up to a dropped pack (anyone's) takes it, through the world's authority.
 func _collect_caches() -> void:
+	if player.dead:
+		return
 	for c: Cache in caches.duplicate():
-		if not player.dead and c.global_position.distance_to(player.global_position) < Cache.PICKUP_RADIUS:
-			player.inventory = Inventory.merge(player.inventory, c.items)
-			caches.erase(c)
-			c.queue_free()
-			hud.message("Recovered your pack.")
+		if c.global_position.distance_to(player.global_position) < Cache.PICKUP_RADIUS and Time.get_ticks_msec() - c.asked > 2000:
+			c.asked = Time.get_ticks_msec()
+			do_op({"op": "pack_take", "pid": c.pid})
 
 
 ## A creature winds up a strike: it hisses, and the first one aimed at you in a session says how to get

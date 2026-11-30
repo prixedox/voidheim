@@ -2,8 +2,11 @@
 ## for a guest to join and be seen; the guest's building and its use of a chest must reach this world.
 ## I carry a shield and wear a suit for the guest to see on my copy, and wear its ship's cockpit for it to
 ## see and weld. Once it's here I move the game-wide progress on (a milestone and a Beacon phase): it
-## must reach the guest. The guest's ship remembers it built it by its player key (run with --key=2222),
-## through a save, so its turrets credit the guest while it's here.
+## must reach the guest. The guest's ship remembers it built it by the player key I issued the guest (I
+## run with --key=1111; the guest's key is mine to give, against a secret token), through a save, so its
+## turrets credit the guest while it's here. The guest's dropped pack shows here and goes into the save;
+## a thief of mine robs it and dies, and what it drops is still the guest's, for the guest to pick up.
+## The guest leaves and rejoins with its token: I know it by the same key.
 extends RefCounted
 
 
@@ -76,10 +79,10 @@ func run(main: Node) -> String:
 			start_y = sb.global_position.y
 			# It remembers its builder by the guest's player key, through a save; unflown, its turrets
 			# would credit the guest.
-			if sb.builder != 2222 or Net.peer_of(sb.builder) != sb.pilot_peer:
+			if sb.builder == 0 or sb.builder == Net.key or sb.builder != Net.keys.get(sb.pilot_peer, -1) or Net.peer_of(sb.builder) != sb.pilot_peer:
 				return "the guest's ship didn't remember its builder by key (builder %d, guest keys %s)" % [sb.builder, Net.keys]
 			var kept: Array = (SaveData.parse(main.call("snapshot")).data as SaveData).ships.filter(func(d: Dictionary) -> bool: return d.sid == sb.sid)
-			if kept.is_empty() or kept[0].builder != 2222:
+			if kept.is_empty() or kept[0].builder != sb.builder:
 				return "the guest's ship lost its builder in a save: %s" % [kept]
 			if ShipBody.turret_credit(0, Net.peer_of(sb.builder), Array(main.multiplayer.get_peers())) != sb.pilot_peer:
 				return "an unflown guest's ship's turrets wouldn't credit the guest"
@@ -99,5 +102,61 @@ func run(main: Node) -> String:
 			var chest: Dictionary = (main.get("factory") as Factory).machines[Vector2i(41, 40)].input
 			if chest != {"plate": 5}:
 				return "after the guest drew 3 plate and stored them back the chest holds %s" % [chest]
-			return ""
+			return await _packs(main, sb.pilot_peer, sb.builder)
 	return "the guest's ship never climbed here (ships %d, start %s)" % [ships.size(), start_y]
+
+
+## The guest (`peer`, key `key`) drops a pack: it shows here as the guest's and is saved with the world; a
+## thief robs it, and its haul falls where it dies, still the guest's; the guest picks that up. Then the
+## guest leaves and rejoins, and its token gets it the same key.
+func _packs(main: Node, peer: int, key: int) -> String:
+	var tree := main.get_tree()
+	# No wild thief gets there first.
+	main.set("_spawn_timer", 1.0e9)
+	var caches: Array = main.get("caches")
+	var pack: Cache = null
+	for i in 1200:
+		await tree.create_timer(0.05).timeout
+		for c: Cache in caches:
+			if c.owner_key == key and c.items == {"stone": 7, "ice": 2}:
+				pack = c
+		if pack != null:
+			break
+	if pack == null:
+		return "the guest's dropped pack never showed here (packs %s)" % [caches.map(func(c: Cache) -> Array: return [c.pid, c.owner_key, c.items])]
+	var saved: Array = (SaveData.parse(main.call("snapshot")).data as SaveData).caches.filter(func(d: Dictionary) -> bool: return d.id == pack.pid)
+	if saved.size() != 1 or saved[0].owner != key or saved[0].items != pack.items:
+		return "the guest's pack didn't go into the save as theirs: %s" % [saved]
+	# Beyond the pack from the guest, out of its sight.
+	var c: Creature = main.call("spawn_creature", "rag_scuttler", pack.global_position + Vector3(20, 0, 0))
+	for i in 400:
+		await tree.create_timer(0.05).timeout
+		if not is_instance_valid(c) or not c.carried.is_empty():
+			break
+	if not is_instance_valid(c):
+		return "my scuttler went before it reached the guest's pack"
+	if c.carried != {"stone": 7} or not is_instance_valid(pack) or pack.items != {"ice": 2}:
+		return "my scuttler 20 m from the guest's pack carried off %s, leaving %s" % [c.carried, pack.items if is_instance_valid(pack) else "nothing"]
+	c.take_hit(1000.0, c.global_position + Vector3(1, 0, 0), 1.0)
+	await tree.physics_frame
+	var haul: Array = caches.filter(func(k: Cache) -> bool: return k.items == {"stone": 7})
+	if haul.size() != 1 or (haul[0] as Cache).owner_key != key:
+		return "the scuttler's haul didn't fall as the guest's pack: %s" % [caches.map(func(k: Cache) -> Array: return [k.pid, k.owner_key, k.items])]
+	var hid: int = (haul[0] as Cache).pid
+	for i in 600:
+		await tree.create_timer(0.05).timeout
+		if main.call("_pack", hid) == null:
+			break
+	if main.call("_pack", hid) != null:
+		return "the guest never picked up the scuttler's haul"
+	# The guest leaves and comes back with the token I gave it.
+	for i in 900:
+		await tree.create_timer(0.05).timeout
+		var back: Array = Net.keys.keys().filter(func(id: int) -> bool: return id != peer)
+		if not back.is_empty():
+			if Net.keys[back[0]] != key:
+				return "the guest rejoined as key %d, not its %d" % [Net.keys[back[0]], key]
+			# Let it finish its side.
+			await tree.create_timer(3.0).timeout
+			return ""
+	return "the guest never rejoined (keys %s)" % [Net.keys]

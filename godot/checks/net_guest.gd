@@ -2,7 +2,9 @@
 ## placed); the host is drawn as a pilot; the host's planet values arrive; a floor I build goes through
 ## the host and back; plate fetched from the host's chest comes into my pack, and stored goes back.
 ## The host's copy carries its shield and wears its suit; the host's milestone and Beacon progress
-## replace mine; the cockpit the host wears shows worn here, and I weld it.
+## replace mine; the cockpit the host wears shows worn here, and I weld it. The host gives me my player
+## key against a token I keep for it; my dropped pack goes through the host, its thief robs it, and I
+## pick up what the thief dropped. I leave and rejoin: my token gets me the same key.
 extends RefCounted
 
 
@@ -201,4 +203,73 @@ func run(main: Node) -> String:
 			break
 	if not sb.wear.is_empty() or Inventory.count(me.inventory, "plate") != plates - 1:
 		return "welding through the host: wear %s, plate %d of %d" % [sb.wear, Inventory.count(me.inventory, "plate"), plates]
+	# Out of the cockpit, high up by now: set down on the ground below rather than fall.
+	world.call("do_op", {"op": "unboard", "sid": sb.sid})
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if me.piloting == null:
+			break
+	var ground: TerrainGen = world.get("terrain_gen")
+	me.velocity = Vector3.ZERO
+	me.global_position = Vector3(me.global_position.x, ground.height(me.global_position.x, me.global_position.z) + 0.3, me.global_position.z)
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if me.is_on_floor():
+			break
+	return await _packs(world, me)
+
+
+## My dropped pack is the shared world's: it comes back from the host as mine (by the key the host gave
+## me), the host's thief robs it, and I walk up to the haul it dropped and take it. Then I leave and
+## rejoin with the host's token.
+func _packs(world: Node, me: VoidPlayer) -> String:
+	var tree := world.get_tree()
+	var key := Net.game_key
+	if key == 0 or not Net.valid_token(Net.token_for(Net.joined_at)):
+		return "the host never gave me a key and token (key %d, token %s)" % [key, Net.token_for(Net.joined_at)]
+	var spot := me.global_position + Vector3(40, 0, 0)
+	world.call("do_op", {"op": "pack_drop", "x": spot.x, "z": spot.z, "items": {"stone": 7, "ice": 2}})
+	var caches: Array = world.get("caches")
+	var mine := func() -> Array: return caches.filter(func(c: Cache) -> bool: return is_instance_valid(c) and c.owner_key == key)
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if mine.call().any(func(c: Cache) -> bool: return c.items == {"stone": 7, "ice": 2}):
+			break
+	if not mine.call().any(func(c: Cache) -> bool: return c.items == {"stone": 7, "ice": 2}):
+		return "my dropped pack never came back from the host as mine: %s" % [caches.map(func(c: Cache) -> Array: return [c.pid, c.owner_key, c.items])]
+	# The host's thief takes the stone and dies; its haul falls here too, still mine.
+	var haul: Cache = null
+	for i in 600:
+		await tree.create_timer(0.05).timeout
+		for c: Cache in mine.call():
+			if c.items == {"stone": 7}:
+				haul = c
+		if haul != null:
+			break
+	if haul == null:
+		return "the thief's haul never showed here as mine: %s" % [caches.map(func(c: Cache) -> Array: return [c.pid, c.owner_key, c.items])]
+	if not mine.call().any(func(c: Cache) -> bool: return c.items == {"ice": 2}):
+		return "the robbed pack didn't keep its ice here: %s" % [caches.map(func(c: Cache) -> Array: return [c.pid, c.owner_key, c.items])]
+	var stone := Inventory.count(me.inventory, "stone")
+	var hid := haul.pid
+	me.global_position = haul.global_position + Vector3(0, 0.3, 0)
+	for i in 100:
+		await tree.create_timer(0.05).timeout
+		if Inventory.count(me.inventory, "stone") == stone + 7:
+			break
+	if Inventory.count(me.inventory, "stone") != stone + 7 or world.call("_pack", hid) != null:
+		return "walking onto the haul: stone %d of %d, pack still here %s" % [Inventory.count(me.inventory, "stone"), stone + 7, world.call("_pack", hid) != null]
+	# Leave and come back: the token the host gave me gets me the same key.
+	var at := Net.joined_at
+	var token := Net.token_for(at)
+	Net.leave()
+	await tree.create_timer(1.0).timeout
+	Net.join(at.rsplit(":", true, 1)[0], int(at.rsplit(":", true, 1)[1]))
+	for i in 600:
+		await tree.create_timer(0.05).timeout
+		if Net.joined and Net.game_key != 0:
+			break
+	if Net.game_key != key or Net.token_for(at) != token:
+		return "rejoining with my token: key %d (was %d), token %s (was %s)" % [Net.game_key, key, Net.token_for(at), token]
+	await tree.create_timer(1.0).timeout
 	return ""
