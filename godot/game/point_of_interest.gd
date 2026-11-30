@@ -1,7 +1,8 @@
 ## A point of interest (see Points): a signal beacon, a supply cache, a crashed probe, a cave mouth, a
 ## supply drop, a survey tower or an abandoned outpost, from
 ## art/points.glb (tools/blender/points.py), its lights glowing while it still holds something. E nearby
-## searches it.
+## searches it. The outpost is art/outpost.glb (tools/blender/outpost.py), a shelter you walk into: it
+## collides as its mesh, and is searched from inside (Points.can_search).
 class_name PointOfInterest
 extends StaticBody3D
 
@@ -38,6 +39,9 @@ func _ready() -> void:
 		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[String(mi.name)] = mi.mesh
 		scene.free()
+		var walk_in := (load("res://art/outpost.glb") as PackedScene).instantiate()
+		_meshes["outpost"] = (walk_in.find_child("outpost", true, false) as MeshInstance3D).mesh
+		walk_in.free()
 	assert(_meshes.has(kind), "points.glb has no %s (has %s)" % [kind, _meshes.keys()])
 	_glow = StandardMaterial3D.new()
 	_glow.albedo_color = Color(1.0, 0.55, 0.2)
@@ -59,11 +63,14 @@ func _ready() -> void:
 		assert(paint.has(slot), "no paint for slot %s of the %s" % [slot, kind])
 		mesh.set_surface_override_material(i, paint[slot])
 	add_child(mesh)
-	var box := BoxShape3D.new()
-	box.size = SHAPES[kind][0]
 	var col := CollisionShape3D.new()
-	col.shape = box
-	col.position = SHAPES[kind][1]
+	if kind == "outpost":
+		col.shape = _walk_in_shape()
+	else:
+		var box := BoxShape3D.new()
+		box.size = SHAPES[kind][0]
+		col.shape = box
+		col.position = SHAPES[kind][1]
 	add_child(col)
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.6, 0.25)
@@ -71,6 +78,16 @@ func _ready() -> void:
 	_light.omni_range = 7.0
 	_light.position = LIGHTS.get(kind, Vector3(0, 1.2, 0.8))
 	add_child(_light)
+
+
+static var _outpost_shape: Shape3D
+
+
+## The outpost's walls, deck and furniture as they stand, so its doorway lets you in.
+static func _walk_in_shape() -> Shape3D:
+	if _outpost_shape == null:
+		_outpost_shape = (_meshes["outpost"] as Mesh).create_trimesh_shape()
+	return _outpost_shape
 
 
 ## Searched: its lights go out.

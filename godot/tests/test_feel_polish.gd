@@ -39,3 +39,18 @@ func test_night_beds_render() -> void:
 			peak = maxf(peak, absf(v))
 		check(s.size() > VoidSynth.RATE and peak > 0.1 and peak <= 1.0, "%s: %d samples, peak %s" % [name, s.size(), peak])
 		check(VoidSynth.LOOPS.has(name), "%s doesn't loop" % name)
+
+
+## Frogs call only by the water: full at the edge, fading out within earshot, silent far inland.
+func test_frogs_only_by_water() -> void:
+	var living := {"biomass": 20000000.0}
+	# A lake west of x = 0: ground 5 m under the water east of it rises 1 m per metre inland.
+	var ground := func(x: float, _z: float) -> float: return x - 5.0
+	check(Terraform.shore(ground, -3.0, 0.0, 0.0) == 1.0, "in the lake isn't by the water")
+	var near := Terraform.shore(ground, 12.0, 0.0, 0.0)
+	var far := Terraform.shore(ground, 40.0, 0.0, 0.0)
+	check(near > far and far > 0.0, "the shore doesn't fade: %s near, %s farther" % [near, far])
+	check(Terraform.shore(ground, 200.0, 0.0, 0.0) == 0.0, "frogs heard 200 m inland")
+	check(Terraform.night_chorus(living, 1.0, 0.0).frogs == 0.0, "frogs croak far from water")
+	check(Terraform.night_chorus(living, 1.0, 0.0).crickets == 1.0, "inland crickets hushed with the frogs")
+	check(Terraform.night_chorus(living, 1.0, 1.0).frogs == 1.0, "a lakeside night isn't full")

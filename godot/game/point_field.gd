@@ -59,6 +59,14 @@ func mark_searched(id: String) -> void:
 		(built[id] as PointOfInterest).searched()
 
 
+## The point someone at `at` can search (Points.can_search, with `slack`), or {}.
+func searchable(at: Vector3, slack: float) -> Dictionary:
+	for p in points:
+		if Points.can_search(p, at, slack):
+			return p
+	return {}
+
+
 ## The point within `reach` of `at`, or {}.
 func near(at: Vector3, reach: float) -> Dictionary:
 	for p in points:

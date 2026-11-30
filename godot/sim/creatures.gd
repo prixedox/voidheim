@@ -445,6 +445,22 @@ static func for_region(region: TerrainGen.Region, night: bool, body: String = "o
 	return out
 
 
+## The kinds that guard a Holder vault on `body`: its walkers that fight hand to hand, by day or night
+## (a vault is always dark); no bosses, flyers, burrowers, lurkers, spitters, thieves or grazers.
+static func vault_guards(body: String) -> Array[String]:
+	var out: Array[String] = []
+	for kind: String in DEFS:
+		var d: Dictionary = DEFS[kind]
+		if d.get("body", "outhold") != body or (d.regions as Array).is_empty():
+			continue
+		if d.get("boss", false) or d.get("passive", false) or d.has("spit"):
+			continue
+		if ["flies", "burrower", "lurk", "thief"].any(func(f: String) -> bool: return d.get(f, false)):
+			continue
+		out.append(kind)
+	return out
+
+
 static func roll_drops(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 	var out := {}
 	var table: Dictionary = DEFS[kind].drops

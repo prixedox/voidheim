@@ -568,6 +568,9 @@ static func apply(main: Main, op: Dictionary) -> void:
 					main.hud.message("Salvage, and a log: \"%s\" (L to read)." % HolderLogs.LOGS[log_id][1])
 				else:
 					main.hud.message("Salvaged the wreck.")
+		"slay_guard":
+			if not main.save.looted.has(op.id):
+				main.save.looted.append(op.id)
 		"defeated":
 			main.defeated[op.boss] = true
 			if main.altars.has(op.boss):

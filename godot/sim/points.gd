@@ -77,6 +77,19 @@ static func loot(id: String, kind: String) -> Dictionary:
 	return out
 
 
+## An outpost is searched from inside its shelter (its locker stands by the back wall): this far either side
+## of its middle across (x) and back to front (z), in its own frame (m; the walls are 4 m by 3 m).
+const OUTPOST_INSIDE := Vector2(1.85, 1.35)
+
+
+## Whether someone at `at` can search point `p`: inside an outpost's shelter, else within REACH + `slack`.
+static func can_search(p: Dictionary, at: Vector3, slack := 0.0) -> bool:
+	if p.kind == "outpost":
+		var local := Vector3(at.x - float(p.x), 0, at.z - float(p.z)).rotated(Vector3.UP, -float(p.yaw))
+		return absf(local.x) < OUTPOST_INSIDE.x and absf(local.z) < OUTPOST_INSIDE.y
+	return Vector2(at.x - float(p.x), at.z - float(p.z)).length() < REACH + slack
+
+
 static func label(kind: String) -> String:
 	return KINDS[kind][2]
 
