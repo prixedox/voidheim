@@ -3423,17 +3423,9 @@ func _on_craft(recipe: String) -> void:
 	_refresh_craft()
 
 
-## Chests within Storage.REACH of a point, nearest first: [[cell, {item: n}], …].
+## Chests within Storage.REACH of a point on every storey, nearest first: [[key, {item: n}], …].
 func _chests_near(at: Vector3) -> Array:
-	var found := []
-	for cell: Vector2i in factory.machines:
-		if Factory.is_store(factory.machines[cell].kind):
-			var c := VoidBuild.cell_centre(cell)
-			var d := Vector2(c.x - at.x, c.y - at.z).length()
-			if d <= Storage.REACH:
-				found.append([d, cell, factory.machines[cell].input])
-	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return found.map(func(e: Array) -> Array: return [e[1], e[2]])
+	return Storage.near(factory, Vector2(at.x, at.z))
 
 
 ## When the pack can't pay `cost`, fetch the rest from chests in reach and call `then` once it is all in
@@ -3448,8 +3440,8 @@ func _fetch_for(cost: Dictionary, then: Callable) -> bool:
 	_fetch_id += 1
 	_fetch_owed = (plan as Dictionary).size()
 	_after_fetch = then
-	for cell: Vector2i in plan:
-		do_op({"op": "draw", "key": "fac:%d:%d" % [cell.x, cell.y], "items": plan[cell], "fetch": _fetch_id})
+	for key: String in plan:
+		do_op({"op": "draw", "key": key, "items": plan[key], "fetch": _fetch_id})
 	return true
 
 

@@ -39,3 +39,14 @@ func test_guest_item_lists_are_checked() -> void:
 	check(Storage.valid_items({"plate": 3, "wire": 2.0}), "refused a good list")
 	for bad: Variant in [[], {"plate": 0}, {"plate": -2}, {"plate": 1.5}, {"unobtainium": 1}, {3: 1}, {"plate": "3"}]:
 		check(not Storage.valid_items(bad), "accepted %s" % [bad])
+
+
+func test_chests_on_every_storey_lend_nearest_first() -> void:
+	var f := Factory.new()
+	f.add_machine(Vector2i(0, 0), "chest", 0)
+	f.storey(1).add_machine(Vector2i(2, 0), "chest", 0)
+	f.storey(2).add_machine(Vector2i(40, 0), "chest", 0)
+	f.storey(1).machines[Vector2i(2, 0)].input = {"plate": 3}
+	var got := Storage.near(f, VoidBuild.cell_centre(Vector2i(2, 0)))
+	check(got.map(func(c: Array) -> String: return c[0]) == ["fac:2:0:1", "fac:0:0"], "chests near %s" % [got])
+	check(Storage.draw({"plate": 2}, {}, got) == {"fac:2:0:1": {"plate": 2}}, "didn't draw from the upper storey's chest")

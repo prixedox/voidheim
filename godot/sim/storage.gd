@@ -8,8 +8,8 @@ extends RefCounted
 const REACH := 25.0
 
 
-## What a cost takes from each chest, after the pack has given what it holds: {cell: {item: n}}, empty when
-## the pack covers it, or null when pack and chests together fall short. `chests` is [[cell, {item: n}], …],
+## What a cost takes from each chest, after the pack has given what it holds: {chest: {item: n}}, empty when
+## the pack covers it, or null when pack and chests together fall short. `chests` is [[chest, {item: n}], …] (a chest by its cell or key),
 ## nearest first.
 static func draw(cost: Dictionary, pack: Dictionary, chests: Array) -> Variant:
 	var out := {}
@@ -27,6 +27,22 @@ static func draw(cost: Dictionary, pack: Dictionary, chests: Array) -> Variant:
 		if short > 0:
 			return null
 	return out
+
+
+## The chests of `factory` within REACH of `at` (x, z) on every storey, nearest first:
+## [[key, {item: n}], …], keyed like their pieces ("fac:x:z", "fac:x:z:1" up a storey).
+static func near(factory: Factory, at: Vector2) -> Array:
+	var found := []
+	var storeys := factory.storeys()
+	for level: int in storeys:
+		var f: Factory = storeys[level]
+		for cell: Vector2i in f.machines:
+			if Factory.is_store(f.machines[cell].kind):
+				var d := VoidBuild.cell_centre(cell).distance_to(at)
+				if d <= REACH:
+					found.append([d + level * 0.001, VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], level), f.machines[cell].input])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return found.map(func(e: Array) -> Array: return [e[1], e[2]])
 
 
 ## Pack and chests counted together, for showing what can be made.
