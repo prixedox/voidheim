@@ -126,16 +126,16 @@ static func pose(main: Main, shot: String) -> void:
 			# The pilot shot with that drill in hand (the best one carried is the one held).
 			main._pose_for_shot("pilot")
 			main.player.inventory = {shot: 1}
-		"crawler":
+		"crawler", "borer":
 			# A crawler close up and three-quarters on, as on its concept render (art_refs/concepts/crawler.jpeg),
-			# with the pilot out of the way.
+			# with the pilot out of the way; or a Dune Borer the same way.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = 0.0
 			main.player.view_pitch = -0.5
 			main.player.rig.visible = false
 			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 1.0)
 			if main.creatures.is_empty():
-				var c := main.spawn_creature("crawler", main.player.global_position + Vector3(0, 0, -2.2))
+				var c := main.spawn_creature("crawler" if shot == "crawler" else "dune_borer", main.player.global_position + Vector3(0, 0, -2.2))
 				c.rotation.y = -0.61
 				c.process_mode = Node.PROCESS_MODE_DISABLED
 		"titan", "wyrm":
@@ -184,6 +184,24 @@ static func pose(main: Main, shot: String) -> void:
 					var c := main.spawn_creature(row[i], main.player.global_position + Vector3(-4.0 + i * 2.0, 0, -4.5 - (i % 2) * 1.5))
 					c.rotation.y = PI + 0.6
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"creatures_more", "creatures_more_back":
+			# I8's kinds side by side, close: the borers, scuttler and spitters in front, the hounds,
+			# howler and sentry behind; or the same row seen from behind and above, for what rides their backs.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.3 if shot == "creatures_more" else -0.6
+			main.player.rig.visible = false
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 1.5)
+			if main.creatures.is_empty():
+				var front := ["dune_borer", "rag_scuttler", "slag_spitter", "spore_spitter"]
+				var back := ["frost_borer", "cinder_hound", "rime_howler", "hulk_sentry"]
+				for i in 4:
+					for row in 2:
+						var kind: String = (front if row == 0 else back)[i]
+						var c := main.spawn_creature(kind, main.player.global_position + Vector3(-2.7 + i * 1.8, 0, -3.2 - row * 2.6))
+						c.process_mode = Node.PROCESS_MODE_DISABLED
+			for c: Creature in main.creatures:
+				c.rotation.y = 1.1 if shot == "creatures_more" else PI + 0.5
 		"closeup":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.36
 			main.player.view_yaw = 0.6

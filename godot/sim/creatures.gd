@@ -12,7 +12,13 @@ const CORPSE_SECONDS := 30.0
 ## colour it bleeds), glow (optional: molten blood that glows), model (optional: the kind whose body it
 ## wears), burst (optional: {damage, radius}: it bursts as it dies, hurting all near), lurk (optional: it
 ## waits hidden in the ground until prey comes within LURK_REACH, then heaves up to strike), flies (optional:
-## it glides GLIDE_HEIGHT over the ground and dives on its prey through its wind-up)}
+## it glides GLIDE_HEIGHT over the ground and dives on its prey through its wind-up), burrower (optional: it
+## always tunnels at prey, and dives back under after each strike to come up somewhere else), spit
+## (optional: {range, speed, splash}: its strike is a glob thrown at where you stood, which lands after
+## its flight and hurts whoever is within `splash` of it, so stepping aside after the wind-up dodges it),
+## pack (optional: it hunts in packs of PACK_SIZE that all wake when one sees you), thief (optional: it
+## never fights, flees whoever comes near, and makes for a dropped pack (Cache) to carry off its biggest
+## stack, which it drops where it dies)}
 const DEFS := {
 	"crawler": {
 		"blood": Color(0.42, 0.62, 0.08), "name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
@@ -111,6 +117,57 @@ const DEFS := {
 		"cooldown": 2.3, "sight": 50.0, "stagger": 520.0, "size": 3.8, "night_only": false, "boss": true, "body": "shard_belt", "model": "titan", "armor": 20.0,
 		"regions": [],
 		"drops": {"hulk_core": [1, 1], "iridium_ore": [6, 10], "computer": [2, 4]},
+	},
+	"dune_borer": {
+		"blood": Color(0.62, 0.55, 0.12), "name": "Dune Borer", "hp": 80.0, "damage": 18.0, "speed": 4.6, "reach": 1.9, "windup": 0.6,
+		"cooldown": 1.6, "sight": 20.0, "stagger": 30.0, "size": 1.1, "night_only": false, "model": "crawler", "burrower": true,
+		"regions": [TerrainGen.Region.DUNES, TerrainGen.Region.CRATERS],
+		"drops": {"chitin": [1, 3], "silica": [0, 2]},
+	},
+	"rag_scuttler": {
+		"blood": Color(0.5, 0.42, 0.2), "name": "Rag Scuttler", "hp": 35.0, "damage": 0.0, "speed": 6.4, "reach": 0.0, "windup": 1.0,
+		"cooldown": 1.0, "sight": 14.0, "stagger": 15.0, "size": 0.7, "night_only": false, "model": "crawler", "passive": true, "thief": true,
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CANYONS, TerrainGen.Region.ICE],
+		"drops": {"hide": [1, 1], "scrap_metal": [0, 2]},
+	},
+	"slag_spitter": {
+		"blood": Color(1.0, 0.5, 0.1), "glow": true, "name": "Slag Spitter", "hp": 75.0, "damage": 20.0, "speed": 3.8, "reach": 1.8, "windup": 0.9,
+		"cooldown": 2.4, "sight": 24.0, "stagger": 30.0, "size": 1.0, "night_only": false, "body": "cinder", "model": "crawler",
+		"spit": {"range": 16.0, "speed": 16.0, "splash": 1.6},
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.CANYONS],
+		"drops": {"sulphur": [1, 3], "chitin": [0, 1]},
+	},
+	"cinder_hound": {
+		"blood": Color(1.0, 0.36, 0.06), "glow": true, "name": "Cinder Hound", "hp": 90.0, "damage": 18.0, "speed": 6.4, "reach": 2.0, "windup": 0.55,
+		"cooldown": 1.6, "sight": 26.0, "stagger": 35.0, "size": 1.0, "night_only": false, "body": "cinder", "model": "stalker", "pack": true,
+		"regions": [TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
+		"drops": {"hide": [1, 2], "copper_ore": [0, 2]},
+	},
+	"rime_howler": {
+		"blood": Color(0.4, 0.7, 0.95), "name": "Rime Howler", "hp": 100.0, "damage": 20.0, "speed": 6.2, "reach": 2.0, "windup": 0.6,
+		"cooldown": 1.7, "sight": 26.0, "stagger": 38.0, "size": 1.05, "night_only": false, "body": "rime", "model": "stalker", "pack": true,
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.CANYONS],
+		"drops": {"hide": [2, 3], "ice": [0, 2]},
+	},
+	"frost_borer": {
+		"blood": Color(0.45, 0.75, 0.95), "name": "Frost Borer", "hp": 95.0, "damage": 20.0, "speed": 4.6, "reach": 1.9, "windup": 0.6,
+		"cooldown": 1.6, "sight": 20.0, "stagger": 34.0, "size": 1.1, "night_only": false, "body": "rime", "model": "crawler", "burrower": true,
+		"regions": [TerrainGen.Region.ICE, TerrainGen.Region.CRATERS],
+		"drops": {"chitin": [1, 2], "frost_crystal": [0, 1], "aluminium_ore": [0, 1]},
+	},
+	"spore_spitter": {
+		"blood": Color(0.5, 0.9, 0.45), "name": "Spore Spitter", "hp": 85.0, "damage": 22.0, "speed": 3.8, "reach": 1.8, "windup": 0.9,
+		"cooldown": 2.4, "sight": 24.0, "stagger": 32.0, "size": 1.0, "night_only": false, "body": "verdance", "model": "crawler",
+		"spit": {"range": 15.0, "speed": 15.0, "splash": 1.8},
+		"regions": [TerrainGen.Region.ICE, TerrainGen.Region.CRATERS, TerrainGen.Region.BASALT],
+		"drops": {"resin": [1, 2], "biofiber": [0, 2]},
+	},
+	"hulk_sentry": {
+		"blood": Color(0.5, 0.75, 1.0), "armor": 10.0, "name": "Hulk Sentry", "hp": 160.0, "damage": 28.0, "speed": 3.6, "reach": 1.8, "windup": 1.0,
+		"cooldown": 2.6, "sight": 28.0, "stagger": 50.0, "size": 1.0, "night_only": false, "body": "shard_belt", "model": "crawler",
+		"spit": {"range": 20.0, "speed": 24.0, "splash": 1.4},
+		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
+		"drops": {"circuit": [1, 2], "steel": [0, 2], "nickel_ore": [0, 1]},
 	},
 	"grazer": {
 		"blood": Color(0.55, 0.05, 0.04), "name": "Meadow Grazer", "hp": 60.0, "damage": 0.0, "speed": 5.5, "reach": 0.0, "windup": 1.0,
@@ -252,7 +309,7 @@ static func windup_sound(kind: String) -> String:
 		return "windup_wyrm"
 	if DEFS[kind].get("boss", false):
 		return "windup_boss"
-	return "windup_crawler" if is_crawler(kind) else "windup_stalker"
+	return "windup_crawler" if shape(kind) == "crawler" else "windup_stalker"
 
 
 ## Crawlers of any colour: the kinds that hunt in packs and burrow.
@@ -260,8 +317,29 @@ static func is_crawler(kind: String) -> bool:
 	return kind.ends_with("crawler")
 
 
+## The body `kind` is built on (Creature._build): "crawler", "stalker", "glider", "grazer", "queen",
+## "titan" or "wyrm". A kind wears its `model`'s body, or its own family's.
+static func shape(kind: String) -> String:
+	var d: Dictionary = DEFS[kind]
+	if d.has("model"):
+		return d.model
+	if kind == "grazer" or kind == "queen":
+		return kind
+	if kind == "ember_titan":
+		return "titan"
+	if kind == "rime_wyrm":
+		return "wyrm"
+	return "stalker" if kind.ends_with("stalker") else "crawler"
+
+
+## A pack hunter's pack: PACK_SIZE by day, one more at night.
+const PACK_SIZE := Vector2i(3, 4)
+
+
 ## How many of `kind` come together, from a roll in 0..1.
 static func band_size(kind: String, night: bool, roll: float) -> int:
+	if DEFS[kind].get("pack", false):
+		return PACK_SIZE.x + mini(int(roll * float(PACK_SIZE.y - PACK_SIZE.x + 1)), PACK_SIZE.y - PACK_SIZE.x) + (1 if night else 0)
 	if is_crawler(kind):
 		return 2 + int(roll * (3.0 if night else 2.0))
 	if kind == "grazer":
@@ -285,9 +363,60 @@ static func light_sight(daylight: float, lit: bool, long_night: bool) -> float:
 	return lerpf(LIT_SIGHT if lit else DARK_SIGHT, 1.0, daylight)
 
 
-## Whether a crawler that just noticed prey `dist` away dives to tunnel at it, from a roll in 0..1.
+## Whether a crawler that just noticed prey `dist` away dives to tunnel at it, from a roll in 0..1. A
+## burrower always does, from as near as BORER_MIN_DIST.
 static func burrows(kind: String, dist: float, roll: float) -> bool:
+	if DEFS[kind].get("burrower", false):
+		return dist >= BORER_MIN_DIST
 	return is_crawler(kind) and dist >= BURROW_MIN_DIST and roll < BURROW_CHANCE
+
+
+## A burrower dives again after each strike, and stays under at least BORER_UNDER s, moving off sideways
+## round its prey before it comes at it again; it surfaces no nearer than BORER_MIN_DIST would let it see.
+const BORER_MIN_DIST := 4.0
+const BORER_UNDER := 1.5
+
+
+## Spitters: a glob flies in an arc this high (share of its distance) and lands where its prey stood
+## when it was thrown. A spitter backs off from prey nearer than SPIT_NEAR of its range.
+const SPIT_ARC := 0.25
+const SPIT_NEAR := 0.35
+
+
+## Whether a spitter with `def` throws at prey `dist` away.
+static func spit_reaches(def: Dictionary, dist: float) -> bool:
+	return def.has("spit") and dist <= float(def.spit.range)
+
+
+## How long a glob from `from` takes to land at `to` (s).
+static func glob_time(def: Dictionary, from: Vector3, to: Vector3) -> float:
+	return maxf(0.25, from.distance_to(to) / float(def.spit.speed))
+
+
+## Where a glob from `from` to `to` is at share `t` (0 … 1) of its flight: along the line, lifted in an
+## arc.
+static func glob_at(from: Vector3, to: Vector3, t: float) -> Vector3:
+	return from.lerp(to, t) + Vector3.UP * from.distance_to(to) * SPIT_ARC * 4.0 * t * (1.0 - t)
+
+
+## Whether a glob landing at `at` hits prey standing at `prey` (flat distance under its splash).
+static func glob_hits(def: Dictionary, at: Vector3, prey: Vector3) -> bool:
+	return Vector2(at.x - prey.x, at.z - prey.z).length() < float(def.spit.splash)
+
+
+## Thieves: one smells a dropped pack this far off (m), and takes it once this near.
+const THIEF_SCENT := 70.0
+const THIEF_GRAB := 1.4
+
+
+## What a thief carries off from a pack holding `items`: its biggest stack, whole ({} if empty). Ties go
+## to the name first in order, so every copy of the world agrees.
+static func steal(items: Dictionary) -> Dictionary:
+	var best := ""
+	for id: String in items:
+		if int(items[id]) > 0 and (best == "" or int(items[id]) > int(items[best]) or (int(items[id]) == int(items[best]) and id < best)):
+			best = id
+	return {} if best == "" else {best: int(items[best])}
 
 
 ## Which way (flat, unit) a pack member at `me` goes to circle `prey` at `radius`, turning the way `spin`

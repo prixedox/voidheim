@@ -1,0 +1,73 @@
+extends TestCase
+## I8's kinds: borers, spitters, pack hounds and a thief, spread over every world's regions.
+
+const NEW := ["dune_borer", "rag_scuttler", "slag_spitter", "cinder_hound", "rime_howler", "frost_borer", "spore_spitter", "hulk_sentry"]
+
+
+func test_every_world_gets_new_kinds_in_its_regions() -> void:
+	check(Creatures.DEFS.size() >= 26, "only %d creature kinds" % Creatures.DEFS.size())
+	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
+		var regions := {}
+		for region: int in TerrainGen.Region.values():
+			for kind: String in Creatures.for_region(region, false, body):
+				if NEW.has(kind):
+					regions[region] = true
+		check(regions.size() >= 2, "%s has I8 kinds in only %d regions" % [body, regions.size()])
+
+
+func test_every_kind_has_a_body_to_wear() -> void:
+	for kind: String in Creatures.DEFS:
+		check(Creatures.shape(kind) in ["crawler", "stalker", "glider", "grazer", "queen", "titan", "wyrm"], "%s wears %s" % [kind, Creatures.shape(kind)])
+		check(Creature.TONES.has(kind), "%s has no tone" % kind)
+	for kind: String in ["dune_borer", "frost_borer", "rag_scuttler", "slag_spitter", "spore_spitter", "hulk_sentry"]:
+		check(Creatures.shape(kind) == "crawler", "%s isn't built as a crawler" % kind)
+		if not Creatures.DEFS[kind].get("passive", false):
+			check(Creatures.windup_sound(kind) == "windup_crawler", "%s winds up like a stalker" % kind)
+	for kind: String in ["cinder_hound", "rime_howler"]:
+		check(Creatures.shape(kind) == "stalker", "%s isn't built as a stalker" % kind)
+	# The old kinds keep their bodies.
+	check(Creatures.shape("crawler") == "crawler" and Creatures.shape("vine_stalker") == "stalker" and Creatures.shape("canopy_glider") == "glider", "old bodies moved")
+	check(Creatures.shape("ember_titan") == "titan" and Creatures.shape("rime_wyrm") == "wyrm" and Creatures.shape("bloom_mother") == "queen", "boss bodies moved")
+
+
+func test_a_borer_always_tunnels_but_not_from_underfoot() -> void:
+	for roll: float in [0.0, 0.5, 0.99]:
+		check(Creatures.burrows("dune_borer", Creatures.BORER_MIN_DIST + 1.0, roll), "a borer didn't burrow on roll %.2f" % roll)
+	check(not Creatures.burrows("dune_borer", Creatures.BORER_MIN_DIST - 1.0, 0.0), "a borer burrowed from underfoot")
+	check(not Creatures.burrows("slag_spitter", 20.0, 0.0), "a spitter burrowed")
+
+
+func test_packs_hunt_together_and_the_rest_alone() -> void:
+	for roll: float in [0.0, 0.5, 0.99]:
+		var day := Creatures.band_size("cinder_hound", false, roll)
+		check(day >= Creatures.PACK_SIZE.x and day <= Creatures.PACK_SIZE.y, "a hound pack of %d by day" % day)
+		check(Creatures.band_size("rime_howler", true, roll) == day + 1, "no bigger pack at night")
+		for kind: String in ["dune_borer", "slag_spitter", "hulk_sentry", "rag_scuttler"]:
+			check(Creatures.band_size(kind, true, roll) == 1, "%s comes in a band" % kind)
+
+
+func test_a_glob_lands_where_you_stood_and_a_step_dodges_it() -> void:
+	var d: Dictionary = Creatures.DEFS.slag_spitter
+	check(Creatures.spit_reaches(d, float(d.spit.range) - 0.5) and not Creatures.spit_reaches(d, float(d.spit.range) + 0.5), "spit range")
+	check(not Creatures.spit_reaches(Creatures.DEFS.crawler, 3.0), "a crawler spits")
+	var from := Vector3(0, 1, 0)
+	var to := Vector3(0, 0, 12)
+	check(Creatures.glob_at(from, to, 0.0).is_equal_approx(from) and Creatures.glob_at(from, to, 1.0).is_equal_approx(to), "a glob doesn't fly mouth to mark")
+	check(Creatures.glob_at(from, to, 0.5).y > 2.0, "a glob flies flat: %s" % Creatures.glob_at(from, to, 0.5))
+	# Fair: from its full range a glob is in the air long enough to step out of its splash.
+	var flight := Creatures.glob_time(d, from, Vector3(0, 0, float(d.spit.range)))
+	check(flight >= 0.6, "a glob from range lands in %.2f s" % flight)
+	check(Creatures.glob_hits(d, to, to + Vector3(0.5, 1.0, 0)), "a glob misses who stays put")
+	check(not Creatures.glob_hits(d, to, to + Vector3(float(d.spit.splash) + 0.3, 0, 0)), "a glob hits who stepped aside")
+	for kind: String in Creatures.DEFS:
+		if Creatures.DEFS[kind].has("spit"):
+			check(float(Creatures.DEFS[kind].windup) >= 0.8, "%s throws after only %s s" % [kind, Creatures.DEFS[kind].windup])
+
+
+func test_a_thief_takes_the_biggest_stack_and_never_fights() -> void:
+	check(Creatures.steal({"iron_ore": 4, "copper_ore": 9, "stone": 2}) == {"copper_ore": 9}, "didn't take the biggest stack")
+	check(Creatures.steal({"stone": 5, "ice": 5}) == {"ice": 5}, "a tie isn't settled by name")
+	check(Creatures.steal({}).is_empty(), "stole from an empty pack")
+	var d: Dictionary = Creatures.DEFS.rag_scuttler
+	check(d.get("thief", false) and d.get("passive", false) and float(d.damage) == 0.0, "the scuttler fights: %s" % [d])
+	check(Creatures.windup_sound("rag_scuttler") == "", "the scuttler winds up")
