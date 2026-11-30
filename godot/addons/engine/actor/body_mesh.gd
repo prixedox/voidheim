@@ -105,6 +105,14 @@ const GROUND_EASE := 15.0
 ## Dodges and patching ease into their pose this fast (s) and out over the last OUT_S of it.
 const MOVE_IN_S := 0.08
 const MOVE_OUT_S := 0.15
+## One bite or sip: up to the mouth and back down.
+const BITE_S := 1.6
+## Seconds for a bench worker's hands to swap which one leads, and a kneeler's hand to dig and lift.
+const WORK_S := 0.9
+## Sitting down and lying down ease in and out at this rate.
+const REST_EASE := 6.0
+## The bed lie() rests on: its top this high above the body's floor.
+const LIE_HEIGHT := 0.5
 ## How fast the guard comes up, and the heavy blow's tool is drawn up behind the head.
 const GUARD_EASE := 14.0
 const HEAVY_EASE := 8.0
@@ -146,7 +154,10 @@ var aim_pose := false
 ## How far the aim points up (negative: down), radians; tilts the arms and head.
 var aim_pitch := 0.0
 ## What the right hand holds, &"fists", &"bat" or &"pistol": picks the aim stance.
-var held: StringName = &"fists"
+var held: StringName = &"fists":
+	set(v):
+		held = v
+		_look = WeaponSpecs.look_of(v)
 ## Off the ground: the legs tuck while rising and reach down while falling.
 var airborne := false
 ## Metres per second, up positive, while `airborne`.
@@ -207,6 +218,13 @@ var _dodge_t := 0.0
 var _dodge_len := 0.0
 var _patch_t := 0.0
 var _patch_len := 0.0
+var _act: StringName = &""
+var _act_t := 0.0
+var _act_len := 0.0
+## What sit() or lie() asked for, and what is shown: they differ while one eases out before the next eases in.
+var _rest: StringName = &""
+var _rest_shown: StringName = &""
+var _rest_w := 0.0
 var _head_shadow: MeshInstance3D
 ## Left and right hand curl now, eased toward what the hands hold; open until the first frame poses them.
 var _grip: Array[float] = [0.0, 0.0]
@@ -253,6 +271,8 @@ var _clip: Dictionary = {}
 var _clip_t := 0.0
 var _jab_next := true
 var _pose_wait_s := 0.0
+## The built-in weapon `held` is drawn as (WeaponSpecs.look_of), which picks the stance and recoil.
+var _look: StringName = &"fists"
 var _guard := false
 var _guard_w := 0.0
 var _heavy_hold := false
@@ -589,6 +609,7 @@ func set_speed(m_s: float) -> void:
 ## combo `step` 0 (the swing from the right shoulder), 1 (the back-swing returning across the body)
 ## or 2 (the overhead chop). Other weapons have only step 0.
 func strike(weapon: StringName, step := 0) -> void:
+	weapon = WeaponSpecs.look_of(weapon)
 	var steps := BodyClips.TOOL_COMBO.size() if weapon in [&"bat", &"crowbar"] else 1
 	if step < 0 or step >= steps:
 		push_error("BodyMesh.strike: '%s' has no combo step %d, expected 0 to %d" % [weapon, step, steps - 1])
@@ -637,6 +658,62 @@ func patch(seconds: float) -> void:
 
 func is_patching() -> bool:
 	return _patch_t < _patch_len
+
+
+## The right hand brings food to the mouth every BITE_S seconds, for `seconds`. Only the arm and
+## head move, so it works walking, standing or sitting.
+func eat(seconds: float) -> void:
+	_start_act(&"eat", seconds)
+
+
+## As eat, but a cup raised higher with the head tipped back.
+func drink(seconds: float) -> void:
+	_start_act(&"drink", seconds)
+
+
+## Both hands busy in front between waist and chest, head bowed, for `seconds`: crafting at a bench.
+func work(seconds: float) -> void:
+	_start_act(&"work", seconds)
+
+
+## Down on the right knee with the right hand at the ground in front, for `seconds`: planting, harvesting.
+func kneel(seconds: float) -> void:
+	_start_act(&"kneel", seconds)
+
+
+## The timed action under way: &"eat", &"drink", &"work" or &"kneel"; &"" when none.
+func action() -> StringName:
+	return _act if _act_t < _act_len else &""
+
+
+func _start_act(act: StringName, seconds: float) -> void:
+	if seconds <= 0.0:
+		push_error("BodyMesh.%s: needs a duration, got %s s" % [act, seconds])
+		return
+	_act = act
+	_act_t = 0.0
+	_act_len = seconds
+
+
+## Sits on a seat about 0.45 m high in front of the feet, until stand(). Whoever moves the body
+## keeps it still meanwhile.
+func sit() -> void:
+	_rest = &"sit"
+
+
+## Lies on its back on a bed LIE_HEIGHT high, the hips over the body's position, until stand().
+func lie() -> void:
+	_rest = &"lie"
+
+
+## Gets up from sit() or lie().
+func stand() -> void:
+	_rest = &""
+
+
+## &"sit" or &"lie" from sit() or lie() until stand() has eased the body back up; &"" otherwise.
+func resting() -> StringName:
+	return _rest_shown
 
 
 ## True from `strike` (or `release_heavy`) until the move has blended back out.
@@ -717,6 +794,7 @@ func _interrupt() -> void:
 
 ## Reloads `weapon` (a gun) by hand; a strike cuts it short.
 func reload(weapon: StringName) -> void:
+	weapon = WeaponSpecs.look_of(weapon)
 	match weapon:
 		&"shotgun":
 			_clip = BodyClips.RELOAD_SHOTGUN
@@ -788,6 +866,10 @@ func rise() -> void:
 
 func _start_down(clip: Dictionary) -> void:
 	_fallen = true
+	_rest = &""
+	_rest_shown = &""
+	_rest_w = 0.0
+	_act_len = 0.0
 	_down_clip = clip
 	_down_t = 0.0
 	_down_from = _rot.duplicate()
@@ -847,6 +929,8 @@ func _process(delta: float) -> void:
 	_add_guard(delta)
 	_add_heavy_hold(delta)
 	_add_strike(delta)
+	_add_rest(delta)
+	_add_act(delta)
 	_add_dodge(delta)
 	_add_patch(delta)
 	_add_stumble(delta)
@@ -861,6 +945,8 @@ func _process(delta: float) -> void:
 		_place_head_shadow()
 	# Once landed the soles are on the floor, even while the air pose is still fading out.
 	_ground(1.0 - _air_w if airborne else 1.0, delta)
+	if _rest_shown == &"lie":
+		_place_lying()
 
 
 ## Measures this body's own velocity and acceleration, so whoever moves it (a player, a
@@ -1195,13 +1281,13 @@ func _add_look(delta: float) -> void:
 func _add_aim(delta: float) -> void:
 	_raise_s = maxf(_raise_s - delta, 0.0)
 	# A long gun is never held in one hand: lowered across the body when not aimed.
-	if WeaponSpecs.is_two_handed(held):
+	if WeaponSpecs.is_two_handed(_look):
 		_blend_arms(BodyClips.CARRY_SHOTGUN, 1.0)
 	_aim_w = _ease(_aim_w, 1.0 if aim_pose or _raise_s > 0.0 else 0.0, AIM_EASE, delta)
 	if _aim_w <= 0.01:
 		return
 	var w := _aim_w
-	match &"long_gun" if WeaponSpecs.is_two_handed(held) else held:
+	match &"long_gun" if WeaponSpecs.is_two_handed(_look) else _look:
 		&"long_gun":
 			var p := aim_pitch
 			_rot[B.SPINE] = _rot[B.SPINE].lerp(Vector3(p * 0.2, 0, 0), w)
@@ -1308,14 +1394,77 @@ func _add_patch(delta: float) -> void:
 		_rot[bone] = _rot[bone].lerp(BodyClips.PATCH[bone], w)
 
 
+## Eating, drinking and bench work move the arms and head only, so the legs keep whatever they
+## are doing; a kneel takes the whole body.
+func _add_act(delta: float) -> void:
+	if action() == &"":
+		return
+	_act_t += delta
+	var w := _move_weight(_act_t, _act_len)
+	var pose: Dictionary
+	match _act:
+		&"eat", &"drink":
+			var up: Dictionary = BodyClips.BITE_UP if _act == &"eat" else BodyClips.SIP_UP
+			var bite := 0.5 - 0.5 * cos(TAU * _act_t / BITE_S)
+			pose = {}
+			for bone: int in up:
+				pose[bone] = BodyClips.BITE_DOWN.get(bone, Vector3.ZERO).lerp(up[bone], bite)
+		&"work":
+			var swap := sin(TAU * _act_t / WORK_S) * 0.25
+			pose = BodyClips.WORK.duplicate()
+			pose[B.L_FOREARM] += Vector3(swap, 0, 0)
+			pose[B.R_FOREARM] -= Vector3(swap, 0, 0)
+		&"kneel":
+			pose = BodyClips.KNEEL_DOWN.duplicate()
+			pose[B.R_FOREARM] += Vector3(0.25 * (0.5 - 0.5 * cos(TAU * _act_t / WORK_S)), 0, 0)
+			for bone in _rot.size():
+				_rot[bone] = _rot[bone].lerp(pose.get(bone, Vector3.ZERO), w)
+			return
+	for bone: int in pose:
+		_rot[bone] = _rot[bone].lerp(pose[bone], w)
+
+
+## Eases into the seat or onto the bed, or back out of it; a switch from one to the other gets
+## up first.
+func _add_rest(delta: float) -> void:
+	var holding := _rest != &"" and _rest == _rest_shown
+	_rest_w = _ease(_rest_w, 1.0 if holding else 0.0, REST_EASE, delta)
+	if not holding and _rest_w < 0.01:
+		_rest_w = 0.0
+		if _rest_shown == &"lie":
+			rotation.x = 0.0
+			position = Vector3.ZERO
+		_rest_shown = _rest
+	if _rest_shown == &"":
+		return
+	var pose: Dictionary = BodyClips.SIT if _rest_shown == &"sit" else BodyClips.LIE_BACK
+	for bone in _rot.size():
+		_rot[bone] = _rot[bone].lerp(pose.get(bone, Vector3.ZERO), _rest_w)
+
+
+## Tips the body onto its back by the rest weight, its lowest part on the bed and the hips over
+## the body's position.
+func _place_lying() -> void:
+	var pitch := PI / 2.0 * _rest_w
+	rotation.x = pitch
+	var tip := Basis(Vector3.RIGHT, pitch)
+	var lowest := INF
+	for c: Array in CONTACTS:
+		var p := tip * (skeleton.get_bone_global_pose(c[0]) * (c[1] as Vector3))
+		lowest = minf(lowest, p.y - c[2])
+	var hips := tip * skeleton.get_bone_global_pose(B.PELVIS).origin
+	# Bone poses are in the skeleton's units; a tall or short body scales them. The bed is in metres.
+	position = Basis(Vector3.UP, rotation.y) * (Vector3(0, -lowest, -hips.z) * skeleton.scale.y + Vector3(0, LIE_HEIGHT * _rest_w, 0))
+
+
 ## The gun hand flips up and the shoulders rock back, then settle.
 func _add_recoil(delta: float) -> void:
-	var r: Dictionary = BodyClips.RECOILS.get(held, BodyClips.RECOILS[&"pistol"])
+	var r: Dictionary = BodyClips.RECOILS.get(_look, BodyClips.RECOILS[&"pistol"])
 	if _shot_t >= r.length:
 		return
 	_shot_t += delta
 	var k := _kick(_shot_t, r.peak)
-	var both := WeaponSpecs.is_two_handed(held) or (aim_pose and held != &"fists")
+	var both := WeaponSpecs.is_two_handed(_look) or (aim_pose and held != &"fists")
 	for arm: Array in ARMS if both else GUN_ARM:
 		_rot[arm[0]] += Vector3(r.arm, 0, 0) * k
 		_rot[arm[1]] += Vector3(r.fore, 0, 0) * k
@@ -1415,7 +1564,8 @@ func _ground(w: float, delta: float) -> void:
 	# Gravity alone drops the body slower than a walker's heel-to-toe roll does, which left a
 	# walk floating; so a walk keeps the plain contact height.
 	skeleton.set_bone_pose_position(B.PELVIS, rest + Vector3(0, lerpf(needed, _lift, flight), 0))
-	if ground_mask != 0:
+	# Bending the legs to the ground under them would undo a seat, a bed or a kneel.
+	if ground_mask != 0 and _rest_shown == &"" and action() != &"kneel":
 		_plant_feet(w, delta)
 
 

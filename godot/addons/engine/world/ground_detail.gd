@@ -53,7 +53,7 @@ static func chunk_of(xz: Vector2) -> Vector2i:
 static func hard_rects(layout: EstateLayout) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for road: Dictionary in layout.roads:
-		out.append(EstateLayout.segment_rect(road, GroundBuilder.PAVEMENT_WIDTH))
+		out.append(EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)))
 	for path: Dictionary in layout.paths:
 		out.append(EstateLayout.segment_rect(path))
 	out.append_array(layout.parking)
@@ -70,8 +70,13 @@ static func hard_rects(layout: EstateLayout) -> Array[Rect2]:
 
 
 ## Height of the walkable surface at `pos`: road, pavement, path, area, tram bed,
-## railway or lawn.
+## railway or lawn, on the ground's own height.
 static func surface_height(layout: EstateLayout, pos: Vector2) -> float:
+	return layout.height_at(pos) + _surface_top(layout, pos)
+
+
+## How far the surface at `pos` stands above the ground.
+static func _surface_top(layout: EstateLayout, pos: Vector2) -> float:
 	if not layout.tram_track.is_empty() and _tram_rect(layout).has_point(pos):
 		return GroundBuilder.TRAM_BED.y
 	for rail: Dictionary in layout.rails:
@@ -84,7 +89,7 @@ static func surface_height(layout: EstateLayout, pos: Vector2) -> float:
 		if lot.has_point(pos):
 			return GroundBuilder.ROAD_TOP
 	for road: Dictionary in layout.roads:
-		if EstateLayout.segment_rect(road, GroundBuilder.PAVEMENT_WIDTH).has_point(pos):
+		if GroundBuilder.verge_width(road) > 0.0 and EstateLayout.segment_rect(road, GroundBuilder.verge_width(road)).has_point(pos):
 			return GroundBuilder.KERB_HEIGHT
 	for path: Dictionary in layout.paths:
 		if EstateLayout.segment_rect(path).has_point(pos):
@@ -124,7 +129,7 @@ static func tuft_transforms(layout: EstateLayout, chunk: Vector2i) -> Array[Tran
 		var edge := _edge_distance(at, rects, poles)
 		if edge < 0.0 or (edge > EDGE_BAND and roll > OPEN_LAWN_SHARE):
 			continue
-		out.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * height), Vector3(at.x, 0, at.y)))
+		out.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * height), Vector3(at.x, layout.height_at(at), at.y)))
 	return out
 
 
@@ -161,6 +166,14 @@ static func _chunks_touching(r: Rect2) -> Array[Vector2i]:
 		for x in range(lo.x, hi.x + 1):
 			out.append(Vector2i(x, y))
 	return out
+
+
+## True where `at` lies at least `clearance` (at most EDGE_BAND + RING_RADIUS) from everything
+## hard and from every tree and lamp foot: open ground a tree or hedge may grow on.
+static func is_open(layout: EstateLayout, at: Vector2, clearance: float) -> bool:
+	assert(clearance <= EDGE_BAND + RING_RADIUS, "chunks only know the rects within EDGE_BAND + RING_RADIUS")
+	var entry := _chunk_entry(layout, chunk_of(at))
+	return _edge_distance(at, entry.rects, entry.poles) >= clearance
 
 
 ## Metres from `at` to the nearest rect or pole foot; negative inside one.

@@ -43,7 +43,7 @@ static func block(spec: Dictionary) -> StaticBody3D:
 	_add_box(body, "LiftMotor", Vector3(4, 2.5, 4), motor_offset, &"concrete", concrete)
 	_add_entrances(body, size, along_x, spec.entrances)
 	FacadeLife.add_to_block(body, size, along_x, spec.seed, balconies)
-	_add_graffiti(body, block_graffiti(size, along_x, spec.entrances, spec.seed))
+	add_graffiti(body, block_graffiti(size, along_x, spec.entrances, spec.seed))
 	MeshKit.show_within(body, DETAIL_RANGE)
 	MeshKit.show_within(body.get_node("Life"), FacadeLife.RANGE)
 	return body
@@ -103,7 +103,8 @@ static func _block_mesh(spec: Dictionary) -> ArrayMesh:
 
 
 ## A small building (shop, pub, herna, garage_row, boiler_house) from a building spec;
-## old-town rows go to TownBuilder, industrial kinds to IndustryBuilder and today's to ModernBuilder.
+## old-town rows go to TownBuilder, industrial kinds to IndustryBuilder, today's to ModernBuilder
+## and the football ground to StadiumBuilder.
 ## A boiler_house spec also carries `chimney: Vector2` in layout coordinates.
 static func building(spec: Dictionary) -> StaticBody3D:
 	if spec.kind == &"town_row":
@@ -112,6 +113,8 @@ static func building(spec: Dictionary) -> StaticBody3D:
 		return IndustryBuilder.build(spec)
 	if spec.kind in ModernBuilder.KINDS:
 		return ModernBuilder.build(spec)
+	if spec.kind in StadiumBuilder.KINDS:
+		return StadiumBuilder.build(spec)
 	var rect: Rect2 = spec.rect
 	var size := Vector3(rect.size.x, spec.height, rect.size.y)
 	var body := _static_body(String(spec.kind).to_pascal_case(), rect, size)
@@ -139,7 +142,7 @@ static func building(spec: Dictionary) -> StaticBody3D:
 			# Roof slab overhanging the doors, as on every garage row.
 			MeshKit.add_box(body, "Roof", Vector3(size.x + 0.3, 0.2, size.z + 0.8), Vector3(0, size.y, 0.3), _concrete(3))
 			_add_garage_pillars(body, size)
-			_add_graffiti(body, garage_graffiti(size, spec.seed))
+			add_graffiti(body, garage_graffiti(size, spec.seed))
 		&"boiler_house":
 			var mesh := MeshKit.box(size, Vector2(0.25, 0.25))
 			_set_all(mesh, TexCache.material(&"brick", tex_seed))
@@ -363,7 +366,7 @@ static func garage_graffiti(size: Vector3, seed: int) -> Array[Dictionary]:
 
 
 ## All of a building's tags as one cut-out mesh over the graffiti atlas: one draw call.
-static func _add_graffiti(body: Node3D, spots: Array[Dictionary]) -> void:
+static func add_graffiti(body: Node3D, spots: Array[Dictionary]) -> void:
 	if spots.is_empty():
 		return
 	if _graffiti_material == null:
