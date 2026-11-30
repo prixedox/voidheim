@@ -13,6 +13,8 @@ func _init(held: Dictionary) -> void:
 
 
 func _ready() -> void:
+	# Thieves (Creatures "thief") smell packs by this group.
+	add_to_group("caches")
 	# The dropped pack modelled in tools/blender/machines.py, painted by material slot.
 	var scene := (preload("res://art/machines.glb") as PackedScene).instantiate()
 	var pack := scene.find_child("cache_pack", true, false) as MeshInstance3D

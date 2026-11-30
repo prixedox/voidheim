@@ -640,6 +640,10 @@ func _gather_save() -> void:
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items})
+	# What thieves are carrying off is saved as dropped where they are.
+	for c: Creature in creatures:
+		if is_instance_valid(c) and not c.carried.is_empty():
+			save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.carried})
 	save.stations = []
 	for st in stations:
 		save.stations.append({"kind": st.kind, "x": st.position.x, "z": st.position.z, "yaw": st.rotation.y})
@@ -3476,6 +3480,8 @@ func _update_creatures(delta: float) -> void:
 		_target_timer = 0.5
 	for c: Creature in creatures.duplicate():
 		if c != boss and _nearest_player(c.global_position).global_position.distance_to(c.global_position) > DESPAWN:
+			# A thief gone from sight drops what it carried there: moved, never lost.
+			_drop_carried(c)
 			creatures.erase(c)
 			c.queue_free()
 		elif retarget:
@@ -3530,6 +3536,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(_on_telegraphed)
 	c.surfacing.connect(_on_surfacing)
+	c.stole.connect(_on_creature_stole)
 	c.died.connect(_on_creature_died.bind(c))
 	# A corpse frees itself once it has fallen; it leaves the list with it.
 	c.tree_exiting.connect(func() -> void: creatures.erase(c))
@@ -3669,6 +3676,7 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	splats.splat(Vector3(at.x, terrain_gen.height(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
 	if def.has("burst"):
 		_burst(at, def)
+	_drop_carried(c)
 	if Bosses.DEFS.has(kind):
 		var beaten := {"op": "defeated", "boss": kind, "by": multiplayer.get_unique_id()}
 		apply_op(beaten)
@@ -3678,6 +3686,27 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 		Net.broadcast_op({"op": "loot", "kind": kind, "by": c.last_hit_by})
 		return
 	_loot(kind)
+
+
+## A thief reached your dropped pack: it takes the biggest stack and runs.
+func _on_creature_stole(c: Creature, cache: Node3D) -> void:
+	var pack := cache as Cache
+	if pack == null or not caches.has(pack):
+		return
+	c.carried = Creatures.steal(pack.items)
+	for id: String in c.carried:
+		pack.items.erase(id)
+		hud.message("A %s is making off with your %s." % [c.def.name, Items.display_name(id)])
+	if pack.items.is_empty():
+		caches.erase(pack)
+		pack.queue_free()
+
+
+## What a thief carried falls where it is, as a dropped pack with its beacon.
+func _drop_carried(c: Creature) -> void:
+	if not c.carried.is_empty():
+		_add_cache(c.global_position, c.carried)
+		c.carried = {}
 
 
 ## A bursting kind dies in a cloud of its spores: everyone near is hurt, less the further off, and

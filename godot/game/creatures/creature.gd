@@ -20,6 +20,8 @@ signal struck(creature: Creature, damage: float)
 signal telegraphed(creature: Creature)
 ## It starts heaving up out of the ground (the world plays the rumble).
 signal surfacing(creature: Creature)
+## A thief reached a dropped pack: the world hands it what it takes (`carried`).
+signal stole(creature: Creature, cache: Node3D)
 
 var kind: String
 var def: Dictionary
@@ -29,6 +31,8 @@ var cid := 0
 var puppet := false
 ## Who struck it last (peer id), so the kill's loot goes to them.
 var last_hit_by := 0
+## What a thief carries off from a dropped pack (item -> count); dropped where it dies.
+var carried := {}
 var _puppet_speed := 0.0
 var gen: TerrainGen
 var target: Node3D
@@ -100,6 +104,9 @@ var _wings: Array[Node3D] = []
 var _tail: MeshInstance3D
 var _dive_from := 0.0
 var _last_yaw := 0.0
+## A spitter's throat sac, which swells through its wind-up; a thief's bundle; a borer's auger, which spins.
+var _gullet: MeshInstance3D
+var _auger: MeshInstance3D
 
 
 func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
@@ -189,21 +196,22 @@ func _build(size: float) -> void:
 	# Legs are modelled fat and stretched thin, so their pattern is taken coarser to stay in proportion.
 	var limbs := {"Shell": Surface.material(_pattern(), tone, rough, 0.1, 0.15), "Under": Surface.material(_pattern(), tone.darkened(0.45), 0.7, 0.1, 0.15), "Eye": eye}
 	# Each kind is built after its concept render; variants of a kind wear its model.
-	if def.get("model", kind) == "glider":
-		_build_glider(size, shell, under, eye)
-	elif kind == "grazer":
-		_build_grazer(size, shell, under, eye, limbs)
-	elif _is_crawler():
-		_build_crawler(size, shell, under, eye, limbs)
-	elif kind.ends_with("stalker"):
-		_build_stalker(size, tone, shell, under, eye, limbs)
-	elif def.get("model", kind) == "queen":
-		_build_queen(size, shell, eye, limbs)
-	elif kind == "ember_titan" or def.get("model", kind) == "titan":
-		_build_titan(size, tone, eye, limbs)
-	else:
-		assert(kind == "rime_wyrm", "no model for creature kind %s" % kind)
-		_build_wyrm(size, tone, eye)
+	match Creatures.shape(kind):
+		"glider":
+			_build_glider(size, shell, under, eye)
+		"grazer":
+			_build_grazer(size, shell, under, eye, limbs)
+		"crawler":
+			_build_crawler(size, shell, under, eye, limbs)
+		"stalker":
+			_build_stalker(size, tone, shell, under, eye, limbs)
+		"queen":
+			_build_queen(size, shell, eye, limbs)
+		"titan":
+			_build_titan(size, tone, eye, limbs)
+		_:
+			assert(kind == "rime_wyrm", "no model for creature kind %s" % kind)
+			_build_wyrm(size, tone, eye)
 	_dress_kind(size, tone, under)
 
 
@@ -232,6 +240,21 @@ func _dress_kind(size: float, tone: Color, under: Material) -> void:
 			_dress("bloom_crown", {"Petal": petal, "Core": _glow(Color(0.6, 1.0, 0.7), 2.5)}, _head, 1.0)
 		"hulk_core":
 			_dress("core_plating", {"Plate": plate, "Core": _glow(Color(0.35, 0.75, 1.0), 3.0)}, _body_pivot, size)
+		"dune_borer", "frost_borer":
+			var bit := _shell(tone.lightened(0.3), 0.25, 0.6) if kind == "frost_borer" else _shell(tone.darkened(0.2), 0.45, 0.4)
+			_auger = _dress("borer_auger", {"Plate": bit, "Under": under}, _body_pivot, size)
+			_dress("borer_ridge", {"Plate": bit}, _body_pivot, size)
+		"rag_scuttler":
+			var rag := _shell(Color(0.45, 0.38, 0.3), 0.9, 0.0)
+			_dress("scuttler_bundle", {"Rag": rag, "Plate": _shell(Color(0.5, 0.5, 0.52), 0.4, 0.7)}, _body_pivot, size)
+		"slag_spitter", "spore_spitter":
+			var sac_glow := Color(1.0, 0.45, 0.08) if kind == "slag_spitter" else Color(0.55, 1.0, 0.45)
+			_gullet = _dress("spitter_sac", {"Sac": _glow(sac_glow, 1.4), "Under": under}, _body_pivot, size)
+		"hulk_sentry":
+			_dress("sentry_turret", {"Plate": plate, "Visor": _glow(Color(0.3, 0.65, 1.0), 3.0)}, _body_pivot, size)
+		"cinder_hound", "rime_howler":
+			var spine: Material = _glow(Color(1.0, 0.4, 0.08), 1.2) if kind == "cinder_hound" else _shell(tone.lightened(0.35), 0.1, 0.4)
+			_dress("hound_spines", {"Spine": spine}, _body_pivot, size)
 
 
 ## A dressing part `mesh` on `on` at its modelled anchor, scaled by `size` (1 on a head, already scaled).
@@ -610,11 +633,11 @@ func _pattern() -> Surface.Pattern:
 
 ## Crawlers are the short bugs: everything but grazers, stalkers, flyers and bosses.
 func _is_crawler() -> bool:
-	return kind != "grazer" and not (kind.ends_with("stalker") or def.get("boss", false) or def.get("flies", false))
+	return Creatures.shape(kind) == "crawler"
 
 
-const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27), "canopy_glider": Color(0.42, 0.28, 0.5)}
-const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0), "canopy_glider": Color(0.6, 1.0, 0.75)}
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27), "canopy_glider": Color(0.42, 0.28, 0.5), "dune_borer": Color(0.66, 0.55, 0.36), "rag_scuttler": Color(0.4, 0.36, 0.3), "slag_spitter": Color(0.32, 0.14, 0.09), "cinder_hound": Color(0.24, 0.12, 0.1), "rime_howler": Color(0.62, 0.7, 0.8), "frost_borer": Color(0.55, 0.68, 0.8), "spore_spitter": Color(0.36, 0.42, 0.28), "hulk_sentry": Color(0.28, 0.3, 0.34)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0), "canopy_glider": Color(0.6, 1.0, 0.75), "dune_borer": Color(1.0, 0.7, 0.2), "rag_scuttler": Color(0.9, 0.85, 0.5), "slag_spitter": Color(1.0, 0.55, 0.1), "cinder_hound": Color(1.0, 0.35, 0.08), "rime_howler": Color(0.55, 0.85, 1.0), "frost_borer": Color(0.45, 0.85, 1.0), "spore_spitter": Color(0.7, 1.0, 0.4), "hulk_sentry": Color(0.3, 0.65, 1.0)}
 
 
 ## The creature parts modelled in Blender (tools/blender/creatures.py and dressing.py), by name, loaded
@@ -673,8 +696,24 @@ func _physics_process(delta: float) -> void:
 	var face := Vector3.ZERO
 	match state:
 		State.WANDER:
-			if dist < float(def.sight) * sight_scale and not def.get("passive", false):
+			var pack: Node3D = _scent_cache() if def.get("thief", false) and carried.is_empty() else null
+			if def.get("thief", false) and dist < float(def.sight) * sight_scale:
+				# Skittish: it bolts from whoever comes near.
+				_enter(State.CHASE)
+			elif dist < float(def.sight) * sight_scale and not def.get("passive", false):
 				_enter(State.BURROW if Creatures.burrows(kind, dist, randf()) else State.CHASE)
+				if def.get("pack", false) and band != null:
+					# One sees you and the whole pack is up.
+					band.scatter(self)
+			elif pack != null:
+				# A dropped pack on the wind: it makes for it, takes what it can carry and runs.
+				var to_pack := pack.global_position - global_position
+				to_pack.y = 0.0
+				if to_pack.length() < Creatures.THIEF_GRAB:
+					stole.emit(self, pack)
+					_enter(State.CHASE)
+				else:
+					move = to_pack.normalized() * float(def.speed) * 0.8
 			elif _idle_left > 0.0:
 				_idle_left -= delta
 			elif position.distance_to(_wander_to) < 1.0 or _state_time > 8.0:
@@ -696,7 +735,7 @@ func _physics_process(delta: float) -> void:
 				# Waiting its turn, it circles at a distance, facing in.
 				move = Creatures.circle_move(position, target.global_position, Creatures.CIRCLE_RADIUS * float(def.size), _spin) * float(def.speed) * 0.55
 				face = to_target
-			elif dist < float(def.reach):
+			elif dist < float(def.reach) or Creatures.spit_reaches(def, dist):
 				_enter(State.WINDUP)
 				telegraphed.emit(self)
 			else:
@@ -705,12 +744,18 @@ func _physics_process(delta: float) -> void:
 			_face(to_target, delta * 6.0)
 			if _state_time >= float(def.windup):
 				_flash.set_shader_parameter("glow", 0.0)
-				if Creatures.strike_lands(def, to_target, global_basis.z):
+				# A spitter's glob is thrown as it enters its recovery (see _enter) and lands on its own.
+				if not def.has("spit") and Creatures.strike_lands(def, to_target, global_basis.z):
 					struck.emit(self, float(def.damage))
 				_enter(State.RECOVER)
 		State.RECOVER:
+			if def.has("spit") and dist < float(def.spit.range) * Creatures.SPIT_NEAR:
+				# Too close for its liking: it backs off to throw again.
+				move = -to_target / maxf(dist, 0.01) * float(def.speed) * 0.7
+				face = to_target
 			if _state_time >= float(def.cooldown):
-				_enter(State.CHASE)
+				# A borer goes back under to come up somewhere else.
+				_enter(State.BURROW if def.get("burrower", false) else State.CHASE)
 		State.STAGGER:
 			if _state_time >= _stagger_time:
 				_enter(State.CHASE)
@@ -718,6 +763,9 @@ func _physics_process(delta: float) -> void:
 			# Lying in wait: still, until prey comes close.
 			if dist < Creatures.LURK_REACH:
 				_enter(State.EMERGE)
+		State.BURROW when def.get("burrower", false) and _state_time < Creatures.BORER_UNDER:
+			# Just dived: it swings off round its prey under the ground before it comes in again.
+			move = Creatures.circle_move(position, target.global_position, maxf(dist, 7.0), _spin) * float(def.speed)
 		State.BURROW:
 			# Tunnelling straight at you under the surface, its dust trail the only sign.
 			move = to_target / maxf(dist, 0.01) * float(def.speed) * 1.1
@@ -820,6 +868,53 @@ func _fly(delta: float) -> void:
 
 
 ## A flyer high over the ground, out of a blade's reach.
+## A spitter throws: a glob of its blood from its mouth, in an arc to where its prey stands now. It lands
+## after its flight (Creatures.glob_time); only the host's spitter hurts with it, guests' copies show it.
+func _spit() -> void:
+	if not is_inside_tree() or target == null or not is_instance_valid(target):
+		return
+	var size := float(def.size)
+	var from := global_position + Vector3.UP * 0.7 * size + global_basis.z * 0.6 * size
+	var to := target.global_position + Vector3.UP * 0.3
+	var glob := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.16 * size
+	ball.height = 0.32 * size
+	glob.mesh = ball
+	glob.material_override = _glow(def.blood, 2.5)
+	glob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(glob)
+	glob.global_position = from
+	var tween := glob.create_tween()
+	tween.tween_method(func(t: float) -> void: glob.global_position = Creatures.glob_at(from, to, t), 0.0, 1.0, Creatures.glob_time(def, from, to))
+	tween.tween_callback(Creature._glob_landed.bind(weakref(self), glob, to, def.blood as Color))
+
+
+## A glob lands at `at`: it splashes, and hurts the spitter's prey if it still stands within the splash.
+## Static and by weak reference: the spitter may be gone by now.
+static func _glob_landed(spitter: WeakRef, glob: MeshInstance3D, at: Vector3, color: Color) -> void:
+	if is_instance_valid(glob):
+		Effects.burst(glob.get_parent(), at, color, 14)
+		glob.queue_free()
+	var c := spitter.get_ref() as Creature
+	if c == null or c.puppet or c.target == null or not is_instance_valid(c.target):
+		return
+	if Creatures.glob_hits(c.def, at, c.target.global_position):
+		c.struck.emit(c, float(c.def.damage))
+
+
+## The nearest dropped pack a thief can smell, or null.
+func _scent_cache() -> Node3D:
+	var best: Node3D = null
+	var near := Creatures.THIEF_SCENT
+	for pack: Node3D in get_tree().get_nodes_in_group("caches"):
+		var d := pack.global_position.distance_to(global_position)
+		if d < near:
+			best = pack
+			near = d
+	return best
+
+
 func aloft() -> bool:
 	return def.get("flies", false) and global_position.y - gen.height(global_position.x, global_position.z) > Creatures.ALOFT
 
@@ -857,7 +952,10 @@ func _glide_pose(delta: float) -> void:
 func _enter(next: State) -> void:
 	if band != null and state in [State.RECOVER, State.STAGGER] and next != state:
 		band.done(self)
+	var was := state
 	state = next
+	if next == State.RECOVER and was == State.WINDUP and def.has("spit"):
+		_spit()
 	_state_time = 0.0
 	if next != State.DEAD:
 		# Under the ground nothing can strike it, nor see it.
@@ -992,6 +1090,17 @@ func _animate(delta: float, speed: float) -> void:
 		if state == State.WINDUP:
 			swell += 0.18 * ease(_state_time / float(def.windup), 0.4)
 		_sacs[i].scale = Vector3.ONE * size * swell
+	if _gullet != null:
+		# A spitter's sac swells through its wind-up and empties with the throw.
+		var fill := 1.0 + 0.04 * sin(now * 3.0)
+		if state == State.WINDUP:
+			fill += 0.45 * ease(_state_time / float(def.windup), 0.5)
+		elif state == State.RECOVER:
+			fill -= 0.25 * maxf(0.0, 1.0 - _state_time * 2.0)
+		_gullet.scale = Vector3.ONE * size * fill
+	if _auger != null:
+		# A borer's auger turns as it goes, and whirls as it comes up and rears to strike.
+		_auger.rotation.z += delta * (minf(speed, 6.0) * 2.0 + (18.0 if state in [State.EMERGE, State.WINDUP] else 1.0))
 	for i in _fronds.size():
 		var side := signf(_fronds[i].position.x)
 		_fronds[i].rotation = Vector3(0.1 * sin(now * 1.7 + i) + minf(speed, 5.0) * 0.05, 0.0, side * 0.12 * sin(now * 1.5 + i * 1.3))
