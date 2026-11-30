@@ -92,6 +92,25 @@ static func pose(main: Main, shot: String) -> void:
 			if shot == "crafting" and not main.craft.visible:
 				main.craft.toggle()
 				main._refresh_craft()
+		"outpost", "outpost_inside":
+			# An abandoned outpost on the flat ground ahead by day: seen from outside its open doorway, or from
+			# inside, the locker by the back wall; the pilot out of the way.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.rig.visible = false
+			var at := main.player.global_position + Vector3(0, 0, -9.0)
+			at.y = main.terrain_gen.height(at.x, at.z) - 0.05
+			if main.get_node_or_null("ShotOutpost") == null:
+				var hut := PointOfInterest.new("shot:outpost", "outpost")
+				hut.name = "ShotOutpost"
+				hut.position = at
+				main.add_child(hut)
+			var stand := at + (Vector3(-0.2, 0.15, 7.0) if shot == "outpost" else Vector3(0.6, 0.15, 0.9))
+			main.player.global_position = stand
+			main.player.view.global_position = stand + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)
+			main.player.view_yaw = 0.0 if shot == "outpost" else 0.6
+			main.player.view_pitch = -0.1 if shot == "outpost" else -0.35
+			if shot == "outpost_inside":
+				main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 0.6)
 		"grazer_walk":
 			# A Living World by day: a grazer walking 4 m ahead, side on, mid-stride (its legs
 			# swung from the hips), with the pilot out of the way.

@@ -3223,7 +3223,11 @@ func interact() -> void:
 		return
 	if _use_vault():
 		return
-	var pt := points.near(player.global_position, Points.REACH + 1.5)
+	var pt := points.searchable(player.global_position, 1.5)
+	var outside := points.near(player.global_position, Points.REACH + 1.5)
+	if pt.is_empty() and not outside.is_empty() and outside.kind == "outpost":
+		hud.message("The outpost's door stands open; its locker is inside.")
+		return
 	if not pt.is_empty():
 		if save.looted.has(pt.id):
 			hud.message("The %s has been searched." % Points.label(pt.kind).to_lower())

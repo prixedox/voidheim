@@ -74,3 +74,18 @@ func test_new_kinds_turn_up_with_shapes_and_weights() -> void:
 		kinds[p.kind] = true
 	for kind: String in ["supply_drop", "survey_tower", "outpost"]:
 		check(kinds.has(kind), "no %s on a world" % kind)
+
+
+## An outpost is searched from inside its shelter, whichever way it faces; not from beside its walls,
+## though they are within the other points' reach. The other kinds are searched within REACH.
+func test_outposts_are_searched_from_inside() -> void:
+	for yaw: float in [0.0, 0.6, PI / 2.0, 2.5]:
+		var p := {"kind": "outpost", "x": 100.0, "z": -40.0, "yaw": yaw}
+		var to_world := func(lx: float, lz: float) -> Vector3: return Vector3(lx, 0, lz).rotated(Vector3.UP, yaw) + Vector3(100.0, 0, -40.0)
+		check(Points.can_search(p, to_world.call(-1.0, -0.4)), "can't search at the locker (yaw %s)" % yaw)
+		check(Points.can_search(p, to_world.call(0.6, 1.1)), "can't search just in the doorway (yaw %s)" % yaw)
+		check(not Points.can_search(p, to_world.call(0.6, 2.2), 1.5), "searched from outside the door (yaw %s)" % yaw)
+		check(not Points.can_search(p, to_world.call(-2.3, -0.9), 1.5), "searched through the left wall (yaw %s)" % yaw)
+	var cache := {"kind": "supply_cache", "x": 0.0, "z": 0.0, "yaw": 1.0}
+	check(Points.can_search(cache, Vector3(3.0, 0, 0)) and not Points.can_search(cache, Vector3(4.0, 0, 0)), "a cache's reach isn't REACH")
+	check(Points.can_search(cache, Vector3(4.0, 0, 0), 1.5), "slack doesn't widen the reach")
