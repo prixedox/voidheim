@@ -33,14 +33,18 @@ const BLOCKS := {
 	"antenna": {"name": "Antenna", "mass": 300.0, "cost": {"wire": 6, "plate": 2, "circuit": 2}, "power": -1.0},
 	"medical_bay": {"name": "Medical Bay", "mass": 1500.0, "cost": {"steel": 4, "glass": 4, "circuit": 4, "plate": 6}, "power": -5.0},
 	"ship_drill": {"name": "Ship Drill", "mass": 1300.0, "cost": {"steel": 6, "plate": 4, "motor": 2}, "power": -20.0, "drill": true},
-	"ship_refinery": {"name": "Ship Refinery", "mass": 2600.0, "cost": {"steel": 10, "plate": 6, "motor": 2, "heat_sink": 2}, "power": -30.0, "refine": true},
+	"ship_refinery": {"name": "Ship Refinery", "mass": 2600.0, "cost": {"steel": 10, "plate": 6, "motor": 2, "heat_sink": 2}, "power": -30.0, "refine": 1},
 	"oxygen_tank": {"name": "Oxygen Tank", "mass": 900.0, "cost": {"plate": 8, "steel": 2, "glass": 2}, "store_o2": 300.0},
 	"turret": {"name": "Bolt Turret", "mass": 1200.0, "cost": {"steel": 6, "plate": 4, "motor": 1, "computer": 1}, "power": -5.0, "turret": true},
+	# Large-grid only: a station's docking port, a refinery running four batches at once, a bulk hold.
+	"docking_port": {"name": "Docking Port", "mass": 1500.0, "cost": {"steel": 4, "plate": 4, "motor": 1, "circuit": 2}, "power": -2.0, "large_only": true, "port": true},
+	"large_refinery": {"name": "Large Refinery", "mass": 6000.0, "cost": {"steel": 12, "plate": 8, "motor": 3, "heat_sink": 3}, "power": -100.0, "refine": 4, "large_only": true},
+	"large_cargo": {"name": "Large Cargo Container", "mass": 1500.0, "cost": {"plate": 16, "steel": 4}, "cargo": 1600, "large_only": true},
 	"wheel": {"name": "Rover Wheel", "mass": 350.0, "cost": {"plate": 3, "iron_ingot": 2, "hide": 2}, "power": -2.0, "wheel": true},
 }
 
 ## The ship build menu: every block, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret"]
+const MENU: Array[String] = ["armor", "cockpit", "ion_thruster", "atmo_thruster", "hydrogen_thruster", "gyro", "battery", "reactor", "cargo", "hydrogen_tank", "landing_gear", "wheel", "connector", "heavy_armor", "armor_slope", "window", "light", "ship_solar", "antenna", "medical_bay", "ship_drill", "ship_refinery", "oxygen_tank", "turret", "docking_port", "large_refinery", "large_cargo"]
 
 ## A wheel: its suspension reach below the block's centre, spring stiffness per tonne carried, drive
 ## force and steering torque per wheel.
@@ -49,7 +53,8 @@ const WHEEL_REACH := 2.8
 ## ship has nearly stopped (m/s).
 const GEAR_REACH := 2.0
 const GEAR_LOCK_SPEED := 1.0
-## Two connectors dock when their centres are this close (metres): blocks side by side, give or take.
+## Two connectors (or a connector and a docking port) dock when their centres are this close (metres):
+## blocks side by side, give or take.
 const DOCK_REACH := 3.2
 ## A ship drill (its bit points along its `dir`) grinds what lies this far past its block's face (m), at
 ## this rate (hit points a second); bare ground or asteroid rock gives a stone every GROUND_SECONDS.
@@ -72,7 +77,8 @@ const WHEEL_STEER := 9000.0
 ## Large grid: blocks twice as wide (5 m), Space Engineers-style, for stations and carriers. A large
 ## block weighs, pushes, holds and stores eight times a small one, turns with 32 times the torque, takes
 ## four times the damage and costs four times as much. A large grid with no thrusters is a station: it
-## stays anchored where it was built. Wheels are small-grid only.
+## stays anchored where it was built. Wheels are small-grid only; blocks marked large_only (the docking
+## port, large refinery and large cargo) are large-grid only.
 const LARGE := 2.0
 const LARGE_ONLY_SMALL: Array[String] = ["wheel"]
 
@@ -111,7 +117,46 @@ func hp(kind: String) -> float:
 
 ## Whether a block of `kind` may go on this grid.
 func fits(kind: String) -> bool:
-	return not (large and LARGE_ONLY_SMALL.has(kind))
+	return fits_grid(kind, large)
+
+
+static func fits_grid(kind: String, on_large: bool) -> bool:
+	return not (LARGE_ONLY_SMALL.has(kind) if on_large else BLOCKS[kind].get("large_only", false))
+
+
+## Refinery batches the ship runs each REFINE_SECONDS.
+func refine_batches() -> int:
+	var n := 0
+	for cell: Vector3i in blocks:
+		n += int(BLOCKS[blocks[cell].kind].get("refine", 0))
+	return n
+
+
+## Whether `other` is a station this ship docks at: one with a docking port.
+func docks_at(other: Ship) -> bool:
+	return other.is_station() and other.has("docking_port")
+
+
+## A ship docking at a station's port: its hold goes into the station's cargo as far as that has room
+## (turret bolts stay aboard), and its hydrogen and air tanks fill from the station's. `ship` and
+## `station` are {hold, h2, air} with capacities {cargo, h2_cap, air_cap} alongside; returns both after.
+static func dock_supply(ship: Dictionary, station: Dictionary) -> Dictionary:
+	var cargo := {}
+	for id: String in ship.hold:
+		if not Ranged.BOLTS.has(id):
+			cargo[id] = ship.hold[id]
+	var put := stow(station.hold, cargo, int(station.cargo))
+	var h2 := clampf(minf(float(station.h2), float(ship.h2_cap) - float(ship.h2)), 0.0, float(station.h2))
+	var air := clampf(minf(float(station.air), float(ship.air_cap) - float(ship.air)), 0.0, float(station.air))
+	var s := ship.duplicate()
+	var st := station.duplicate()
+	s.hold = Inventory.pay(ship.hold, put.stowed)
+	st.hold = put.hold
+	s.h2 = float(ship.h2) + h2
+	st.h2 = float(station.h2) - h2
+	s.air = float(ship.air) + air
+	st.air = float(station.air) - air
+	return {"ship": s, "station": st, "moved": put.stowed, "h2": h2, "air": air}
 
 
 ## A station: a large grid with no thrusters, anchored where it stands.

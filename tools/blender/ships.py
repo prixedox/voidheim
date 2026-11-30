@@ -1,8 +1,9 @@
 # Builds the ship blocks — armour, cockpit, thruster housings (ion and chemical nozzles), gyro, battery,
-# reactor, cargo, hydrogen tank, wheel, connector, landing gear and the N1–N3 blocks — into godot/art/ships.glb. Each is
+# reactor, cargo, hydrogen tank, wheel, connector, landing gear, the N1–N3 blocks and the large-grid only docking port, large refinery and large cargo —
+# into godot/art/ships.glb. Each is
 # one 2.5 m block about its own centre; thrusters' nozzles point down -y (the game turns them).
 # Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre", "Furnace".
-# Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new]] [--out path]
+# Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new | --large]] [--out path]
 import math
 import os
 import sys
@@ -356,6 +357,88 @@ def turret():
     join("turret_head", head)
 
 
+def docking_port():
+    """Large-grid only (shown at twice this size): a hull block with a round docking collar on each face,
+    a dark recess inside each collar and green guide lamps round the side ones."""
+    p = [box((0, 0, 0), (B * 0.96, B * 0.96, B * 0.96), HULL, bevel=0.08)]
+    for axis in range(3):
+        for s in (-1, 1):
+            c = [0.0, 0.0, 0.0]
+            c[axis] = s * (H - 0.03)
+            a, b = list(c), list(c)
+            a[axis], b[axis] = s * (H - 0.08), s * (H + 0.02)
+            p.append(cyl(tuple(a), tuple(b), B * 0.36, DARK, 32))
+            bpy.ops.mesh.primitive_torus_add(major_radius=B * 0.38, minor_radius=0.09, major_segments=40, minor_segments=8)
+            ring = bpy.context.active_object
+            ring.location = g(*c)
+            ring.rotation_euler = [(0, math.pi / 2, 0), (0, 0, 0), (math.pi / 2, 0, 0)][axis]
+            p.append(finish(ring, TRIM, smooth=True))
+            # A hatch across the recess: two dark bars in hull.
+            for bar in range(2):
+                size = [B * 0.6, B * 0.6, B * 0.6]
+                size[axis] = 0.04
+                size[[1, 2, 1][axis] if bar == 0 else [2, 0, 0][axis]] = 0.08
+                q = list(c)
+                q[axis] = s * (H + 0.01)
+                p.append(box(tuple(q), tuple(size), HULL, bevel=0.0))
+            if axis != 1:
+                for u in (-1, 1):
+                    for v in (-1, 1):
+                        q = [0.0, 0.0, 0.0]
+                        q[axis] = s * (H + 0.01)
+                        q[2 - axis if axis != 1 else 0] = u * B * 0.4
+                        q[1] = v * B * 0.4
+                        size = [0.1, 0.1, 0.1]
+                        size[axis] = 0.04
+                        p.append(box(tuple(q), tuple(size), GLOW, bevel=0.0))
+    join("docking_port", p)
+
+
+def large_refinery():
+    """Large-grid only: a wide furnace block with two glowing ore slots, twin stacks and a hopper, ribbed."""
+    p = [box((0, 0, 0), (B * 0.96, B * 0.96, B * 0.96), DARK, bevel=0.08)]
+    for x in (-0.22, 0.22):
+        p.append(box((x * B, -B * 0.2, H - 0.02), (B * 0.32, B * 0.14, 0.06), FURNACE, bevel=0.0))
+        p.append(box((x * B, -B * 0.2, H + 0.02), (B * 0.36, 0.05, 0.06), HULL, bevel=0.0))
+    p.append(lathe([(B * 0.3, H + 0.35), (B * 0.1, H), (B * 0.09, H), (B * 0.28, H + 0.35)], HULL, steps=4))
+    for x in (-0.3, 0.3):
+        p.append(cyl((x * B, H, -B * 0.32), (x * B, H + 0.9, -B * 0.32), 0.14, HULL, 16))
+        p.append(cyl((x * B, H + 0.8, -B * 0.32), (x * B, H + 0.92, -B * 0.32), 0.17, TRIM, 16))
+    for y in (-0.3, -0.1, 0.1, 0.3):
+        for s in (-1, 1):
+            p.append(box((s * B * 0.485, y * B, 0), (0.05, 0.08, B * 0.85), HULL, bevel=0.0))
+    p.append(cyl((-B * 0.49, B * 0.2, -B * 0.3), (-B * 0.49, B * 0.2, B * 0.3), 0.08, TRIM, 10))
+    join("large_refinery", p)
+
+
+def large_cargo():
+    """Large-grid only: a bulk hold, hull-framed with a heavy door on each side and orange load stripes."""
+    p = [box((0, 0, 0), (B * 0.97, B * 0.97, B * 0.97), CARGO, bevel=0.06)]
+    for axis in (0, 2):
+        for s in (-1, 1):
+            c = [0.0, 0.0, 0.0]
+            c[axis] = s * (H + 0.01)
+            size = [B * 0.66, B * 0.74, B * 0.66]
+            size[axis] = 0.05
+            p.append(box(tuple(c), tuple(size), HULL, bevel=0.01))
+            c[axis] = s * (H + 0.04)
+            size = [0.04, B * 0.72, 0.04]
+            p.append(box(tuple(c), tuple(size), DARK, bevel=0.0))
+            for y in (-0.42, 0.42):
+                c[1] = y * B
+                size = [B * 0.9, 0.08, B * 0.9]
+                size[axis] = 0.04
+                p.append(box(tuple(c), tuple(size), TRIM, bevel=0.0))
+            c[1] = 0.0
+    for x in (-1, 1):
+        for z in (-1, 1):
+            p.append(box((x * H * 0.95, 0, z * H * 0.95), (0.22, B * 0.99, 0.22), HULL, bevel=0.03))
+        for y in (-1, 1):
+            p.append(box((x * H * 0.95, y * H * 0.95, 0), (0.22, 0.22, B * 0.99), HULL, bevel=0.03))
+            p.append(box((0, y * H * 0.95, x * H * 0.95), (B * 0.99, 0.22, 0.22), HULL, bevel=0.03))
+    join("large_cargo", p)
+
+
 armor()
 cockpit()
 thruster("thruster_ion", ION, 0.2, 0.36)
@@ -379,8 +462,16 @@ ship_drill()
 ship_refinery()
 oxygen_tank()
 turret()
+docking_port()
+large_refinery()
+large_cargo()
 
-if PREVIEW and "--new" in args:
+if PREVIEW and "--large" in args:
+    names = ["docking_port", "large_refinery", "large_cargo"]
+    for o in bpy.data.objects:
+        o.hide_render = o.name not in names
+    preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -12.0, 3.5), target=(0, 0, 0), lens=35)
+elif PREVIEW and "--new" in args:
     names = ["ship_drill", "ship_refinery", "oxygen_tank", "turret"]
     # Shown as fitted: the bit and the turret head ride on their bases, everything else is hidden.
     rides = {"ship_drill_bit": "ship_drill", "turret_head": "turret"}
