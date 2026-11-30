@@ -1,7 +1,8 @@
 ## The regions' signature places (see RegionFeatures), from art/features.glb (tools/blender/features.py):
-## geysers that steam and erupt on the shared clock, smoking fumaroles, glowing crystal grottoes, cave
-## mounds you walk into, and meteorites at impact sites. Static bodies with the models' own shapes, sunk
-## to the lowest ground under them, rock painted in the world's colour.
+## geysers that steam and erupt on the shared clock, smoking fumaroles, glowing crystal grottoes, caves
+## you walk into (art/cave.glb, tools/blender/cave.py, standing on the floor TerrainGen levelled for them),
+## and meteorites at impact sites. Static bodies with the models' own shapes, sunk to the lowest ground
+## under them, rock painted in the world's colour.
 class_name FeatureField
 extends Node3D
 
@@ -23,6 +24,25 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 			_meshes[String(mi.name)] = mi.mesh
 			_shapes[String(mi.name)] = mi.mesh.create_trimesh_shape()
 		scene.free()
+		# features.glb's old cave mound is left unused.
+		_shapes.erase("cave")
+		var cave := (load("res://art/cave.glb") as PackedScene).instantiate()
+		var mi := cave.find_child("cave", true, false) as MeshInstance3D
+		_meshes["cave"] = mi.mesh
+		# Only its rock collides: you walk through the den's bones and the grotto's crystals.
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat != null and mat.resource_name == "Rock":
+				var shape := ConcavePolygonShape3D.new()
+				var arrays := mi.mesh.surface_get_arrays(i)
+				var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var faces := PackedVector3Array()
+				for k: int in arrays[Mesh.ARRAY_INDEX]:
+					faces.append(verts[k])
+				shape.set_faces(faces)
+				_shapes["cave"] = shape
+		assert(_shapes.has("cave"), "cave.glb has no Rock surface")
+		cave.free()
 	_rock = Surface.material(Surface.Pattern.ROCK, (Color(0.42, 0.39, 0.37) * tint).clamp(), 0.9, 0.0, 3.0)
 	for f: Dictionary in RegionFeatures.of(gen):
 		var centre := Vector2(f.x, f.z)
@@ -50,11 +70,20 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 				lamp.distance_fade_begin = 250.0
 				add_child(lamp)
 			"cave":
-				var out := cave_facing(gen, centre)
-				var body := _place(gen, "cave", centre, atan2(out.x, out.y), 1.0, 9.0)
-				# The mouth's floor meets the ground in front of it; the back digs into the slope.
-				var front := centre + out * 8.0
-				body.position.y = gen.height(front.x, front.y) - 0.3
+				# On the floor levelled under its halls; its mouth faces downhill, its back in the slope.
+				var body := _place(gen, "cave", centre, float(f.yaw), 1.0, 0.0)
+				body.position.y = float(f.floor)
+				# Dark but for the grotto's crystals.
+				var glow := OmniLight3D.new()
+				glow.light_color = Color(0.35, 0.85, 1.0)
+				glow.light_energy = 1.2
+				glow.omni_range = 7.0
+				glow.shadow_enabled = false
+				var grotto := RegionFeatures.to_world(f, RegionFeatures.CAVE_HALLS[5][0])
+				glow.position = Vector3(grotto.x, float(f.floor) + 2.0, grotto.y)
+				glow.distance_fade_enabled = true
+				glow.distance_fade_begin = 120.0
+				add_child(glow)
 			"impact":
 				var rock := _place(gen, "meteorite", centre, float(f.yaw), 1.4, 1.8)
 				var glow := OmniLight3D.new()
@@ -92,20 +121,6 @@ func _place(gen: TerrainGen, model: String, at: Vector2, yaw: float, size: float
 	body.add_child(col)
 	add_child(body)
 	return body
-
-
-## Which way a cave at `centre` opens: downhill, toward the lowest ground 12 m out, so its mouth stays
-## clear and its back sits in the slope.
-static func cave_facing(gen: TerrainGen, centre: Vector2) -> Vector2:
-	var best := Vector2.UP
-	var low := INF
-	for i in 12:
-		var d := Vector2.from_angle(TAU * i / 12.0)
-		var p := centre + d * 12.0
-		if gen.height(p.x, p.y) < low:
-			low = gen.height(p.x, p.y)
-			best = d
-	return best
 
 
 ## A thin wisp rising from a vent all the time: steam off a geyser, yellow-grey smoke off a fumarole.

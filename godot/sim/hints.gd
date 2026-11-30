@@ -19,6 +19,7 @@ const TEXTS := {
 	"milestone": "Some machines open at milestones: build a Milestone Terminal (B, factory page) and hand it parts (E) to open the next tier.",
 	"cabin_air": "This ship carries no air: your suit drains while you fly. Build an Oxygen Tank block onto it; parked by an oxygen relay or the pod, it fills.",
 	"ship_power": "This ship's machines are short of power: drills, refineries and turrets slow, and stop at none. Build a Ship Solar Panel (works by day) or a Small Reactor onto it, and a Ship Battery to keep the spare.",
+	"cave_dark": "No daylight this deep in a cave. T lights your suit lamp (it costs a little air).",
 	"trauma": "Careful: if you fall, you wake at the pod weakened for a while (Trauma), less health and stamina.",
 }
 

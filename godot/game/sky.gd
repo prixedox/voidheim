@@ -15,6 +15,10 @@ var sun := DirectionalLight3D.new()
 ## By night the gas giant and the stars light the ground: a dim cool light from high in the sky.
 var night_light := DirectionalLight3D.new()
 var environment := Environment.new()
+## How far into a cave's dark the view is (0 out in the open … 1 deep in, RegionFeatures.cave_dark); the
+## sky's ambient light and the night light fade with it toward the cave's black, eased.
+var shade := 0.0
+var _shade := 0.0
 var _sky_material := ShaderMaterial.new()
 ## The sky's colours, eased toward the air's (see set_atmosphere); the shader gets them every frame.
 var _top := Color(0.10, 0.11, 0.16)
@@ -178,8 +182,9 @@ func _process(delta: float) -> void:
 	# By night the sky gives no light; a dim blue starlight takes over so the ground still reads.
 	environment.ambient_light_color = Color(0.3, 0.36, 0.55)
 	environment.ambient_light_sky_contribution = 0.35 + 0.65 * daylight
-	environment.ambient_light_energy = lerpf(0.55 * float(night.glow), 0.65, daylight)
-	night_light.light_energy = 0.35 * float(night.glow) * (1.0 - daylight) * (1.0 - 0.6 * _overcast)
+	_shade = move_toward(_shade, shade, delta * 0.8)
+	environment.ambient_light_energy = lerpf(0.55 * float(night.glow), 0.65, daylight) * (1.0 - 0.94 * _shade)
+	night_light.light_energy = 0.35 * float(night.glow) * (1.0 - daylight) * (1.0 - 0.6 * _overcast) * (1.0 - _shade)
 	night_light.visible = daylight < 0.98
 	var k := minf(1.0, delta * 0.5)
 	_top = _top.lerp(_air.sky_top, k)
