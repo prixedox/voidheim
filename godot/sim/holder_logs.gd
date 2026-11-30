@@ -92,3 +92,5 @@ static func for_body(body: String) -> Array[String]:
 
 ## Read once the air on Outhold can be breathed: the answer to the Holders' last entry.
 const EPILOGUE := "You took off your helmet on Outhold today. The air was thin and cold and smelled of rain on warm stone, and it was enough. The Holders' heaters are still running beside yours; their vegetubes are buried under grass now. They asked whoever came after them to keep the machines going. Somebody did."
+## The end of the story: the Beacon lit (v11 J6).
+const BEACON_EPILOGUE := "The Beacon woke at dusk. Its light went up through Outhold's new air, past the belt and the ring, the way the drawings said it would, and the old Holder relays out there answered one by one. Nobody knows yet who is listening at the far end. But the Holders left a light on for whoever came after, and now you have too: anyone out there will see that this moon is kept, and that it breathes."

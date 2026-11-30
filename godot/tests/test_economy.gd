@@ -46,6 +46,8 @@ static func costs() -> Array:
 		out.append(["block " + k, Ship.BLOCKS[k].cost])
 	for t: Dictionary in Milestones.TIERS:
 		out.append(["milestone " + str(t.name), t.cost])
+	for t: Dictionary in Beacon.PHASES:
+		out.append(["beacon phase " + str(t.name), t.cost])
 	return out
 
 

@@ -15,7 +15,7 @@ const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
 ## The build menu: every piece, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "big_chest", "sink", "terminal", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device", cost, closes (edges only)}
 const PIECES := {
@@ -79,6 +79,8 @@ const PIECES := {
 	"sink": {"name": "Sink", "place": "factory", "cost": {"steel": 10, "motor": 2, "circuit": 6, "plate": 10}},
 	"rapid_belt": {"name": "Rapid Belt", "place": "factory", "cost": {"steel": 2, "rotor": 1, "plate": 1}},
 	"terminal": {"name": "Milestone Terminal", "place": "factory", "cost": {"plate": 6, "wire": 8, "glass": 2}},
+	# One a game, on Outhold, once its drawings are found (Beacon.OPENED_BY); its phases are paid at it.
+	"beacon": {"name": "Holders' Beacon", "place": "factory", "cost": {"steel": 20, "frame": 6, "computer": 2}, "body": "outhold", "goal": "records"},
 	"splitter": {"name": "Splitter", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"merger": {"name": "Merger", "place": "factory", "cost": {"plate": 3, "wire": 2}},
 	"landing_pad": {"name": "Landing Pad", "place": "factory", "cost": {"steel": 10, "plate": 12, "circuit": 6, "aluminium_ingot": 4, "motor": 2}},

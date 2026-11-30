@@ -326,6 +326,7 @@ func _ready() -> void:
 	add_child(splats)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
+	base.beacon_phase = save.beacon
 	for key: String in save.pieces:
 		var piece: Dictionary = save.pieces[key]
 		base.place(key, piece.kind, piece.y, piece)
@@ -528,6 +529,9 @@ func _update_goal(delta: float) -> void:
 		if was <= Goals.index("breathable") and Goals.breathes(next):
 			save.kept_since = sky.time
 			log_panel.show_ending(save.logs, _ending())
+		# Lighting the Beacon is the end of the story: its own epilogue over the first.
+		elif was <= Goals.index("beacon") and next > Goals.index("beacon"):
+			log_panel.show_ending(save.logs, _ending())
 	# A world finished before the counter existed starts counting now.
 	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
@@ -549,7 +553,8 @@ func _ending() -> String:
 	var days := int(sky.time / SkyCycle.DAY_SECONDS) + 1
 	var kept := Pressure.days(save.kept_since, sky.time)
 	var keep := "" if kept <= 1 else "Kept alive %d days since. The planet pushes back harder; keep the machines running.\n" % kept
-	return "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n%s" % [
+	var lit := "[color=#7fd8c0][b]THE BEACON IS LIT[/b][/color]\n%s\n\n" % HolderLogs.BEACON_EPILOGUE if Beacon.lit(save.beacon) else ""
+	return lit + "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n%s" % [
 		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
 		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
 		bosses, save.logs.size(), HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size(), keep]
@@ -568,6 +573,7 @@ func _goal_state() -> Dictionary:
 		"body": save.body,
 		"shipping": not save.shipments.is_empty(),
 		"logs": save.logs,
+		"beacon": save.beacon,
 	}
 
 
@@ -1624,6 +1630,15 @@ func validate_op(op: Dictionary, peer: int) -> String:
 			# Two players handing in at once: the later one's delivery may be for a tier already closed.
 			if int(op.get("tier", -1)) != save.milestone or Milestones.takes(save.milestone, save.milestone_paid, op.items) != op.items:
 				return "the milestone doesn't take that"
+		"beacon_deliver":
+			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "beacon":
+				return "no such beacon"
+			if _key_distance(op.key, near) > BUILD_REACH + 6.0:
+				return "out of reach"
+			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
+				return "malformed items"
+			if int(op.get("phase", -1)) != save.beacon or Milestones.takes(save.beacon, save.beacon_paid, op.items, Beacon.PHASES) != op.items:
+				return "the beacon doesn't take that"
 		"buy":
 			if typeof(op.get("key")) != TYPE_STRING or not base.pieces.has(op.key) or base.pieces[op.key].kind != "terminal":
 				return "no such terminal"
@@ -2062,6 +2077,22 @@ func apply_op(op: Dictionary) -> void:
 				player.inventory = Inventory.add(player.inventory, op.item, 1)
 				hud.message("Bought %s; %d credits left." % [Items.display_name(op.item), save.credits])
 				audio.play("chime", player.global_position)
+		"beacon_deliver":
+			var items := Storage.clamp_to(op.items, Milestones.remaining(save.beacon, save.beacon_paid, Beacon.PHASES))
+			if int(op.get("phase", -1)) != save.beacon or items.is_empty():
+				return
+			var st := Milestones.deliver(save.beacon, save.beacon_paid, items, Beacon.PHASES)
+			save.beacon_paid = st.paid
+			if int(st.done) > save.beacon:
+				save.beacon = st.done
+				base.beacon_phase = save.beacon
+				if Beacon.lit(save.beacon):
+					hud.message("The Beacon is lit.")
+				else:
+					hud.message("Beacon phase %d, %s, built. Next: %s." % [save.beacon, Beacon.PHASES[save.beacon - 1].name, Beacon.PHASES[save.beacon].name])
+				audio.play("chime", player.global_position)
+			elif mine:
+				hud.message("Handed in %s. Still needed: %s." % [_items_text(items), _items_text(Milestones.remaining(save.beacon, save.beacon_paid, Beacon.PHASES))])
 		"deliver":
 			var items := Storage.clamp_to(op.items, Milestones.remaining(save.milestone, save.milestone_paid))
 			if int(op.get("tier", -1)) != save.milestone or items.is_empty():
@@ -2919,6 +2950,11 @@ func _locked(kind: String) -> String:
 	var stage: String = VoidBuild.PIECES[kind].get("stage", "")
 	if stage != "" and not Terraform.reached(planet, stage):
 		return "opens at the %s stage" % _stage_name(stage)
+	var goal: String = VoidBuild.PIECES[kind].get("goal", "")
+	if goal != "" and save.goal <= Goals.index(goal):
+		return "opens once you %s" % (Goals.LIST[Goals.index(goal)][1] as String).to_lower()
+	if kind == "beacon" and base.count_of({"beacon": 0}).has("beacon"):
+		return "stands already; there is one Beacon"
 	var tier := Milestones.tier_of(kind)
 	if tier > save.milestone:
 		return "opens at milestone %d, %s (Milestone Terminal)" % [tier, Milestones.TIERS[tier - 1].name]
@@ -3294,6 +3330,9 @@ func _use_factory(key: String) -> bool:
 	if m.kind == "terminal":
 		_use_terminal(key)
 		return true
+	if m.kind == "beacon":
+		_use_beacon(key)
+		return true
 	if Factory.is_store(m.kind):
 		var held: Dictionary = m.input
 		var stack := Storage.matching(player.inventory, held)
@@ -3398,6 +3437,35 @@ func _hand_in() -> void:
 		return
 	player.inventory = paid
 	do_op({"op": "deliver", "key": _choice_key, "items": offer, "tier": save.milestone})
+
+
+## E on the Beacon: what the phase being built still needs, and handing in what the pack and the chests
+## in reach hold towards it.
+func _use_beacon(key: String) -> void:
+	_choice_key = key
+	if Beacon.lit(save.beacon):
+		choices.open("The Holders' Beacon is lit", [["It calls on, past the belt and the ring. Every phase is built.", []]])
+		return
+	var phase: Dictionary = Beacon.PHASES[save.beacon]
+	var need := Milestones.remaining(save.beacon, save.beacon_paid, Beacon.PHASES)
+	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), Beacon.PHASES)
+	var hand_in := [] if offer.is_empty() else [["Hand in from pack and chests: %s" % _items_text(offer), "beacon:hand_in", false]]
+	choices.open("Beacon phase %d of %d: %s" % [save.beacon + 1, Beacon.PHASES.size(), phase.name],
+		[["Still needed: %s.%s" % [_items_text(need), " You carry none of it." if offer.is_empty() else ""], hand_in]])
+
+
+## Hand in what the Beacon's phase takes, fetching from chests first if the pack lacks it.
+func _hand_in_beacon() -> void:
+	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), Beacon.PHASES)
+	if offer.is_empty():
+		return
+	var paid: Variant = Inventory.pay(player.inventory, offer)
+	if paid == null:
+		_fetch_for(offer, _hand_in_beacon)
+		return
+	player.inventory = paid
+	player.act("work")
+	do_op({"op": "beacon_deliver", "key": _choice_key, "items": offer, "phase": save.beacon})
 
 
 ## The vault the player is inside, or {}.
@@ -3507,6 +3575,8 @@ func _on_choice_picked(value: String) -> void:
 			hud.message("Landing pad loads anything." if id == "" else "Landing pad loads only %s." % Items.display_name(id))
 		"terminal":
 			_hand_in()
+		"beacon":
+			_hand_in_beacon()
 		"buy":
 			if save.credits < int(Sink.SHOP[id]):
 				hud.message("%s costs %d credits; you have %d. Sink surplus to earn more." % [Items.display_name(id), Sink.SHOP[id], save.credits])
@@ -4462,6 +4532,14 @@ func _update_breath() -> void:
 ## Poses for the capture tool's named shots.
 func _pose_for_shot(shot: String) -> void:
 	match shot:
+		"beacon", "beacon_mast":
+			# The Beacon 14 m ahead at dusk: lit, or with its mast standing and the core still to come.
+			sky.time = SkyCycle.DAY_SECONDS * 0.74
+			var key := "fac:%d:%d" % [VoidBuild.cell_of(player.global_position + Vector3(0, 0, 14)).x, VoidBuild.cell_of(player.global_position + Vector3(0, 0, 14)).y]
+			base.place(key, "beacon", base.level_for(key, _cell_ground(key)), {"dir": 0})
+			base.beacon_phase = Beacon.PHASES.size() if shot == "beacon" else 2
+			player.view_yaw = PI
+			player.view_pitch = 0.35
 		"sitting", "lying", "kneeling":
 			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
 			sky.time = SkyCycle.DAY_SECONDS * 0.4

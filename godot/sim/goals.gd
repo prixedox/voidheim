@@ -20,6 +20,7 @@ const LIST := [
 	["grass", "Grow grass", "Vegetubes seed life once Moss is reached; it spreads into grass."],
 	["breathable", "Make the air breathable", "Keep every machine running: oxygen, heat, pressure and life."],
 	["records", "Find the Holders' Beacon drawings", "Their vaults hold them, two on every world: round hatches by the landmarks (E). Read every terminal."],
+	["beacon", "Light the Holders' Beacon", "Build it on Outhold (B, factory page), then hand in each phase's parts at it (E)."],
 ]
 
 
@@ -38,7 +39,7 @@ static func breathes(at: int) -> bool:
 
 
 ## Whether goal `i` is met in `state`: {inventory, stations: [kind], built: {kind: n}, planet (Outhold's),
-## defeated: [boss], ships: [[block kind]], body, shipping: bool}.
+## defeated: [boss], ships: [[block kind]], body, shipping: bool, logs: [id], beacon: phases paid}.
 static func met(i: int, state: Dictionary) -> bool:
 	var inv: Dictionary = state.inventory
 	var built: Dictionary = state.built
@@ -74,6 +75,8 @@ static func met(i: int, state: Dictionary) -> bool:
 		"records":
 			var logs: Array = Array(state.get("logs", []))
 			return HolderLogs.RECORDS.keys().all(func(id: String) -> bool: return logs.has(id))
+		"beacon":
+			return Beacon.lit(int(state.get("beacon", 0)))
 	push_error("unknown goal %s" % LIST[i][0])
 	return false
 

@@ -35,6 +35,8 @@ const DEFS := {
 	"fusion_cell": ["Fusion Cell", 1.0],
 	"titanium_ore": ["Titanium Ore", 2.5],
 	"titanium_ingot": ["Titanium Ingot", 1.5],
+	"titanium_alloy": ["Titanium Alloy", 1.8],
+	"supercomputer": ["Supercomputer", 3.0],
 	"resin": ["Amber Resin", 0.5],
 	"biofiber": ["Biofibre", 0.3],
 	# Specimens no longer drop (bosses wake by terraforming now); kept so saves holding them still load and sell.

@@ -83,6 +83,9 @@ var kept_since := -1.0
 ## like kept_since: it follows the save across worlds.
 var milestone := 0
 var milestone_paid := {}
+## The Beacon's phases paid, and what has been handed in towards the next (see Beacon). The game's.
+var beacon := 0
+var beacon_paid := {}
 ## Credits the sink has paid and not yet spent (see Sink). The game's.
 var credits := 0
 
@@ -103,6 +106,8 @@ func to_dict() -> Dictionary:
 		"kept_since": kept_since,
 		"milestone": milestone,
 		"milestone_paid": milestone_paid,
+		"beacon": beacon,
+		"beacon_paid": beacon_paid,
 		"credits": credits,
 		"aboard": aboard,
 		"shipments": shipments,
@@ -530,6 +535,16 @@ static func _milestones(d: Dictionary, s: SaveData) -> String:
 	if Milestones.takes(s.milestone, {}, paid.items) != paid.items:
 		return "save milestone_paid %s is more than milestone %d takes" % [paid.items, s.milestone + 1]
 	s.milestone_paid = paid.items
+	var bc: Variant = d.get("beacon", 0.0)
+	if typeof(bc) not in [TYPE_FLOAT, TYPE_INT] or float(bc) != floorf(float(bc)) or float(bc) < 0.0 or float(bc) > Beacon.PHASES.size():
+		return "save beacon must be a whole number 0–%d, got %s" % [Beacon.PHASES.size(), bc]
+	s.beacon = int(bc)
+	var bp := _items(d.get("beacon_paid", {}), "beacon_paid")
+	if bp.error != "":
+		return bp.error
+	if Milestones.takes(s.beacon, {}, bp.items, Beacon.PHASES) != bp.items:
+		return "save beacon_paid %s is more than phase %d takes" % [bp.items, s.beacon + 1]
+	s.beacon_paid = bp.items
 	var cr: Variant = d.get("credits", 0)
 	if not Sink.valid_credits(cr):
 		return "save credits must be a whole number 0 or more, got %s" % [cr]

@@ -27,14 +27,15 @@ const MACHINES := {
 	"assembler": {"recipes": ["circuit", "ration", "rotor", "frame", "heat_sink"], "seconds": 4.0, "power": 12.0},
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
-	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot"], "seconds": 1.0, "power": 16.0},
-	"manufacturer": {"recipes": ["motor", "computer"], "seconds": 6.0, "power": 30.0},
+	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot", "titanium_alloy"], "seconds": 1.0, "power": 16.0},
+	"manufacturer": {"recipes": ["motor", "computer", "supercomputer"], "seconds": 6.0, "power": 30.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"big_chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes anything off the belts and pays credits for it (see Sink).
 	"sink": {"recipes": [], "seconds": 0.0, "power": 15.0},
 	# Takes parts handed in by hand towards the next milestone (see Milestones); belts don't feed it.
 	"terminal": {"recipes": [], "seconds": 0.0, "power": 1.0},
+	"beacon": {"recipes": [], "seconds": 0.0, "power": 1.0},
 	# Routing: take from any side; a merger puts out in front, a splitter takes turns front, left, right.
 	"splitter": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"merger": {"recipes": [], "seconds": 0.0, "power": 0.0},
@@ -211,7 +212,7 @@ func _tick(dt: float, power: float) -> void:
 
 func _work(m: Dictionary, dt: float) -> void:
 	var def: Dictionary = MACHINES[m.kind]
-	if is_store(m.kind) or m.kind in ["landing_pad", "terminal"]:
+	if is_store(m.kind) or m.kind in ["landing_pad", "terminal", "beacon"]:
 		return
 	if m.kind == "sink":
 		for id: String in m.input:

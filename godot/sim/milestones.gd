@@ -29,12 +29,13 @@ static func open(kind: String, done: int) -> bool:
 	return tier_of(kind) <= done
 
 
-## What tier `done` + 1 still needs after `paid`: {item: n}, empty when every tier is done.
-static func remaining(done: int, paid: Dictionary) -> Dictionary:
-	if done >= TIERS.size():
+## What tier `done` + 1 still needs after `paid`: {item: n}, empty when every tier is done. `tiers` is
+## any ladder of {cost} paid in turn the same way: TIERS, or the Beacon's phases.
+static func remaining(done: int, paid: Dictionary, tiers: Array = TIERS) -> Dictionary:
+	if done >= tiers.size():
 		return {}
 	var out := {}
-	var cost: Dictionary = TIERS[done].cost
+	var cost: Dictionary = tiers[done].cost
 	for id: String in cost:
 		var left := int(cost[id]) - int(paid.get(id, 0))
 		if left > 0:
@@ -43,8 +44,8 @@ static func remaining(done: int, paid: Dictionary) -> Dictionary:
 
 
 ## The part of `offer` ({item: n}) that the next tier still takes.
-static func takes(done: int, paid: Dictionary, offer: Dictionary) -> Dictionary:
-	var need := remaining(done, paid)
+static func takes(done: int, paid: Dictionary, offer: Dictionary, tiers: Array = TIERS) -> Dictionary:
+	var need := remaining(done, paid, tiers)
 	var out := {}
 	for id: String in offer:
 		var n := mini(int(offer[id]), int(need.get(id, 0)))
@@ -54,10 +55,10 @@ static func takes(done: int, paid: Dictionary, offer: Dictionary) -> Dictionary:
 
 
 ## Hand `items` in: {done, paid} after, the tier finished (and paid emptied) once nothing remains.
-static func deliver(done: int, paid: Dictionary, items: Dictionary) -> Dictionary:
-	assert(takes(done, paid, items) == items, "milestone %d doesn't take %s" % [done, items])
+static func deliver(done: int, paid: Dictionary, items: Dictionary, tiers: Array = TIERS) -> Dictionary:
+	assert(takes(done, paid, items, tiers) == items, "tier %d doesn't take %s" % [done, items])
 	var after := Inventory.merge(paid, items)
-	if remaining(done, after).is_empty():
+	if remaining(done, after, tiers).is_empty():
 		return {"done": done + 1, "paid": {}}
 	return {"done": done, "paid": after}
 

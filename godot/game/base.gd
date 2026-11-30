@@ -562,6 +562,15 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		"terminal":
 			body.add_child(_machine_part("terminal", _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, 1.9, c * 0.8), Vector3(0, 0.95, 0), ghost)
+		"beacon":
+			# Every part, the ghost showing what it will be; a placed one shows the phases paid.
+			for part: String in Beacon.parts(Beacon.PHASES.size()):
+				var m := _machine_part(part, _power_paint(), ghost)
+				m.name = part
+				body.add_child(m)
+			_shape(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), ghost)
+			if not ghost:
+				_beacon_look(body)
 		"splitter", "merger":
 			body.add_child(_machine_part(kind, _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), ghost)
@@ -688,10 +697,65 @@ static func item_mesh(shape: String) -> Mesh:
 static func _load_machine_meshes() -> void:
 	if not _machine_meshes.is_empty():
 		return
-	var scene := (preload("res://art/machines.glb") as PackedScene).instantiate()
-	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		_machine_meshes[String(mi.name)] = mi.mesh
-	scene.free()
+	# The Beacon's parts (tools/blender/beacon.py) are machine parts too.
+	for glb: PackedScene in [preload("res://art/machines.glb"), preload("res://art/beacon.glb")]:
+		var scene := glb.instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_machine_meshes[String(mi.name)] = mi.mesh
+		scene.free()
+
+
+## The Beacon's phases paid (set by Main): its model shows the parts paid for, and the light once lit.
+var beacon_phase := 0:
+	set(v):
+		beacon_phase = v
+		for key: String in pieces:
+			if pieces[key].kind == "beacon" and _nodes.has(key):
+				_beacon_look(_nodes[key])
+
+## How tall the Beacon's lattice stands (tools/blender/beacon.py TOP) and how far its light reaches up.
+const BEACON_TOP := 15.0
+const BEACON_BEAM := 400.0
+
+
+## Show the Beacon `body`'s parts for beacon_phase; the mast stands solid once built; lit, a beam of light
+## goes up from its crown.
+func _beacon_look(body: Node3D) -> void:
+	var shown := Beacon.parts(beacon_phase)
+	for part: String in Beacon.parts(Beacon.PHASES.size()):
+		(body.get_node(part) as Node3D).visible = shown.has(part)
+	var mast := body.get_node_or_null("Mast") as CollisionShape3D
+	if shown.has("beacon_lattice") and mast == null:
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.0, BEACON_TOP, 1.0)
+		mast = CollisionShape3D.new()
+		mast.name = "Mast"
+		mast.shape = box
+		mast.position.y = BEACON_TOP / 2.0 + 0.3
+		body.add_child(mast)
+	var beam := body.get_node_or_null("Beam") as Node3D
+	if Beacon.lit(beacon_phase) and beam == null:
+		beam = Node3D.new()
+		beam.name = "Beam"
+		var shaft := CylinderMesh.new()
+		shaft.top_radius = 0.6
+		shaft.bottom_radius = 0.25
+		shaft.height = BEACON_BEAM
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow.albedo_color = Color(0.3, 0.95, 0.85, 0.35)
+		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mesh(beam, shaft, Vector3(0, BEACON_TOP + 2.5 + BEACON_BEAM / 2.0, 0), glow, false)
+		(beam.get_child(0) as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var light := OmniLight3D.new()
+		light.position.y = BEACON_TOP + 2.6
+		light.omni_range = 30.0
+		light.light_energy = 4.0
+		light.light_color = Color(0.4, 1.0, 0.9)
+		beam.add_child(light)
+		body.add_child(beam)
 
 
 ## An instance of machine part `mesh_name`, painted by material slot from `paint`, or all ghost.
