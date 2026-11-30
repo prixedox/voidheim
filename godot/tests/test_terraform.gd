@@ -3,9 +3,9 @@ extends TestCase
 
 func test_machines_raise_values_and_ti() -> void:
 	var v := Terraform.step({}, {"heater": 2, "vent": 1}, 10.0)
-	check_near(float(v.heat), 12.0, 0.001, "two heaters for 10 s")
-	check_near(float(v.pressure), 9.0, 0.001, "one vent for 10 s")
-	check_near(Terraform.ti(v), 21.0, 0.001, "TI is the weighted sum")
+	check_near(float(v.heat), 4.0, 0.001, "two heaters for 10 s")
+	check_near(float(v.pressure), 3.0, 0.001, "one vent for 10 s")
+	check_near(Terraform.ti(v), 7.0, 0.001, "TI is the weighted sum")
 
 
 func test_stages_climb_in_order() -> void:

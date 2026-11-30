@@ -6,11 +6,13 @@ class_name Beacon
 extends RefCounted
 
 ## In order: {name, cost {item: n}, part (the model part it shows once paid, in art/beacon.glb)}.
-## Counts are first guesses: a factory at Deep Mining makes each phase in an hour or two.
+## Counts are first guesses: a factory at Deep Mining makes each phase in an hour or two. v11 A2: the
+## pacing model (docs/pacing.md) made the first two in 6 minutes each and the core in 23, so they were
+## raised (footing and mast four times, core twice) to about half an hour to an hour each.
 const PHASES := [
-	{"name": "Footing", "cost": {"steel": 300, "frame": 80, "titanium_alloy": 40}, "part": "beacon_footing"},
-	{"name": "Lattice Mast", "cost": {"titanium_alloy": 160, "rod": 400, "motor": 40, "glass": 120}, "part": "beacon_lattice"},
-	{"name": "Core", "cost": {"supercomputer": 30, "heat_sink": 120, "computer": 60, "iridium_ingot": 40}, "part": "beacon_core"},
+	{"name": "Footing", "cost": {"steel": 1200, "frame": 320, "titanium_alloy": 160}, "part": "beacon_footing"},
+	{"name": "Lattice Mast", "cost": {"titanium_alloy": 640, "rod": 1600, "motor": 160, "glass": 480}, "part": "beacon_lattice"},
+	{"name": "Core", "cost": {"supercomputer": 60, "heat_sink": 240, "computer": 120, "iridium_ingot": 80}, "part": "beacon_core"},
 	{"name": "Ignition", "cost": {"fusion_cell": 60, "iridium_ingot": 80, "nickel_ingot": 120, "supercomputer": 20}, "part": "beacon_crown"},
 ]
 ## The model part shown from the moment it is placed.
