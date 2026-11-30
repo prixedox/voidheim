@@ -1,7 +1,8 @@
 ## Ship survival in the real game, on the airless moon: flying a ship with no air drains the suit; with an
 ## oxygen tank the cockpit keeps it topped up from the tank instead. A turret with bolts in the hold shoots
 ## a crawler that comes near; a block broken by something other than a grinder leaves scrap in the hold;
-## and a welder mends a worn block for plates.
+## and a welder mends a worn block for plates. With another player by the ship and me far off, the
+## turret still shoots for them.
 extends RefCounted
 
 
@@ -69,4 +70,27 @@ func run(main: Node) -> String:
 	await tree.physics_frame
 	if sb.wear.has(Vector3i(0, 0, -1)) or Inventory.count(player.inventory, "plate") != 2:
 		return "welding left wear %s and %d plates" % [sb.wear, Inventory.count(player.inventory, "plate")]
+	# Another player (a stand-in for a guest's state) stands by the ship while I'm far away: the
+	# authority still runs its turret for them.
+	if is_instance_valid(c) and c.state != Creature.State.DEAD:
+		c.take_hit(c.hp + 1.0, c.global_position, 1.0)
+	var save: SaveData = main.get("save")
+	Net.others[99] = {"pos": sb.global_position + Vector3(0, 0, 6), "yaw": 0.0, "loop": 0, "air": false, "body": save.body,
+		"mv": ["", 0, 0, 0.0, 0.0], "guard": false, "lamp": false, "shield": "", "suit": ""}
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.global_position = sb.global_position + Vector3(300, 0, 0)
+	for i in 3:
+		await tree.process_frame
+	if not (main.get("_puppets") as Dictionary).has(99):
+		return "the stand-in player was never drawn"
+	sb.hold = {"iron_bolt": 10}
+	var far_c: Creature = main.call("spawn_creature", "crawler", sb.global_position + Vector3(-14, 0, 0))
+	var far_hp := far_c.hp
+	for i in 40:
+		await tree.create_timer(0.25).timeout
+		if far_c.hp < far_hp or far_c.state == Creature.State.DEAD:
+			break
+	Net.others.erase(99)
+	if far_c.hp >= far_hp and far_c.state != Creature.State.DEAD:
+		return "the turret stayed idle by another player with me far off (bolts left %d)" % Inventory.count(sb.hold, "iron_bolt")
 	return ""

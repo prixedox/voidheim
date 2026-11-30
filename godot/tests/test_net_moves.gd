@@ -27,6 +27,11 @@ func test_only_suits_are_worn() -> void:
 	check(not NetScript.valid_suit("iron_shield") and not NetScript.valid_suit("bogus"), "a non-suit is worn")
 
 
+func test_player_keys_fit_a_save() -> void:
+	check(NetScript.valid_key(1) and NetScript.valid_key(NetScript.KEY_TOP - 1), "a key in range is refused")
+	check(not NetScript.valid_key(0) and not NetScript.valid_key(-3) and not NetScript.valid_key(NetScript.KEY_TOP), "a key out of range passes")
+
+
 func test_progress_from_the_host_is_checked() -> void:
 	var ok := {"milestone": 2, "milestone_paid": {"circuit": 5}, "beacon": 1, "beacon_paid": {}}
 	check(NetScript.valid_progress(ok), "well-formed progress is refused")

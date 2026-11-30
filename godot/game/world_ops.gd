@@ -329,7 +329,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				sb = ShipBody.new()
 				sb.sid = int(op.sid)
 				sb.remote = Net.is_guest()
-				sb.builder = int(op.get("by", 0))
+				sb.builder = int(op.get("builder", 0))
 				sb.position = op.at
 				sb.rotation.y = float(op.yaw)
 				sb.ship.large = op.get("large", false)

@@ -143,7 +143,7 @@ func to_dict() -> Dictionary:
 		"room_air": room_air,
 		"ships": ships.map(func(sh: Dictionary) -> Dictionary:
 			var t: Transform3D = sh.transform
-			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {}), "large": sh.get("large", false)}),
+			return {"transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z], "blocks": sh.blocks, "h2": sh.get("h2", 0.0), "tank": sh.get("tank", Expedition.ROVER_TANK), "sid": sh.get("sid", 0), "wear": sh.get("wear", []), "hold": sh.get("hold", {}), "large": sh.get("large", false), "builder": sh.get("builder", 0)}),
 	}
 
 
@@ -422,7 +422,11 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var large: Variant = (sh as Dictionary).get("large", false)
 		if typeof(large) != TYPE_BOOL:
 			return {"data": null, "error": "save ship large must be true or false, got %s" % [large]}
-		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items, "large": large})
+		# Who built it (a player key); saves from before builders were kept have nobody.
+		var builder: Variant = (sh as Dictionary).get("builder", 0.0)
+		if typeof(builder) != TYPE_FLOAT or float(builder) != floorf(float(builder)) or float(builder) < 0.0 or float(builder) >= 2147483647.0:
+			return {"data": null, "error": "save ship builder must be a whole number below 2^31, got %s" % [builder]}
+		s.ships.append({"transform": t, "blocks": blocks, "h2": float(h2), "tank": float(tank), "sid": int(ship_id), "wear": wear, "hold": hold.items, "large": large, "builder": int(builder)})
 	var bd: Variant = d.get("body", "outhold")
 	if typeof(bd) != TYPE_STRING or not SolarSystem.BODIES.has(bd):
 		return {"data": null, "error": "save body must be a known body, got %s" % [bd]}

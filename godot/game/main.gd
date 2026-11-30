@@ -308,6 +308,7 @@ func _ready() -> void:
 		sb.h2 = sd.h2
 		sb.tank = sd.tank
 		sb.sid = int(sd.get("sid", 0))
+		sb.builder = int(sd.get("builder", 0))
 		sb.hold = sd.get("hold", {})
 		for w: Array in sd.get("wear", []):
 			if sb.ship.blocks.has(Vector3i(w[0], w[1], w[2])):
@@ -630,7 +631,7 @@ func _gather_save() -> void:
 		var wear := []
 		for c: Vector3i in sb.wear:
 			wear.append([c.x, c.y, c.z, sb.wear[c]])
-		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large})
+		save.ships.append({"transform": sb.transform, "blocks": blocks, "h2": sb.h2, "tank": sb.tank, "sid": sb.sid, "wear": wear, "hold": sb.hold, "large": sb.ship.large, "builder": sb.builder})
 	save.meals = player.meals.duplicate()
 	save.stims = player.stims.duplicate()
 	save.module = player.module
@@ -1598,6 +1599,8 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 	elif op.op == "ship_place" and int(op.sid) == 0:
 		op["sid"] = _next_sid
 		_next_sid += 1
+		# Its builder by key, not peer id, so it outlives the session.
+		op["builder"] = Net.key_of(peer)
 	elif op.op == "take":
 		op["items"] = (_machine_at(op.key).get("input", {}) as Dictionary).duplicate()
 	elif op.op == "hold_take":
@@ -2266,16 +2269,15 @@ func _run_drills(delta: float) -> void:
 		do_op({"op": "hold_stow", "sid": sb.sid, "items": {"stone": n}})
 
 
-## Turrets on ships near you track the nearest hostile creature they can see and shoot bolts from the hold
-## at it. The world's authority runs them.
-## shortcut: a host far from a guest's ship leaves its turrets idle; run them per nearest player if co-op
-## turret defence matters.
+## Turrets on ships track the nearest hostile creature they can see and shoot bolts from the hold at it.
+## The world's authority runs them for ships near any player, so a guest's ship far from it still
+## defends itself.
 func _run_turrets(delta: float) -> void:
 	if Net.is_guest():
 		return
 	var space := get_world_3d().direct_space_state
 	for sb in ships:
-		if sb.heads.is_empty() or sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE:
+		if sb.heads.is_empty() or sb.global_position.distance_to(_nearest_player(sb.global_position).global_position) > SHIP_FREEZE_DISTANCE:
 			continue
 		for cell: Vector3i in sb.heads:
 			var head: Node3D = sb.heads[cell]
@@ -2296,7 +2298,7 @@ func _run_turrets(delta: float) -> void:
 			b.dir = (aim - b.from).normalized()
 			b.damage = Ship.TURRET_DAMAGE * float(Ranged.BOLTS[bolt])
 			# Its kills are the pilot's (a guest flying gets the loot), else its builder's, else the authority's.
-			b.by = ShipBody.turret_credit(sb.pilot_peer, sb.builder, Array(multiplayer.get_peers()) + [multiplayer.get_unique_id()])
+			b.by = ShipBody.turret_credit(sb.pilot_peer, Net.peer_of(sb.builder), Array(multiplayer.get_peers()) + [multiplayer.get_unique_id()])
 			b.exclude = [sb.get_rid(), player.get_rid()]
 			b.landed.connect(_bolt_landed)
 			add_child(b)

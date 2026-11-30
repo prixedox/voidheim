@@ -20,7 +20,7 @@ var sid := 0
 var remote := false
 ## Who flies it (peer id), 0 for nobody.
 var pilot_peer := 0
-## Who built it (peer id) this session, 0 if unknown (peer ids don't outlive a session, so it isn't saved).
+## Who built it, by player key (Net.key: it outlives a session, so it's saved), 0 if unknown.
 var builder := 0
 ## The pilot's asks this frame: move (-1 … 1 on x right, y up, z back) and turn (pitch, yaw rates).
 var move_input := Vector3.ZERO

@@ -17,6 +17,14 @@ var joined := false
 ## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit}
 var others := {}
 var _send_timer := 0.0
+## Who this player is across sessions (peer ids last only one): a number kept per install in KEY_PATH,
+## or given by --key=<n>. Ships remember their builder by it, so it survives a save.
+var key := 0
+## Host: each guest's key, by peer id (as the guest says; it only steers turret credit).
+var keys := {}
+const KEY_PATH := "user://player.cfg"
+## Keys are whole numbers below this, so a save's JSON numbers hold them exactly.
+const KEY_TOP := 2147483647
 
 signal world_received(save: SaveData)
 signal peers_changed
@@ -25,7 +33,10 @@ signal peers_changed
 func _ready() -> void:
 	# --port=<n> hosts or joins on another port than PORT (so parallel co-op checks don't collide).
 	var port := PORT
+	key = _load_key()
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--key=") and valid_key(arg.trim_prefix("--key=").to_int()):
+			key = arg.trim_prefix("--key=").to_int()
 		if arg.begins_with("--port=") and arg.trim_prefix("--port=").is_valid_int():
 			port = int(arg.trim_prefix("--port="))
 	for arg in OS.get_cmdline_user_args():
@@ -34,8 +45,10 @@ func _ready() -> void:
 		elif arg.begins_with("--join="):
 			join.call_deferred(arg.trim_prefix("--join="), port)
 	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, key))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
+		keys.erase(id)
 		peers_changed.emit())
 	multiplayer.server_disconnected.connect(func() -> void:
 		push_error("Lost the connection to the host; playing on alone.")
@@ -75,10 +88,56 @@ func leave() -> void:
 	role = Role.OFFLINE
 	joined = false
 	others.clear()
+	keys.clear()
 
 
 func is_guest() -> bool:
 	return role == Role.GUEST
+
+
+## This install's key, made the first time.
+func _load_key() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(KEY_PATH)
+	var k: Variant = cfg.get_value("player", "key", 0)
+	if typeof(k) == TYPE_INT and valid_key(k):
+		return k
+	k = randi_range(1, KEY_TOP - 1)
+	cfg.set_value("player", "key", k)
+	cfg.save(KEY_PATH)
+	return k
+
+
+static func valid_key(k: int) -> bool:
+	return k > 0 and k < KEY_TOP
+
+
+## Host: a guest says who it is. A key already in the game (yours or another guest's) is ignored.
+@rpc("any_peer", "call_remote", "reliable")
+func _hello(k: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if role != Role.HOST or not valid_key(k) or k == key or keys.values().has(k):
+		return
+	keys[id] = k
+
+
+## The key of a peer in this game (you, or a guest who said hello), else 0.
+func key_of(peer: int) -> int:
+	if role == Role.OFFLINE or peer == multiplayer.get_unique_id():
+		return key
+	return keys.get(peer, 0)
+
+
+## The peer in this game with key `k` (you, or a guest), else 0.
+func peer_of(k: int) -> int:
+	if k == 0:
+		return 0
+	if k == key:
+		return multiplayer.get_unique_id()
+	for id: int in keys:
+		if keys[id] == k:
+			return id
+	return 0
 
 
 ## Host: a guest arrived; send them the world as it is now.
