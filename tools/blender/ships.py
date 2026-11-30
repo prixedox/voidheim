@@ -2,7 +2,7 @@
 # reactor, cargo, hydrogen tank, wheel, connector, landing gear and the N1–N3 blocks — into godot/art/ships.glb. Each is
 # one 2.5 m block about its own centre; thrusters' nozzles point down -y (the game turns them).
 # Painted in game by slot: "Hull", "Dark", "Trim", "Glass", "Glow", "Ion", "Cargo", "Tyre", "Furnace".
-# Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new]] [--out path]
+# Run: blender -b -P tools/blender/ships.py -- [--preview out.png [--new | --late]] [--out path]
 import math
 import os
 import sys
@@ -95,44 +95,44 @@ def frame(size, thick, mat):
     return p
 
 
-def gyro():
+def gyro(name="gyro", ring_mat=TRIM):
     """Three gimbal rings round a ball, inside an open frame."""
     p = frame(B * 0.92, 0.18, DARK)
     for axis in range(3):
         bpy.ops.mesh.primitive_torus_add(major_radius=B * 0.4, minor_radius=0.05, major_segments=40, minor_segments=6)
         ring = bpy.context.active_object
         ring.rotation_euler = [(0, 0, 0), (math.pi / 2, 0, 0), (0, math.pi / 2, 0)][axis]
-        p.append(finish(ring, TRIM, smooth=True))
+        p.append(finish(ring, ring_mat, smooth=True))
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=B * 0.3)
     p.append(finish(bpy.context.active_object, HULL, smooth=True))
-    join("gyro", p)
+    join(name, p)
 
 
-def battery():
+def battery(name="battery", strip_mat=GLOW):
     p = [box((0, 0, 0), (B * 0.95, B * 0.95, B * 0.95), DARK, bevel=0.08)]
     for i in range(3):
         y = -B * 0.25 + i * B * 0.25
         for s in (-1, 1):
-            p.append(box((0, y, s * B * 0.48), (B * 0.7, 0.1, 0.04), GLOW, bevel=0.0))
-            p.append(box((s * B * 0.48, y, 0), (0.04, 0.1, B * 0.7), GLOW, bevel=0.0))
+            p.append(box((0, y, s * B * 0.48), (B * 0.7, 0.1, 0.04), strip_mat, bevel=0.0))
+            p.append(box((s * B * 0.48, y, 0), (0.04, 0.1, B * 0.7), strip_mat, bevel=0.0))
     for x in (-1, 1):
         p.append(cyl((x * B * 0.25, H - 0.02, 0), (x * B * 0.25, H + 0.12, 0), 0.12, TRIM, 12))
-    join("battery", p)
+    join(name, p)
 
 
-def reactor():
+def reactor(name="reactor", core_mat=GLOW):
     p = [box((0, 0, 0), (B * 0.95, B * 0.95, B * 0.95), HULL, bevel=0.08)]
     for x in (-1, 1):
         for z in (-1, 1):
             p.append(box((x * B * 0.42, 0, z * B * 0.42), (0.22, B * 0.97, 0.22), DARK, bevel=0.02))
-    p.append(cyl((0, -B * 0.5, 0), (0, B * 0.5, 0), B * 0.3, GLOW, 24))
+    p.append(cyl((0, -B * 0.5, 0), (0, B * 0.5, 0), B * 0.3, core_mat, 24))
     for y in (-0.3, 0.0, 0.3):
         p.append(cyl((0, y * B - 0.05, 0), (0, y * B + 0.05, 0), B * 0.32, DARK, 24))
-    join("reactor", p)
+    join(name, p)
 
 
-def cargo():
-    p = [box((0, 0, 0), (B * 0.97, B * 0.97, B * 0.97), CARGO, bevel=0.06)]
+def cargo(name="cargo", body_mat=CARGO, frame_mat=DARK):
+    p = [box((0, 0, 0), (B * 0.97, B * 0.97, B * 0.97), body_mat, bevel=0.06)]
     # Corrugated sides and a dark frame along every edge.
     for axis in (0, 2):
         for s in (-1, 1):
@@ -141,14 +141,14 @@ def cargo():
                 c[axis] = s * (H + 0.01)
                 c[2 - axis] = -B * 0.32 + i * B * 0.16
                 size = [0.06, B * 0.8, 0.06]
-                p.append(box(tuple(c), tuple(size), CARGO, bevel=0.01))
+                p.append(box(tuple(c), tuple(size), body_mat, bevel=0.01))
     for x in (-1, 1):
         for z in (-1, 1):
-            p.append(box((x * H * 0.97, 0, z * H * 0.97), (0.14, B * 0.99, 0.14), DARK, bevel=0.02))
+            p.append(box((x * H * 0.97, 0, z * H * 0.97), (0.14, B * 0.99, 0.14), frame_mat, bevel=0.02))
         for y in (-1, 1):
-            p.append(box((x * H * 0.97, y * H * 0.97, 0), (0.14, 0.14, B * 0.99), DARK, bevel=0.02))
-            p.append(box((0, y * H * 0.97, x * H * 0.97), (B * 0.99, 0.14, 0.14), DARK, bevel=0.02))
-    join("cargo", p)
+            p.append(box((x * H * 0.97, y * H * 0.97, 0), (0.14, 0.14, B * 0.99), frame_mat, bevel=0.02))
+            p.append(box((0, y * H * 0.97, x * H * 0.97), (B * 0.99, 0.14, 0.14), frame_mat, bevel=0.02))
+    join(name, p)
 
 
 def hydrogen_tank():
@@ -207,16 +207,16 @@ def landing_gear():
     join("landing_gear", p)
 
 
-def heavy_armor():
+def heavy_armor(name="heavy_armor", body_mat=DARK, plate_mat=HULL):
     """Armour twice as thick: a darker block with raised plates on every face and bolts at their corners."""
-    p = [box((0, 0, 0), (B * 0.98, B * 0.98, B * 0.98), DARK, bevel=0.1)]
+    p = [box((0, 0, 0), (B * 0.98, B * 0.98, B * 0.98), body_mat, bevel=0.1)]
     for axis in range(3):
         for s in (-1, 1):
             c = [0.0, 0.0, 0.0]
             c[axis] = s * (H + 0.02)
             size = [B * 0.8, B * 0.8, B * 0.8]
             size[axis] = 0.08
-            p.append(box(tuple(c), tuple(size), HULL, bevel=0.03))
+            p.append(box(tuple(c), tuple(size), plate_mat, bevel=0.03))
             for u in (-1, 1):
                 for v in (-1, 1):
                     q = [0.0, 0.0, 0.0]
@@ -225,8 +225,8 @@ def heavy_armor():
                     q[(axis + 2) % 3] = v * B * 0.32
                     bsize = [0.12, 0.12, 0.12]
                     bsize[axis] = 0.04
-                    p.append(box(tuple(q), tuple(bsize), DARK, bevel=0.01))
-    join("heavy_armor", p)
+                    p.append(box(tuple(q), tuple(bsize), body_mat, bevel=0.01))
+    join(name, p)
 
 
 def armor_slope():
@@ -379,8 +379,22 @@ ship_drill()
 ship_refinery()
 oxygen_tank()
 turret()
+# The late blocks (v11 J10): the early blocks' shapes in the late chain's colours: composite armour dark
+# with trim-orange plates, the plasma thruster a glowing bell, the servo gyro ion-blue rings, the
+# supercapacitor ion-blue strips, the fusion reactor a furnace core, reinforced cargo in hull plating.
+heavy_armor("composite_armor", DARK, TRIM)
+thruster("thruster_plasma", GLOW, 0.28, 0.46)
+gyro("servo_gyro", ION)
+battery("supercapacitor", ION)
+reactor("fusion_reactor", FURNACE)
+cargo("reinforced_cargo", HULL, TRIM)
 
-if PREVIEW and "--new" in args:
+if PREVIEW and "--late" in args:
+    names = ["composite_armor", "thruster_plasma", "servo_gyro", "supercapacitor", "fusion_reactor", "reinforced_cargo"]
+    for o in bpy.data.objects:
+        o.hide_render = o.name not in names
+    preview(PREVIEW, [bpy.data.objects[n] for n in names], 3.5, camera=(4.0, -16.0, 4.0), target=(0, 0, 0), lens=35)
+elif PREVIEW and "--new" in args:
     names = ["ship_drill", "ship_refinery", "oxygen_tank", "turret"]
     # Shown as fitted: the bit and the turret head ride on their bases, everything else is hidden.
     rides = {"ship_drill_bit": "ship_drill", "turret_head": "turret"}

@@ -161,6 +161,29 @@ static func pose(main: Main, shot: String) -> void:
 			# The pilot shot with that drill in hand (the best one carried is the one held).
 			main._pose_for_shot("pilot")
 			main.player.inventory = {shot: 1}
+		"late_gear":
+			# The pilot in tier-6 gear (v11 J10): the composite suit, the composite drill in hand and the
+			# composite shield on the forearm.
+			main._pose_for_shot("pilot")
+			main.player.inventory = {"composite_drill": 1, "composite_suit": 1, "composite_shield": 1}
+		"late_ship":
+			# The late blocks (v11 J10) on one ship beside you: composite armour, a plasma thruster, a servo
+			# gyro, a supercapacitor, a fusion reactor and reinforced cargo under a cockpit.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = atan2(6.0, 12.0) + 0.15
+			main.player.view_pitch = -0.12
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-6, 0, -12)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 3.4, at.z)
+				var kinds := ["composite_armor", "supercapacitor", "fusion_reactor", "reinforced_cargo", "servo_gyro", "composite_armor"]
+				for i in kinds.size():
+					sb.ship.add(Vector3i(i % 3 - 1, 0, i / 3), kinds[i])
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				sb.ship.add(Vector3i(0, -1, 0), "plasma_thruster", 3)
+				sb.ship.add(Vector3i(1, -1, 1), "plasma_thruster", 3)
+				main._add_ship(sb)
+				sb.freeze = true
 		"crawler", "borer":
 			# A crawler close up and three-quarters on, as on its concept render (art_refs/concepts/crawler.jpeg),
 			# with the pilot out of the way; or a Dune Borer the same way.

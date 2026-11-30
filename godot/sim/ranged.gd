@@ -4,7 +4,7 @@ class_name Ranged
 extends RefCounted
 
 ## Bolt kind -> how hard it hits, against the caster's own damage. The best carried is fired.
-const BOLTS := {"iron_bolt": 1.0, "titanium_bolt": 1.6}
+const BOLTS := {"iron_bolt": 1.0, "titanium_bolt": 1.6, "shock_bolt": 2.2}
 ## Muzzle speed (m/s), the drop's gravity (m/s²), and how far a bolt flies before it's spent (m).
 const SPEED := 60.0
 const GRAVITY := 9.0

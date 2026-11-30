@@ -139,6 +139,24 @@ const DEFS := {
 	"holder_cipher": {"station": "fabricator", "level": 3, "in": {"holder_relic": 1, "computer": 1}, "out": {"holder_cipher": 4}},
 	"quantum_chip": {"station": "fabricator", "level": 3, "in": {"holder_cipher": 2, "supercomputer": 1, "superconductor": 2, "silicon": 2}, "out": {"quantum_chip": 1}},
 	"holder_core": {"station": "fabricator", "level": 3, "in": {"quantum_chip": 2, "exotic_matter": 2, "heavy_frame": 1}, "out": {"holder_core": 1}},
+	# Late consumers (v11 J10): boards, plastic, alloys and supercomputers into parts (assembler and
+	# manufacturer), and those into tier-6 gear, late suit modules and late ship blocks (Ship.BLOCKS).
+	"insulated_cable": {"station": "fabricator", "level": 2, "in": {"wire": 4, "plastic": 1}, "out": {"insulated_cable": 2}},
+	"servo": {"station": "fabricator", "level": 3, "in": {"motor": 1, "board": 1, "rod": 4}, "out": {"servo": 1}},
+	"sensor": {"station": "fabricator", "level": 3, "in": {"board": 2, "glass": 4, "silicon": 2}, "out": {"sensor": 1}},
+	"capacitor": {"station": "fabricator", "level": 3, "in": {"superconductor": 2, "board": 2, "alclad": 2}, "out": {"capacitor": 1}},
+	"ballistic_plate": {"station": "fabricator", "level": 3, "in": {"cobalt_steel": 2, "titanium_alloy": 1, "polymer": 2}, "out": {"ballistic_plate": 1}},
+	"ai_core": {"station": "fabricator", "level": 3, "in": {"supercomputer": 1, "sensor": 1, "board": 4, "heat_sink": 2}, "out": {"ai_core": 1}},
+	"plasma_nozzle": {"station": "fabricator", "level": 3, "in": {"titanium_alloy": 3, "heat_sink": 2, "cobalt_steel": 2}, "out": {"plasma_nozzle": 1}},
+	"composite_drill": {"station": "fabricator", "level": 3, "in": {"composite_plate": 2, "servo": 2, "supercomputer": 1, "titanium_alloy": 4}, "out": {"composite_drill": 1}},
+	"composite_blade": {"station": "fabricator", "level": 3, "in": {"carbon_fibre": 8, "cobalt_steel": 3, "titanium_alloy": 2}, "out": {"composite_blade": 1}},
+	"composite_suit": {"station": "fabricator", "level": 3, "in": {"composite_plate": 4, "carbon_fibre": 8, "insulated_cable": 4, "cooling_system": 1}, "out": {"composite_suit": 1}},
+	"composite_shield": {"station": "fabricator", "level": 3, "in": {"ballistic_plate": 3, "carbon_fibre": 4, "polymer": 2}, "out": {"composite_shield": 1}},
+	"plasma_caster": {"station": "fabricator", "level": 3, "in": {"plasma_lens": 1, "capacitor": 2, "titanium_alloy": 4, "board": 2}, "out": {"plasma_caster": 1}},
+	"shock_bolt": {"station": "fabricator", "level": 2, "in": {"cobalt_steel": 1, "insulated_cable": 1}, "out": {"shock_bolt": 4}},
+	"thermal_regulator": {"station": "fabricator", "level": 3, "in": {"cooling_system": 1, "board": 2, "insulated_cable": 2}, "out": {"thermal_regulator": 1}},
+	"rebreather": {"station": "fabricator", "level": 3, "in": {"polymer": 4, "sensor": 1, "capacitor": 1}, "out": {"rebreather": 1}},
+	"hazmat_filter": {"station": "fabricator", "level": 3, "in": {"carbon_fibre": 4, "polymer": 2, "board": 1}, "out": {"hazmat_filter": 1}},
 }
 
 

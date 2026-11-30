@@ -10,6 +10,10 @@ const DEFS := {
 	"spore_filter": {"drain": 0.15, "chill": 0.4, "gauges": ["FILTER"]},
 	"air_recycler": {"drain": 0.0, "air": 0.75},
 	"jump_jet": {"drain": 0.1, "jet": true},
+	# Late modules (v11 J10): each a stronger take on an early one.
+	"thermal_regulator": {"drain": 0.12, "chill": 0.25, "gauges": ["HEAT", "COOL"]},
+	"hazmat_filter": {"drain": 0.1, "chill": 0.2, "gauges": ["FILTER"]},
+	"rebreather": {"drain": 0.0, "air": 0.55},
 }
 ## The jump jet: the upward speed it gives (m/s) and the stamina it costs, once per jump.
 const JET_SPEED := 7.0

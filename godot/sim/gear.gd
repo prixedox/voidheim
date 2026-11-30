@@ -30,6 +30,12 @@ const DEFS := {
 	"cobalt_suit": {"slot": "suit", "tier": 3, "armor": 20.0, "insulation": 0.5},
 	"titanium_suit": {"slot": "suit", "tier": 4, "armor": 32.0, "insulation": 0.6},
 	"iridium_suit": {"slot": "suit", "tier": 5, "armor": 46.0, "insulation": 0.7},
+	# Tier 6 (v11 J10): made from the late chain's parts, not a world's ore, so no deposit waits on them.
+	"composite_drill": {"slot": "drill", "tier": 6, "damage": 150.0},
+	"composite_blade": {"slot": "weapon", "tier": 6, "damage": 125.0},
+	"plasma_caster": {"slot": "ranged", "tier": 6, "damage": 80.0},
+	"composite_shield": {"slot": "shield", "tier": 6, "block": 110.0},
+	"composite_suit": {"slot": "suit", "tier": 6, "armor": 60.0, "insulation": 0.8},
 }
 
 
