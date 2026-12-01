@@ -209,6 +209,8 @@ static func _pebble() -> Mesh:
 func _scatter(p: Vector2i, grid: int, mesh: Mesh, rng: RandomNumberGenerator, threshold: float, sizes: Vector2, sink: float) -> MultiMeshInstance3D:
 	var spots: Array[Transform3D] = []
 	var cell := PATCH / grid
+	# Nothing grows under a cave's rock or in its halls (RegionFeatures.in_cave).
+	var caves := RegionFeatures.caves_near(gen, Vector2(p.x * PATCH, p.y * PATCH), Vector2((p.x + 1) * PATCH, (p.y + 1) * PATCH))
 	for i in grid:
 		for j in grid:
 			var x := (p.x * PATCH) + (i + rng.randf()) * cell
@@ -218,6 +220,8 @@ func _scatter(p: Vector2i, grid: int, mesh: Mesh, rng: RandomNumberGenerator, th
 			if life + keep * 0.35 < threshold + 0.1:
 				continue
 			if gen.normal(x, z).y < 0.85:
+				continue
+			if not caves.is_empty() and RegionFeatures.in_cave(caves, x, z):
 				continue
 			var y := gen.height(x, z)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(sizes.x, sizes.y) * (0.6 + 0.4 * life))

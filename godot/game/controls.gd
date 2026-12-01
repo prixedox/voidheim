@@ -32,11 +32,13 @@ const ACTIONS := {
 	"production": {"name": "Production", "key": [KEY_P], "pad": [JOY_BUTTON_DPAD_RIGHT]},
 	"ship_build": {"name": "Build ships", "key": [KEY_G], "pad": [JOY_BUTTON_DPAD_DOWN]},
 	"system_map": {"name": "System map", "key": [KEY_M], "pad": [JOY_BUTTON_DPAD_LEFT]},
+	# From the pilot's seat: the flown ship's cargo panel (and, docked, the station's cargo to load).
+	"cargo": {"name": "Ship's cargo (flying)", "key": [KEY_U]},
 	"pause": {"name": "Pause", "key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
 }
 ## Actions with no pad control: every standard button is taken. Walking is the stick's tilt; the
 ## blueprint tool, the suit lamp and the caster wait for a radial menu.
-const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid"]
+const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid", "cargo"]
 ## Right-stick look speed (radians per second at full tilt), and the stick's dead zone.
 const LOOK_RATE := 2.6
 const DEADZONE := 0.15

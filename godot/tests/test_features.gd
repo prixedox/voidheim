@@ -59,6 +59,19 @@ func test_system_map_lists_bosses_and_places() -> void:
 ## floor (the ground at its mouth) and runs back to the land no steeper than CAVE_SLOPE; its nodes lie in its
 ## halls (the region's ore, crystal in the grotto) and none of the plain ones in its rock; a den, when it has
 ## one, stands in the den; deep in, it is dark, by its mouth and outside it isn't. The same for every copy.
+## No plants in a cave: the patch round a cave finds it, its chamber is in it, open land far off isn't.
+func test_plants_keep_out_of_caves() -> void:
+	var gen := _gen("outhold")
+	var cave: Dictionary = RegionFeatures.of(gen).filter(func(d: Dictionary) -> bool: return d.kind == "cave")[0]
+	var at := Vector2(cave.x, cave.z)
+	var near := RegionFeatures.caves_near(gen, at - Vector2(8, 8), at + Vector2(8, 8))
+	check(near.any(func(f: Dictionary) -> bool: return f.id == cave.id), "the patch round %s didn't find it" % cave.id)
+	var chamber := RegionFeatures.to_world(cave, RegionFeatures.CAVE_HALLS[1][0])
+	check(RegionFeatures.in_cave(near, chamber.x, chamber.y), "plants may grow in %s's chamber" % cave.id)
+	var far := RegionFeatures.to_world(cave, Vector2(0, 60))
+	check(not RegionFeatures.in_cave(near, far.x, far.y), "no plants 60 m out of %s's mouth" % cave.id)
+
+
 func test_caves_are_carved_into_the_land() -> void:
 	var gen := _gen("outhold")
 	var caves := RegionFeatures.of(gen).filter(func(d: Dictionary) -> bool: return d.kind == "cave")

@@ -510,10 +510,13 @@ static func apply(main: Main, op: Dictionary) -> void:
 		"assembly":
 			var sb := main._ship(int(op.sid))
 			if sb != null:
-				sb.assembly = str(op.recipe)
+				sb.assembly = Ship.toggle_assembly(sb.assembly, str(op.recipe))
 				sb.assemble_timer = 0.0
-			if mine:
-				main.hud.message("The station assembler makes %s." % Items.display_name(str(op.recipe)) if op.recipe != "" else "The station assembler stopped.")
+				if mine:
+					var names := PackedStringArray()
+					for r in Ship.assembly_queue(sb.assembly):
+						names.append(Items.display_name(r))
+					main.hud.message("The station assembler makes, in turn: %s." % ", ".join(names) if not names.is_empty() else "The station assembler stopped.")
 		"refuel":
 			# Hydrogen cells from the loader's pack into the tanks, on every copy (the host's goes out with the ship sync).
 			var sb := main._ship(int(op.sid))

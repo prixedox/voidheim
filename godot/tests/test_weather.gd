@@ -26,3 +26,11 @@ func test_rain_eases_at_window_edges() -> void:
 			check(VoidWeather.rain(3, start + 1.0, wet) < 0.1, "rain starts at full strength")
 			return
 	check(false, "no rainy window found")
+
+
+func test_ships_fly_over_the_storm_into_clear_sun() -> void:
+	check(VoidWeather.storm_at_altitude(1.0, 0.0) == 1.0, "full storm on the ground")
+	check(VoidWeather.storm_at_altitude(1.0, VoidWeather.STORM_TOP) == 0.0, "no storm above its top")
+	var mid := VoidWeather.storm_at_altitude(1.0, VoidWeather.STORM_TOP - VoidWeather.STORM_TOP_BAND * 0.5)
+	check(mid > 0.0 and mid < 1.0, "the dust thins below its top: %s" % mid)
+	check(VoidWeather.sunlight(1.0, VoidWeather.storm_at_altitude(1.0, 500.0)) == 1.0, "full sun above the storm")
