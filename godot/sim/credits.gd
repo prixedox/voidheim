@@ -26,3 +26,8 @@ static func text() -> String:
 			out += "%s\n" % line
 		out += "\n\n"
 	return out + "[/center]"
+
+
+## Seconds to hold a caption of the opening or ending: long enough to read it.
+static func hold(text: String) -> float:
+	return clampf(text.length() * 0.06, 2.5, 6.5)

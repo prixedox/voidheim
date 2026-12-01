@@ -23,7 +23,7 @@ static func load_settings() -> Dictionary:
 ## The window as the settings ask: fullscreen, or a window of the chosen size, centred. Screenshot,
 ## check and headless runs keep the window they were started with.
 static func apply_display(s: Dictionary) -> void:
-	if Capture.active() or DisplayServer.get_name() == "headless":
+	if _capturing() or DisplayServer.get_name() == "headless":
 		return
 	apply_ui_scale(s)
 	if bool(s.fullscreen):
@@ -41,7 +41,7 @@ static func apply_display(s: Dictionary) -> void:
 ## v12 T3: the UI scale as the window's content scale (2D only; the 3D view keeps its resolution).
 ## Screenshot runs keep 1.
 static func apply_ui_scale(s: Dictionary) -> void:
-	if Capture.active():
+	if _capturing():
 		return
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree:
@@ -150,7 +150,7 @@ func _slider(range_of: Vector2, step: float, value: float, key: String) -> HSlid
 
 func _store(key: String, value: Variant) -> void:
 	settings[key] = value
-	if not Capture.active():
+	if not _capturing():
 		var f := FileAccess.open(PATH, FileAccess.WRITE)
 		if f == null:
 			push_error("Could not save settings to %s: %s" % [PATH, error_string(FileAccess.get_open_error())])
@@ -167,3 +167,11 @@ func _row(label: String, control: Control) -> HBoxContainer:
 	row.add_child(l)
 	row.add_child(control)
 	return row
+
+
+## Whether a capture run is on (the Capture autoload), looked up at run time so this script also loads
+## where autoloads don't (unit tests).
+static func _capturing() -> bool:
+	var root := (Engine.get_main_loop() as SceneTree).root if Engine.get_main_loop() is SceneTree else null
+	var c := root.get_node_or_null("Capture") if root else null
+	return c != null and bool(c.call("active"))

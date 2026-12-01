@@ -45,4 +45,4 @@ func test_old_saves_have_had_their_opening() -> void:
 func test_credits_and_caption_holds() -> void:
 	check(Credits.text().contains("OUTHOLD") and Credits.text().contains("Thank you for playing."), "credits")
 	for line: String in Story.opening_lines():
-		check(StoryScene.hold(line) >= 2.5 and StoryScene.hold(line) <= 6.5, "hold for %s" % line)
+		check(Credits.hold(line) >= 2.5 and Credits.hold(line) <= 6.5, "hold for %s" % line)
