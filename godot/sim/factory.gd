@@ -40,6 +40,8 @@ const MACHINES := {
 	"converter": {"recipes": ["convert_cobalt", "convert_titanium", "rare_earth", "plutonium"], "seconds": 5.0, "power": 50.0},
 	"accelerator": {"recipes": ["exotic_matter", "antimatter_cell", "plasma_lens"], "seconds": 10.0, "power": 250.0},
 	"encoder": {"recipes": ["holder_cipher", "quantum_chip", "quantum_chip_wyrm", "holder_core", "holder_core_ember"], "seconds": 8.0, "power": 60.0},
+	# Rime's own machine (v11 world notes): built only on Rime, where the cold cools for free.
+	"cryo_plant": {"recipes": ["cryo_coolant", "cryo_superconductor", "cryo_cable"], "seconds": 3.0, "power": 20.0},
 	"chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	"big_chest": {"recipes": [], "seconds": 0.0, "power": 0.0},
 	# Takes anything off the belts and pays credits for it (see Sink).

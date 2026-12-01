@@ -167,7 +167,7 @@ const DEFS := {
 		"cooldown": 2.6, "sight": 28.0, "stagger": 50.0, "size": 1.0, "night_only": false, "body": "shard_belt", "model": "crawler",
 		"spit": {"range": 20.0, "speed": 24.0, "splash": 1.4},
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
-		"drops": {"circuit": [1, 2], "steel": [0, 2], "nickel_ore": [0, 1]},
+		"drops": {"circuit": [1, 2], "steel": [0, 2], "nickel_ore": [0, 1], "holder_relic": [0, 1]},
 	},
 	# v11 more creatures: each world gets a kind of a family it lacked (Outhold a flyer and a spitter, Cinder a
 	# flyer, Rime a lurker, Verdance a pack, the Belt a borer), worn on the bodies already modelled.

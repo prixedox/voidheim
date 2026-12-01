@@ -23,7 +23,7 @@ const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
 ## The build menu: every piece, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "lift", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "cryo_plant", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "lift", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device" | "stair" | "factory", cost, closes (edges only)}
 const PIECES := {
@@ -91,6 +91,7 @@ const PIECES := {
 	"converter": {"name": "Converter", "place": "factory", "cost": {"frame": 8, "cobalt_steel": 12, "heat_sink": 6, "motor": 4, "acid": 10}},
 	"accelerator": {"name": "Particle Accelerator", "place": "factory", "cost": {"heavy_frame": 6, "stator": 8, "superconductor": 12, "computer": 6, "turbo_motor": 2}},
 	"encoder": {"name": "Quantum Encoder", "place": "factory", "cost": {"heavy_frame": 4, "supercomputer": 4, "holder_cipher": 6, "radio_module": 2}},
+	"cryo_plant": {"name": "Cryo Plant", "place": "factory", "cost": {"frame": 6, "aluminium_ingot": 12, "heat_sink": 6, "motor": 2, "frost_crystal": 4}, "body": "rime"},
 	"smelter_m": {"name": "Smelter", "place": "factory", "cost": {"stone": 10, "iron_ingot": 4, "wire": 4}},
 	"constructor": {"name": "Constructor", "place": "factory", "cost": {"plate": 6, "wire": 6}},
 	"assembler": {"name": "Assembler", "place": "factory", "cost": {"plate": 8, "circuit": 4, "wire": 8}},

@@ -103,6 +103,12 @@ const DEFS := {
 	"packaged_fuel": {"station": "fabricator", "level": 2, "in": {"biofuel": 2, "plastic": 1}, "out": {"packaged_fuel": 1}},
 	# The late-game chain (v11 J8), each by hand slowly or by a machine (Factory.MACHINES). The blender's
 	# dry chemistry: coolant, polymer, carbon fibre, superconductor and the habitats' nutrient gel.
+	# Rime's Cryo Plant (v11 world notes): the long cold does the blender's work, so coolant and
+	# superconductors come cheaper there, but only from the machine (no hand station). Listed before the
+	# plain recipes, so the Sink values those.
+	"cryo_coolant": {"station": "cryo_plant", "in": {"ice": 4, "aluminium_ingot": 1}, "out": {"coolant": 3}},
+	"cryo_superconductor": {"station": "cryo_plant", "in": {"nickel_ingot": 2, "rare_earth": 1, "ice": 2}, "out": {"superconductor": 3}},
+	"cryo_cable": {"station": "cryo_plant", "in": {"wire": 6, "plastic": 1, "frost_crystal": 1}, "out": {"insulated_cable": 4}},
 	"coolant": {"station": "fabricator", "level": 2, "in": {"acid": 1, "ice": 2, "aluminium_ingot": 1}, "out": {"coolant": 2}},
 	"polymer": {"station": "fabricator", "level": 2, "in": {"plastic": 2, "biofiber": 2, "acid": 1}, "out": {"polymer": 2}},
 	"carbon_fibre": {"station": "fabricator", "level": 3, "in": {"resin": 2, "biofiber": 4, "sulphur": 1}, "out": {"carbon_fibre": 2}},
