@@ -17,7 +17,7 @@ func run(main: Node) -> String:
 	var uphill := Vector2(gen.height(spot.x + 1.0, spot.y) - gen.height(spot.x - 1.0, spot.y), gen.height(spot.x, spot.y + 1.0) - gen.height(spot.x, spot.y - 1.0))
 	player.set("_facing", atan2(-uphill.y, uphill.x))
 	await tree.create_timer(1.5).timeout
-	var mesh: BodyMesh = player.rig.find_children("*", "BodyMesh", false, false)[0]
+	var mesh: BodyMesh = player.rig.find_children("*", "BodyMesh", true, false)[0]
 	var gaps: Array[float] = []
 	for bone: String in ["L_Foot", "R_Foot"]:
 		var ankle := mesh.skeleton.global_transform * mesh.skeleton.get_bone_global_pose(mesh.skeleton.find_bone(bone)).origin

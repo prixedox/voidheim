@@ -44,10 +44,13 @@ func run(menu: Node) -> String:
 	menu.call("show_page", "new")
 	var group: ButtonGroup = menu.get("_cards")
 	var cards := group.get_buttons()
-	if cards.size() != Hardship.ORDER.size():
-		return "%d Hardship cards, not %d" % [cards.size(), Hardship.ORDER.size()]
-	(cards[2] as Button).button_pressed = true
-	if Main.new_world_difficulty != Hardship.ORDER[2]:
-		return "picking %s left the new world on %s" % [Hardship.ORDER[2], Main.new_world_difficulty]
+	# v12 T7: the cards are the new-game presets (Relaxed … Creative), each with its Hardship mode.
+	if cards.size() != Hardship.PRESET_ORDER.size():
+		return "%d new-world cards, not %d" % [cards.size(), Hardship.PRESET_ORDER.size()]
+	var hard := Hardship.PRESET_ORDER.find("hard")
+	(cards[hard] as Button).button_pressed = true
+	if menu.get("_mode") != Hardship.PRESETS.hard.mode:
+		return "picking Hard left the new world on %s" % menu.get("_mode")
+	(cards[Hardship.PRESET_ORDER.find(Hardship.DEFAULT_PRESET)] as Button).button_pressed = true
 	Main.new_world_difficulty = Hardship.DEFAULT
 	return ""

@@ -22,7 +22,7 @@ func run(main: Node) -> String:
 	var at := func(local: Vector2, up: float) -> Vector3:
 		var p := RegionFeatures.to_world(f, local)
 		return Vector3(p.x, floor_y + up, p.y)
-	var halls := RegionFeatures.CAVE_HALLS
+	var halls := RegionFeatures.halls(f)
 	# Outside the mouth first, for the ground there to come in.
 	var outside: Vector3 = at.call(Vector2(0, 19), 0.5)
 	player.global_position = outside
@@ -83,7 +83,7 @@ func run(main: Node) -> String:
 		return "%d of the den's %d creatures came out" % [out.size(), (f.den as Array).size()]
 	# Its nodes stand in its halls, on the floor.
 	for n: Dictionary in f.nodes:
-		if RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z))) > -1.0:
+		if RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z)), int(f.get("layout", 0))) > -1.0:
 			return "node %s isn't in a hall" % n.id
 		if absf(gen.height(n.x, n.z) - floor_y) > 0.01:
 			return "node %s isn't on the cave's floor" % n.id

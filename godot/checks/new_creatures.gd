@@ -30,7 +30,13 @@ func run(main: Node) -> String:
 
 func _one(main: Node, player: VoidPlayer, kind: String) -> String:
 	var tree := main.get_tree()
-	var c: Creature = main.call("spawn_creature", kind, player.global_position + Vector3(0, 0, -9))
+	# A spitter strikes from where it stands once in range, so it starts beyond its spit, inside its sight.
+	var spit: Dictionary = Creatures.DEFS[kind].get("spit", {})
+	var off := 9.0 if spit.is_empty() else minf(float(spit.range) + 5.0, float(Creatures.DEFS[kind].sight) - 1.0)
+	# A lurker lies in wait until prey comes inside Creatures.LURK_REACH.
+	if Creatures.DEFS[kind].get("lurk", false):
+		off = Creatures.LURK_REACH - 2.0
+	var c: Creature = main.call("spawn_creature", kind, player.global_position + Vector3(0, 0, -off))
 	var hits: Array[int] = [0]
 	c.struck.connect(func(_c: Creature, _d: float) -> void: hits[0] += 1)
 	await tree.create_timer(0.3).timeout
