@@ -12,6 +12,12 @@ const FADE_S := 0.18
 const SHOTS := {"menu": "main", "title": "main", "load": "load", "settings": "settings", "credits": "credits"}
 
 var _join_address := LineEdit.new()
+## v12 T5: the host page's world, port and player limit, and the join page's port.
+var _host_world := OptionButton.new()
+var _host_worlds: Array[Dictionary] = []
+var _host_port: SpinBox
+var _host_players: SpinBox
+var _join_port: SpinBox
 var _status := Label.new()
 var _audio := Audio.new()
 var _pages := {}
@@ -94,8 +100,40 @@ func _ready() -> void:
 	_add_page(pages, "new", new_items)
 	_join_address.placeholder_text = "Host address, e.g. 192.168.1.20"
 	_join_address.custom_minimum_size = Vector2(360, 40)
-	_add_page(pages, "together", [_heading("PLAY TOGETHER"), _item("Host a Game (port %d)" % Net.PORT, _host), _join_address,
-		_item("Join", _join), _item("Back", show_page.bind("main"))])
+	# v12 T5: playing together opens on a host page and a join page of their own.
+	_add_page(pages, "together", [_heading("PLAY TOGETHER"), _item("Host a Game", show_page.bind("host")),
+		_item("Join a Game", show_page.bind("join")), _item("Back", show_page.bind("main"))])
+	_host_port = _spin(Lobby.PORT_RANGE, Net.PORT)
+	_host_players = _spin(Lobby.PLAYERS_RANGE, Lobby.PLAYERS_RANGE.y)
+	_host_world.custom_minimum_size = Vector2(360, 40)
+	if FileAccess.file_exists(SAVE_PATH):
+		_host_world.add_item("The world in play")
+		_host_worlds.append({"live": true})
+	_host_world.add_item("A new world")
+	_host_worlds.append({"new": true})
+	for slot: Dictionary in SaveSlots.scan():
+		if not slot.live:
+			_host_world.add_item("Set aside %s" % Time.get_datetime_string_from_unix_time(int(slot.when), true))
+			_host_worlds.append(slot)
+	var me := Net.identity()
+	var you := Label.new()
+	you.text = "You play as %s (Settings to change)." % me.name
+	you.add_theme_color_override(&"font_color", Lobby.color_of(me.color))
+	_add_page(pages, "host", [_heading("HOST A GAME"), _labelled("World", _host_world), _labelled("Port", _host_port),
+		_labelled("Players", _host_players), you, _item("Host", _host), _item("Back", show_page.bind("together"))])
+	_join_address.placeholder_text = "Host address, e.g. 192.168.1.20"
+	_join_address.custom_minimum_size = Vector2(360, 40)
+	_join_port = _spin(Lobby.PORT_RANGE, Net.PORT)
+	var join_items: Array[Control] = [_heading("JOIN A GAME"), _labelled("Address", _join_address), _labelled("Port", _join_port),
+		_item("Join", _join)]
+	var recent := Net.recent_hosts()
+	if not recent.is_empty():
+		join_items.append(_heading("RECENT"))
+		for at: String in recent:
+			var parts := Lobby.split_host(at)
+			join_items.append(_item(at, _join_recent.bind(parts[0], parts[1])))
+	join_items.append(_item("Back", show_page.bind("together")))
+	_add_page(pages, "join", join_items)
 	var settings := SettingsPanel.new()
 	settings.custom_minimum_size.x = 420
 	settings.changed.connect(Audio.apply_volumes)
@@ -160,18 +198,23 @@ func _slot_item(slot: Dictionary) -> Control:
 
 
 func _load_slot(slot: Dictionary) -> void:
-	if not slot.live:
-		if FileAccess.file_exists(SAVE_PATH):
-			var aside := "%s.old-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
-			var err := DirAccess.rename_absolute(SAVE_PATH, aside)
-			if err != OK:
-				_status.text = "Could not set the world in play aside (%s); nothing changed." % error_string(err)
-				return
-		var err2 := DirAccess.rename_absolute(SaveSlots.DIR + slot.file, SAVE_PATH)
-		if err2 != OK:
-			_status.text = "Could not load that world (%s)." % error_string(err2)
-			return
-	_start()
+	if slot.live or _swap_in(slot):
+		_start()
+
+
+## Put the set-aside world `slot` in play, setting the one in play aside; false (and why) when it can't.
+func _swap_in(slot: Dictionary) -> bool:
+	if FileAccess.file_exists(SAVE_PATH):
+		var aside := "%s.old-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
+		var err := DirAccess.rename_absolute(SAVE_PATH, aside)
+		if err != OK:
+			_status.text = "Could not set the world in play aside (%s); nothing changed." % error_string(err)
+			return false
+	var err2 := DirAccess.rename_absolute(SaveSlots.DIR + slot.file, SAVE_PATH)
+	if err2 != OK:
+		_status.text = "Could not load that world (%s)." % error_string(err2)
+		return false
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -296,36 +339,87 @@ func _fade_in() -> void:
 	t.tween_callback(black.queue_free)
 
 
+## Host the world picked on the host page, on its port, for its number of players.
 func _host() -> void:
-	if Net.host() == OK:
+	var port := int(_host_port.value)
+	var players := int(_host_players.value)
+	if not Lobby.valid_port(port):
+		_status.text = "Pick a port from %d to %d." % [Lobby.PORT_RANGE.x, Lobby.PORT_RANGE.y]
+		return
+	var pick: Dictionary = _host_worlds[maxi(_host_world.selected, 0)] if not _host_worlds.is_empty() else {"new": true}
+	if pick.get("new", false):
+		if not _fresh_world():
+			return
+	elif not pick.get("live", false) and not _swap_in(pick):
+		return
+	if Net.host(port, players) == OK:
 		_start()
 	else:
-		_status.text = "Could not host on port %d." % Net.PORT
+		_status.text = "Could not host on port %d (in use, or blocked)." % port
 
 
 func _join() -> void:
 	var address := _join_address.text.strip_edges()
+	var port := int(_join_port.value)
 	if address == "":
 		_status.text = "Type the host's address first."
-	elif Net.join(address) == OK:
-		_status.text = "Joining %s…" % address
+	elif not Lobby.valid_address(address):
+		_status.text = "\"%s\" isn't an address (no port or spaces; the port has its own box)." % address
+	elif Net.join(address, port) == OK:
+		_status.text = "Joining %s:%d…" % [address, port]
 		_start()
 	else:
-		_status.text = "Could not reach %s." % address
+		_status.text = "Could not reach %s:%d." % [address, port]
+
+
+func _join_recent(address: String, port: int) -> void:
+	_join_address.text = address
+	_join_port.value = port
+	_join()
+
+
+## A whole-number box over `range_of`, starting at `value`.
+func _spin(range_of: Vector2i, value: int) -> SpinBox:
+	var s := SpinBox.new()
+	s.min_value = range_of.x
+	s.max_value = range_of.y
+	s.step = 1
+	s.rounded = true
+	s.value = value
+	s.custom_minimum_size = Vector2(160, 40)
+	return s
+
+
+## `control` with its name to its left, for the host and join pages.
+func _labelled(label: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size.x = 110
+	l.add_theme_color_override(&"font_color", SuitTheme.DIM)
+	row.add_child(l)
+	row.add_child(control)
+	return row
 
 
 ## A fresh world with a new seed; the old save is set aside, never deleted.
 func _new_world() -> void:
+	if _fresh_world():
+		_start()
+
+
+## Set the world in play aside and seed a new one; false (and why on the status line) when it can't.
+func _fresh_world() -> bool:
 	if FileAccess.file_exists(SAVE_PATH):
 		var aside := "%s.old-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
 		var err := DirAccess.rename_absolute(SAVE_PATH, aside)
 		if err != OK:
 			_status.text = "Could not set the old save aside (%s); nothing changed." % error_string(err)
-			return
+			return false
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	Main.new_world_seed = rng.randi_range(1, 1999999999)
-	_start()
+	return true
 
 
 func _start() -> void:

@@ -75,6 +75,27 @@ func _ready() -> void:
 	t.button_pressed = bool(settings.get("tutorial", true))
 	t.toggled.connect(func(on: bool) -> void: _store("tutorial", on))
 	add_child(_row("Tutorial", t))
+	# v12 T5: who others see in co-op: a name (kept when it's one the host would keep) and a suit colour.
+	var player_name := LineEdit.new()
+	player_name.text = str(settings.get("name", VoidSettings.DEFAULTS.name))
+	player_name.max_length = Lobby.NAME_MAX
+	player_name.custom_minimum_size.x = 220
+	player_name.text_changed.connect(func(text: String) -> void:
+		if Lobby.valid_name(text):
+			_store("name", text))
+	player_name.focus_exited.connect(func() -> void:
+		var clean := Lobby.clean_name(player_name.text)
+		player_name.text = clean if clean != "" else str(settings.get("name", VoidSettings.DEFAULTS.name))
+		_store("name", player_name.text))
+	add_child(_row("Player name", player_name))
+	var color := OptionButton.new()
+	for i in Lobby.COLORS.size():
+		var swatch := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+		swatch.fill(Lobby.COLORS[i][1])
+		color.add_icon_item(ImageTexture.create_from_image(swatch), Lobby.COLORS[i][0], i)
+	color.select(int(settings.get("color", 0)) if Lobby.valid_color(settings.get("color", 0)) else 0)
+	color.item_selected.connect(func(i: int) -> void: _store("color", i))
+	add_child(_row("Suit colour", color))
 	var keys := Button.new()
 	keys.text = "Rebind keys…"
 	keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
