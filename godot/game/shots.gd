@@ -870,6 +870,41 @@ static func pose(main: Main, shot: String) -> void:
 			var sb: ShipBody = main.ships[0]
 			for c: Vector3i in [Vector3i(1, 0, 1), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 1)]:
 				sb.damage(c, Ship.block_hp(sb.ship.blocks[c].kind) * (0.3 + 0.2 * c.x + 0.2 * c.y))
+		"cockpit", "ship_detail":
+			# v12 ships' looks. cockpit: the pilot's seat view through the canopy, the console's screens lit.
+			# ship_detail: a parked lander at dusk from the front quarter: gear down with its hazard lamps, a
+			# connector, nav lights red and green, one armour block worn to sparking.
+			main.sky.time = SkyCycle.DAY_SECONDS * (0.42 if shot == "cockpit" else 0.74)
+			if main.ships.is_empty():
+				var at := main.player.global_position + Vector3(-4, 0, -10)
+				var sb := ShipBody.new()
+				sb.position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + Ship.BLOCK * 1.2, at.z)
+				sb.ship.add(Vector3i(0, 1, 0), "cockpit")
+				for c: Vector3i in [Vector3i(-1, 0, 0), Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(0, 0, 1)]:
+					sb.ship.add(c, "armor")
+				sb.ship.add(Vector3i(0, 1, 1), "connector")
+				sb.ship.add(Vector3i(-1, -1, 0), "landing_gear")
+				sb.ship.add(Vector3i(1, -1, 0), "landing_gear")
+				sb.ship.add(Vector3i(0, -1, 1), "hydrogen_thruster", 3)
+				main._add_ship(sb)
+				sb.freeze = true
+				sb.damage(Vector3i(1, 0, 0), sb.ship.hp("armor") * 0.8)
+			var ship: ShipBody = main.ships[0]
+			if shot == "cockpit":
+				main.player.rig.visible = false
+				var cam := Camera3D.new()
+				cam.fov = 78.0
+				ship.add_child(cam)
+				var size := ship.ship.cell_size()
+				cam.position = Vector3(0, size * 1.38, size * 0.14)
+				cam.rotation = Vector3(-0.32, 0, 0)
+				cam.current = true
+			else:
+				var front := ship.global_position + Vector3(9, 0, -9)
+				main.player.global_position = Vector3(front.x, main.terrain_gen.height(front.x, front.z) + 0.3, front.z)
+				var look := ship.global_position - main.player.global_position
+				main.player.view_yaw = atan2(-look.x, -look.z)
+				main.player.view_pitch = -0.05
 		"liftoff":
 			# A ship climbing on its thrusters, seen from the chase camera.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.45

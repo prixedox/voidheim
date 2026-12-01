@@ -77,6 +77,33 @@ var _looks := {}
 static var _scorch: Array[Material] = []
 const SCORCH_STEPS := 4
 
+## v12, ships that look alive. Every ship body in the world, for connectors reaching for a partner.
+static var _all: Array[ShipBody] = []
+## Landing gear legs (folded up in flight), connector rings (turning while a partner is near), the
+## cockpits' cabin lights, and the nav lights: [lens, kind] with kind "port", "starboard" or "strobe".
+var _legs: Array[Node3D] = []
+var _rings: Array[Node3D] = []
+var _cabins: Array[OmniLight3D] = []
+var _navs: Array = []
+## How far down the gear stands, 0 folded … 1 down, and the seconds until the ground is looked for again.
+var _gear_down := 1.0
+var _gear_want := 1.0
+var _gear_timer := 0.0
+## Whether a connector has a partner in reach, looked for twice a second; how fast its rings turn.
+var _dock_near := false
+var _dock_timer := 0.0
+var _ring_spin := 0.0
+## Seconds until a badly worn block next throws sparks.
+var _spark_timer := 1.0
+## The gear folds up above this height over the ground (m, at its own scale) and comes down below it.
+const GEAR_FOLD_HEIGHT := 14.0
+## Folded legs keep this much of their length, tucked under the plate.
+const GEAR_TUCKED := 0.12
+## A block worn past this share of its strength sparks now and then.
+const SPARK_WEAR := 0.6
+## Port red, starboard green and the white strobe.
+const NAV_COLORS := {"port": Color(1.0, 0.15, 0.1), "starboard": Color(0.15, 1.0, 0.3), "strobe": Color(1.0, 1.0, 1.0)}
+
 
 func _ready() -> void:
 	_apply_gravity()
@@ -89,7 +116,12 @@ func _ready() -> void:
 		freeze = true
 	linear_damp = 0.0
 	angular_damp = 0.4
+	_all.append(self)
 	_rebuild()
+
+
+func _exit_tree() -> void:
+	_all.erase(self)
 
 
 ## Whether this ship floats in its own zero-g now.
@@ -299,6 +331,10 @@ func _rebuild() -> void:
 	_bits.clear()
 	heads.clear()
 	_looks.clear()
+	_legs.clear()
+	_rings.clear()
+	_cabins.clear()
+	_navs.clear()
 	for cell: Vector3i in ship.blocks:
 		var b: Dictionary = ship.blocks[cell]
 		# Wheels have no box: the ship rides on their suspension, not on them.
@@ -327,6 +363,17 @@ func _rebuild() -> void:
 		var head := look.get_node_or_null("Head") as Node3D
 		if head:
 			heads[cell] = head
+		var legs := look.get_node_or_null("Legs") as Node3D
+		if legs:
+			legs.scale = Vector3(1.0, lerpf(GEAR_TUCKED, 1.0, _gear_down), 1.0)
+			_legs.append(legs)
+		var rings := look.get_node_or_null("Rings") as Node3D
+		if rings:
+			_rings.append(rings)
+		var cabin := look.get_node_or_null("Cabin") as OmniLight3D
+		if cabin:
+			_cabins.append(cabin)
+	_add_nav_lights()
 	mass = maxf(1.0, ship.mass())
 	center_of_mass = ship.centre_of_mass()
 
@@ -335,6 +382,127 @@ func _process(delta: float) -> void:
 	if pilot_peer != 0:
 		for bit in _bits:
 			bit.rotate_object_local(Vector3.UP, delta * 9.0 * power_share)
+	_animate_gear(delta)
+	_animate_connectors(delta)
+	_animate_lights()
+	_throw_sparks(delta)
+
+
+## v12: nav lights at the ship's edges: red on its port (-x) side, green on starboard (+x), a white strobe on
+## top at the back. A lone block (a dropped crate, a seed station) gets none.
+func _add_nav_lights() -> void:
+	if ship.blocks.size() < 2:
+		return
+	var lo := Vector3i(1 << 20, 1 << 20, 1 << 20)
+	var hi := -lo
+	for cell: Vector3i in ship.blocks:
+		lo = Vector3i(mini(lo.x, cell.x), mini(lo.y, cell.y), mini(lo.z, cell.z))
+		hi = Vector3i(maxi(hi.x, cell.x), maxi(hi.y, cell.y), maxi(hi.z, cell.z))
+	var size := ship.cell_size()
+	var mid := (Vector3(lo) + Vector3(hi)) * 0.5
+	var spots := {
+		"port": Vector3(lo.x - 0.52, mid.y, mid.z),
+		"starboard": Vector3(hi.x + 0.52, mid.y, mid.z),
+		"strobe": Vector3(mid.x, hi.y + 0.52, hi.z),
+	}
+	for kind: String in spots:
+		var lens := ShipLook.nav_light(NAV_COLORS[kind])
+		lens.position = spots[kind] * size
+		lens.scale = Vector3.ONE * ship.grows(1)
+		add_child(lens)
+		_parts.append(lens)
+		_navs.append([lens, kind])
+
+
+## v12: the gear comes down near the ground and folds up in flight; parked or unflown it stays down.
+func _animate_gear(delta: float) -> void:
+	if _legs.is_empty():
+		return
+	_gear_timer -= delta
+	if _gear_timer <= 0.0:
+		_gear_timer = 0.3
+		_gear_want = 1.0
+		if (piloted or pilot_peer != 0) and is_inside_tree():
+			var reach := GEAR_FOLD_HEIGHT * ship.grows(1)
+			var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * reach)
+			q.exclude = [get_rid()]
+			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				_gear_want = 0.0
+	if is_equal_approx(_gear_down, _gear_want):
+		return
+	_gear_down = move_toward(_gear_down, _gear_want, delta * 0.8)
+	# Eased, so the legs swing out slowly and settle.
+	var s := lerpf(GEAR_TUCKED, 1.0, smoothstep(0.0, 1.0, _gear_down))
+	for legs in _legs:
+		legs.scale = Vector3(1.0, s, 1.0)
+
+
+## v12: connector rings turn slowly while a partner's connector is near, fast once in reach to lock.
+func _animate_connectors(delta: float) -> void:
+	if _rings.is_empty():
+		return
+	_dock_timer -= delta
+	if _dock_timer <= 0.0:
+		_dock_timer = 0.5
+		_dock_near = false
+		var lock := false
+		for other in _all:
+			if other == self or not is_instance_valid(other) or other.connector_points().is_empty():
+				continue
+			if connects_to(other):
+				lock = true
+				break
+			if global_position.distance_to(other.global_position) < 40.0:
+				_dock_near = true
+		if lock:
+			_dock_near = true
+			_ring_spin = 6.0
+		else:
+			_ring_spin = 1.5 if _dock_near else 0.0
+	if _ring_spin <= 0.0:
+		return
+	for rings in _rings:
+		rings.rotate_object_local(Vector3.UP, delta * _ring_spin)
+		rings.rotate_object_local(Vector3.RIGHT, delta * _ring_spin * 0.37)
+
+
+## v12: nav lights pulse, the strobe flashes once every 1.2 s, cabins brighten while flown.
+func _animate_lights() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var strobe := fmod(t + float(sid) * 0.37, 1.2) < 0.08
+	for n: Array in _navs:
+		var lens := n[0] as MeshInstance3D
+		var lamp := lens.get_node("Lamp") as OmniLight3D
+		if n[1] == "strobe":
+			lens.visible = strobe
+		else:
+			lamp.light_energy = 0.6 + 0.25 * sin(t * 2.0)
+	var flown := piloted or pilot_peer != 0
+	for cabin in _cabins:
+		cabin.light_energy = (0.9 if flown else 0.2) * (0.92 + 0.08 * sin(t * 13.0))
+
+
+## v12: a block worn past SPARK_WEAR throws sparks every second or two, so a damaged ship looks it.
+func _throw_sparks(delta: float) -> void:
+	if wear.is_empty():
+		return
+	_spark_timer -= delta
+	if _spark_timer > 0.0:
+		return
+	_spark_timer = randf_range(0.8, 2.0)
+	var worst := Vector3i.ZERO
+	var share := 0.0
+	for cell: Vector3i in wear:
+		if not ship.blocks.has(cell):
+			continue
+		var s := float(wear[cell]) / ship.hp(ship.blocks[cell].kind)
+		if s > share:
+			share = s
+			worst = cell
+	if share < SPARK_WEAR or not is_inside_tree():
+		return
+	var at := global_transform * (Vector3(worst) * ship.cell_size())
+	Effects.sparks(get_parent(), at + Vector3(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6), randf_range(-0.6, 0.6)), global_basis.y)
 
 
 func _physics_process(delta: float) -> void:
@@ -391,9 +559,29 @@ func _physics_process(delta: float) -> void:
 	t = t.limit_length(torque_max)
 	apply_torque(basis_now * t)
 	_drive(delta, basis_now)
+	# v12: how hard each way is pushed (0 … 1 of what its thrusters can make), for the flames' throttle.
+	var throttle := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	for axis in 3:
+		var side := axis * 2 if want[axis] > 0.0 else axis * 2 + 1
+		var cap: float = thrust[side]
+		if cap > 0.0:
+			throttle[side] = clampf(absf(want[axis]) / cap, 0.0, 1.0)
+	# Nozzles gimbal a little into the turn asked for.
+	var gimbal := target.limit_length(1.0) * 0.18
 	for f in _flames:
 		# A nozzle pointing along axis d fires when the ship is pushed the other way.
 		var push := Ship.AXES.find(-Ship.AXES[int(f.get_meta("dir"))])
+		var share: float = throttle[push]
 		f.visible = fired[push]
-		# The flame's length pulses as it burns.
-		f.scale = Vector3(1.0, randf_range(0.85, 1.15), 1.0)
+		if not f.has_meta("rest"):
+			f.set_meta("rest", f.basis)
+		var rest: Basis = f.get_meta("rest")
+		var nozzle := Vector3(Ship.AXES[int(f.get_meta("dir"))])
+		var tilt := nozzle.cross(gimbal)
+		f.basis = (Basis(tilt.normalized(), tilt.length()) if tilt.length() > 0.001 else Basis.IDENTITY) * rest
+		# The flame grows with the throttle and its length pulses as it burns; its light follows.
+		var size := 0.35 + 0.75 * share
+		f.scale = Vector3(0.7 + 0.3 * share, size * randf_range(0.85, 1.15), 0.7 + 0.3 * share)
+		var glow := f.get_node_or_null("Glow") as OmniLight3D
+		if glow:
+			glow.light_energy = 3.0 * share * randf_range(0.8, 1.0)

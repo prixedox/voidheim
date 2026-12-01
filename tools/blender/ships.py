@@ -30,6 +30,10 @@ ION = material("Ion", (0.2, 0.25, 0.35), 0.3, emit=(0.3, 0.6, 1.0))
 CARGO = material("Cargo", (0.55, 0.5, 0.35), 0.65, 0.2)
 TYRE = material("Tyre", (0.08, 0.08, 0.09), 0.95)
 FURNACE = material("Furnace", (1.0, 0.45, 0.1), 0.4, emit=(1.0, 0.4, 0.08))
+# v12: instrument screens inside the cockpit (painted in game with a scrolling glow) and the blinking
+# hazard lamps on connectors and landing gear.
+SCREEN = material("Screen", (0.1, 0.35, 0.4), 0.2, emit=(0.2, 0.9, 1.0))
+LAMP = material("Lamp", (1.0, 0.6, 0.15), 0.3, emit=(1.0, 0.6, 0.15))
 
 B = 2.5
 H = B / 2
@@ -53,7 +57,15 @@ def panel_cube(name, mat, inset=0.12):
 
 
 def armor():
-    panel_cube("armor", HULL)
+    obj = panel_cube("armor", HULL)
+    # v12 greebles: a few bolts at each top panel's corners and a small vent, so plain hull isn't bare.
+    p = [obj]
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.append(cyl((sx * B * 0.28, H + 0.02, sz * B * 0.28), (sx * B * 0.28, H + 0.06, sz * B * 0.28), 0.05, DARK, 8))
+    for i in range(3):
+        p.append(box((B * 0.12, H + 0.035, -B * 0.1 + i * 0.12), (B * 0.24, 0.03, 0.05), DARK, bevel=0.0))
+    return join("armor", p)
 
 
 def cockpit():
@@ -67,6 +79,17 @@ def cockpit():
     for x in (-0.35, 0.35):
         p.append(cyl((x * B, B * 0.14, -B * 0.42), (x * B * 0.5, B * 0.45, B * 0.1), 0.05, DARK, 8))
     p.append(cyl((0, B * 0.14, -B * 0.48), (0, B * 0.47, 0.0), 0.05, DARK, 8))
+    # v12, inside the canopy: a console sloping up at the front with three screens, a seat behind it, and
+    # side panels with switch rows, so the pilot's own view sees a lit cabin.
+    p.append(box((0, B * 0.2, -B * 0.3), (B * 0.62, B * 0.16, B * 0.16), DARK, rot=(math.radians(-30), 0, 0), bevel=0.02))
+    for x in (-0.2, 0.0, 0.2):
+        p.append(box((x * B, B * 0.24, -B * 0.36), (B * 0.17, B * 0.1, 0.02), SCREEN, rot=(math.radians(-30), 0, 0), bevel=0.0))
+    p.append(box((0, B * 0.18, B * 0.12), (B * 0.32, B * 0.06, B * 0.3), DARK, bevel=0.03))
+    p.append(box((0, B * 0.36, B * 0.26), (B * 0.32, B * 0.36, B * 0.06), DARK, rot=(math.radians(10), 0, 0), bevel=0.03))
+    for sx in (-1, 1):
+        p.append(box((sx * B * 0.36, B * 0.2, -B * 0.1), (0.05, B * 0.12, B * 0.36), DARK, bevel=0.01))
+        for i in range(4):
+            p.append(box((sx * B * 0.34, B * 0.24, -B * 0.22 + i * B * 0.08), (0.02, 0.05, 0.05), [GLOW, LAMP][i % 2], bevel=0.0))
     obj = join("cockpit", p)
     # The dome's lower half sits inside the base; nothing else to trim.
     return obj
@@ -182,6 +205,7 @@ def wheel():
 
 def connector():
     p = [box((0, 0, 0), (B * 0.9, B * 0.9, B * 0.9), DARK, bevel=0.08)]
+    rings = []
     for axis in range(3):
         for s in (-1, 1):
             bpy.ops.mesh.primitive_torus_add(major_radius=B * 0.34, minor_radius=0.06, major_segments=32, minor_segments=6)
@@ -190,12 +214,21 @@ def connector():
             loc[axis] = s * B * 0.46
             ring.location = loc
             ring.rotation_euler = [(0, math.pi / 2, 0), (math.pi / 2, 0, 0), (0, 0, 0)][axis]
-            p.append(finish(ring, TRIM, smooth=True))
+            rings.append(finish(ring, TRIM, smooth=True))
+    # v12: the rings are their own mesh so the game turns them while the connector reaches for a partner.
+    join("connector_rings", rings)
+    p.append(box((0, B * 0.46, 0), (0.2, 0.06, 0.2), LAMP, bevel=0.01))
     join("connector", p)
 
 
 def landing_gear():
     p = [box((0, B * 0.35, 0), (B * 0.9, B * 0.2, B * 0.9), DARK, bevel=0.04)]
+    # v12: the legs are their own mesh, which the game folds up into the plate in flight; the plate keeps a
+    # hazard lamp on each side.
+    for sx in (-1, 1):
+        p.append(box((sx * B * 0.46, B * 0.35, 0), (0.04, 0.1, 0.3), LAMP, bevel=0.0))
+    plate = join("landing_gear", p)
+    p = []
     for sx in (-1, 1):
         for sz in (-1, 1):
             top = (sx * B * 0.3, B * 0.3, sz * B * 0.3)
@@ -205,7 +238,8 @@ def landing_gear():
             p.append(cyl(knee, foot, 0.07, DARK, 10))
             p.append(cyl((foot[0], foot[1] - 0.04, foot[2]), (foot[0], foot[1] - 0.12, foot[2]), 0.28, TRIM, 16))
             p.append(cyl((sx * B * 0.15, B * 0.28, sz * B * 0.15), knee, 0.04, DARK, 8))
-    join("landing_gear", p)
+    join("landing_gear_legs", p)
+    return plate
 
 
 def heavy_armor(name="heavy_armor", body_mat=DARK, plate_mat=HULL):
