@@ -88,3 +88,10 @@ func test_progress_from_the_host_is_checked() -> void:
 	]
 	for p: Variant in bad:
 		check(not NetScript.valid_progress(p), "malformed progress passes: %s" % [p])
+
+
+func test_a_floating_peer_drift_is_checked() -> void:
+	# A peer's copy floats and leans into its drift only on a believable drift (Net._state).
+	check(NetScript.valid_drift(0.0) and NetScript.valid_drift(-6.5), "an ordinary drift is refused")
+	check(not NetScript.valid_drift(INF) and not NetScript.valid_drift(NAN), "an endless drift passes")
+	check(not NetScript.valid_drift(NetScript.MAX_DRIFT + 1.0), "a drift past a jet's top speed passes")
