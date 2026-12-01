@@ -169,6 +169,45 @@ const DEFS := {
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.DUNES, TerrainGen.Region.ICE],
 		"drops": {"circuit": [1, 2], "steel": [0, 2], "nickel_ore": [0, 1]},
 	},
+	# v11 more creatures: each world gets a kind of a family it lacked (Outhold a flyer and a spitter, Cinder a
+	# flyer, Rime a lurker, Verdance a pack, the Belt a borer), worn on the bodies already modelled.
+	"dust_kite": {
+		"blood": Color(0.62, 0.5, 0.2), "name": "Dust Kite", "hp": 60.0, "damage": 18.0, "speed": 6.6, "reach": 2.1, "windup": 1.3,
+		"cooldown": 1.9, "sight": 30.0, "stagger": 30.0, "size": 1.0, "night_only": false, "model": "glider", "flies": true,
+		"regions": [TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES],
+		"drops": {"hide": [1, 2], "chitin": [0, 1]},
+	},
+	"grit_spitter": {
+		"blood": Color(0.6, 0.55, 0.2), "name": "Grit Spitter", "hp": 55.0, "damage": 14.0, "speed": 3.8, "reach": 1.8, "windup": 0.9,
+		"cooldown": 2.4, "sight": 22.0, "stagger": 25.0, "size": 0.95, "night_only": false, "model": "crawler",
+		"spit": {"range": 14.0, "speed": 14.0, "splash": 1.5},
+		"regions": [TerrainGen.Region.CANYONS, TerrainGen.Region.BASALT],
+		"drops": {"chitin": [1, 2], "silica": [0, 2]},
+	},
+	"ash_kite": {
+		"blood": Color(1.0, 0.4, 0.06), "glow": true, "name": "Ash Kite", "hp": 85.0, "damage": 24.0, "speed": 7.2, "reach": 2.2, "windup": 1.3,
+		"cooldown": 1.8, "sight": 32.0, "stagger": 38.0, "size": 1.15, "night_only": false, "body": "cinder", "model": "glider", "flies": true,
+		"regions": [TerrainGen.Region.CANYONS, TerrainGen.Region.CRATERS],
+		"drops": {"sulphur": [1, 2], "chitin": [0, 2]},
+	},
+	"snow_lurker": {
+		"blood": Color(0.4, 0.72, 0.95), "armor": 14.0, "name": "Snow Lurker", "hp": 240.0, "damage": 36.0, "speed": 5.4, "reach": 2.5, "windup": 0.75,
+		"cooldown": 2.0, "sight": 24.0, "stagger": 75.0, "size": 1.45, "night_only": false, "body": "rime", "model": "stalker", "lurk": true,
+		"regions": [TerrainGen.Region.DUNES, TerrainGen.Region.BASALT],
+		"drops": {"hide": [2, 3], "frost_crystal": [0, 2], "aluminium_ore": [0, 1]},
+	},
+	"thorn_hound": {
+		"blood": Color(0.4, 0.8, 0.4), "name": "Thorn Hound", "hp": 120.0, "damage": 24.0, "speed": 6.4, "reach": 2.0, "windup": 0.55,
+		"cooldown": 1.6, "sight": 26.0, "stagger": 45.0, "size": 1.05, "night_only": false, "body": "verdance", "model": "stalker", "pack": true,
+		"regions": [TerrainGen.Region.ICE, TerrainGen.Region.BASALT],
+		"drops": {"hide": [1, 2], "biofiber": [1, 2], "crawler_meat": [0, 1]},
+	},
+	"drift_borer": {
+		"blood": Color(0.5, 0.72, 1.0), "armor": 8.0, "name": "Drift Borer", "hp": 150.0, "damage": 30.0, "speed": 4.8, "reach": 1.9, "windup": 0.6,
+		"cooldown": 1.6, "sight": 22.0, "stagger": 50.0, "size": 1.15, "night_only": false, "body": "shard_belt", "model": "crawler", "burrower": true,
+		"regions": [TerrainGen.Region.DUNES, TerrainGen.Region.CANYONS],
+		"drops": {"nickel_ore": [1, 2], "iridium_ore": [0, 1], "chitin": [1, 2]},
+	},
 	"grazer": {
 		"blood": Color(0.55, 0.05, 0.04), "name": "Meadow Grazer", "hp": 60.0, "damage": 0.0, "speed": 5.5, "reach": 0.0, "windup": 1.0,
 		"cooldown": 1.0, "sight": 12.0, "stagger": 25.0, "size": 1.4, "night_only": false, "passive": true,
