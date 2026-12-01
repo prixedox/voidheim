@@ -12,7 +12,8 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	main.set("planet", {"heat": 6000000.0, "pressure": 6000000.0, "oxygen": 4000000.0, "biomass": 5000000.0})
+	# A Living World asks 28M TI since the feeder round (Terraform.STAGES).
+	main.set("planet", {"heat": 9000000.0, "pressure": 9000000.0, "oxygen": 6000000.0, "biomass": 7500000.0})
 	await tree.create_timer(4.0).timeout
 	if fauna.birds.size() != Fauna.BIRDS:
 		return "%d birds in a living world" % fauna.birds.size()

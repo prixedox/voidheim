@@ -23,11 +23,12 @@ func run(main: Node) -> String:
 		return "the door stands %.2f open with nobody near" % base.door_open(key)
 	var near := door + Vector3(1.5, 0, 0)
 	player.global_position = Vector3(near.x, gen.height(near.x, near.z) + 0.3, near.z)
-	await tree.create_timer(0.15).timeout
+	# The lights blink amber for Base.CYCLE_SECONDS before the door parts (v12), then it slides.
+	await tree.create_timer(Base.CYCLE_SECONDS + 0.15).timeout
 	var partway := base.door_open(key)
 	await tree.create_timer(1.0).timeout
 	if partway <= 0.0 or partway >= 1.0 or not is_equal_approx(base.door_open(key), 1.0):
-		return "walking up, the door didn't slide open (%.2f after 0.15 s, %.2f after a second)" % [partway, base.door_open(key)]
+		return "walking up, the door didn't slide open (%.2f after the cycle and 0.15 s, %.2f after a second)" % [partway, base.door_open(key)]
 	player.global_position = Vector3(away.x, gen.height(away.x, away.z) + 0.3, away.z)
 	await tree.create_timer(1.0).timeout
 	if not is_zero_approx(base.door_open(key)):

@@ -11,7 +11,7 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	var body := player.rig.find_children("*", "BodyMesh", false, false)
+	var body := player.rig.find_children("*", "BodyMesh", true, false)
 	if body.size() != 1:
 		return "the pilot has %d engine bodies, expected one" % body.size()
 	var mesh: BodyMesh = body[0]

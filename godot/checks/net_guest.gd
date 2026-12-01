@@ -235,7 +235,12 @@ func _packs(world: Node, me: VoidPlayer) -> String:
 	if key == 0 or not Net.valid_token(Net.token_for(Net.joined_at)):
 		return "the host never gave me a key and token (key %d, token %s)" % [key, Net.token_for(Net.joined_at)]
 	var spot := me.global_position + Vector3(40, 0, 0)
+	# The host takes a guest's drop only as far as the pack it last told it of (Net.guest_drop), so the
+	# stone and ice are carried first, told of, and leave the pack as they drop, as a death drop does.
+	me.inventory = Inventory.add(Inventory.add(me.inventory, "stone", 7), "ice", 2)
+	await tree.create_timer(0.5).timeout
 	world.call("do_op", {"op": "pack_drop", "x": spot.x, "z": spot.z, "items": {"stone": 7, "ice": 2}})
+	me.inventory = Inventory.pay(me.inventory, {"stone": 7, "ice": 2})
 	var caches: Array = world.get("caches")
 	var mine := func() -> Array: return caches.filter(func(c: Cache) -> bool: return is_instance_valid(c) and c.owner_key == key)
 	for i in 100:
