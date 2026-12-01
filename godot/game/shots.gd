@@ -355,6 +355,15 @@ static func pose(main: Main, shot: String) -> void:
 				var c := main.spawn_creature("crawler" if shot == "crawler" else "dune_borer", main.player.global_position + Vector3(0, 0, -2.2))
 				c.rotation.y = -0.61
 				c.process_mode = Node.PROCESS_MODE_DISABLED
+		"props":
+			# v12 world looks: this world's own ground scatter (WorldProps) round the pilot by day, seen from
+			# a little above; capture it on each world with --capture-body=<id>.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.rig.visible = false
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 9.0)
+			main.player.view_yaw = 0.6
+			main.player.view_pitch = -0.18
+			main.props.build_all(main.player.global_position)
 		"titan", "wyrm":
 			# The Ember Titan or the Rime Wyrm close up, about as on its concept render
 			# (art_refs/concepts/boss_titan.jpeg, boss_wyrm.jpeg); capture it on its world with
