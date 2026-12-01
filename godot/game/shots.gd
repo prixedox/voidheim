@@ -66,7 +66,7 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.jet_flame = 1000.0
 		"ground_dry", "ground_wet":
 			# The same ground by day on a dead moon and in a Living World, for the wet ground's look.
-			var ti: float = 0.0 if shot == "ground_dry" else 20000000.0
+			var ti: float = 0.0 if shot == "ground_dry" else 28000000.0
 			main.planet = {"heat": ti * 0.25, "pressure": ti * 0.25, "oxygen": ti * 0.25, "biomass": ti * 0.25}
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
