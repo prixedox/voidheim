@@ -149,9 +149,9 @@ func _opening() -> void:
 	_finish()
 
 
-## Seconds to hold a caption: long enough to read it.
+## Seconds to hold a caption (Credits.hold).
 static func hold(text: String) -> float:
-	return clampf(text.length() * 0.06, 2.5, 6.5)
+	return Credits.hold(text)
 
 
 func _ending() -> void:
@@ -219,8 +219,16 @@ func _finish() -> void:
 	main.player.set_physics_process(true)
 	main.player.set_process_unhandled_input(true)
 	main.hud.visible = true
-	if not Capture.active():
+	if not _capturing():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_camera.queue_free()
 	done.emit()
 	queue_free()
+
+
+## Whether a capture run is on (the Capture autoload), looked up at run time so this script also loads
+## where autoloads don't (unit tests).
+static func _capturing() -> bool:
+	var root := (Engine.get_main_loop() as SceneTree).root if Engine.get_main_loop() is SceneTree else null
+	var c := root.get_node_or_null("Capture") if root else null
+	return c != null and bool(c.call("active"))

@@ -22,7 +22,9 @@ func test_every_kind_has_a_body_to_wear() -> void:
 	for kind: String in ["dune_borer", "frost_borer", "rag_scuttler", "slag_spitter", "spore_spitter", "hulk_sentry"]:
 		check(Creatures.shape(kind) == "crawler", "%s isn't built as a crawler" % kind)
 		if not Creatures.DEFS[kind].get("passive", false):
-			check(Creatures.windup_sound(kind) == "windup_crawler", "%s winds up like a stalker" % kind)
+			# Spitters gurgle and borers grind (v11 feel round); other crawlers chitter.
+			var want := "windup_spitter" if Creatures.DEFS[kind].has("spit") else "windup_borer" if Creatures.DEFS[kind].get("burrower", false) else "windup_crawler"
+			check(Creatures.windup_sound(kind) == want, "%s winds up with %s, not %s" % [kind, Creatures.windup_sound(kind), want])
 	for kind: String in ["cinder_hound", "rime_howler"]:
 		check(Creatures.shape(kind) == "stalker", "%s isn't built as a stalker" % kind)
 	# The old kinds keep their bodies.

@@ -97,7 +97,7 @@ func _turn() -> void:
 	var line: String = Bosses.FIGHTS[kind].phases[p].line
 	if line != "":
 		main.hud.message(line)
-	Net.send_boss_fx({"k": "turn", "at": boss.global_position, "c": _color, "line": line})
+	_net().send_boss_fx({"k": "turn", "at": boss.global_position, "c": _color, "line": line})
 	main.audio.play("boss_roar", boss.global_position + Vector3(0, 2, 0), 4.0)
 	Effects.burst(main, boss.global_position + Vector3(0, 1.5, 0), _color, 60)
 	_shake_near(boss.global_position, 0.7, 40.0)
@@ -125,7 +125,7 @@ func _hit(id: int, damage: float) -> void:
 	if id == 0:
 		main._take_blow(boss.cid, damage)
 	else:
-		Net.send_struck(id, boss.cid, damage)
+		_net().send_struck(id, boss.cid, damage)
 
 
 func _shake_near(at: Vector3, amount: float, reach: float) -> void:
@@ -197,20 +197,20 @@ func _begin(name: String) -> void:
 		"slam":
 			_aim = quarry.global_position
 			_mark = _ring(_aim, float(_a.radius))
-			Net.send_boss_fx({"k": "ring", "at": _aim, "r": float(_a.radius), "t": tele, "c": _color})
+			_net().send_boss_fx({"k": "ring", "at": _aim, "r": float(_a.radius), "t": tele, "c": _color})
 		"quake":
 			_aim = boss.global_position
 			_mark = _ring(_aim, float(_a.radius))
-			Net.send_boss_fx({"k": "ring", "at": _aim, "r": float(_a.radius), "t": tele, "c": _color})
+			_net().send_boss_fx({"k": "ring", "at": _aim, "r": float(_a.radius), "t": tele, "c": _color})
 		"charge":
 			_mark = _lane(_from, _dir, float(_a.length), float(_a.width))
-			Net.send_boss_fx({"k": "lane", "at": _from, "dir": _dir, "len": float(_a.length), "w": float(_a.width), "t": tele, "c": _color})
+			_net().send_boss_fx({"k": "lane", "at": _from, "dir": _dir, "len": float(_a.length), "w": float(_a.width), "t": tele, "c": _color})
 		"volley":
 			_mark = _ring(boss.global_position, 2.5)
-			Net.send_boss_fx({"k": "ring", "at": boss.global_position, "r": 2.5, "t": tele, "c": _color})
+			_net().send_boss_fx({"k": "ring", "at": boss.global_position, "r": 2.5, "t": tele, "c": _color})
 		"summon":
 			_mark = _ring(boss.global_position, 6.0)
-			Net.send_boss_fx({"k": "ring", "at": boss.global_position, "r": 6.0, "t": tele, "c": _color})
+			_net().send_boss_fx({"k": "ring", "at": boss.global_position, "r": 6.0, "t": tele, "c": _color})
 	main.audio.play("windup_boss", boss.global_position + Vector3(0, 1.5, 0), 3.0)
 
 
@@ -252,7 +252,7 @@ func _run_special(delta: float) -> void:
 			for d: Vector2 in Bosses.fan(Vector2(_dir.x, _dir.z), int(_a.count), float(_a.spread)):
 				_bolts.append({"node": _bolt(mouth), "dir": Vector3(d.x, 0, d.y), "left": float(_a.range), "damage": float(_a.damage)})
 				dirs.append(Vector3(d.x, 0, d.y))
-			Net.send_boss_fx({"k": "bolts", "at": mouth, "dirs": dirs, "range": float(_a.range), "c": _color})
+			_net().send_boss_fx({"k": "bolts", "at": mouth, "dirs": dirs, "range": float(_a.range), "c": _color})
 			main.audio.play("glob_spit", mouth, 3.0)
 			_finish()
 		"summon":
@@ -387,3 +387,8 @@ func _end() -> void:
 	if is_instance_valid(boss):
 		boss.held = false
 	queue_free()
+
+
+## The Net autoload, looked up at run time so this script also loads where autoloads don't (unit tests).
+func _net() -> Node:
+	return get_node("/root/Net")

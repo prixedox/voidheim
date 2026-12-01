@@ -24,7 +24,7 @@ const DEFS := {
 		"blood": Color(0.42, 0.62, 0.08), "name": "Dust Crawler", "hp": 40.0, "damage": 10.0, "speed": 4.2, "reach": 1.7, "windup": 0.55,
 		"cooldown": 1.6, "sight": 16.0, "stagger": 20.0, "size": 1.0, "night_only": false,
 		"regions": [TerrainGen.Region.BASALT, TerrainGen.Region.CRATERS, TerrainGen.Region.DUNES],
-		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1]},
+		"drops": {"hide": [1, 2], "crawler_meat": [1, 2], "chitin": [0, 1], "trophy_crawler": [0, 1]},
 	},
 	"stalker": {
 		"blood": Color(0.78, 0.46, 0.06), "armor": 8.0, "name": "Rift Stalker", "hp": 130.0, "damage": 24.0, "speed": 5.5, "reach": 2.3, "windup": 0.7,

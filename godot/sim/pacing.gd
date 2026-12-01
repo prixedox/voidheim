@@ -201,8 +201,10 @@ func at(kind: String, id: String) -> float:
 func _step(step: String) -> void:
 	var kind := step.get_slice(":", 0)
 	var id := step.get_slice(":", 1)
-	_build_pending()
-	_upkeep()
+	# The Beacon is lit the moment its last phase is paid: no building or upkeep comes between.
+	if step != "goal:beacon":
+		_build_pending()
+		_upkeep()
 	match kind:
 		"goal":
 			_goal(id)

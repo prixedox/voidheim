@@ -40,8 +40,11 @@ func test_old_saves_carry_on() -> void:
 	var back: Dictionary = SaveData.from_dict(JSON.parse_string(s.to_json()), false)
 	check(back.error == "" and back.data.milestone == 10, "a save at tier 10: %s" % back.error)
 	check(Milestones.remaining(10, {}) == Milestones.TIERS[10].cost, "tier 11 isn't next")
-	var paid := {"cobalt_steel": 40, "alclad": 60, "carbon_fibre": 30, "coolant": 30}
-	check(Milestones.remaining(8, paid) == {"insulated_cable": 60}, "tier 9 part-paid asks %s" % [Milestones.remaining(8, paid)])
+	# Everything for tier 9 but its cable handed in (costs read from the table: the pacing rounds tune them).
+	var cost: Dictionary = Milestones.TIERS[8].cost
+	var paid := cost.duplicate()
+	paid.erase("insulated_cable")
+	check(Milestones.remaining(8, paid) == {"insulated_cable": cost.insulated_cable}, "tier 9 part-paid asks %s" % [Milestones.remaining(8, paid)])
 
 
 func test_pacing_climbs_to_gear_six() -> void:
