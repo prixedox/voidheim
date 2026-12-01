@@ -196,6 +196,10 @@ var _bp_ghost: Node3D = null
 var _bp_ghost_at := ""
 var altars := {}
 var boss: Creature = null
+## The boss whose rite is under way at its lair ("" for none), and how long it has left (see begin_rite).
+var rite_boss := ""
+var _rite_left := 0.0
+var _rite_pulse := 0.0
 var _summon_timer := 0.0
 ## The Queen calls crawlers to her side this often while she fights (seconds).
 const QUEEN_SUMMON_EVERY := 14.0
@@ -3550,7 +3554,7 @@ func interact() -> void:
 		var d: Dictionary = Bosses.DEFS[b]
 		if defeated.has(b):
 			hud.message("The %s is gone. The lair is cold." % d.name)
-		elif boss != null:
+		elif boss != null or rite_boss != "":
 			hud.message("Something already answers.")
 		elif not Bosses.awake(b, _home_planet()):
 			hud.message("Something sleeps below. Warming the moon to %s will wake it." % _stage_name(d.wakes))
@@ -3559,29 +3563,59 @@ func interact() -> void:
 		return
 
 
-## The boss rises beside its lair.
+## The rite at a woken lair (op "summon", on every copy): the obelisk flares, the ground shakes, and after
+## Bosses.RITE seconds the boss breaks out of the ground (on the host, or alone; guests see it come).
+func begin_rite(b: String) -> void:
+	rite_boss = b
+	_rite_left = Bosses.RITE
+	_rite_pulse = 0.0
+	var altar: Altar = altars[b]
+	altar.rite(true)
+	hud.message(Bosses.FIGHTS[b].rite)
+	audio.play("rumble", altar.global_position, 4.0)
+
+
+## The boss rises beside its lair, its fight's second brain (BossBrain) beside it.
 func summon(b: String) -> Creature:
 	var altar: Altar = altars[b]
 	boss = spawn_creature(b, altar.global_position + Vector3(8, 0, 0))
 	_summon_timer = QUEEN_SUMMON_EVERY
 	hud.message("The %s rises!" % Bosses.DEFS[b].name)
+	add_child(BossBrain.new(self, boss, altar.global_position))
 	return boss
 
 
 func _update_boss(delta: float) -> void:
+	if rite_boss != "":
+		_rite_left -= delta
+		_rite_pulse -= delta
+		var altar: Altar = altars[rite_boss]
+		if _rite_pulse <= 0.0:
+			# The ground heaves in beats that come quicker as the rite ends.
+			_rite_pulse = 0.35 + 0.5 * _rite_left / Bosses.RITE
+			var d := altar.global_position.distance_to(player.global_position)
+			player.shake(clampf(0.5 * (1.0 - d / 60.0), 0.0, 0.5))
+			Effects.dust(self, altar.global_position + Vector3(randf_range(-9, 9), 0, randf_range(-9, 9)), _ground_dust(), 1.5)
+		if _rite_left <= 0.0:
+			var b := rite_boss
+			rite_boss = ""
+			altar.rite(false)
+			var at := altar.global_position + Vector3(8, 0, 0)
+			Effects.burst(self, at + Vector3(0, 1.0, 0), Bosses.FIGHTS[b].color, 80)
+			Effects.dust(self, at, _ground_dust(), 4.0)
+			audio.play("boss_roar", at, 5.0)
+			player.shake(0.8)
+			if not Net.is_guest() and not defeated.has(b) and boss == null:
+				summon(b)
 	if boss == null:
 		hud.show_boss("", 0, 1)
 		return
 	if not is_instance_valid(boss) or boss.state == Creature.State.DEAD:
 		boss = null
 		return
-	hud.show_boss(boss.def.name, boss.hp, boss.def.hp)
-	if boss.state != Creature.State.WANDER:
-		_summon_timer -= delta
-		if _summon_timer <= 0.0:
-			_summon_timer = QUEEN_SUMMON_EVERY
-			for s: float in [-1.0, 1.0]:
-				spawn_creature(MINIONS[boss.kind], boss.global_position + boss.global_basis.x * s * 4.0)
+	var phases := Bosses.phase_count(boss.kind) if Bosses.FIGHTS.has(boss.kind) else 1
+	var ph := Bosses.phase(boss.kind, boss.hp / maxf(boss.max_hp, 1.0)) if Bosses.FIGHTS.has(boss.kind) else 0
+	hud.show_boss(boss.def.name if phases < 2 else "%s  ·  %s" % [boss.def.name, ["I", "II", "III", "IV"][mini(ph, 3)]], boss.hp, boss.max_hp)
 
 
 func stations_near(at: Vector3) -> Array:
