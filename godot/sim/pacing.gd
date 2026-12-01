@@ -9,8 +9,9 @@
 ##
 ## What the model can't judge it doesn't pretend to: exploring a world, its vaults and its boss fight
 ## are fixed budgets (WORLD_*), counted apart from the measured economy so both can be read. It is a floor,
-## not a forecast: no deaths, no detours, no base-building for its own sake, no farming or cooking, no
-## gear upgrades, no fuel kept burning. Every number below is an assumption and says so. Pure.
+## not a forecast: no deaths, no detours, no base-building for its own sake. Farming and cooking, gear
+## upgrades, the ship drill and fuel kept burning are in (v11 pacing round: UPKEEP_*, FARM, UPGRADE_TO).
+## Every number below is an assumption and says so. Pure.
 class_name Pacing
 extends RefCounted
 
@@ -36,6 +37,31 @@ const WORLD_TRIP := 600.0
 const WORLD_SCOUT := 7200.0
 const WORLD_VAULT := 1200.0
 const WORLD_BOSS := 2700.0
+
+## Assumed: a world's scouting is done in this many trips, home to the base between them, where what the
+## planet opened meanwhile is built (so a long trip doesn't hold back the machines of a stage reached on it).
+const WORLD_LEGS := 4
+
+## Assumed: meals eaten per hour of play once the first guardian is beaten (before it, a bite now and
+## then is a forage, inside FORAGE_SECONDS). Three run at once, 15 to 30 min each (Food.DEFS), so 4 an
+## hour is a player who tops up before going out, not one who keeps all three running.
+const MEALS_PER_HOUR := 4.0
+## The meals cooked, in turn, before and after the farm stands: field food, then galley food.
+const FIELD_MEALS: Array[String] = ["ration", "lichen_roast", "fish_fillet"]
+const FARM_MEALS: Array[String] = ["bean_stew", "fish_pie", "hearty_broth", "melon_tart", "trail_mix", "spiced_skewer"]
+## Assumed: the farm, built once the first ship flies (seeds turn up in the regions by then): planters in a room
+## with air, and a galley. Once it stands a crop costs FARM_SECONDS (a walk down the planters, replanting
+## included; Farm.CROPS yields) instead of a forage.
+const FARM := {"planter": 12}
+const FARM_SECONDS := 6.0
+## Assumed: each gear tier's drill, blade and suit are upgraded to this level (Gear.upgrade_cost) before
+## the next tier's are made: Valheim's habit of maxing what you wear before moving on.
+const UPGRADE_TO := 3
+const UPGRADE_SLOTS: Array[String] = ["drill", "weapon", "suit"]
+## Assumed: the ship drill is fitted with cargo flights; after it, ore off Outhold is ground out by the
+## ship at this share of the time by hand.
+const SHIP_DRILL_SHARE := 0.6
+## Fuel: fission plants burn rods (Factory.GENERATORS), paid every step for the hours since the last.
 
 ## Assumed: the first shelter is a 3 by 3 room, one airlock.
 const SHELTER := {"floor": 9, "wall": 11, "airlock": 1, "roof": 9}
@@ -89,8 +115,8 @@ const POWER := [[6, "fission_plant", 400.0], [4, "geothermal", 45.0], [0, "solar
 ## Assumed order: each world and tier comes when the next step first needs it.
 const ORDER: Array[String] = [
 	"goal:ore", "goal:fabricator", "goal:ingot", "goal:shelter", "gear:1", "goal:heater", "goal:factory",
-	"goal:power", "tier:1", "tier:2", "goal:blue_sky", "goal:boss", "gear:2", "tier:3", "goal:ship",
-	"goal:travel", "world:cinder", "world:rime", "tier:4", "goal:cargo", "gear:3", "tier:5", "tier:6",
+	"goal:power", "tier:1", "tier:2", "goal:blue_sky", "goal:boss", "gear:2", "tier:3", "goal:ship", "farm:1",
+	"goal:travel", "world:cinder", "world:rime", "gear:3", "tier:4", "goal:cargo", "tier:5", "tier:6",
 	"goal:grass", "world:verdance", "gear:4", "world:shard_belt", "gear:5", "goal:breathable",
 	"goal:records", "tier:7", "tier:8", "tier:9", "tier:10", "tier:11", "tier:12", "gear:6", "tier:13", "phase:1", "phase:2", "phase:3", "phase:4", "goal:beacon",
 ]
@@ -132,12 +158,19 @@ var cargo := false
 var rows: Array[Dictionary] = []
 ## Bills the model couldn't pay at their step (an unvisited world, a drill too weak): should stay empty.
 var blocked: Array[String] = []
+## Seconds spent on meals and fuel (_upkeep).
+var upkeep := 0.0
 ## Seconds spent on assumed budgets (WORLD_*), apart from the measured economy.
 var assumed := 0.0
 var _ended := false
 ## Hand-digging seconds on other worlds in the work not yet booked: _row moves them to their world.
 var _offworld := {}
 var _probing := false
+## Upkeep: the clock at the last meals and fuel paid, whether the farm stands, meals cooked so far.
+var _kept_at := -1.0
+var farm := false
+var ship_drill := false
+var _meals := 0
 
 
 ## Runs the whole ladder and on to a Living World: the model after it, rows and all.
@@ -169,6 +202,7 @@ func _step(step: String) -> void:
 	var kind := step.get_slice(":", 0)
 	var id := step.get_slice(":", 1)
 	_build_pending()
+	_upkeep()
 	match kind:
 		"goal":
 			_goal(id)
@@ -183,6 +217,11 @@ func _step(step: String) -> void:
 			_row("gear", id, "Gear tier " + id, _gear(int(id)))
 		"world":
 			_world(id)
+		"farm":
+			# The farm: planters and a galley, seeds found by now (Farm.CROPS).
+			var d := _pieces(FARM) + _work({"galley_kit": 1}) + PLACE_SECONDS
+			farm = true
+			_row("build", "farm", "Farm and galley", d)
 		"phase":
 			var n := int(id)
 			# The Beacon itself is placed before its first phase is paid.
@@ -225,6 +264,8 @@ func _goal(id: String) -> void:
 		"cargo":
 			took = _pieces({"landing_pad": 1}) + _work({"hydrogen_cell": 10})
 			cargo = true
+			took += _work(Ship.BLOCKS["ship_drill"].cost) + PLACE_SECONDS
+			ship_drill = true
 		"records":
 			took = WORLD_VAULT * HolderLogs.records_for("outhold").size()
 			assumed += took
@@ -247,7 +288,11 @@ func _world(body: String) -> void:
 	var vaults := HolderLogs.records_for(body).size()
 	var took := WORLD_TRIP + WORLD_SCOUT + WORLD_VAULT * vaults + WORLD_BOSS
 	assumed += took
-	_spend(took, body)
+	# In legs, home between them: what the planet opened meanwhile is built then.
+	for i in WORLD_LEGS:
+		_spend(took / WORLD_LEGS, body)
+		if i < WORLD_LEGS - 1:
+			_build_pending()
 	_row("world", body, body.capitalize(), took, body, false)
 
 
@@ -266,7 +311,46 @@ func _gear(n: int) -> float:
 	# The fabricator's extensions come with the second tier: its level-2 and level-3 recipes need them.
 	if n == 2:
 		took += _work({"tool_rack_kit": 1, "lathe_kit": 1}) + PLACE_SECONDS * 2
-	return took + _work(rest)
+	took += _work(rest)
+	# The new drill, blade and suit upgraded to UPGRADE_TO before the next tier's are made.
+	var up := {}
+	for id: String in Gear.DEFS:
+		if int(Gear.DEFS[id].tier) == n and UPGRADE_SLOTS.has(Gear.DEFS[id].slot) and Recipes.DEFS.has(id):
+			for lv in range(2, UPGRADE_TO + 1):
+				up = _add(up, Gear.upgrade_cost(id, lv), 1)
+	return took + _work(up)
+
+
+## Meals and fuel for the hours since the last step: cooked and burned at the base, booked to Outhold.
+func _upkeep() -> void:
+	if _kept_at < 0.0:
+		if at("goal", "boss") < INF:
+			_kept_at = t
+		return
+	var hours := (t - _kept_at) / 3600.0
+	if hours <= 0.0:
+		return
+	_kept_at = t
+	var bill := {}
+	var meals := roundi(hours * MEALS_PER_HOUR)
+	var menu: Array[String] = FARM_MEALS if farm else FIELD_MEALS
+	for i in meals:
+		bill = _add(bill, {menu[(_meals + i) % menu.size()]: 1}, 1)
+	_meals += meals
+	var plants := int(built.get("fission_plant", 0))
+	if plants > 0:
+		var g: Dictionary = Factory.GENERATORS["fission_plant"]
+		bill["fuel_rod"] = int(bill.get("fuel_rod", 0)) + ceili(hours * 3600.0 / float(g.fuels["fuel_rod"]) * plants)
+	if bill.is_empty():
+		return
+	var took := _work(bill)
+	_spend(took, "outhold")
+	for b: String in _offworld:
+		var s := minf(float(_offworld[b]), float(by_body.get("outhold", 0.0)))
+		by_body[b] = float(by_body.get(b, 0.0)) + s
+		by_body["outhold"] = float(by_body["outhold"]) - s
+	_offworld.clear()
+	upkeep += took
 
 
 ## Builds the fleet `want` ({kind: n}): the machines missing from what's built, belts and power for them.
@@ -541,7 +625,12 @@ func _hand_seconds(id: String, node: String) -> float:
 		var dmg := _drill_damage()
 		var swings := ceilf(float(def.hp) / dmg)
 		var span: Array = def.drops[id]
-		return (SEEK_SECONDS + swings * VoidCombat.COMBO_COOLDOWN[0]) / ((float(span[0]) + float(span[1])) / 2.0)
+		var s := (SEEK_SECONDS + swings * VoidCombat.COMBO_COOLDOWN[0]) / ((float(span[0]) + float(span[1])) / 2.0)
+		if ship_drill and _body_of(node) != "outhold":
+			s *= SHIP_DRILL_SHARE
+		return s
+	if farm and Farm.CROPS.has(id):
+		return FARM_SECONDS
 	var most := 0.0
 	var boss := false
 	for c: String in Creatures.DEFS:

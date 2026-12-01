@@ -107,7 +107,7 @@ const DEFS := {
 	"polymer": {"station": "fabricator", "level": 2, "in": {"plastic": 2, "biofiber": 2, "acid": 1}, "out": {"polymer": 2}},
 	"carbon_fibre": {"station": "fabricator", "level": 3, "in": {"resin": 2, "biofiber": 4, "sulphur": 1}, "out": {"carbon_fibre": 2}},
 	"superconductor": {"station": "fabricator", "level": 3, "in": {"nickel_ingot": 2, "rare_earth": 1, "coolant": 1}, "out": {"superconductor": 2}},
-	"nutrient_gel": {"station": "fabricator", "level": 2, "in": {"biofiber": 4, "fish": 1, "acid": 1}, "out": {"nutrient_gel": 2}},
+	"nutrient_gel": {"station": "fabricator", "level": 2, "in": {"lichen": 4, "fish": 1, "acid": 1}, "out": {"nutrient_gel": 2}},
 	# The converter: surplus common ore into rare, a rare-earth concentrate from sand and rock, and
 	# plutonium from the fission plant's spent rods; acid is the catalyst throughout.
 	"convert_cobalt": {"station": "fabricator", "level": 3, "in": {"iron_ore": 6, "acid": 1}, "out": {"cobalt_ore": 2}},

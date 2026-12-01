@@ -51,3 +51,23 @@ func test_no_step_outside_its_band() -> void:
 ## The model is pure: two runs give the same rows.
 func test_deterministic() -> void:
 	check(Pacing.run().end() == Pacing.run().end(), "two runs differ")
+
+
+## v11 pacing round: Outhold's share of the run reaches its target, and the model keeps up what the game
+## asks along the way: the farm, meals and fuel, the ship drill.
+func test_outhold_reaches_its_target() -> void:
+	var p := Pacing.run()
+	var h := float(p.by_body.get("outhold", 0.0)) / 3600.0
+	check(h >= Pacing.TARGET_WORLD, "Outhold takes %.1f h, short of %.0f h" % [h, Pacing.TARGET_WORLD])
+	check(p.farm and p.ship_drill, "the farm or the ship drill never came")
+	check(p.upkeep > 0.0, "no meals or fuel were kept up")
+	check(p.at("build", "farm") < p.at("goal", "travel"), "the farm comes after the first trip")
+
+
+## The fusion heater stands before the air, not after it (it waited on Cinder's uranium and a tier-3 drill).
+func test_fusion_heater_before_the_air() -> void:
+	var p := Pacing.run()
+	check(p.at("build", "fusion_heater") < p.at("stage", "breathable"), "the fusion heater comes after the air")
+	for k: String in ["insect_hive", "fish_farm", "animal_feeder", "heater_3", "vent_3"]:
+		var opened := p.at("stage", VoidBuild.PIECES[k].stage)
+		check(p.at("build", k) - opened < 3.0 * 3600.0, "%s stands %.1f h after its stage" % [k, (p.at("build", k) - opened) / 3600.0])

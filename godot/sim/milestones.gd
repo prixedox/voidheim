@@ -15,18 +15,18 @@ const TIERS := [
 	{"name": "Heavy Industry", "cost": {"frame": 20, "motor": 10, "steel": 50}, "unlocks": ["foundry", "manufacturer", "miner_2", "big_chest", "sink"]},
 	{"name": "Deep Mining", "cost": {"computer": 20, "heat_sink": 20, "frame": 40}, "unlocks": ["miner_3", "fission_plant", "rapid_belt"]},
 	# v11 J7: plastic is melted by hand at a smelter before the refinery; boards printed by hand before the packager.
-	{"name": "Refining", "cost": {"titanium_alloy": 20, "motor": 20, "computer": 10, "plastic": 30}, "unlocks": ["refinery"]},
-	{"name": "Packaging", "cost": {"board": 40, "plastic": 80, "supercomputer": 4, "heat_sink": 30}, "unlocks": ["packager"]},
+	{"name": "Refining", "cost": {"titanium_alloy": 40, "motor": 40, "computer": 18, "plastic": 50}, "unlocks": ["refinery"]},
+	{"name": "Packaging", "cost": {"board": 70, "plastic": 140, "supercomputer": 7, "heat_sink": 50}, "unlocks": ["packager"]},
 	# v11 J8: the late-game chain's parts are made by hand at a level-3 fabricator before their machines.
-	{"name": "Advanced Materials", "cost": {"cobalt_steel": 40, "alclad": 60, "carbon_fibre": 30, "coolant": 30, "insulated_cable": 60}, "unlocks": ["blender", "converter"]},
-	{"name": "Holder Tech", "cost": {"heavy_frame": 10, "superconductor": 20, "cooling_system": 10, "holder_cipher": 8, "servo": 10, "sensor": 10}, "unlocks": ["accelerator", "encoder"]},
+	{"name": "Advanced Materials", "cost": {"cobalt_steel": 70, "alclad": 110, "carbon_fibre": 50, "coolant": 50, "insulated_cable": 110}, "unlocks": ["blender", "converter"]},
+	{"name": "Holder Tech", "cost": {"heavy_frame": 18, "superconductor": 40, "cooling_system": 18, "holder_cipher": 8, "servo": 18, "sensor": 18}, "unlocks": ["accelerator", "encoder"]},
 	# v11, J10's leftovers: the late parts open the late drive: the plasma thruster and the fusion reactor.
-	{"name": "Fusion Drive", "cost": {"capacitor": 20, "ai_core": 4, "plasma_nozzle": 8, "ballistic_plate": 20}, "unlocks": [], "ships": ["plasma_thruster", "fusion_reactor"]},
+	{"name": "Fusion Drive", "cost": {"capacitor": 40, "ai_core": 7, "plasma_nozzle": 14, "ballistic_plate": 40}, "unlocks": [], "ships": ["plasma_thruster", "fusion_reactor"]},
 	# v11 Length: the last two tiers put tier-6 gear and the other late blocks on the ladder, and ask for
 	# the packager's boards, plastic and supercomputers in bulk (also through control units and hull casings).
-	{"name": "Composite Arms", "cost": {"control_unit": 20, "board": 120, "plastic": 200, "composite_plate": 40, "carbon_fibre": 120, "servo": 20},
+	{"name": "Composite Arms", "cost": {"control_unit": 50, "board": 290, "plastic": 470, "composite_plate": 90, "carbon_fibre": 290, "servo": 50},
 		"unlocks": [], "recipes": ["composite_drill", "composite_blade", "composite_shield", "composite_suit", "plasma_caster"]},
-	{"name": "Late Hulls", "cost": {"control_unit": 40, "hull_casing": 60, "supercomputer": 30, "capacitor": 30, "heavy_frame": 20, "sensor": 30},
+	{"name": "Late Hulls", "cost": {"control_unit": 90, "hull_casing": 140, "supercomputer": 60, "capacitor": 60, "heavy_frame": 50, "sensor": 60},
 		"unlocks": [], "ships": ["composite_armor", "servo_gyro", "supercapacitor", "reinforced_cargo"]},
 ]
 
