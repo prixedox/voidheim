@@ -16,10 +16,10 @@ extends RefCounted
 ## v11 Length adds the packager's goods the same way: hull casings in the footing, boards and plastic up the
 ## mast, control units in the core and the ignition.
 const PHASES := [
-	{"name": "Footing", "cost": {"steel": 1200, "frame": 320, "titanium_alloy": 160, "cobalt_steel": 60, "ballistic_plate": 30, "hull_casing": 40}, "part": "beacon_footing"},
-	{"name": "Lattice Mast", "cost": {"titanium_alloy": 640, "rod": 1600, "motor": 160, "glass": 480, "radio_module": 20, "composite_plate": 40, "insulated_cable": 200, "servo": 20, "board": 200, "plastic": 300}, "part": "beacon_lattice"},
-	{"name": "Core", "cost": {"supercomputer": 60, "heat_sink": 240, "computer": 120, "iridium_ingot": 80, "quantum_chip": 8, "cooling_system": 20, "turbo_motor": 10, "sensor": 30, "ai_core": 6, "control_unit": 40}, "part": "beacon_core"},
-	{"name": "Ignition", "cost": {"fusion_cell": 60, "iridium_ingot": 80, "nickel_ingot": 120, "supercomputer": 20, "holder_core": 4, "antimatter_cell": 10, "plasma_lens": 6, "capacitor": 30, "plasma_nozzle": 10, "control_unit": 20}, "part": "beacon_crown"},
+	{"name": "Footing", "cost": {"steel": 3600, "frame": 960, "titanium_alloy": 480, "cobalt_steel": 180, "ballistic_plate": 90, "hull_casing": 120}, "part": "beacon_footing"},
+	{"name": "Lattice Mast", "cost": {"titanium_alloy": 1920, "rod": 4800, "motor": 480, "glass": 1440, "radio_module": 60, "composite_plate": 120, "insulated_cable": 600, "servo": 60, "board": 600, "plastic": 900}, "part": "beacon_lattice"},
+	{"name": "Core", "cost": {"supercomputer": 180, "heat_sink": 720, "computer": 360, "iridium_ingot": 240, "quantum_chip": 8, "cooling_system": 60, "turbo_motor": 30, "sensor": 90, "ai_core": 18, "control_unit": 120}, "part": "beacon_core"},
+	{"name": "Ignition", "cost": {"fusion_cell": 180, "iridium_ingot": 240, "nickel_ingot": 360, "supercomputer": 60, "holder_core": 4, "antimatter_cell": 10, "plasma_lens": 6, "capacitor": 90, "plasma_nozzle": 30, "control_unit": 60}, "part": "beacon_crown"},
 ]
 ## The model part shown from the moment it is placed.
 const SITE := "beacon_site"

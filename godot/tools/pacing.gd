@@ -27,6 +27,7 @@ func _init() -> void:
 	print("")
 	print("Breathable air: %.1f h. Beacon lit: %.1f h. Living World: %.1f h." % [p.at("goal", "breathable") / 3600.0, p.at("goal", "beacon") / 3600.0, p.at("stage", "living") / 3600.0])
 	print("Run to the ending: %.1f h, of which assumed budgets (worlds, vaults, bosses) %.1f h." % [end / 3600.0, p.assumed / 3600.0])
+	print("Meals and fuel kept up along the way: %.1f h." % (p.upkeep / 3600.0))
 	for b: String in p.blocked:
 		print("BLOCKED: " + b)
 	quit()

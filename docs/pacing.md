@@ -37,10 +37,17 @@ Every assumption is a named constant in `Pacing`, documented there. In short:
   bill can be paid. Goals met by the planet (Blue Sky, Grass, Breathable) don't stop the player.
 - **Not measured, assumed** (`WORLD_*`): each new world costs a trip (10 min), scouting (2 h), its two
   vaults (20 min each) and its guardian (45 min). These are 15.9 h of the run and are reported apart.
-- **Left out**: deaths, detours, building a home for its own sake, farming and cooking, gear upgrades, fuel
-  burned over time, ships beyond the first. The model is a floor on the economy, not a forecast.
+- **Upkeep and the farm** (v11 pacing round): the farm (12 planters and a galley) stands once the first
+  ship flies, and a crop then costs `FARM_SECONDS` 6 s; from the first guardian on the player cooks
+  `MEALS_PER_HOUR` 4 meals an hour (field food, then galley food) and feeds every fission plant its rods,
+  paid at each step for the hours since the last. Each gear tier's drill, blade and suit are upgraded to
+  level `UPGRADE_TO` 3. The ship drill is fitted with cargo flights and grinds ore off Outhold at
+  `SHIP_DRILL_SHARE` 0.6 of the time by hand. A world's scouting comes in `WORLD_LEGS` 4 trips, home between
+  them, so machines a stage opened meanwhile are built then.
+- **Left out**: deaths, detours, building a home for its own sake, ships beyond the first. The model is a
+  floor on the economy, not a forecast.
 
-## The report (after the retune)
+## The report (v11 pacing round, 2026-12-01)
 
 Times are hours into the run when the step is met; work is the minutes the step itself took.
 
@@ -50,80 +57,88 @@ Times are hours into the run when the step is met; work is the minutes the step 
 | goal Set down a fabricator | 0.0 | 1 |
 | goal Smelt an iron ingot | 0.1 | 3 |
 | goal Build an oxygen generator in a room | 0.3 | 15 |
-| gear Gear tier 1 | 0.4 | 4 |
-| build Heater | 0.6 | 14 |
-| goal Start warming the moon | 0.6 | 14 |
-| stage Thin Haze | 0.7 | 40 |
-| goal Reach Blue Sky | 1.0 | 0 |
-| stage Blue Sky | 1.0 | 18 |
-| goal Automate: miner, belt and smelter | 1.4 | 47 |
-| build Pressure Vent | 1.5 | 8 |
-| build Algae Generator | 1.6 | 6 |
-| goal Power the factory | 1.7 | 1 |
-| stage Ice Thaw | 1.7 | 43 |
-| tier Logistics | 1.8 | 7 |
-| tier Assembly | 1.9 | 8 |
-| stage First Rain | 2.4 | 40 |
-| goal Defeat a guardian | 2.6 | 45 |
-| gear Gear tier 2 | 2.7 | 1 |
-| build Heater Mk II | 2.9 | 15 |
-| tier Throughput | 3.0 | 5 |
-| goal Build a ship that flies | 3.1 | 7 |
-| stage Lakes | 3.2 | 50 |
-| goal Fly to another world | 3.3 | 10 |
-| build Pressure Vent Mk II | 3.6 | 16 |
-| stage Moss | 3.8 | 38 |
-| stage Grass | 4.8 | 60 |
-| goal Grow grass | 4.8 | 0 |
-| world Cinder | 7.1 | 215 |
-| stage Trees | 7.2 | 140 |
-| build Vegetube | 7.2 | 2 |
-| world Rime | 10.8 | 215 |
-| build Tree Spreader | 10.8 | 4 |
-| tier Shipping | 11.1 | 16 |
-| goal Send cargo by rocket | 11.2 | 8 |
-| gear Gear tier 3 | 11.4 | 8 |
-| goal Make the air breathable | 11.8 | 0 |
-| stage Breathable Air | 11.8 | 280 |
-| build Fusion Heater | 12.5 | 67 |
-| tier Heavy Industry | 13.6 | 68 |
-| build Biodome | 13.7 | 5 |
-| tier Deep Mining | 14.0 | 20 |
-| stage Flowers | 14.1 | 138 |
-| build Heater Mk III | 14.2 | 7 |
-| build Vent Mk III | 14.3 | 7 |
-| build Insect Hive | 14.3 | 3 |
-| stage Insects | 14.5 | 24 |
-| stage Fish | 14.9 | 24 |
-| stage Animals | 15.4 | 30 |
-| stage Living World | 15.9 | 30 |
-| world Verdance | 17.9 | 215 |
-| build Fish Farm | 18.0 | 4 |
-| build Animal Feeder | 18.1 | 6 |
-| gear Gear tier 4 | 18.1 | 1 |
-| world Shard Belt | 21.7 | 215 |
-| gear Gear tier 5 | 21.9 | 14 |
-| goal Find the Holders' Beacon drawings | 22.6 | 40 |
-| tier Refining | 22.8 | 11 |
-| tier Packaging | 22.9 | 11 |
-| phase Footing | 23.4 | 25 |
-| phase Lattice Mast | 23.7 | 23 |
-| phase Core | 24.5 | 46 |
-| phase Ignition | 25.3 | 46 |
-| goal Light the Holders' Beacon | 25.3 | 0 |
+| gear Gear tier 1 | 0.5 | 10 |
+| build Heater | 0.7 | 14 |
+| goal Start warming the moon | 0.7 | 14 |
+| stage Thin Haze | 0.8 | 46 |
+| stage Blue Sky | 1.1 | 18 |
+| goal Reach Blue Sky | 1.1 | 0 |
+| goal Automate: miner, belt and smelter | 1.5 | 47 |
+| build Pressure Vent | 1.6 | 8 |
+| build Algae Generator | 1.7 | 6 |
+| goal Power the factory | 1.8 | 1 |
+| stage Ice Thaw | 1.8 | 43 |
+| tier Logistics | 1.9 | 7 |
+| tier Assembly | 2.0 | 8 |
+| stage First Rain | 2.5 | 40 |
+| goal Defeat a guardian | 2.7 | 45 |
+| gear Gear tier 2 | 2.8 | 2 |
+| build Heater Mk II | 3.0 | 15 |
+| tier Throughput | 3.1 | 5 |
+| goal Build a ship that flies | 3.2 | 7 |
+| build Farm and galley | 3.3 | 2 |
+| stage Lakes | 3.3 | 50 |
+| goal Fly to another world | 3.4 | 10 |
+| build Pressure Vent Mk II | 3.7 | 16 |
+| stage Moss | 3.9 | 39 |
+| build Vegetube | 4.6 | 2 |
+| stage Grass | 4.9 | 58 |
+| goal Grow grass | 4.9 | 0 |
+| stage Trees | 6.9 | 122 |
+| world Cinder | 7.3 | 215 |
+| build Fusion Heater | 7.8 | 27 |
+| build Tree Spreader | 7.8 | 4 |
+| stage Breathable Air | 9.1 | 127 |
+| goal Make the air breathable | 9.1 | 0 |
+| build Heater Mk III | 10.8 | 66 |
+| stage Flowers | 11.1 | 125 |
+| build Vent Mk III | 11.7 | 57 |
+| build Biodome | 11.9 | 15 |
+| stage Insects | 12.0 | 52 |
+| stage Fish | 12.6 | 37 |
+| build Insect Hive | 13.0 | 13 |
+| stage Animals | 13.3 | 39 |
+| build Fish Farm | 13.5 | 28 |
+| stage Living World | 13.7 | 24 |
+| build Animal Feeder | 14.0 | 32 |
+| world Rime | 14.9 | 215 |
+| gear Gear tier 3 | 15.3 | 18 |
+| tier Shipping | 15.5 | 15 |
+| goal Send cargo by rocket | 15.7 | 9 |
+| tier Heavy Industry | 16.7 | 60 |
+| tier Deep Mining | 17.0 | 20 |
+| world Verdance | 20.6 | 215 |
+| gear Gear tier 4 | 20.6 | 1 |
+| world Shard Belt | 24.2 | 215 |
+| gear Gear tier 5 | 24.5 | 19 |
+| goal Find the Holders' Beacon drawings | 25.2 | 40 |
+| tier Refining | 25.4 | 13 |
+| tier Packaging | 25.7 | 14 |
+| tier Advanced Materials | 25.8 | 9 |
+| tier Holder Tech | 26.1 | 19 |
+| tier Fusion Drive | 26.4 | 14 |
+| tier Composite Arms | 27.1 | 46 |
+| gear Gear tier 6 | 27.2 | 3 |
+| tier Late Hulls | 28.5 | 76 |
+| phase Footing | 30.0 | 92 |
+| phase Lattice Mast | 31.5 | 88 |
+| phase Core | 34.1 | 155 |
+| phase Ignition | 35.7 | 91 |
+| goal Light the Holders' Beacon | 35.7 | 0 |
 
 | World | Hours |
 |---|---:|
-| outhold | 7.9 |
-| cinder | 3.7 |
-| rime | 4.8 |
+| outhold | 16.9 |
+| cinder | 3.6 |
+| rime | 4.9 |
 | verdance | 3.6 |
-| shard_belt | 5.3 |
+| shard_belt | 6.7 |
 
-**Headlines:** breathable air at 11.8 h; the Beacon lit at 25.3 h (the ending); a Living World at 15.9 h.
-Of the 25.3 h, 15.9 h are the assumed world budgets and about 9.4 h are the measured economy.
+**Headlines:** breathable air at 9.1 h; the Beacon lit at 35.7 h (the ending); a Living World at 13.7 h.
+Of the 35.7 h, 15.9 h are the assumed world budgets and about 19.8 h the measured economy, of which
+0.3 h is meals and fuel kept up along the way. Outhold's share is 16.9 h, past the 15 h target.
 
-## What it says against the target
+## What it said against the target (A2, before the v11 rounds)
 
 The target is Valheim's 80–120 hours for a first run and roughly 15 hours a world. The model puts a run at
 about 25 hours, and a world at 4–8 (Outhold 7.9, Cinder 3.7, Rime 4.8, Verdance 3.6, the Belt 5.3), most of
@@ -167,3 +182,25 @@ tier-3 machines after the air are untouched. `tests/test_terraform.gd`'s two-hea
 Ignition was already 46 minutes and is unchanged. Milestone tiers, gear, recipes and node yields were not
 retuned: the model shows them short, but they are short because there are few of them, not because a
 number is off.
+
+## v11 pacing round (2026-12-01)
+
+What moved Outhold from 9.8 h to 16.9 h (the run from 27.4 h to 35.7 h):
+
+- **The model asks what the game asks.** Farming and cooking, gear upgrades, fuel rods and the ship drill
+  are in (above). Together they are small (meals and fuel 0.3 h, upgrades a few minutes a tier): the farm
+  makes crops cheap.
+- **Order.** Gear tier 3 now follows Rime (its drill needs Rime's aluminium); the farm follows the first
+  ship.
+- **Machines in time for their stage.** The fusion heater opens at Trees, not Grass, and burns hydrogen
+  cells, not fission rods (`{hydrogen_cell 4, steel 12, copper ingot 6, circuit 6}`, all Outhold's), so it
+  stands at 7.8 h, before the air (it was 12.5 h, after). The heater and vent Mk III take aluminium ingots
+  (Rime) instead of titanium (Verdance, tier-3 drill); the insect hive lichen and glass instead of biofibre
+  and resin; the fish farm lichen instead of biofibre; nutrient gel lichen instead of biofibre: the life
+  machines no longer wait on Verdance, which comes after the life stages. They now stand within about two
+  hours of opening (were up to four), the last at 14.0 h just after a Living World (13.7 h): the tier-3
+  park still climbs fast, as `test_life_stages` intends.
+- **The late game asks more.** Milestone tiers 7 to 13 cost 1.8 times what they did (12 and 13 a further
+  1.3), Beacon phases 3 times (relic parts, holder cores, quantum chips, plasma lenses, exotic matter and
+  antimatter cells unchanged): the phases now take 92, 88, 155 and 91 minutes, the "hour or two" their
+  comment asks.
