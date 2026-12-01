@@ -290,6 +290,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 			if main.base.pieces.has(op.key):
 				return
 			main.base.place(op.key, op.kind, float(op.y), op.extra)
+			main.base.rise(op.key)
 			if str(op.key).begins_with("fac:"):
 				main._factory_add(op.key, main.base.pieces[op.key])
 		"paste":
@@ -302,6 +303,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				piece.erase("kind")
 				piece.erase("y")
 				main.base.place(key, kind, y, piece)
+				main.base.rise(key)
 				if key.begins_with("fac:"):
 					main._factory_add(key, main.base.pieces[key])
 		"remove":
@@ -309,7 +311,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				return
 			if str(op.key).begins_with("fac:"):
 				main.factory.remove(VoidBuild._cell_from(op.key), VoidBuild.level_of(op.key))
-			main.base.remove(op.key)
+			main.base.remove(op.key, true)
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.get("items", {}))
 		"mined":

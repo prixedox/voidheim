@@ -975,6 +975,33 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
 			main.player.view_yaw = atan2(-(door.x - at.x), -(door.z - at.z)) + 0.45
 			main.player.view_pitch = -0.15
+		"airlock_open":
+			# v12: the pilot at the base's airlock, its door cycled open, the air curtain shimmering in it.
+			main._pose_for_shot("base")
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var door := Vector3((c.x + 3) * VoidBuild.CELL, 0, (c.y + 0.5) * VoidBuild.CELL)
+			var at := door + Vector3(1.6, 0, 0)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(door.x - at.x), -(door.z - at.z)) + 0.35
+			main.player.view_pitch = -0.1
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 3.2)
+		"build_rise":
+			# v12: a wall halfway up, its band of light climbing it, held there for the shot.
+			main._pose_for_shot("base")
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var key := "h:%d:%d" % [c.x + 1, c.y - 3]
+			var cell := "cell:%d:%d" % [c.x + 1, c.y - 3]
+			var y := main.base.level_for(cell, main._cell_ground(cell))
+			main.base.place(key, "wall", y)
+			var tween := main.base.rise(key)
+			if tween:
+				tween.custom_step(Base.RISE_SECONDS * 0.45)
+				tween.pause()
+			var mid := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y - 3) * VoidBuild.CELL)
+			var at := mid + Vector3(1.0, 0, -4.5)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(mid.x - at.x), -(mid.z - at.z))
+			main.player.view_pitch = -0.15
 		"base_night":
 			main._pose_for_shot("base")
 			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.9
