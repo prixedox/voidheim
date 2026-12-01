@@ -186,6 +186,11 @@ const DEFS := {
 	"melon_tart": ["Melon Tart", 0.5],
 	"chitin_crisps": ["Chitin Crisps", 0.2],
 	"trail_mix": ["Trail Mix", 0.2],
+	"ember_chili": ["Ember Chili", 0.5],
+	"verdant_wrap": ["Verdant Wrap", 0.4],
+	"frost_jerky": ["Frost Jerky", 0.2],
+	"drift_porridge": ["Drift Porridge", 0.5],
+	"outhold_feast": ["Outhold Feast", 1.2],
 	"galley_kit": ["Galley Kit", 7.0],
 	# Stims, brewed at a galley (see Stims).
 	"cold_ward": ["Cold Ward", 0.3],

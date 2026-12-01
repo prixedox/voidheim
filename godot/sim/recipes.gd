@@ -31,6 +31,13 @@ const DEFS := {
 	"melon_tart": {"station": "galley", "in": {"sun_melon": 1, "lichen": 3, "ice": 1}, "out": {"melon_tart": 1}},
 	"chitin_crisps": {"station": "galley", "in": {"chitin": 3, "lichen": 2}, "out": {"chitin_crisps": 1}},
 	"trail_mix": {"station": "galley", "in": {"frost_bean": 3, "glow_tuber": 1}, "out": {"trail_mix": 1}},
+	# v11 foods, one from each world's harvest (Cinder's sulphur, Verdance's biofibre, Rime's frost crystal,
+	# the Belt's chitin) and a feast of three galley meals.
+	"ember_chili": {"station": "galley", "in": {"crawler_meat": 3, "sulphur": 2, "glow_tuber": 2}, "out": {"ember_chili": 1}},
+	"verdant_wrap": {"station": "galley", "in": {"biofiber": 2, "frost_bean": 3, "crawler_meat": 1}, "out": {"verdant_wrap": 1}},
+	"frost_jerky": {"station": "galley", "in": {"crawler_meat": 3, "ice": 2, "frost_crystal": 1}, "out": {"frost_jerky": 2}},
+	"drift_porridge": {"station": "galley", "in": {"lichen": 3, "sun_melon": 1, "chitin": 1}, "out": {"drift_porridge": 1}},
+	"outhold_feast": {"station": "galley", "in": {"hearty_broth": 1, "lichen_roast": 1, "melon_slices": 1}, "out": {"outhold_feast": 1}},
 	# Stims: drinks against the planet's dangers.
 	"cold_ward": {"station": "galley", "in": {"frost_crystal": 1, "glow_tuber": 2, "ice": 2}, "out": {"cold_ward": 1}},
 	"deep_breath": {"station": "galley", "in": {"frost_bean": 4, "ice": 3, "lichen": 2}, "out": {"deep_breath": 1}},
