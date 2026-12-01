@@ -66,6 +66,8 @@ signal block_destroyed(ship_body: ShipBody, cell: Vector3i, kind: String)
 var air := 0.0
 var _parts: Array[Node] = []
 var _flames: Array[Node3D] = []
+## Last physics step's fall speed, to see a landing's sudden stop (a puff of dust under the ship).
+var _fall := 0.0
 ## Drill bits, spun while someone flies the ship.
 var _bits: Array[Node3D] = []
 ## Turret cell -> its head, which the world aims; and seconds until each fires again.
@@ -321,6 +323,10 @@ func _rebuild() -> void:
 		if flame:
 			flame.set_meta("dir", int(b.dir))
 			_flames.append(flame)
+			# Smoke left hanging behind a burning nozzle while there is air to hold it.
+			var trail := Effects.trail()
+			trail.name = "Trail"
+			flame.add_child(trail)
 		var bit := look.find_child("Bit", true, false) as Node3D
 		if bit:
 			_bits.append(bit)
@@ -340,6 +346,8 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	for f in _flames:
 		f.visible = false
+		_smoke(f, false)
+	_touchdown()
 	if remote or not piloted or ship.blocks.is_empty():
 		return
 	var g := Vector3(0, -ZeroG.ship_gravity(gravity, void_world, over_void), 0)
@@ -395,5 +403,28 @@ func _physics_process(delta: float) -> void:
 		# A nozzle pointing along axis d fires when the ship is pushed the other way.
 		var push := Ship.AXES.find(-Ship.AXES[int(f.get_meta("dir"))])
 		f.visible = fired[push]
+		_smoke(f, fired[push] and air > 0.2)
 		# The flame's length pulses as it burns.
 		f.scale = Vector3(1.0, randf_range(0.85, 1.15), 1.0)
+
+
+## A nozzle's smoke trail on or off (only switched when it changes, so the puffs already out drift on).
+func _smoke(flame: Node3D, on: bool) -> void:
+	var trail := flame.get_node_or_null("Trail") as CPUParticles3D
+	if trail and trail.emitting != on:
+		trail.emitting = on
+
+
+## A ship coming down hard on something: falling at over 2.5 m/s one step and nearly stopped the next.
+## Kicks up the ground's dust under it and a ring, scaled by how hard it came down.
+func _touchdown() -> void:
+	var fall := -linear_velocity.y
+	if _fall > 2.5 and fall < 0.6 and not floats():
+		var dust := Color(0.55, 0.5, 0.45)
+		var main := get_parent()
+		if main and main.has_method("_ground_dust"):
+			dust = main.call("_ground_dust")
+		var size := clampf(_fall / 4.0, 0.8, 3.0) * ship.grows(1)
+		Effects.dust(get_parent(), global_position, dust, size * 1.5)
+		Effects.shockwave(get_parent(), global_position - global_basis.y * ship.cell_size(), dust.lightened(0.2), size * 2.5)
+	_fall = fall
