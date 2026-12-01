@@ -46,6 +46,19 @@ var sky := SkyCycle.new()
 var player := VoidPlayer.new()
 var pod := Pod.new()
 var hud := Hud.new()
+## v12 T1: the first hour's tutorial card and marker (Tutorial), on a layer of its own over the world.
+var tutorial_layer := CanvasLayer.new()
+var tutorial_card := TutorialCard.new()
+## Whether the tutorial shows (the "tutorial" setting), and what its steps measure: seconds since it began,
+## radians looked round, metres walked, and the last frame's heading and spot to measure them from.
+var tutorial_on := true
+var _tut_seconds := 0.0
+var _tut_turned := 0.0
+var _tut_walked := 0.0
+var _tut_yaw := NAN
+var _tut_at := Vector3.INF
+## Set by the `tutorial` capture shot, so the card shows in a screenshot run.
+var _tut_posed := false
 var nodes: NodeField
 var craft := CraftPanel.new()
 var stations: Array[Station] = []
@@ -215,6 +228,9 @@ func _ready() -> void:
 	sky.set_body(save.body)
 	add_child(player)
 	add_child(hud)
+	add_child(tutorial_layer)
+	tutorial_layer.layer = hud.layer
+	tutorial_layer.add_child(tutorial_card)
 	add_child(craft)
 	add_child(production)
 	add_child(system_map)
@@ -488,6 +504,7 @@ func _process(delta: float) -> void:
 	_update_boss(delta)
 	_collect_caches()
 	_update_goal(delta)
+	_update_tutorial(delta)
 	if not player.dead and player.vitals.health < player.vitals.max_health * 0.3 and Hardship.MODES[save.difficulty].trauma:
 		_hint("trauma")
 	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.ease), _update_expedition())
@@ -539,6 +556,67 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	write_save()
+
+
+## v12 T1: the tutorial's step, measured each frame (look and walk add up as you go), moved on once a step
+## is met, and its card and marker shown. Off by the setting, for a guest (the host's world is no first
+## hour), in a capture unless posed, or once every step is done or skipped.
+func _update_tutorial(delta: float) -> void:
+	var i := Tutorial.current(save.told)
+	if not tutorial_on or Net.is_guest() or player.dead or i < 0 or (Capture.active() and not _tut_posed):
+		tutorial_card.show_step(-1, "", false, Vector2.ZERO)
+		return
+	_tut_seconds += delta
+	if not is_nan(_tut_yaw):
+		_tut_turned += absf(wrapf(player.view_yaw - _tut_yaw, -PI, PI))
+	_tut_yaw = player.view_yaw
+	if _tut_at != Vector3.INF and player.piloting == null:
+		_tut_walked += minf(Vector2(player.global_position.x - _tut_at.x, player.global_position.z - _tut_at.z).length(), 2.0)
+	_tut_at = player.global_position
+	var state := {
+		"seconds": _tut_seconds, "turned": _tut_turned, "walked": _tut_walked, "inventory": player.inventory,
+		"stations": stations.map(func(st: Station) -> String: return st.kind),
+		"built": base.count_of(VoidBuild.PIECES), "goal": save.goal,
+	}
+	var told := Tutorial.advance(save.told, state)
+	if told != save.told:
+		save.told = told
+		audio.play("chime", player.global_position + Vector3(0, 1.6, 0), -10.0)
+		i = Tutorial.current(save.told)
+		if i < 0:
+			hud.message("Tutorial done. Goals (top left) lead on from here.")
+			tutorial_card.show_step(-1, "", false, Vector2.ZERO)
+			return
+	var step: Dictionary = Tutorial.STEPS[i]
+	var key := _bound_key(step.action) if step.action != "" else ""
+	var target := _tutorial_target(step.target)
+	var marked := target != Vector3.INF and not player.camera.is_position_behind(target)
+	tutorial_card.show_step(i, key, marked, player.camera.unproject_position(target) if marked else Vector2.ZERO)
+
+
+## The first key or mouse button bound to `action`, as the controls page names it.
+func _bound_key(action: String) -> String:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey or e is InputEventMouseButton:
+			return Controls.event_text(e)
+	return ""
+
+
+## Where the tutorial's marker points for `what` (Tutorial.STEPS target), lifted to stand over it;
+## Vector3.INF for nothing, or nothing near enough.
+func _tutorial_target(what: String) -> Vector3:
+	var at := player.global_position
+	match what:
+		"node":
+			var n := nodes.nearest(at, Tutorial.REACH)
+			return n + Vector3(0, 1.6, 0) if n != Vector3.INF else Vector3.INF
+		"pod":
+			return pod.global_position + Vector3(0, 3.0, 0) if pod.global_position.distance_to(at) < Tutorial.REACH * 2.0 else Vector3.INF
+		"fabricator", "smelter":
+			for st in stations:
+				if st.kind == what and st.global_position.distance_to(at) < Tutorial.REACH:
+					return st.global_position + Vector3(0, 2.2, 0)
+	return Vector3.INF
 
 
 var _goal_timer := 0.0
@@ -1053,6 +1131,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_quality()
 		_save_quality()
 		hud.message("Graphics: %s" % quality.capitalize())
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == TutorialCard.SKIP_KEY and Tutorial.current(save.told) >= 0:
+		save.told = Tutorial.skip(save.told)
+		hud.message("Tutorial skipped. Goals (top left) still lead the way.")
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
 	elif event.is_action_pressed("system_map") and world_map.visible:
@@ -1552,6 +1633,7 @@ func _apply_settings(s: Dictionary) -> void:
 	quality = s.quality
 	Audio.apply_volumes(s)
 	player.sensitivity = float(s.sensitivity)
+	tutorial_on = bool(s.get("tutorial", true))
 	_apply_quality()
 
 
