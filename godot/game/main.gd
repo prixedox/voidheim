@@ -138,6 +138,8 @@ var wrecks := {}
 var points: PointField
 ## Boulder fields and rock faces, built round the player.
 var rocks: RockField
+## Each world's own ground scatter and the Belt's drifting debris (v12).
+var props: WorldProps
 var _guarded := {}
 var explored := Explore.blank()
 var audio := Audio.new()
@@ -288,6 +290,8 @@ func _ready() -> void:
 		rock_room.append(Vector3(p.x, p.z, 10.0))
 	rocks = RockField.new(terrain_gen, rock_room, SolarSystem.BODIES[save.body].palette)
 	add_child(rocks)
+	props = WorldProps.new(terrain_gen, rock_room, save.body)
+	add_child(props)
 	explored = Explore.decode(save.explored)
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
@@ -447,6 +451,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
 	rocks.update_focus(player.global_position)
+	if props != null:
+		props.update_focus(player.global_position)
 	var people: Array[Vector3] = [player.global_position]
 	for id: int in _puppets:
 		if (_puppets[id] as Node3D).visible:
@@ -1535,6 +1541,8 @@ func _apply_quality() -> void:
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
+	if props != null:
+		props.draw = WorldProps.DRAW_LOW if quality == "low" else WorldProps.DRAW
 
 
 func _altitude(sb: ShipBody) -> float:
@@ -2573,6 +2581,8 @@ func _update_life() -> void:
 	m.set_shader_parameter("moss_open", 1.0 if Flora.layer_open("moss", planet) else 0.0)
 	m.set_shader_parameter("grass_open", 1.0 if Flora.layer_open("grass", planet) else 0.0)
 	vegetation.update_focus(player.global_position, sources, planet)
+	if props != null:
+		props.set_life(Flora.layer_open("flowers", planet), sky.daylight())
 
 
 ## A wide sheet of water that follows you at the planet's water level; below the lowest basins while the
