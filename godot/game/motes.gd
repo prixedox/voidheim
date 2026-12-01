@@ -1,5 +1,5 @@
 ## Something always in the air around you on worlds that have it: embers drifting up on Cinder, snow
-## sifting down on Rime. A box of particles that follows the camera; nothing on Outhold.
+## sifting down on Rime, dust hanging in the Belt's void. A box of particles that follows the camera; nothing on Outhold.
 class_name Motes
 extends GPUParticles3D
 
@@ -70,6 +70,24 @@ func configure(ground: String) -> void:
 			var spore_ramp := GradientTexture1D.new()
 			spore_ramp.gradient = glow
 			pm.color_ramp = spore_ramp
+		"shard":
+			# The Belt: fine grey dust hanging in the void, lit by the sun, barely drifting.
+			amount = 300
+			lifetime = 12.0
+			pm.direction = Vector3(1, 0.2, 0)
+			pm.spread = 180.0
+			pm.initial_velocity_min = 0.02
+			pm.initial_velocity_max = 0.15
+			pm.gravity = Vector3.ZERO
+			dot.radius = 0.018
+			dot.height = 0.036
+			var drift := Gradient.new()
+			drift.set_color(0, Color(0.8, 0.78, 0.72, 0.0))
+			drift.add_point(0.4, Color(0.8, 0.78, 0.72, 0.55))
+			drift.set_color(drift.get_point_count() - 1, Color(0.7, 0.7, 0.72, 0.0))
+			var dust_ramp := GradientTexture1D.new()
+			dust_ramp.gradient = drift
+			pm.color_ramp = dust_ramp
 		_:
 			emitting = false
 			return

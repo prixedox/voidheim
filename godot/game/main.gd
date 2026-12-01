@@ -182,6 +182,8 @@ var _night_nudge := false
 ## Where floodlights stand (refreshed with the compass).
 var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
+## Cinder's heat shimmer over the view (only on a lava world, above Low).
+var heat_haze := HeatHaze.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
 var _build_kind := "floor"
@@ -339,6 +341,8 @@ func _ready() -> void:
 	add_child(splats)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
+	player.camera.add_child(heat_haze)
+	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
 	base.ground = _cell_ground
 	base.beacon_phase = save.beacon
 	for key: String in save.pieces:
@@ -1532,6 +1536,7 @@ func _apply_quality() -> void:
 	sky.set_look(look.glow, look.volumetric_fog, look.soft_shadows)
 	var q := Scenery.of(quality)
 	_ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
+	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), q.ground_detail)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
