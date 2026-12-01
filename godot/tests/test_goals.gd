@@ -45,7 +45,8 @@ func test_breathing_comes_before_the_drawings() -> void:
 
 func test_every_world_has_a_story_arc() -> void:
 	for body: String in ["outhold", "cinder", "rime", "verdance", "shard_belt"]:
-		check(HolderLogs.for_body(body).size() == 3, "%s has %d wreck logs" % [body, HolderLogs.for_body(body).size()])
+		# v12 S6: every one of a world's six wrecks holds a log (three before).
+		check(HolderLogs.for_body(body).size() == 6, "%s has %d wreck logs" % [body, HolderLogs.for_body(body).size()])
 		check(HolderLogs.records_for(body).size() == 2 and not HolderLogs.notes_for(body).is_empty(), "%s lacks records or notes" % body)
 	var text := LogPanel._logs(PackedStringArray(["h13", "v10"]))
 	check("SHARD BELT" in text and HolderLogs.LOGS.h13[1] in text and HolderLogs.RECORDS.v10[1] in text, "the log doesn't show the belt's chapter")
