@@ -4,7 +4,7 @@ extends TestCase
 func test_every_recipe_uses_known_items_and_stations() -> void:
 	for id: String in Recipes.DEFS:
 		var r: Dictionary = Recipes.DEFS[id]
-		check(r.station in ["suit", "fabricator", "smelter", "galley"], "%s at unknown station %s" % [id, r.station])
+		check(r.station in ["suit", "fabricator", "smelter", "galley", "cryo_plant"], "%s at unknown station %s" % [id, r.station])
 		check(int(r.get("level", 1)) <= 1 + Recipes.EXTENSIONS.size(), "%s needs a level no fabricator reaches" % id)
 		for side: String in ["in", "out"]:
 			for item: String in r[side]:

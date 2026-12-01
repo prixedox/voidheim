@@ -639,12 +639,13 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		_:
 			var band: Color = {"miner": Color(0.85, 0.65, 0.2), "smelter_m": Color(0.9, 0.35, 0.15), "constructor": Color(0.3, 0.6, 0.9), "assembler": Color(0.5, 0.85, 0.4), "chest": Color(0.6, 0.6, 0.62), "big_chest": Color(0.35, 0.4, 0.48), "sink": Color(0.95, 0.45, 0.75),
 				"miner_2": Color(0.3, 0.75, 0.85), "miner_3": Color(0.75, 0.4, 0.9), "foundry": Color(0.95, 0.75, 0.2), "manufacturer": Color(0.9, 0.9, 0.95), "refinery": Color(0.55, 0.35, 0.85), "packager": Color(0.2, 0.7, 0.6),
-				"blender": Color(0.35, 0.8, 0.95), "converter": Color(0.95, 0.55, 0.2), "accelerator": Color(0.85, 0.75, 0.2), "encoder": Color(0.65, 0.55, 0.95),
+				"blender": Color(0.35, 0.8, 0.95), "converter": Color(0.95, 0.55, 0.2), "accelerator": Color(0.85, 0.75, 0.2), "encoder": Color(0.65, 0.55, 0.95), "cryo_plant": Color(0.6, 0.9, 1.0),
 				"fuel_generator": Color(0.85, 0.2, 0.2), "fission_plant": Color(0.3, 0.9, 0.35)}[kind]
 			var h := 1.37 if kind == "chest" else 1.8
 			# The housing modelled in Blender (tools/blender/machines.py), its band in the machine's colour.
 			var paint := {"Panel": _mats.panel, "Dark": _mats.dark, "Trim": _mats.trim, "Glow": _mats.glow, "Band": _mat(band, 0.5, 0.0)}
-			body.add_child(_machine_part("miner" if Factory.is_miner(kind) else kind, paint, ghost))
+			# Rime's cryo plant wears the blender's housing and head in frost blue (no model of its own).
+			body.add_child(_machine_part("miner" if Factory.is_miner(kind) else ("blender" if kind == "cryo_plant" else kind), paint, ghost))
 			if kind == "fission_plant":
 				# A cooling tower beside the reactor housing, standing over the next cell's corner.
 				body.add_child(_machine_part("cooling_tower", paint, ghost))
@@ -661,11 +662,11 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					var auger := _machine_part("miner_drill", paint, false)
 					auger.position.y = h + 0.4
 					spin.add_child(auger)
-				"blender", "converter", "accelerator", "encoder":
+				"blender", "converter", "accelerator", "encoder", "cryo_plant":
 					# v11 J8: the moving part modelled where it sits (tools/blender/late_machines.py): the
 					# blender's drive head, the converter's rings, the accelerator's particle bunch and the
 					# encoder's halo, all turning about the cell's upright while the machine runs.
-					var part: String = {"blender": "blender_head", "converter": "converter_rings", "accelerator": "accelerator_bunch", "encoder": "encoder_halo"}[kind]
+					var part: String = {"blender": "blender_head", "converter": "converter_rings", "accelerator": "accelerator_bunch", "encoder": "encoder_halo", "cryo_plant": "blender_head"}[kind]
 					var mover := _machine_part(part, paint, false)
 					mover.name = "Spin"
 					body.add_child(mover)
