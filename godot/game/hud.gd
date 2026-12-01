@@ -24,6 +24,9 @@ var _tip_left := 0.0
 ## Hints waiting their turn: two can come due in the same moment, and neither may be lost.
 var _tips: Array[String] = []
 var _hint := Label.new()
+## The goal and hint as written (for the keyboard), kept to rewrite when the device changes.
+var _raw_hint := ""
+var _raw_goal := ""
 var _planet := Label.new()
 var _goal := Label.new()
 var _meals := Label.new()
@@ -43,6 +46,10 @@ var _vignette := ColorRect.new()
 
 
 func _ready() -> void:
+	# Standing texts name the pad's buttons once a pad is in use, and the keys again after.
+	Controls.device_changed.connect(func(_pad: bool) -> void:
+		show_goal(_raw_goal)
+		hint(_raw_hint))
 	# The suit's vitals on their own pane of glass, bottom left, growing upward.
 	var pane := PanelContainer.new()
 	pane.add_theme_stylebox_override(&"panel", SuitTheme.panel(Color(SuitTheme.INK, 0.62), 3))
@@ -390,18 +397,20 @@ static func _short(v: float) -> String:
 
 ## The goal you're on, with how to reach it, top left; "" when they're all done.
 func show_goal(text: String) -> void:
-	_goal.text = text
+	_raw_goal = text
+	_goal.text = Controls.glyphs(text)
 	_goal.visible = text != ""
 
 
 ## A standing hint in the corner (build mode's controls), or "" for none.
 func hint(text: String) -> void:
-	_hint.text = text
+	_raw_hint = text
+	_hint.text = Controls.glyphs(text)
 	_hint.visible = text != ""
 
 
 func message(text: String) -> void:
-	_message.text = text
+	_message.text = Controls.glyphs(text)
 	_message_left = MESSAGE_SECONDS
 	# Slides up into place as it appears, so a new message catches the eye.
 	var t := _message.create_tween()
@@ -423,7 +432,7 @@ func clear_tips() -> void:
 
 
 func _next_tip() -> void:
-	_tip.text = _tips.pop_front()
+	_tip.text = Controls.glyphs(_tips.pop_front())
 	_tip_left = TIP_SECONDS
 	var t := _tip.create_tween()
 	t.tween_property(_tip, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)

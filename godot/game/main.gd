@@ -990,6 +990,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_kind = BUILD_ORDER[page * 9 + key - KEY_1]
 		_ghost_key = ""
 		_show_build_hint()
+	elif (build_mode or ship_build) and (event.is_action_pressed("pick_next") or event.is_action_pressed("pick_prev")):
+		# The pad's way through the pieces (and the keyboard's brackets): one step along the order, wrapping.
+		var step := 1 if event.is_action_pressed("pick_next") else -1
+		if build_mode:
+			_build_kind = BUILD_ORDER[posmod(BUILD_ORDER.find(_build_kind) + step, BUILD_ORDER.size())]
+			_ghost_key = ""
+			_show_build_hint()
+		else:
+			_ship_kind = SHIP_ORDER[posmod(SHIP_ORDER.find(_ship_kind) + step, SHIP_ORDER.size())]
+			_show_ship_hint()
 	elif build_mode and event.is_action_pressed("blueprint"):
 		blueprint_key()
 	elif build_mode and not _blueprint.is_empty() and event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

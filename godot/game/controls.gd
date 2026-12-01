@@ -22,7 +22,8 @@ const ACTIONS := {
 	"patch": {"name": "Patch the suit", "key": [KEY_H], "pad": [JOY_BUTTON_RIGHT_STICK]},
 	"lamp": {"name": "Suit lamp", "key": [KEY_T]},
 	"fire": {"name": "Fire caster", "key": [KEY_V]},
-	"inventory": {"name": "Pack and crafting", "key": [KEY_TAB], "pad": [JOY_BUTTON_BACK]},
+	# On a pad, a tap of Back (held, Back opens the quick wheel instead; see _pad_back).
+	"inventory": {"name": "Pack and crafting", "key": [KEY_TAB]},
 	"build": {"name": "Build", "key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
 	"remove": {"name": "Take down", "key": [KEY_X], "pad": [JOY_BUTTON_B]},
 	"blueprint": {"name": "Blueprint", "key": [KEY_K]},
@@ -30,18 +31,39 @@ const ACTIONS := {
 	# Shares the bumper with lock_on, which build modes don't read.
 	"rotate": {"name": "Rotate", "key": [KEY_R], "pad": [JOY_BUTTON_RIGHT_SHOULDER]},
 	"production": {"name": "Production", "key": [KEY_P], "pad": [JOY_BUTTON_DPAD_RIGHT]},
+	# In build modes the d-pad's sides step through the pieces (the keyboard's digits pick directly); they
+	# share the buttons with production and the map, which build modes don't read.
+	"pick_next": {"name": "Next piece (building)", "key": [KEY_BRACKETRIGHT], "pad": [JOY_BUTTON_DPAD_RIGHT]},
+	"pick_prev": {"name": "Previous piece (building)", "key": [KEY_BRACKETLEFT], "pad": [JOY_BUTTON_DPAD_LEFT]},
 	"ship_build": {"name": "Build ships", "key": [KEY_G], "pad": [JOY_BUTTON_DPAD_DOWN]},
 	"system_map": {"name": "System map", "key": [KEY_M], "pad": [JOY_BUTTON_DPAD_LEFT]},
 	# From the pilot's seat: the flown ship's cargo panel (and, docked, the station's cargo to load).
 	"cargo": {"name": "Ship's cargo (flying)", "key": [KEY_U]},
 	"pause": {"name": "Pause", "key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
 }
-## Actions with no pad control: every standard button is taken. Walking is the stick's tilt; the
-## blueprint tool, the suit lamp and the caster wait for a radial menu.
-const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid", "cargo"]
-## Right-stick look speed (radians per second at full tilt), and the stick's dead zone.
+## Actions with no pad button of their own: every standard button is taken. Walking is the stick's tilt;
+## the pack is a tap of Back, and the rest sit on the quick wheel (Back held, see WHEEL).
+const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid", "cargo", "inventory"]
+## The quick wheel's slots, clockwise from the top: [label, action, or a key (the log is L, not an action)].
+const WHEEL := [
+	["Suit lamp", "lamp"], ["Fire caster", "fire"], ["Ship's cargo", "cargo"], ["Log", KEY_L],
+	["Blueprint", "blueprint"], ["Ship grid size", "grid"],
+]
+## How long Back must be held to open the wheel rather than the pack.
+const WHEEL_HOLD := 0.3
+## Right-stick look speed (radians per second at full tilt), the stick's dead zone, and its response curve
+## (the tilt past the dead zone raised to this: fine aim near the centre, full speed at the rim).
 const LOOK_RATE := 2.6
 const DEADZONE := 0.15
+const LOOK_CURVE := 1.7
+
+## Whether the last input came from a pad: prompts and hints name its buttons, and panels give it focus.
+signal device_changed(pad: bool)
+var pad_active := false
+
+var _back_held := -1.0
+var _wheel: QuickWheel = null
+var _focus_wait := 0.0
 
 ## How the controls page names mouse buttons, pad buttons and stick directions.
 const MOUSE_NAMES := {MOUSE_BUTTON_LEFT: "Left mouse", MOUSE_BUTTON_RIGHT: "Right mouse", MOUSE_BUTTON_MIDDLE: "Middle mouse"}
@@ -99,6 +121,8 @@ static func rows() -> Array[PackedStringArray]:
 				desk.append(event_text(e))
 			else:
 				pad.append(event_text(e))
+		if pad.is_empty():
+			pad.append(pad_route(action))
 		out.append(PackedStringArray([ACTIONS[action].name, ", ".join(desk), ", ".join(pad)]))
 	return out
 
@@ -118,9 +142,157 @@ static func event_text(e: InputEvent) -> String:
 	return AXIS_NAMES[Vector2i(m.axis, signi(roundi(m.axis_value)))]
 
 
-## The right stick, as a look delta for this frame (yaw, pitch), with a dead zone.
+## How a pad reaches a keyboard-only action: "Back" for the pack, "Back (hold): wheel" for the wheel's,
+## "" for none.
+static func pad_route(action: String) -> String:
+	if action == "inventory":
+		return "Back"
+	for slot: Array in WHEEL:
+		if slot[1] is String and slot[1] == action:
+			return "Back (hold): wheel"
+	return ""
+
+
+## The right stick, as a look delta for this frame (yaw, pitch): a radial dead zone, then the response curve.
 func look(delta: float) -> Vector2:
-	var v := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
-	if v.length() < DEADZONE:
+	if _wheel != null and _wheel.visible:
 		return Vector2.ZERO
-	return v * LOOK_RATE * delta
+	return stick_curve(Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))) * LOOK_RATE * delta
+
+
+## A stick's tilt past the dead zone, rescaled to 0..1 and curved; the direction kept.
+static func stick_curve(v: Vector2) -> Vector2:
+	var tilt := v.length()
+	if tilt < DEADZONE:
+		return Vector2.ZERO
+	var past := clampf((tilt - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+	return v / tilt * pow(past, LOOK_CURVE)
+
+
+## What to press for `action` on the device in use: the key (or mouse button) or the pad control.
+func prompt(action: String) -> String:
+	return prompt_for(action, pad_active)
+
+
+static func prompt_for(action: String, pad: bool) -> String:
+	if not InputMap.has_action(action):
+		return ""
+	for e in InputMap.action_get_events(action):
+		var is_pad := e is InputEventJoypadButton or e is InputEventJoypadMotion
+		if is_pad == pad:
+			return event_text(e)
+	return pad_route(action) if pad else ""
+
+
+## `text` with its keyboard prompts ("(E)", "(Tab)", "H seals", "left mouse") named for the pad when one is
+## in use; unchanged on the keyboard. Hints are written for the keyboard, so this is how they reach a pad.
+func glyphs(text: String) -> String:
+	return pad_glyphs(text) if pad_active else text
+
+
+static func pad_glyphs(text: String) -> String:
+	var by_key := {"L": "Back (hold): Log"}
+	for action: String in ACTIONS:
+		var pad := prompt_for(action, true)
+		if pad == "":
+			continue
+		for k: Key in (ACTIONS[action] as Dictionary).get("key", []):
+			if not by_key.has(OS.get_keycode_string(k)):
+				by_key[OS.get_keycode_string(k)] = pad
+	var use := prompt_for("use", true)
+	var out := text.replace("left mouse", use).replace("right mouse", prompt_for("block", true))
+	out = out.replace("Left click", use).replace("left click", use).replace("0 next page", "D-pad left/right other pieces")
+	# "(Tab)", "(E)", or a lone capital key letter before a space or a stop ("H seals"); A and I are words.
+	var re := RegEx.create_from_string("\\(([A-Z][a-z]*)\\)|\\b([B-HJ-Z])\\b(?=[ ,.;:)])")
+	var parts := PackedStringArray()
+	var at := 0
+	for m in re.search_all(out):
+		var name := m.get_string(1) if m.get_string(1) != "" else m.get_string(2)
+		if not by_key.has(name):
+			continue
+		parts.append(out.substr(at, m.get_start() - at))
+		parts.append(("(%s)" if m.get_string(1) != "" else "%s") % by_key[name])
+		at = m.get_end()
+	parts.append(out.substr(at))
+	return "".join(parts)
+
+
+func _input(event: InputEvent) -> void:
+	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
+	var desk := event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length() > 4.0)
+	if pad != desk and pad != pad_active:
+		pad_active = pad
+		device_changed.emit(pad)
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_BACK:
+		_pad_back((event as InputEventJoypadButton).pressed)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# B shuts the panel on top, as Escape or its own key would.
+		if PadFocus.close_top(get_tree()):
+			get_viewport().set_input_as_handled()
+
+
+## Back: a tap opens the pack; held past WHEEL_HOLD, the quick wheel, whose slot under the stick fires on
+## release.
+func _pad_back(pressed: bool) -> void:
+	if pressed:
+		_back_held = 0.0
+		return
+	if _wheel != null and _wheel.visible:
+		var slot := _wheel.close()
+		if slot >= 0:
+			fire(WHEEL[slot][1])
+	elif _back_held >= 0.0:
+		fire("inventory")
+	_back_held = -1.0
+
+
+## Press and release `what` (an action, or a key) as if it came from the keyboard.
+func fire(what: Variant) -> void:
+	var down: InputEvent
+	if what is String:
+		var a := InputEventAction.new()
+		a.action = what
+		a.pressed = true
+		down = a
+	else:
+		var k := InputEventKey.new()
+		k.keycode = what
+		k.physical_keycode = what
+		k.pressed = true
+		down = k
+	var up := down.duplicate() as InputEvent
+	if up is InputEventAction:
+		(up as InputEventAction).pressed = false
+	else:
+		(up as InputEventKey).pressed = false
+	Input.parse_input_event(down)
+	Input.parse_input_event(up)
+
+
+func _process(delta: float) -> void:
+	if _back_held >= 0.0 and (_wheel == null or not _wheel.visible):
+		_back_held += delta
+		if _back_held >= WHEEL_HOLD and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if _wheel == null:
+				_wheel = QuickWheel.new()
+				get_tree().root.add_child(_wheel)
+			var labels := PackedStringArray()
+			for slot: Array in WHEEL:
+				labels.append(slot[0])
+			_wheel.open(labels)
+	if _wheel != null and _wheel.visible:
+		var aim := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		aim += Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+		_wheel.aim(aim)
+	# A pad in a panel needs a button to start from; back in play, no button may keep focus (A would press it).
+	_focus_wait -= delta
+	if _focus_wait > 0.0:
+		return
+	_focus_wait = 0.2
+	var owner := get_viewport().gui_get_focus_owner()
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if owner != null:
+			owner.release_focus()
+	elif pad_active and owner == null:
+		PadFocus.focus_top(get_tree())
