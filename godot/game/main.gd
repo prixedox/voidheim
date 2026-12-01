@@ -141,6 +141,8 @@ var rocks: RockField
 var _guarded := {}
 var explored := Explore.blank()
 var audio := Audio.new()
+## The score (v12): the world's cue, a home cue indoors, the combat layer near a fight, the boss's.
+var music := OutholdMusic.new()
 var _step_timer := 0.0
 var tracks := Tracks.new()
 var splats := Splats.new()
@@ -292,6 +294,8 @@ func _ready() -> void:
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
 	add_child(audio)
+	add_child(music)
+	OutholdMusic.warm()
 	audio.setup_footing(footing)
 	pause.resume.connect(pause.toggle)
 	pause.to_title.connect(func() -> void:
@@ -556,9 +560,11 @@ func _update_goal(delta: float) -> void:
 		if was <= Goals.index("breathable") and Goals.breathes(next):
 			save.kept_since = sky.time
 			log_panel.show_ending(save.logs, _ending())
+			music.hold("ending", 150.0)
 		# Lighting the Beacon is the end of the story: its own epilogue over the first.
 		elif was <= Goals.index("beacon") and next > Goals.index("beacon"):
 			log_panel.show_ending(save.logs, _ending())
+			music.hold("ending", 240.0)
 	# A world finished before the counter existed starts counting now.
 	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
@@ -1507,7 +1513,7 @@ func _load_quality() -> void:
 
 func _apply_settings(s: Dictionary) -> void:
 	quality = s.quality
-	AudioBuses.set_master_volume(float(s.volume))
+	Audio.apply_volumes(s)
 	player.sensitivity = float(s.sensitivity)
 	_apply_quality()
 
@@ -1845,6 +1851,11 @@ func _update_sound(delta: float) -> void:
 	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)))
 	audio.loop_level("rain", wet)
 	audio.loop_level("storm", VoidWeather.dust(save.world_seed, sky.time, planet))
+	# Each world's own bed (lava, ice, jungle, the void's hum) and birdsong by day on a living world.
+	var beds := Score.ambience(save.body, sky.daylight(), Terraform.progress(planet) if save.body == "outhold" else 0.0)
+	for bed: String in beds:
+		audio.loop_level(bed, float(beds[bed]) * (1.0 - 0.6 * wet))
+	_update_music(here)
 	# A living world's nights: insects, then frog-like callers by the lakes; hushed by rain.
 	_shore_timer -= delta
 	if _shore_timer <= 0.0:
@@ -1860,6 +1871,26 @@ func _update_sound(delta: float) -> void:
 	if player.jet_flame > 0.0:
 		firing = maxf(firing, 0.7)
 	audio.loop_level("thruster", firing)
+
+
+## The score's moment: a boss awake and fighting near, indoors at home, the nearest creature fighting
+## (yours or the host's copies), the world and whether Outhold breathes (see Score.choose).
+func _update_music(here: Vector3) -> void:
+	var near := INF
+	var all: Array = creatures.duplicate()
+	all.append_array(remote_creatures.values())
+	for c: Variant in all:
+		if is_instance_valid(c) and c is Creature and (c as Creature).state in [Creature.State.CHASE, Creature.State.WINDUP, Creature.State.RECOVER]:
+			near = minf(near, (c as Creature).global_position.distance_to(here))
+	var fighting_boss := is_instance_valid(boss) and boss.state != Creature.State.WANDER and boss.state != Creature.State.DEAD \
+		and boss.global_position.distance_to(here) < 90.0
+	music.want(Score.choose({
+		"body": save.body,
+		"alive": Goals.breathes(save.goal),
+		"boss": fighting_boss,
+		"home": pod.breathable_at(here) or base.breathable(here),
+		"threat": Score.threat(near),
+	}))
 
 
 ## The world as it is now, as JSON, for a guest who has just joined (host only).
@@ -3664,14 +3695,18 @@ func _on_craft(recipe: String) -> void:
 	var gate := Milestones.recipe_tier_of(recipe)
 	if gate > save.milestone:
 		hud.message("Opens at milestone %d, %s (Milestone Terminal)." % [gate, Milestones.TIERS[gate - 1].name])
+		audio.ui("ui_error")
 		return
 	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position))
 	if after == null:
 		if Recipes.can_make(recipe, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position)):
 			_fetch_for(Recipes.DEFS[recipe].in, _on_craft.bind(recipe))
+		else:
+			audio.ui("ui_error")
 		return
 	player.inventory = after
 	player.act("work")
+	audio.ui("ui_craft")
 	var out: Dictionary = Recipes.DEFS[recipe].out
 	hud.message("Made %s" % Items.display_name(out.keys()[0]))
 	_refresh_craft()

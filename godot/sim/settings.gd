@@ -3,7 +3,9 @@
 class_name VoidSettings
 extends RefCounted
 
-const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8}
+const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8, "music": 0.7, "sfx": 1.0, "ui": 1.0}
+## The volumes besides the master one, each 0 to 1 on its own bus (v12 audio).
+const VOLUMES := ["music", "sfx", "ui"]
 const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
 
 
@@ -36,10 +38,18 @@ static func parse(text: String) -> Dictionary:
 					out.volume = float(value)
 				else:
 					errors.append("volume '%s' must be 0 to 1; using %s" % [value, DEFAULTS.volume])
+			"music", "sfx", "ui":
+				if value.is_valid_float() and float(value) >= 0.0 and float(value) <= 1.0:
+					out[key] = float(value)
+				else:
+					errors.append("%s volume '%s' must be 0 to 1; using %s" % [key, value, DEFAULTS[key]])
 			_:
 				errors.append("unknown setting '%s' ignored" % key)
 	return {"settings": out, "errors": errors}
 
 
 static func format(s: Dictionary) -> String:
-	return "quality=%s\nsensitivity=%s\nvolume=%s\n" % [s.quality, s.sensitivity, s.volume]
+	var out := "quality=%s\nsensitivity=%s\nvolume=%s\n" % [s.quality, s.sensitivity, s.volume]
+	for key: String in VOLUMES:
+		out += "%s=%s\n" % [key, s.get(key, DEFAULTS[key])]
+	return out
