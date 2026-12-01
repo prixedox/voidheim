@@ -3120,6 +3120,7 @@ func _update_power(delta: float) -> void:
 	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
 	power_share = shares.other
 	base.set_floodlights(power_share, Scenery.of(quality).light_shadows)
+	base.power = power_share
 	_battery_capacity = capacity
 	_update_life_support(float(shares.life), delta)
 	# A guest's factory and planet are the host's, sent every second; only the host runs them.
