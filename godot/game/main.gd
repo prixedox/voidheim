@@ -140,7 +140,9 @@ const HYDROGEN_PER_CELL := 500.0
 ## A guest riding a rover: air breathed from its tank not yet told to the host, and seconds until it is.
 var _air_drawn := 0.0
 var _air_draw_timer := 1.0
-var _fps_label := Label.new()
+## v12 T2: distance fades for lights and ranges for particles (PerfTuning), and the F3 overlay.
+var perf := PerfTuning.new()
+var perf_overlay := PerfOverlay.new()
 ## The terrain's material, kept so the quality setting can change its detail.
 var _ground: ShaderMaterial
 var pause := PauseMenu.new()
@@ -233,6 +235,9 @@ const MINIONS := {"queen": "crawler", "ember_titan": "ember_crawler", "rime_wyrm
 
 func _ready() -> void:
 	SuitTheme.install()
+	# v12 T2: first in, so every light and emitter the world makes after this is tuned as it arrives.
+	perf.quality = quality
+	add_child(perf)
 	_ground = TerrainField.ground_material(save.world_seed, save.body)
 	terrain_gen.load_dug(save.dug)
 	terrain = TerrainField.new(terrain_gen, _ground)
@@ -362,9 +367,8 @@ func _ready() -> void:
 	if save.aboard >= 0 and save.aboard < ships.size():
 		player.board.call_deferred(ships[save.aboard])
 		hud.message("Arrived at %s." % SolarSystem.BODIES[save.body].name)
-	_fps_label.position = Vector2(24, 84)
-	_fps_label.visible = false
-	hud.add_child(_fps_label)
+	perf_overlay.counts = func() -> Dictionary: return {"creatures": creatures.size(), "quality": quality}
+	hud.add_child(perf_overlay)
 	add_child(rain)
 	add_child(dust_storm)
 	add_child(breeze)
@@ -511,8 +515,6 @@ func _process(delta: float) -> void:
 			people.append((_puppets[id] as Node3D).global_position)
 	base.people = people
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
-	if _fps_label.visible:
-		_fps_label.text = "%d fps · %s" % [Engine.get_frames_per_second(), quality]
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
@@ -612,6 +614,12 @@ func _update_tutorial(delta: float) -> void:
 	if _tut_at != Vector3.INF and player.piloting == null:
 		_tut_walked += minf(Vector2(player.global_position.x - _tut_at.x, player.global_position.z - _tut_at.z).length(), 2.0)
 	_tut_at = player.global_position
+	# v12 T2: the step's test counts every base piece; four times a second is plenty.
+	_tut_check -= delta
+	if _tut_check > 0.0:
+		_tut_mark(i)
+		return
+	_tut_check = 0.25
 	var state := {
 		"seconds": _tut_seconds, "turned": _tut_turned, "walked": _tut_walked, "inventory": player.inventory,
 		"stations": stations.map(func(st: Station) -> String: return st.kind),
@@ -626,6 +634,14 @@ func _update_tutorial(delta: float) -> void:
 			hud.message("Tutorial done. Goals (top left) lead on from here.")
 			tutorial_card.show_step(-1, "", false, Vector2.ZERO)
 			return
+	_tut_mark(i)
+
+
+var _tut_check := 0.0
+
+
+## The tutorial card for step `i`, its marker over the step's target when that's in view.
+func _tut_mark(i: int) -> void:
 	var step: Dictionary = Tutorial.STEPS[i]
 	var key := _bound_key(step.action) if step.action != "" else ""
 	var target := _tutorial_target(step.target)
@@ -1231,7 +1247,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		save.told = Tutorial.skip(save.told)
 		hud.message("Tutorial skipped. Goals (top left) still lead the way.")
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_F3:
-		_fps_label.visible = not _fps_label.visible
+		perf_overlay.toggle()
 	elif event.is_action_pressed("system_map") and world_map.visible:
 		world_map.close()
 	elif event.is_action_pressed("system_map") and (player.piloting == null or _altitude(player.piloting) < SolarSystem.ESCAPE_ALTITUDE) and not system_map.visible:
@@ -1788,6 +1804,7 @@ func _apply_quality() -> void:
 		props.draw = WorldProps.DRAW_LOW if quality == "low" else WorldProps.DRAW
 	Effects.amount_scale = {"low": 0.5, "high": 1.25}.get(quality, 1.0)
 	weather_fx.set_quality(quality)
+	perf.set_quality(quality)
 
 
 func _altitude(sb: ShipBody) -> float:
@@ -2566,7 +2583,7 @@ func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 
 ## Ships hold still where the ground has no collision; the air they fly in follows the planet.
 func _update_ships() -> void:
-	if Net.role == Net.Role.HOST:
+	if Net.role == Net.Role.HOST and not Net.others.is_empty():
 		Net.send_ships(get_process_delta_time(), ships.filter(func(s: ShipBody) -> bool: return is_instance_valid(s)).map(func(s: ShipBody) -> Array: return [s.sid, s.global_transform, Ship.pack_wear(s.wear), s.charge, s.power_share, s.h2, s.tank]))
 	elif Net.is_guest() and player.piloting != null:
 		Net.send_ship_input(get_process_delta_time(), player.piloting.sid, player.piloting.move_input, player.piloting.turn_input)
@@ -3693,16 +3710,26 @@ func _mark_working() -> void:
 	base.working = now
 
 
+## Belt items further than this (m, flat) from the camera aren't drawn.
+const BELT_ITEMS_SEEN := 120.0
+
+
 func _draw_items() -> void:
 	var placed := {}
 	for shape: String in Items.BELT_SHAPES:
 		placed[shape] = []
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam != null else player.global_position
+	var view := Vector2(eye.x, eye.z)
 	for spot: Vector3i in _all_belts():
 		var cell := Vector2i(spot.x, spot.z)
+		var c := VoidBuild.cell_centre(cell)
+		# v12 T2: items on belts out of sight aren't drawn (a big factory moves thousands a frame).
+		if c.distance_squared_to(view) > BELT_ITEMS_SEEN * BELT_ITEMS_SEEN:
+			continue
 		var belt: Dictionary = factory.storey(spot.y).belts[cell]
 		var key := VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], spot.y)
 		var y: float = base.pieces[key].y if base.pieces.has(key) else 0.0
-		var c := VoidBuild.cell_centre(cell)
 		var dir := int(belt.dir)
 		var fwd := Vector2(Factory.DIRS[dir])
 		var right := Vector2(fwd.y, -fwd.x)
@@ -4115,7 +4142,9 @@ func _update_creatures(delta: float) -> void:
 			c.queue_free()
 		elif retarget:
 			c.target = _nearest_player(c.global_position)
-	Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
+	# v12 T2: the list is only built when there's someone to send it to.
+	if Net.role == Net.Role.HOST and not Net.others.is_empty():
+		Net.send_creatures(delta, creatures.filter(func(c: Creature) -> bool: return is_instance_valid(c)).map(func(c: Creature) -> Array: return [c.cid, c.kind, c.global_position, c.rotation.y, int(c.state), c.hp]))
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0 or player.dead or pod.breathable_at(player.global_position):
 		return

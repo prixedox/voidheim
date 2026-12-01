@@ -55,6 +55,7 @@ const LAMP_DAY := 0.35
 ## Below this share of their power met, the lamps flicker.
 const LAMP_FLICKER_BELOW := 0.6
 var _lamps: Array[OmniLight3D] = []
+var _ceiling_clock := 0.0
 var _lamp_share := 1.0
 var _lamp_night := 1.0
 ## Doorway and airlock key -> its shimmer quad, shown while a room with air lies on either side.
@@ -96,6 +97,7 @@ func _ready() -> void:
 
 ## `extra` holds what a factory piece needs: dir, and recipe or ore.
 func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
+	_touched()
 	pieces[key] = {"kind": kind, "y": y}
 	pieces[key].merge(extra)
 	var node := make_piece(key, kind, y, false, int(extra.get("dir", 0)))
@@ -115,6 +117,7 @@ func is_offline(key: String) -> bool:
 
 
 func set_offline(key: String, off: bool) -> void:
+	_touched()
 	if off:
 		pieces[key]["offline"] = true
 	else:
@@ -163,6 +166,7 @@ func _fault_smoke() -> CPUParticles3D:
 
 ## `animate`: the piece sinks and breaks apart (crumble) instead of vanishing; it stops being solid at once.
 func remove(key: String, animate := false) -> void:
+	_touched()
 	if pieces.has(key) and _powered(pieces[key].kind):
 		_cables_dirty = true
 	pieces.erase(key)
@@ -1012,11 +1016,18 @@ func _plume() -> CPUParticles3D:
 
 ## How many of each kind in `table` are built: {kind: count}.
 func count_of(table: Dictionary) -> Dictionary:
+	# v12 T2: asked several times a frame (power, terraforming, life support) over every piece; the
+	# answer is kept until a piece changes or the next frame.
+	var memo_key := "count:%d" % table.hash()
+	var known: Variant = _memo_get(memo_key)
+	if known != null:
+		return known
 	var out := {}
 	for key: String in pieces:
 		var kind: String = pieces[key].kind
 		if table.has(kind) and not is_offline(key):
 			out[kind] = int(out.get(kind, 0)) + 1
+	_memo[memo_key] = out
 	return out
 
 
@@ -1242,7 +1253,15 @@ func _process(delta: float) -> void:
 		var glow := n.get_node_or_null("Glow") as MeshInstance3D
 		if glow:
 			(glow.material_override as StandardMaterial3D).emission_energy_multiplier = 2.2 + 0.6 * sin(_clock * 13.0) * sin(_clock * 7.0)
-	for key: String in _nodes:
+	if _movers_dirty or _movers.size() > 0 and not _nodes.has(_movers[0]):
+		_movers_dirty = false
+		_movers.clear()
+		for key: String in _nodes:
+			if pieces.has(key) and (pieces[key].kind == "wind_turbine" or pieces[key].kind == "lift"):
+				_movers.append(key)
+	for key: String in _movers:
+		if not _nodes.has(key) or not pieces.has(key):
+			continue
 		var kind: String = pieces[key].kind
 		if kind == "wind_turbine":
 			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
@@ -1477,7 +1496,19 @@ func _flicker(seed: float) -> float:
 
 
 func _update_ceiling_lamps() -> void:
-	_lamps = _lamps.filter(func(l: Variant) -> bool: return is_instance_valid(l))
+	# v12 T2: steady lamps (no brown-out flicker) only need a look a few times a second.
+	var flickering := _lamp_share > 0.0 and _lamp_share < LAMP_FLICKER_BELOW
+	_ceiling_clock -= get_process_delta_time()
+	if not flickering and _ceiling_clock > 0.0:
+		return
+	_ceiling_clock = 0.25
+	var gone := false
+	for lamp in _lamps:
+		if not is_instance_valid(lamp):
+			gone = true
+			break
+	if gone:
+		_lamps = _lamps.filter(func(l: Variant) -> bool: return is_instance_valid(l))
 	for i in _lamps.size():
 		var lamp := _lamps[i]
 		lamp.light_energy = _lamp_energy(_flicker(float(i) * 1.37))
@@ -1536,11 +1567,37 @@ func room_kinds(p: Vector3) -> Array:
 
 
 func _kinds() -> Dictionary:
+	var known: Variant = _memo_get("kinds")
+	if known != null:
+		return known
 	var out := {}
 	for key: String in pieces:
 		if not is_offline(key):
 			out[key] = pieces[key].kind
+	_memo["kinds"] = out
 	return out
+
+
+## v12 T2: answers worked out over every piece, kept for one frame or until a piece is placed, removed
+## or knocked offline (whichever first). `pieces` written from outside mid-frame is caught next frame.
+var _memo := {}
+var _memo_frame := -1
+## The keys of pieces that move on their own every frame (turbines, lifts), found again when one changes.
+var _movers: Array[String] = []
+var _movers_dirty := true
+
+
+func _memo_get(key: String) -> Variant:
+	var frame := Engine.get_process_frames()
+	if frame != _memo_frame:
+		_memo.clear()
+		_memo_frame = frame
+	return _memo.get(key)
+
+
+func _touched() -> void:
+	_memo.clear()
+	_movers_dirty = true
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material, ghost: bool, solid: bool) -> void:

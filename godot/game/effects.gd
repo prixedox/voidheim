@@ -30,30 +30,43 @@ static func dust(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	p.damping_max = 2.0
 	p.scale_amount_min = 0.5 * size
 	p.scale_amount_max = 0.9 * size
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.3))
-	grow.add_point(Vector2(1.0, 1.0))
-	p.scale_amount_curve = grow
-	var fade := Gradient.new()
-	fade.set_color(0, Color(color, 0.6))
-	fade.set_color(1, Color(color, 0.0))
+	# v12 T2: every footstep makes one of these; the curve, mesh and material are shared, and the
+	# colour ramp is kept per colour, instead of new resources each step.
+	if _dust_grow == null:
+		_dust_grow = Curve.new()
+		_dust_grow.add_point(Vector2(0.0, 0.3))
+		_dust_grow.add_point(Vector2(1.0, 1.0))
+		_dust_puff = SphereMesh.new()
+		_dust_puff.radius = 0.34
+		_dust_puff.height = 0.5
+		_dust_puff.radial_segments = 6
+		_dust_puff.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_dust_puff.material = mat
+	p.scale_amount_curve = _dust_grow
+	var fade: Gradient = _dust_fades.get(color)
+	if fade == null:
+		fade = Gradient.new()
+		fade.set_color(0, Color(color, 0.6))
+		fade.set_color(1, Color(color, 0.0))
+		if _dust_fades.size() > 64:
+			_dust_fades.clear()
+		_dust_fades[color] = fade
 	p.color_ramp = fade
-	var puff := SphereMesh.new()
-	puff.radius = 0.34
-	puff.height = 0.5
-	puff.radial_segments = 6
-	puff.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.material = mat
-	p.mesh = puff
+	p.mesh = _dust_puff
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(p)
 	p.global_position = at
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+
+
+static var _dust_grow: Curve
+static var _dust_puff: SphereMesh
+static var _dust_fades := {}
 
 
 ## A blink of light where a blow lands: a soft glow facing the camera that swells and fades in a tenth of

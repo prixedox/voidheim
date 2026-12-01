@@ -184,9 +184,15 @@ func _build(sq: Vector2i) -> Node3D:
 
 
 func _process(delta: float) -> void:
+	# v12 T2: squares dropped behind free their drifters; the list sheds them instead of growing forever.
+	var gone := false
 	for d in _drifters:
 		if is_instance_valid(d):
 			d.rotate_y(delta * 0.01)
+		else:
+			gone = true
+	if gone:
+		_drifters = _drifters.filter(func(d: Variant) -> bool: return is_instance_valid(d))
 	if _butterflies != null and _butterflies.emitting:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:

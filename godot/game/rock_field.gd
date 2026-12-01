@@ -21,6 +21,7 @@ var _built := {}
 var _done_mutex := Mutex.new()
 var _done: Array[Dictionary] = []
 var _task_ids: Array[int] = []
+var _drain_once := false
 ## Where the squares were last looked over, and whether some were left to build then.
 var _last_focus := Vector3(INF, 0, 0)
 var _behind := false
@@ -40,11 +41,16 @@ func _init(gen: TerrainGen, keep_clear: Array[Vector3], tint: Color) -> void:
 
 ## Build the missing squares within DRAW of `focus`, nearest first, and drop those well past it.
 func update_focus(focus: Vector3) -> void:
-	_done_mutex.lock()
-	var arrived := _done.duplicate()
-	_done.clear()
-	_done_mutex.unlock()
-	_task_ids = _task_ids.filter(func(id: int) -> bool: return not WorkerThreadPool.is_task_completed(id))
+	# v12 T2: nothing copied or filtered on the frames no cliff job is out (most of them).
+	# A job that finished after this frame's look is drained the frame after (_drain_once).
+	var arrived: Array = []
+	if not _task_ids.is_empty() or _drain_once:
+		_drain_once = not _task_ids.is_empty()
+		_done_mutex.lock()
+		arrived = _done.duplicate()
+		_done.clear()
+		_done_mutex.unlock()
+		_task_ids = _task_ids.filter(func(id: int) -> bool: return not WorkerThreadPool.is_task_completed(id))
 	for job: Dictionary in arrived:
 		if _built.has(job.sq) and not (job.data as Dictionary).is_empty():
 			(_built[job.sq] as Node).add_child(_cliff(job.data))
