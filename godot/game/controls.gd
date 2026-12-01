@@ -221,9 +221,11 @@ func prompt(action: String) -> String:
 
 
 static func prompt_for(action: String, pad: bool) -> String:
-	if not InputMap.has_action(action):
+	# Before the bindings are registered (a script run, the unit tests), the defaults in ACTIONS answer.
+	var list: Array = InputMap.action_get_events(action) if InputMap.has_action(action) else events().get(action, [])
+	if list.is_empty() and not ACTIONS.has(action):
 		return ""
-	for e in InputMap.action_get_events(action):
+	for e: InputEvent in list:
 		var is_pad := e is InputEventJoypadButton or e is InputEventJoypadMotion
 		if is_pad == pad:
 			return event_text(e)
