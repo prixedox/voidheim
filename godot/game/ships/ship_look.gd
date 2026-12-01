@@ -32,6 +32,14 @@ static func block(kind: String, dir: int) -> Node3D:
 			flame.position = Vector3(0, -b * 1.3, 0)
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(flame)
+			# v12: the burn lights the ground and hull round the nozzle; ShipBody sets its energy by throttle.
+			var glow := OmniLight3D.new()
+			glow.name = "Glow"
+			glow.light_color = FLAME_TINTS.get(kind, Color(1.0, 0.55, 0.2))
+			glow.light_energy = 0.0
+			glow.omni_range = b * 4.0
+			glow.position = Vector3(0, -b * 0.9, 0)
+			holder.add_child(glow)
 		"armor_slope":
 			# The slope faces the block's `dir`, built facing -y like a nozzle.
 			var pivot := Node3D.new()
@@ -55,6 +63,33 @@ static func block(kind: String, dir: int) -> Node3D:
 			head.name = "Head"
 			root.add_child(head)
 			head.add_child(_model("turret_head"))
+		"cockpit":
+			root.add_child(_model(kind))
+			# v12: the cabin's console glows on the pilot's face; ShipBody brightens it while flown.
+			var cabin := OmniLight3D.new()
+			cabin.name = "Cabin"
+			cabin.light_color = Color(0.35, 0.85, 1.0)
+			cabin.light_energy = 0.25
+			cabin.omni_range = b * 0.9
+			cabin.position = Vector3(0, b * 0.3, -b * 0.2)
+			root.add_child(cabin)
+		"connector":
+			root.add_child(_model(kind))
+			# v12: the collar rings turn in their own holder while the connector reaches for a partner.
+			var rings := Node3D.new()
+			rings.name = "Rings"
+			root.add_child(rings)
+			rings.add_child(_model("connector_rings"))
+		"landing_gear":
+			root.add_child(_model(kind))
+			# v12: the legs fold up into the plate in flight, from a hinge at the plate's underside.
+			var legs := Node3D.new()
+			legs.name = "Legs"
+			legs.position = Vector3(0, b * LEG_HINGE, 0)
+			root.add_child(legs)
+			var leg_mesh := _model("landing_gear_legs")
+			leg_mesh.position = Vector3(0, -b * LEG_HINGE, 0)
+			legs.add_child(leg_mesh)
 		"light":
 			root.add_child(_model(kind))
 			var lamp := OmniLight3D.new()
@@ -65,6 +100,35 @@ static func block(kind: String, dir: int) -> Node3D:
 		_:
 			root.add_child(_model(kind))
 	return root
+
+
+## v12: the light a burning thruster casts, by kind.
+const FLAME_TINTS := {"ion_thruster": Color(0.4, 0.7, 1.0), "plasma_thruster": Color(0.8, 0.45, 1.0)}
+## Where a landing gear's legs hinge, in blocks above its centre (the plate's underside).
+const LEG_HINGE := 0.25
+
+
+## v12, nav lights: a small glowing lens and its light, red to port, green to starboard, white strobes.
+static func nav_light(color: Color) -> MeshInstance3D:
+	var lens := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.09
+	s.height = 0.18
+	s.radial_segments = 8
+	s.rings = 4
+	lens.mesh = s
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	lens.material_override = m
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lamp := OmniLight3D.new()
+	lamp.name = "Lamp"
+	lamp.light_color = color
+	lamp.light_energy = 0.8
+	lamp.omni_range = 4.0
+	lens.add_child(lamp)
+	return lens
 
 
 ## The block meshes from art/ships.glb (tools/blender/ships.py), loaded once.
@@ -139,6 +203,17 @@ static func _mat(name: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(1.0, 0.4, 0.08)
 			m.emission_energy_multiplier = 2.5
+		"lamp":
+			var lamp := ShaderMaterial.new()
+			lamp.shader = preload("res://game/ships/lamp.gdshader")
+			_mats[name] = lamp
+			return lamp
+		"screen":
+			var screen := ShaderMaterial.new()
+			screen.shader = preload("res://game/ships/screen.gdshader")
+			screen.set_shader_parameter("power", 0.7)
+			_mats[name] = screen
+			return screen
 		"glow":
 			m.albedo_color = Color(0.3, 1.0, 0.8)
 			m.emission_enabled = true
