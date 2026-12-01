@@ -148,6 +148,9 @@ const DEFS := {
 	"ballistic_plate": {"station": "fabricator", "level": 3, "in": {"cobalt_steel": 2, "titanium_alloy": 1, "polymer": 2}, "out": {"ballistic_plate": 1}},
 	"ai_core": {"station": "fabricator", "level": 3, "in": {"supercomputer": 1, "sensor": 1, "board": 4, "heat_sink": 2}, "out": {"ai_core": 1}},
 	"plasma_nozzle": {"station": "fabricator", "level": 3, "in": {"titanium_alloy": 3, "heat_sink": 2, "cobalt_steel": 2}, "out": {"plasma_nozzle": 1}},
+	# v11 Length: boards, plastic and supercomputers in bulk for milestones 12 and 13 (manufacturer).
+	"control_unit": {"station": "fabricator", "level": 3, "in": {"board": 4, "supercomputer": 1, "insulated_cable": 6, "plastic": 4}, "out": {"control_unit": 1}},
+	"hull_casing": {"station": "fabricator", "level": 3, "in": {"plastic": 8, "alclad": 4, "ballistic_plate": 1, "board": 1}, "out": {"hull_casing": 1}},
 	"composite_drill": {"station": "fabricator", "level": 3, "in": {"composite_plate": 2, "servo": 2, "supercomputer": 1, "titanium_alloy": 4}, "out": {"composite_drill": 1}},
 	"composite_blade": {"station": "fabricator", "level": 3, "in": {"carbon_fibre": 8, "cobalt_steel": 3, "titanium_alloy": 2}, "out": {"composite_blade": 1}},
 	"composite_suit": {"station": "fabricator", "level": 3, "in": {"composite_plate": 4, "carbon_fibre": 8, "insulated_cable": 4, "cooling_system": 1}, "out": {"composite_suit": 1}},

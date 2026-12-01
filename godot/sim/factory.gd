@@ -28,7 +28,7 @@ const MACHINES := {
 	# Heavier crafters: the foundry pours steel twice as fast as the smelter; the manufacturer builds the
 	# parts made of parts.
 	"foundry": {"recipes": ["steel", "titanium_ingot", "iridium_ingot", "titanium_alloy", "cobalt_steel", "alclad"], "seconds": 1.0, "power": 16.0},
-	"manufacturer": {"recipes": ["motor", "computer", "supercomputer", "heavy_frame", "turbo_motor", "radio_module", "plutonium_rod", "ballistic_plate", "ai_core", "plasma_nozzle"], "seconds": 6.0, "power": 30.0},
+	"manufacturer": {"recipes": ["motor", "computer", "supercomputer", "heavy_frame", "turbo_motor", "radio_module", "plutonium_rod", "ballistic_plate", "ai_core", "plasma_nozzle", "control_unit", "hull_casing"], "seconds": 6.0, "power": 30.0},
 	# Refining (v11 J7): the refinery turns resin to plastic and sulphur with ice to acid; the packager
 	# fills canisters: biofuel in plastic, hydrogen and oxygen from ice.
 	"refinery": {"recipes": ["plastic", "acid", "silicon"], "seconds": 3.0, "power": 25.0},

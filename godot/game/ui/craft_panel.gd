@@ -13,6 +13,8 @@ signal fit_requested(item: String)
 var _inventory_list := VBoxContainer.new()
 var _recipe_list := VBoxContainer.new()
 var _root := PanelContainer.new()
+## Milestone tiers done (set by main before each refresh): recipes a later tier opens show locked.
+var milestone := 0
 
 
 func _ready() -> void:
@@ -85,7 +87,9 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		var button := Button.new()
 		button.text = Items.display_name(r.out.keys()[0]) + ("" if int(r.out.values()[0]) == 1 else " ×%d" % r.out.values()[0])
 		button.custom_minimum_size.x = 170
-		button.disabled = not Recipes.can_make(id, stock, stations_near)
+		var gate := Milestones.recipe_tier_of(id)
+		var locked := gate > milestone
+		button.disabled = locked or not Recipes.can_make(id, stock, stations_near)
 		button.pressed.connect(func() -> void: craft_requested.emit(id))
 		row.add_child(button)
 		var needs: PackedStringArray = []
@@ -93,7 +97,9 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 			needs.append("%d %s" % [r.in[item], Items.display_name(item)])
 		var lv := int(r.get("level", 1))
 		var where := "" if r.station == "suit" else "  @ %s%s" % [r.station, " Lv%d" % lv if lv > 1 else ""]
-		var have: bool = r.station == "suit" or (stations_near.has(r.station) and Recipes.level(stations_near) >= lv)
+		if locked:
+			where += "  (opens at milestone %d)" % gate
+		var have: bool = not locked and (r.station == "suit" or (stations_near.has(r.station) and Recipes.level(stations_near) >= lv))
 		row.add_child(_label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45)))
 		_recipe_list.add_child(row)
 

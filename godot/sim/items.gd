@@ -104,6 +104,9 @@ const DEFS := {
 	"ballistic_plate": ["Ballistic Plate", 3.0],
 	"ai_core": ["AI Core", 3.5],
 	"plasma_nozzle": ["Plasma Nozzle", 4.0],
+	# v11 Length: the packager's goods in bulk for the last two milestone tiers.
+	"control_unit": ["Control Unit", 2.5],
+	"hull_casing": ["Hull Casing", 5.0],
 	# Stations you place (carried as kits until placed).
 	"fabricator_kit": ["Fabricator Kit", 5.0],
 	"smelter_kit": ["Smelter Kit", 8.0],

@@ -18,7 +18,7 @@ func test_every_late_part_is_asked_for() -> void:
 
 
 func test_tier_eleven_opens_the_late_drive() -> void:
-	check(Milestones.TIERS.size() == 11, "%d milestone tiers" % Milestones.TIERS.size())
+	check(Milestones.TIERS.size() >= 11, "%d milestone tiers" % Milestones.TIERS.size())
 	for kind: String in ["plasma_thruster", "fusion_reactor"]:
 		check(Milestones.ship_tier_of(kind) == 11, "%s opens at tier %d" % [kind, Milestones.ship_tier_of(kind)])
 	check(Milestones.ship_tier_of("ion_thruster") == 0 and Milestones.ship_tier_of("reactor") == 0, "an early block is gated")

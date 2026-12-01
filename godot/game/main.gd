@@ -3520,6 +3520,7 @@ func stations_within(at: Vector3, reach: float) -> Array:
 
 func _refresh_craft() -> void:
 	if craft.visible:
+		craft.milestone = save.milestone
 		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit"), Gear.best(player.inventory, "shield"), Gear.best(player.inventory, "ranged"), player.module], player.condition, player.levels)
 
 
@@ -3582,6 +3583,10 @@ func _on_repair(id: String) -> void:
 
 
 func _on_craft(recipe: String) -> void:
+	var gate := Milestones.recipe_tier_of(recipe)
+	if gate > save.milestone:
+		hud.message("Opens at milestone %d, %s (Milestone Terminal)." % [gate, Milestones.TIERS[gate - 1].name])
+		return
 	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position))
 	if after == null:
 		if Recipes.can_make(recipe, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position)):
