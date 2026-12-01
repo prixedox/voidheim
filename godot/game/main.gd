@@ -147,6 +147,8 @@ var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
 var journal := JournalPanel.new()
+## v12 T6: the toast for each achievement earned (Achievements), one at a time.
+var achievement_toast := AchievementToast.new()
 ## The corner's "Saved" mark, shown a moment after each save (autosave or by hand).
 var save_badge := SaveBadge.new()
 var wrecks := {}
@@ -277,6 +279,7 @@ func _ready() -> void:
 	add_child(world_map)
 	add_child(log_panel)
 	add_child(journal)
+	add_child(achievement_toast)
 	for w: Dictionary in Wrecks.of(terrain_gen):
 		var wr := Wreck.new(w.id)
 		wr.position = Vector3(w.x, terrain_gen.height(w.x, w.z) - 0.6, w.z)
@@ -1097,6 +1100,12 @@ func _update_journal(delta: float) -> void:
 		if step < 60.0 * maxf(delta, 0.016):
 			Journal.bump(save.stats, "flown" if player.piloting != null else "walked", step)
 	_journal_at = here
+	if multiplayer.multiplayer_peer != null and not multiplayer.get_peers().is_empty():
+		Journal.bump(save.stats, "coop", delta)
+	_achievement_clock -= delta
+	if _achievement_clock <= 0.0:
+		_achievement_clock = ACHIEVEMENT_EVERY
+		_check_achievements()
 	_journal_scan -= delta
 	if _journal_scan > 0.0:
 		return
@@ -1104,6 +1113,45 @@ func _update_journal(delta: float) -> void:
 	for c: Creature in creatures:
 		if is_instance_valid(c) and c.global_position.distance_to(here) < JOURNAL_MEET:
 			Journal.meet(save.stats, c.kind)
+
+
+## v12 T6: how often (s) the achievements are looked over.
+const ACHIEVEMENT_EVERY := 2.0
+var _achievement_clock := ACHIEVEMENT_EVERY
+
+
+## Any achievement newly earned is kept in the character and toasted (Achievements).
+func _check_achievements() -> void:
+	var now := Achievements.check(_achievement_facts())
+	var fresh := Achievements.fresh(save.achievements, now)
+	for id in fresh:
+		save.achievements.append(id)
+		achievement_toast.push(id)
+	if not fresh.is_empty():
+		audio.ui("ui_milestone")
+
+
+## What Achievements.check reads: the journal's counters, goals done, worlds walked, Outhold's stage, the
+## Beacon and its ending, logs read, the best gear level.
+func _achievement_facts() -> Dictionary:
+	var bodies: Array = [save.body]
+	bodies.append_array(save.worlds.keys())
+	var outhold: Dictionary = planet if save.body == "outhold" else (save.worlds["outhold"] as SaveData).planet if save.worlds.has("outhold") else {}
+	var total := HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size()
+	var read := 0
+	for id: String in save.logs:
+		if HolderLogs.LOGS.has(id) or HolderLogs.NOTES.has(id) or HolderLogs.RECORDS.has(id):
+			read += 1
+	var best := 1
+	for id: String in save.levels:
+		best = maxi(best, int(save.levels[id]))
+	var lit := Beacon.lit(save.beacon)
+	return {
+		"stats": save.stats, "goal": save.goal, "bodies": bodies,
+		"outhold_stage": Terraform.stage_index(outhold) if not outhold.is_empty() else 0,
+		"beacon_lit": lit, "ending": ending_variant() if lit else "",
+		"logs_read": read, "logs_total": total, "max_level": best,
+	}
 
 
 func toggle_journal() -> void:
@@ -1118,6 +1166,7 @@ func _journal_view() -> Dictionary:
 	return {
 		"goal": save.goal, "logs": save.logs, "stats": save.stats, "milestone": save.milestone,
 		"body": save.body, "planets": planets, "terrain": terrain_gen,
+		"achievements": save.achievements,
 	}
 
 
@@ -1280,6 +1329,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ate := player.eat()
 		if ate != "":
 			Journal.bump(save.stats, "meals")
+			Journal.bump(save.stats, "ate:" + ate)
 			hud.message("You eat the %s." % Items.display_name(ate))
 			audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
 		elif player.meals.size() >= Food.MAX_MEALS:
@@ -4427,6 +4477,7 @@ func _on_player_died() -> void:
 		do_op({"op": "unboard", "sid": player.piloting.sid})
 	var mode: Dictionary = Hardship.MODES[save.difficulty]
 	Journal.bump(save.stats, "deaths")
+	Journal.bump(save.stats, "deaths:" + save.body)
 	player.rig.collapse()
 	player._moved("fall", 0, Vector3.ZERO)
 	var told := "You fell."
