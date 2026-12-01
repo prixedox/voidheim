@@ -114,6 +114,11 @@ var _last_yaw := 0.0
 ## A spitter's throat sac, which swells through its wind-up; a thief's bundle; a borer's auger, which spins.
 var _gullet: MeshInstance3D
 var _auger: MeshInstance3D
+## v12 motion: where the head is turned (yaw, pitch), each one's own breathing phase, and how far a strike's
+## stretch has to go.
+var _look := Vector2.ZERO
+var _breath := randf() * TAU
+var _stretch := 0.0
 
 
 func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
@@ -313,7 +318,7 @@ func _build_glider(size: float, shell: Material, under: Material, eye: Material)
 ## hooked mandibles, and six legs rising to a high knee and coming down on a claw.
 func _build_crawler(size: float, shell: Material, under: Material, eye: Material, limbs: Dictionary) -> void:
 	_part("crawler_body", {"Shell": shell, "Under": under, "Eye": eye}, Vector3.ZERO, size)
-	_part("crawler_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.43, 0.72) * size, size)
+	_head = _part("crawler_head", {"Shell": _flash, "Under": under, "Eye": eye}, Vector3(0, 0.43, 0.72) * size, size)
 	_legs_from(CRAWLER_LEGS, Vector2(0.36, 0.36), "crawler_leg", 0.08, limbs, size)
 
 
@@ -392,7 +397,7 @@ func _build_titan(size: float, tone: Color, eye: Material, limbs: Dictionary) ->
 	lava.set_shader_parameter("glow_color", Color(0.3, 0.65, 1.0) if machine else Color(1.0, 0.36, 0.06))
 	lava.set_shader_parameter("glow", 2.4)
 	_part("titan_body", {"Shell": rock, "Under": lava, "Eye": eye}, Vector3.ZERO, size)
-	_part("titan_head", {"Shell": _flash, "Under": lava, "Eye": eye}, Vector3(0, 0.98, 0.64) * size, size)
+	_head = _part("titan_head", {"Shell": _flash, "Under": lava, "Eye": eye}, Vector3(0, 0.98, 0.64) * size, size)
 	var legs := {"Shell": Surface.material(_pattern(), tone, 0.75, 0.1, 0.15), "Under": lava}
 	_legs_from(TITAN_LEGS, Vector2(0.55, 0.95), "titan_leg", 0.2, legs, size)
 
@@ -530,7 +535,7 @@ func _build_grazer(size: float, hide: Material, under: Material, eye: Material, 
 	var horn := _shell(Color(0.68, 0.64, 0.58), 0.45)
 	_part("grazer_body", {"Shell": hide, "Mane": mane}, Vector3.ZERO, size)
 	var head := {"Shell": _flash, "Mane": mane, "Horn": horn, "Under": under, "Eye": eye}
-	_part("grazer_head", head, Vector3(0, 1.34, 0.58) * size, size)
+	_head = _part("grazer_head", head, Vector3(0, 1.34, 0.58) * size, size)
 	var legs := {"Shell": limbs.Shell, "Hoof": _shell(Color(0.4, 0.37, 0.34), 0.55)}
 	for side: float in [-1.0, 1.0]:
 		for z: float in [0.32, -0.4]:
@@ -961,6 +966,7 @@ func _glide_pose(delta: float) -> void:
 	_body_pivot.position.y = 0.15 * float(def.size) * sin(_phase * 1.3)
 	_tail.rotation.y = 0.3 * sin(_phase * 3.0)
 	_flinch = maxf(0.0, _flinch - delta * 4.0)
+	_body_pivot.scale = _breathing(delta)
 
 
 func _enter(next: State) -> void:
@@ -970,6 +976,9 @@ func _enter(next: State) -> void:
 	state = next
 	if next == State.RECOVER and was == State.WINDUP and def.has("spit"):
 		_spit()
+	if next == State.RECOVER and was == State.WINDUP:
+		# The strike: the body stretches out along the blow, and snaps back.
+		_stretch = 1.0
 	_state_time = 0.0
 	if next != State.DEAD:
 		# Under the ground nothing can strike it, nor see it.
@@ -1037,7 +1046,10 @@ func _animate(delta: float, speed: float) -> void:
 		_body_pivot.rotation.z += absf(sin(_phase * PI)) * 0.08 * stride
 	if not _legs.is_empty():
 		_plant_feet(delta)
-	_body_pivot.position.y = absf(sin(_phase * PI)) * 0.04 * minf(1.0, speed) + _sink
+	# At a run the body bounds: hunters (pack kinds, hounds) gallop, the rest scuttle with a smaller hop.
+	var run := clampf((speed - 3.0) / 4.0, 0.0, 1.0)
+	var bound := (0.12 if def.get("pack", false) else 0.06) * run * size
+	_body_pivot.position.y = absf(sin(_phase * PI)) * (0.04 * minf(1.0, speed) + bound) + _sink
 	_tunnel(delta)
 	var idle := state == State.WANDER and speed < 0.1 and _segments.is_empty()
 	if idle and _is_crawler() and sin(_state_time * 0.8) > 0.2:
@@ -1057,6 +1069,12 @@ func _animate(delta: float, speed: float) -> void:
 			rear = (-0.65 if _is_crawler() else -0.5) * ease(_state_time / float(def.windup), 0.6)
 		elif state == State.RECOVER and _state_time < 0.25:
 			rear = 0.45
+		elif state == State.CHASE:
+			# Running, it leans into the chase, head low.
+			rear = 0.12 * run
+		if state == State.WINDUP and def.get("boss", false):
+			# A boss rears higher and longer: its strike is read from across the arena.
+			rear *= 1.35
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, rear, minf(1.0, delta * 12.0))
 		# It draws back through the wind-up and throws its weight forward with the strike.
 		var reach := 0.0
@@ -1098,7 +1116,16 @@ func _animate(delta: float, speed: float) -> void:
 		for i in _knees.size():
 			if signf(_legs[i].position.x) == signf(_hit_from.x):
 				_knees[i].rotation.z += signf(_legs[i].position.x) * 0.5 * f * _hit_power
-	_body_pivot.scale = Vector3(1.0 + 0.06 * f, 1.0 - 0.08 * f, 1.0 + 0.04 * f)
+	_body_pivot.scale = _breathing(delta) * Vector3(1.0 + 0.06 * f, 1.0 - 0.08 * f, 1.0 + 0.04 * f)
+	if state == State.WINDUP:
+		# The last of a wind-up trembles with the strain: a boss shakes, the rest quiver.
+		var strain := clampf((_state_time / float(def.windup) - 0.55) / 0.45, 0.0, 1.0)
+		var shake := strain * (0.05 if def.get("boss", false) else 0.015) * size
+		_recoil.position += Vector3(sin(_state_time * 71.0), 0.0, sin(_state_time * 53.0 + 1.3)) * shake
+	elif state == State.RECOVER and def.get("boss", false) and _state_time < 0.4:
+		# A boss's blow lands with its whole weight: it drops onto the ground it struck.
+		_recoil.position.y -= 0.14 * size * sin(_state_time / 0.4 * PI)
+	_head_look(delta)
 	# A bloater's sacs pulse, and swell as it rears to strike; a lurker's fronds sway, streaming as it runs.
 	var now := Time.get_ticks_msec() / 1000.0
 	for i in _sacs.size():
@@ -1122,6 +1149,38 @@ func _animate(delta: float, speed: float) -> void:
 		_fronds[i].rotation = Vector3(0.1 * sin(now * 1.7 + i) + minf(speed, 5.0) * 0.05, 0.0, side * 0.12 * sin(now * 1.5 + i * 1.3))
 
 
+## Breathing: a slow swell of the chest at rest, quicker and deeper after a chase or a strike; big bodies
+## breathe slower. The strike's stretch rides on it. Returns the body's scale.
+func _breathing(delta: float) -> Vector3:
+	var size := float(def.size)
+	var hard := 1.0 if state in [State.CHASE, State.RECOVER, State.STAGGER] else 0.0
+	_breath += delta * (1.6 + 1.6 * hard) / maxf(1.0, sqrt(size))
+	var b := sin(_breath) * (0.018 + 0.017 * hard)
+	_stretch = maxf(0.0, _stretch - delta * 5.0)
+	var s := _stretch * _stretch * 0.14
+	return Vector3(1.0 + b * 0.6 - s * 0.4, 1.0 + b - s * 0.5, 1.0 + b * 0.3 + s)
+
+
+## The head turns to what it hunts: it tracks its prey through a chase and a wind-up, glances round at rest,
+## and drops a touch as it rears to strike. Wyrms and flyers turn their whole front instead.
+func _head_look(delta: float) -> void:
+	if _head == null:
+		return
+	var want := Vector2.ZERO
+	if state in [State.CHASE, State.WINDUP, State.EMERGE, State.RECOVER] and is_instance_valid(target):
+		var local := to_local(target.global_position)
+		want.x = clampf(atan2(local.x, local.z), -0.7, 0.7)
+		want.y = clampf(-atan2(local.y - 0.6 * float(def.size), Vector2(local.x, local.z).length()), -0.35, 0.35)
+		if state == State.WINDUP:
+			want.y += 0.2 * ease(_state_time / float(def.windup), 0.5)
+	elif state == State.WANDER:
+		# Looking about: a slow scan, now and then a quick glance.
+		var now := Time.get_ticks_msec() / 1000.0 + _breath
+		want.x = 0.45 * sin(now * 0.37) + 0.2 * signf(sin(now * 0.11)) * maxf(0.0, sin(now * 1.9))
+	_look = _look.lerp(want, minf(1.0, delta * 6.0))
+	_head.rotation = Vector3(_look.y, _look.x, 0.0)
+
+
 ## Dead: a crawler flips onto its back, the rest fall on the side away from the killing blow; the legs
 ## twitch and curl in, it lies there a while, and in the last second and a half sinks out of sight.
 func _die_pose(delta: float) -> void:
@@ -1138,6 +1197,13 @@ func _die_pose(delta: float) -> void:
 		if kind != "grazer":
 			_knees[i].rotation.z = lerpf(_knees[i].rotation.z, -side * 1.2 + jerk, curl * delta * 4.0)
 	_body_pivot.position.y = -maxf(0.0, _state_time - (Creatures.CORPSE_SECONDS - 1.5)) * 0.8 * float(def.size)
+	# The light goes out of it: the eyes dim over a second, and the body slumps as the breath leaves it.
+	_eye.emission_energy_multiplier = move_toward(_eye.emission_energy_multiplier, 0.0, delta * 3.0)
+	_flash.set_shader_parameter("glow", 0.0)
+	var slump := minf(1.0, _state_time * 2.0)
+	_body_pivot.scale = _body_pivot.scale.lerp(Vector3(1.04, 0.86, 1.04), slump * minf(1.0, delta * 6.0))
+	if _head != null:
+		_head.rotation = _head.rotation.lerp(Vector3(0.35, _look.x, 0.0), minf(1.0, delta * 3.0))
 
 
 ## Tunnelling: hidden under the ground with a trail of dust above it, then heaving up out of it in a cloud
