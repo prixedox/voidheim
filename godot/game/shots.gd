@@ -632,16 +632,22 @@ static func pose(main: Main, shot: String) -> void:
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
 			main.player.view_yaw = 1.0
 			main.player.view_pitch = -0.12
-		"storm":
+		"storm", "ashfall", "snow", "meteors":
+			# A storm window by day: Outhold's dust; with --capture-body=cinder its ash and embers (ashfall),
+			# =rime its blizzard (snow), =shard_belt its micro-meteor shower (meteors). See WeatherFx.
 			var w := 0
 			while not VoidWeather.storm_window(main.save.world_seed, w, main.planet) or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
 				w += 1
 			main.sky.time = (w + 0.5) * VoidWeather.WINDOW
+			# Out in the open, clear of the pod, so the weather fills the view.
+			var open := main.player.global_position + Vector3(14, 0, -14)
+			main.player.global_position = Vector3(open.x, main.terrain_gen.height(open.x, open.z) + 0.3, open.z)
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
-			main.player.view_yaw = 1.0
-			main.player.view_pitch = -0.1
-		"rain", "rain_later":
+			main.player.view_yaw = -2.2
+			main.player.view_pitch = 0.05
+		"rain", "rain_later", "puddles":
+			# puddles: the same rain, looking down at the rings it spreads at the pilot's feet (WeatherFx).
 			main.planet = {"heat": 40000.0, "pressure": 40000.0, "oxygen": 20000.0}
 			var t := 0.0
 			while VoidWeather.rain(main.save.world_seed, t, main.planet) < 0.9:
@@ -652,7 +658,7 @@ static func pose(main: Main, shot: String) -> void:
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
 			main.player.view_yaw = 1.0
-			main.player.view_pitch = -0.05
+			main.player.view_pitch = -0.6 if shot == "puddles" else -0.05
 		"factory", "factory_later":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.45
 			if main.factory.machines.is_empty():
