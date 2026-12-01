@@ -6,6 +6,8 @@ extends CanvasLayer
 const PIXELS := 256
 ## The map shows this much of the world across (metres).
 const SPAN := Explore.CELL * Explore.SIDE
+## The survey grid's and the scale bar's step (metres).
+const GRID := 200.0
 
 var _land := TextureRect.new()
 var _fog := TextureRect.new()
@@ -98,8 +100,33 @@ func close() -> void:
 ## Markers: {at: Vector2 (x, z), color, label, size}.
 func _draw_marks() -> void:
 	var scale := 640.0 / SPAN
+	var font := ThemeDB.fallback_font
+	# A survey grid every GRID metres, faint, and the suit's trim round the edge with corner ticks.
+	var lines := Color(1, 1, 1, 0.07)
+	var g := GRID * scale
+	var n := int(320.0 / g)
+	for i in range(-n, n + 1):
+		_marks.draw_line(Vector2(320 + i * g, 0), Vector2(320 + i * g, 640), lines, 1.0)
+		_marks.draw_line(Vector2(0, 320 + i * g), Vector2(640, 320 + i * g), lines, 1.0)
+	_marks.draw_rect(Rect2(0, 0, 640, 640), Color(SuitTheme.TRIM, 0.6), false, 2.0)
+	for c: Vector2 in [Vector2(0, 0), Vector2(640, 0), Vector2(0, 640), Vector2(640, 640)]:
+		var d := Vector2(signf(320 - c.x), signf(320 - c.y)) * 18.0
+		_marks.draw_line(c, c + Vector2(d.x, 0), SuitTheme.TRIM, 4.0)
+		_marks.draw_line(c, c + Vector2(0, d.y), SuitTheme.TRIM, 4.0)
+	# North, and a scale bar of GRID metres.
+	_marks.draw_colored_polygon(PackedVector2Array([Vector2(320, -22), Vector2(312, -8), Vector2(328, -8)]), SuitTheme.TRIM)
+	_marks.draw_string(font, Vector2(306, -26), "N", HORIZONTAL_ALIGNMENT_CENTER, 28, 16, SuitTheme.TRIM)
+	_marks.draw_line(Vector2(0, 656), Vector2(g, 656), Color.WHITE, 2.0)
+	_marks.draw_line(Vector2(0, 650), Vector2(0, 662), Color.WHITE, 2.0)
+	_marks.draw_line(Vector2(g, 650), Vector2(g, 662), Color.WHITE, 2.0)
+	_marks.draw_string(font, Vector2(g + 8, 661), "%d m" % int(GRID), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	_marks.draw_string(font, Vector2(400, 661), "M to close", HORIZONTAL_ALIGNMENT_RIGHT, 240, 13, Color(1, 1, 1, 0.6))
 	for m in _markers:
 		var p: Vector2 = (m.at as Vector2) * scale + Vector2(320, 320)
-		_marks.draw_circle(p, float(m.get("size", 5.0)), m.color)
+		var r := float(m.get("size", 5.0))
+		# A dark ring under each mark, so it reads on any ground.
+		_marks.draw_circle(p, r + 2.0, Color(0, 0, 0, 0.7))
+		_marks.draw_circle(p, r, m.color)
 		if m.get("label", "") != "":
-			_marks.draw_string(ThemeDB.fallback_font, p + Vector2(8, 5), m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, m.color)
+			_marks.draw_string_outline(font, p + Vector2(8, 5), m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
+			_marks.draw_string(font, p + Vector2(8, 5), m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, m.color)

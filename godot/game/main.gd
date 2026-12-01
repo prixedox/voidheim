@@ -1453,6 +1453,7 @@ func _update_planet(delta: float) -> void:
 		hud.message("%s — %s" % [st[1], st[3]])
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
+	hud.world_name = SolarSystem.BODIES[save.body].name
 	hud.show_planet(planet, rates, _supplied, _demanded, battery_charge, _battery_capacity, Pressure.days(save.kept_since, sky.time))
 	var air := Terraform.atmosphere(planet)
 	# Rain darkens the sky, thickens the haze and fills in the clouds.
