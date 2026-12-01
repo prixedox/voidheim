@@ -405,7 +405,7 @@ func send_state(delta: float, state: Dictionary) -> void:
 	if _send_timer > 0.0:
 		return
 	_send_timer = 1.0 / SEND_RATE
-	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit)
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit, bool(state.get("float", false)), float(state.get("drift", 0.0)))
 
 
 ## Guest: tell the host what our pack holds whenever it changes, so a pack we drop is checked against it.
@@ -453,6 +453,15 @@ static func valid_suit(id: String) -> bool:
 	return PilotRig.SUIT_COLORS.has(id) and (id == "" or (Gear.DEFS.has(id) and Gear.DEFS[id].slot == "suit"))
 
 
+## Whether `drift` is a believable drift along a floating pilot's facing (m/s), for its copy's lean.
+static func valid_drift(drift: float) -> bool:
+	return is_finite(drift) and absf(drift) <= MAX_DRIFT
+
+
+## The fastest drift a peer's copy is shown leaning into (m/s): past a jet's top speed.
+const MAX_DRIFT := 40.0
+
+
 ## Whether `p` is well-formed game-wide progress from the host: {milestone, milestone_paid, beacon,
 ## beacon_paid}, each count in range and each part payment no more than its tier or phase takes.
 static func valid_progress(p: Variant) -> bool:
@@ -473,12 +482,12 @@ static func valid_progress(p: Variant) -> bool:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String, suit: String) -> void:
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String, suit: String, floating: bool, drift: float) -> void:
 	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
-	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield) or not valid_suit(suit):
+	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield) or not valid_suit(suit) or not valid_drift(drift):
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var fresh := not others.has(id)
-	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield, "suit": suit}
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield, "suit": suit, "float": floating, "drift": drift}
 	if fresh:
 		peers_changed.emit()

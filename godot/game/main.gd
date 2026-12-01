@@ -1896,7 +1896,8 @@ func _update_net(delta: float) -> void:
 		Net.send_world_tick(delta, world_tick_state())
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
-		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown(), "suit": player.rig.suit_shown()})
+		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown(), "suit": player.rig.suit_shown(),
+		"float": player.floating, "drift": player.rig.drift_ahead})
 	Net.send_pack(player.inventory)
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
@@ -1931,6 +1932,9 @@ func _update_net(delta: float) -> void:
 		r.lamp.visible = st.lamp
 		r.strap(st.shield)
 		r.wear(st.suit)
+		# Afloat, their copy hangs loose and leans into its drift as they see themselves (IdleMotion.float_pose).
+		r.floating = bool(st.get("float", false))
+		r.drift_ahead = float(st.get("drift", 0.0))
 		_play_move(id, r, st.mv)
 		# Their boots print the ground for you as yours do.
 		var walked: Dictionary = _puppet_prints.get(id, {"from": r.global_position, "foot": 1.0})

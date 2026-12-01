@@ -64,6 +64,20 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_yaw = 0.3 + PI * 0.75
 			main.player.view_pitch = 0.1
 			main.player.jet_flame = 1000.0
+		"floating":
+			# The pilot adrift 2 m up, seen from the side, leaning into its drift with the jet burning ragged
+			# (P3's floating pose, P5's torn plume). The pilot is held still; its rig runs on.
+			main._pose_for_shot("pilot")
+			main.player.inventory = {"jump_jet": 1}
+			main._on_fit("jump_jet")
+			main.player.global_position += Vector3(0, 2.0, 0)
+			main.player.process_mode = Node.PROCESS_MODE_DISABLED
+			main.player.rig.process_mode = Node.PROCESS_MODE_ALWAYS
+			main.player.rig.floating = true
+			main.player.rig.drift_ahead = 6.0
+			main.player.jet_flame = 1000.0
+			main.player.view_yaw = PI / 2
+			main.player.view_pitch = 0.05
 		"ground_dry", "ground_wet":
 			# The same ground by day on a dead moon and in a Living World, for the wet ground's look.
 			var ti: float = 0.0 if shot == "ground_dry" else 20000000.0
