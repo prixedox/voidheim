@@ -25,6 +25,7 @@ static func load_settings() -> Dictionary:
 static func apply_display(s: Dictionary) -> void:
 	if Capture.active() or DisplayServer.get_name() == "headless":
 		return
+	apply_ui_scale(s)
 	if bool(s.fullscreen):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
@@ -35,6 +36,16 @@ static func apply_display(s: Dictionary) -> void:
 	want = want.min(screen.size)
 	DisplayServer.window_set_size(want)
 	DisplayServer.window_set_position(screen.position + (screen.size - want) / 2)
+
+
+## v12 T3: the UI scale as the window's content scale (2D only; the 3D view keeps its resolution).
+## Screenshot runs keep 1.
+static func apply_ui_scale(s: Dictionary) -> void:
+	if Capture.active():
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.root.content_scale_factor = float(s.get("ui_scale", 1.0))
 
 
 func _ready() -> void:
@@ -75,6 +86,24 @@ func _ready() -> void:
 	t.button_pressed = bool(settings.get("tutorial", true))
 	t.toggled.connect(func(on: bool) -> void: _store("tutorial", on))
 	add_child(_row("Tutorial", t))
+	# v12 T3: accessibility.
+	var head := Label.new()
+	head.text = "Accessibility"
+	add_child(head)
+	add_child(_row("UI scale", _slider(VoidSettings.UI_SCALE_RANGE, 0.05, float(settings.get("ui_scale", 1.0)), "ui_scale")))
+	var pal := OptionButton.new()
+	for name: String in Access.PALETTES:
+		pal.add_item({"normal": "Standard", "safe": "Colour-blind safe"}.get(name, name.capitalize()))
+	pal.selected = Access.PALETTES.keys().find(settings.get("palette", "normal"))
+	pal.item_selected.connect(func(i: int) -> void: _store("palette", Access.PALETTES.keys()[i]))
+	add_child(_row("HUD colours", pal))
+	for spec: Array in [["captions", "Sound captions"], ["toggle_sprint", "Sprint: toggle"], ["toggle_block", "Block: toggle"],
+			["camera_shake", "Camera shake"], ["flashes", "Flashes and hit pauses"], ["head_bob", "Head bob"]]:
+		var key: String = spec[0]
+		var c := CheckButton.new()
+		c.button_pressed = bool(settings.get(key, VoidSettings.DEFAULTS[key]))
+		c.toggled.connect(func(on: bool) -> void: _store(key, on))
+		add_child(_row(spec[1], c))
 	var keys := Button.new()
 	keys.text = "Rebind keys…"
 	keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -91,7 +120,10 @@ func _slider(range_of: Vector2, step: float, value: float, key: String) -> HSlid
 	s.step = step
 	s.value = value
 	s.custom_minimum_size.x = 220
-	s.value_changed.connect(func(v: float) -> void: _store(key, v))
+	s.value_changed.connect(func(v: float) -> void:
+		_store(key, v)
+		if key == "ui_scale":
+			apply_ui_scale(settings))
 	return s
 
 

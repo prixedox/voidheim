@@ -25,6 +25,8 @@ var _meteors: GPUParticles3D
 var _ripples: GPUParticles3D
 var _flash: DirectionalLight3D
 var _flash_left := 0.0
+## v12 T3: 1 for full lightning flashes; the "reduce flashes" setting dims them and stops the blink.
+var flash_scale := 1.0
 var _next_flash := 0.0
 var _rng := RandomNumberGenerator.new()
 ## Each emitter's full count, so density can scale it.
@@ -101,8 +103,8 @@ func _drive(p: GPUParticles3D, strength: float) -> void:
 func _update_flash(wet: float, delta: float) -> void:
 	if _flash_left > 0.0:
 		_flash_left -= delta
-		var blink := 1.0 if fmod(_flash_left, 0.18) > 0.08 else 0.25
-		_flash.light_energy = 2.2 * blink * clampf(_flash_left / 0.35, 0.0, 1.0)
+		var blink := 1.0 if fmod(_flash_left, 0.18) > 0.08 or flash_scale < 1.0 else 0.25
+		_flash.light_energy = 2.2 * flash_scale * blink * clampf(_flash_left / 0.35, 0.0, 1.0)
 		_flash.visible = _flash_left > 0.0
 		return
 	var gap := VoidWeather.flash_gap(wet)

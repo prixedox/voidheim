@@ -52,6 +52,8 @@ var tutorial_card := TutorialCard.new()
 ## Whether the tutorial shows (the "tutorial" setting), and what its steps measure: seconds since it began,
 ## radians looked round, metres walked, and the last frame's heading and spot to measure them from.
 var tutorial_on := true
+## v12 T3: false when the player asked for reduced flashes: no hit pauses, dimmer lightning.
+var flashes_on := true
 var _tut_seconds := 0.0
 var _tut_turned := 0.0
 var _tut_walked := 0.0
@@ -326,6 +328,7 @@ func _ready() -> void:
 	world_map.build(terrain_gen, SolarSystem.BODIES[save.body].palette, float(Terraform.atmosphere(planet).water_level))
 	_basin = _basin_level()
 	add_child(audio)
+	audio.captioned.connect(hud.caption)
 	add_child(music)
 	OutholdMusic.warm()
 	audio.setup_footing(footing)
@@ -1757,6 +1760,16 @@ func _apply_settings(s: Dictionary) -> void:
 	player.invert_y = bool(s.invert_y)
 	player.fov_offset = float(s.fov) - FollowCamera.FOV_DEG
 	tutorial_on = bool(s.get("tutorial", true))
+	# v12 T3: accessibility.
+	hud.captions_on = bool(s.get("captions", false))
+	hud.set_palette(String(s.get("palette", "normal")))
+	SettingsPanel.apply_ui_scale(s)
+	player.toggle_sprint = bool(s.get("toggle_sprint", false))
+	player.toggle_block = bool(s.get("toggle_block", false))
+	player.shake_on = bool(s.get("camera_shake", true))
+	player.head_bob = bool(s.get("head_bob", true))
+	flashes_on = bool(s.get("flashes", true))
+	weather_fx.flash_scale = 1.0 if flashes_on else 0.3
 	_apply_quality()
 
 
@@ -4716,7 +4729,7 @@ func toggle_lock() -> void:
 
 ## Freeze the world for `seconds` of real time so a blow lands with weight. Overlapping stops don't stack.
 func hit_stop(seconds: float) -> void:
-	if Engine.time_scale < 1.0:
+	if Engine.time_scale < 1.0 or not flashes_on:
 		return
 	Engine.time_scale = 0.05
 	await _real_seconds(seconds)

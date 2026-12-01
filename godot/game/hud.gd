@@ -84,7 +84,7 @@ func _ready() -> void:
 		tag.custom_minimum_size.x = 48
 		row.add_child(tag)
 		var bar := SegBar.new()
-		bar.color = spec[2]
+		bar.color = Access.color(_palette, spec[0])
 		bar.custom_minimum_size = Vector2(240, 14)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
@@ -455,7 +455,66 @@ func tip_showing() -> String:
 	return _tip.text if _tip_left > 0.0 else ""
 
 
+## v12 T3: sound captions on or off, shown low in the middle, newest at the bottom, a few at once.
+var captions_on := false
+var _captions := VBoxContainer.new()
+## Captions showing now: [label, seconds left]; read by checks through captions_shown().
+var _caption_rows: Array = []
+var _palette := "normal"
+
+
+## Show a sound's caption (Audio.captioned), when captions are on; the same caption showing is renewed.
+func caption(text: String) -> void:
+	if not captions_on or text == "":
+		return
+	if _captions.get_parent() == null:
+		_captions.anchor_left = 0.5
+		_captions.anchor_right = 0.5
+		_captions.anchor_top = 0.84
+		_captions.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_captions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_captions.alignment = BoxContainer.ALIGNMENT_END
+		add_child(_captions)
+	for row: Array in _caption_rows:
+		if (row[0] as Label).text == text:
+			row[1] = Access.CAPTION_SECONDS
+			return
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.6), 3))
+	_captions.add_child(l)
+	_caption_rows.append([l, Access.CAPTION_SECONDS])
+	while _caption_rows.size() > 3:
+		(_caption_rows.pop_front()[0] as Label).queue_free()
+
+
+func captions_shown() -> PackedStringArray:
+	var out := PackedStringArray()
+	for row: Array in _caption_rows:
+		out.append((row[0] as Label).text)
+	return out
+
+
+## v12 T3: the bars' colours from palette `name` (Access.PALETTES).
+func set_palette(name: String) -> void:
+	_palette = name
+	for key: String in _bars:
+		(_bars[key] as SegBar).color = Access.color(name, key)
+		(_bars[key] as SegBar).queue_redraw()
+
+
 func _process(delta: float) -> void:
+	for i in range(_caption_rows.size() - 1, -1, -1):
+		_caption_rows[i][1] -= delta
+		var l := _caption_rows[i][0] as Label
+		l.modulate.a = clampf(_caption_rows[i][1], 0.0, 1.0)
+		if _caption_rows[i][1] <= 0.0:
+			l.queue_free()
+			_caption_rows.remove_at(i)
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
 	_message.visible = _message_left > 0.0 and _message.text != ""

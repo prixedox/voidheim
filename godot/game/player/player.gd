@@ -47,6 +47,17 @@ var invert_y := false
 var fov_offset := 0.0
 ## What the last FovTrim added to camera.fov, taken off again by the first one next frame.
 var fov_applied := 0.0
+## v12 T3 accessibility, from settings: sprint and block toggled by a press instead of held; camera
+## shake off; head bob off (BobSteady steadies the view's height).
+var toggle_sprint := false
+var toggle_block := false
+var shake_on := true
+var head_bob := true
+## BobSteady's state: the steadied height, and what it took off the camera this frame.
+var bob_y := INF
+var bob_applied := 0.0
+## A toggled sprint's state (Access.held).
+var _sprint_on := false
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
@@ -183,6 +194,8 @@ func _ready() -> void:
 	add_child(view)
 	add_child(FovTrim.new(self, false))
 	add_child(FovTrim.new(self, true))
+	add_child(BobSteady.new(self, false))
+	add_child(BobSteady.new(self, true))
 	view.follow(self)
 	view.pitch = -0.3
 	camera.far = 6000.0
@@ -210,10 +223,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("dodge") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
 		_cancel_charge()
 		try_dodge()
+	elif event.is_action_pressed("sprint") and toggle_sprint:
+		_sprint_on = Access.held(true, _sprint_on, true)
 	elif event.is_action_pressed("block"):
-		_cancel_charge()
-		_guard_up = 0.0
-	elif event.is_action_released("block"):
+		if toggle_block and _guard_up >= 0.0:
+			_guard_up = -1.0
+		else:
+			_cancel_charge()
+			_guard_up = 0.0
+	elif event.is_action_released("block") and not toggle_block:
 		_guard_up = -1.0
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and piloting != null:
 		# Flying, the mouse steers the ship: pitch and yaw rates, eased back to zero each frame.
@@ -237,7 +255,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Sprinting needs stamina; once spent, you walk until some comes back.
-	sprinting = Input.is_action_pressed("sprint") and input != Vector2.ZERO and vitals.stamina > 1.0
+	sprinting = (_sprint_on if toggle_sprint else Input.is_action_pressed("sprint")) and input != Vector2.ZERO and vitals.stamina > 1.0
 	var gait := FootMotor.Gait.SPRINT if sprinting else FootMotor.Gait.WALK if Input.is_action_pressed("walk") else FootMotor.Gait.RUN
 	meals = Food.step(meals, delta)
 	var fed := Food.bonus(meals)
@@ -378,6 +396,8 @@ func punch(along: Vector3, amount: float) -> void:
 
 ## Shake the view by `amount` (0 … 1): a hit taken or landed, a hard landing.
 func shake(amount: float) -> void:
+	if not shake_on:
+		return
 	view.shake(clampf(amount, 0.0, 1.0))
 
 
