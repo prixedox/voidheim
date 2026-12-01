@@ -80,7 +80,7 @@ func test_caves_are_carved_into_the_land() -> void:
 	var dens := 0
 	for f: Dictionary in caves:
 		var floor_y := float(f.floor)
-		for h: Array in RegionFeatures.CAVE_HALLS:
+		for h: Array in RegionFeatures.halls(f):
 			for t: float in [0.0, 0.5, 1.0]:
 				var p := RegionFeatures.to_world(f, (h[0] as Vector2).lerp(h[1], t))
 				check(absf(gen.height(p.x, p.y) - floor_y) < 0.01, "the ground in a hall of %s isn't its floor" % f.id)
@@ -89,21 +89,47 @@ func test_caves_are_carved_into_the_land() -> void:
 		check(absf(gen.height(mouth.x, mouth.y) - floor_y) <= 8.0 * RegionFeatures.CAVE_SLOPE + 0.01, "the land drops sheer in front of %s" % f.id)
 		check(absf(gen.height(back.x, back.y) - floor_y) <= 20.0 * RegionFeatures.CAVE_SLOPE, "the land rises sheer behind %s" % f.id)
 		for n: Dictionary in f.nodes:
-			check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z))) < -1.0, "node %s isn't well inside a hall" % n.id)
-		check((f.nodes as Array).filter(func(n: Dictionary) -> bool: return n.kind == "crystal").size() == RegionFeatures.CAVE_CRYSTAL.size(), "%s has no crystal" % f.id)
+			check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z)), int(f.layout)) < -1.0, "node %s isn't well inside a hall" % n.id)
+		check((f.nodes as Array).filter(func(n: Dictionary) -> bool: return n.kind == "crystal").size() == (RegionFeatures.CAVE_LAYOUTS[f.layout].crystal as Array).size(), "%s has no crystal" % f.id)
 		var c := Vector2(f.x, f.z)
 		for dx in range(-1, 2):
 			for dz in range(-1, 2):
 				for n: Dictionary in Nodes.in_cell(gen, floori(c.x / Nodes.CELL) + dx, floori(c.y / Nodes.CELL) + dz):
 					if not (n.id as String).begins_with(f.id + ":"):
-						check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z))) >= RegionFeatures.CAVE_WALL, "plain node %s inside %s" % [n.id, f.id])
+						check(RegionFeatures.hall_gap(RegionFeatures.to_local(f, Vector2(n.x, n.z)), int(f.layout)) >= RegionFeatures.CAVE_WALL, "plain node %s inside %s" % [n.id, f.id])
 		for g: Dictionary in f.den:
 			dens += 1
-			check(RegionFeatures.to_local(f, Vector2(g.x, g.z)).distance_to(RegionFeatures.CAVE_HALLS[3][0]) < 3.0, "a den creature stands outside the den")
+			check(RegionFeatures.to_local(f, Vector2(g.x, g.z)).distance_to(RegionFeatures.halls(f)[3][0]) < 3.0, "a den creature stands outside the den")
 			check(Creatures.vault_guards("outhold").has(g.kind), "%s isn't a fighter that walks" % g.kind)
-		var deep := RegionFeatures.to_world(f, RegionFeatures.CAVE_HALLS[3][0])
+		var deep := RegionFeatures.to_world(f, RegionFeatures.halls(f)[3][0])
 		var lip := RegionFeatures.to_world(f, Vector2(0, 16.0))
 		check(RegionFeatures.cave_dark(gen, Vector3(deep.x, floor_y + 1.0, deep.y)) == 1.0, "the den of %s isn't dark" % f.id)
 		check(RegionFeatures.cave_dark(gen, Vector3(lip.x, floor_y + 1.0, lip.y)) == 0.0, "the mouth of %s is dark" % f.id)
 		check(RegionFeatures.cave_dark(gen, Vector3(deep.x, floor_y + 20.0, deep.y)) == 0.0, "on top of %s is dark" % f.id)
 	check(dens > 0, "no cave has a den")
+
+
+## Caves differ: their layout is fixed by the id (both copies of a world agree), more than one layout turns
+## up, and every layout's halls join up from the mouth.
+func test_caves_vary_and_cap_their_halls() -> void:
+	var seen := {}
+	for g: String in ["outhold", "cinder", "rime"]:
+		for f: Dictionary in RegionFeatures.of(_gen(g)).filter(func(d: Dictionary) -> bool: return d.kind == "cave"):
+			seen[int(f.layout)] = true
+			check(int(f.layout) == RegionFeatures.cave_layout(f.id), "%s's layout isn't its id's" % f.id)
+	check(seen.size() >= 2, "every cave has the same layout")
+	for n in RegionFeatures.CAVE_LAYOUTS.size():
+		var halls: Array = RegionFeatures.CAVE_LAYOUTS[n].halls
+		check(halls.size() == 6, "layout %d hasn't six halls" % n)
+		# Each hall touches one before it, so you can walk from the mouth to every one.
+		for i in range(1, halls.size()):
+			var joined := false
+			for j in i:
+				var a: Array = halls[i]
+				var b: Array = halls[j]
+				for t: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+					var p := (a[0] as Vector2).lerp(a[1], t)
+					var q := (b[0] as Vector2).lerp(b[1], clampf((p - b[0]).dot(b[1] - b[0]) / maxf(0.0001, (b[1] - b[0]).length_squared()), 0.0, 1.0))
+					if p.distance_to(q) < float(a[2]) + float(b[2]):
+						joined = true
+			check(joined, "hall %d of layout %d joins nothing" % [i, n])
