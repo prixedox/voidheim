@@ -1023,7 +1023,38 @@ func _face(dir: Vector3, rate: float) -> void:
 
 
 ## Legs step in alternating tripods; the body bobs, and rears up through a wind-up.
+## v12 T2: far from the camera, a creature's pose (legs, breath, head) is worked out a third as often,
+## the time between carried over so its gait keeps its pace. Its brain and movement still run every step.
+const POSE_NEAR := 60.0
+var _pose_skip := 0
+var _pose_saved := 0.0
+var _pose_far := false
+var _pose_check := 0.0
+
+
 func _animate(delta: float, speed: float) -> void:
+	_pose_check -= delta
+	if _pose_check <= 0.0:
+		_pose_check = 0.5
+		var cam := get_viewport().get_camera_3d()
+		_pose_far = cam != null and cam.global_position.distance_squared_to(global_position) > POSE_NEAR * POSE_NEAR \
+			and boss_brain_free()
+	if _pose_far and state != State.WINDUP and state != State.DEAD:
+		_pose_saved += delta
+		_pose_skip = (_pose_skip + 1) % 3
+		if _pose_skip != 0:
+			return
+		delta = _pose_saved
+	_pose_saved = 0.0
+	_animate_now(delta, speed)
+
+
+## Whether no boss fight holds this creature (bosses always pose at full rate).
+func boss_brain_free() -> bool:
+	return not held and not def.get("boss", false)
+
+
+func _animate_now(delta: float, speed: float) -> void:
 	if def.get("flies", false):
 		_glide_pose(delta)
 		return
