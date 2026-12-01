@@ -371,6 +371,29 @@ static func pose(main: Main, shot: String) -> void:
 						c.process_mode = Node.PROCESS_MODE_DISABLED
 			for c: Creature in main.creatures:
 				c.rotation.y = 1.1 if shot == "creatures_more" else PI + 0.5
+		"new_creatures":
+			# The "More creatures" round's six kinds in a row by day: the two kites, spitter, lurker,
+			# hound and borer, held still and turned three-quarters to the camera.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.3
+			main.player.rig.visible = false
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 1.5)
+			if main.creatures.is_empty():
+				var kinds := ["dust_kite", "grit_spitter", "ash_kite", "snow_lurker", "thorn_hound", "drift_borer"]
+				for i in kinds.size():
+					var c := main.spawn_creature(kinds[i], main.player.global_position + Vector3(-4.5 + i * 1.8, 0, -4.0 - (i % 2) * 1.6))
+					c.process_mode = Node.PROCESS_MODE_DISABLED
+			for c: Creature in main.creatures:
+				c.rotation.y = 1.1
+		"map_packs":
+			# N8's map labels: your own dropped pack and another player's, on the explored map.
+			for i in 30:
+				var t := i / 30.0
+				Explore.reveal(main.explored, lerpf(0.0, 200.0, t), lerpf(0.0, 120.0, t), Explore.SIGHT)
+			main._add_cache(main.player.global_position + Vector3(60, 0, 40), {"iron_ore": 12}, 0, 0)
+			main._add_cache(main.player.global_position + Vector3(140, 0, 90), {"copper_ore": 8}, 0, Net.my_key() + 1)
+			main.world_map.open(main.explored, main._map_markers())
 		"closeup":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.36
 			main.player.view_yaw = 0.6
