@@ -136,6 +136,18 @@ func region_inside(x: float, z: float, blend: float = BORDER_BLEND) -> float:
 	return smoothstep(0.0, blend, gap) * home
 
 
+## Whether the straight line from `a` to `b` stays above the ground (sampled every `step` metres, with
+## `margin` of slack): line of sight that needs no collision, so it holds anywhere, not only where the
+## physics ground is loaded around the host.
+func clear_line(a: Vector3, b: Vector3, step: float = 2.0, margin: float = 0.3) -> bool:
+	var n := int(ceilf(a.distance_to(b) / step))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / float(n))
+		if p.y < height(p.x, p.z) - margin:
+			return false
+	return true
+
+
 ## Ground height in metres at a point.
 func height(x: float, z: float) -> float:
 	var r := region(x, z)

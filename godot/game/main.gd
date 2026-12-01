@@ -2423,7 +2423,11 @@ func _turret_target(space: PhysicsDirectSpaceState3D, sb: ShipBody, from: Vector
 		var d := c.global_position.distance_to(from)
 		if d > Ship.TURRET_REACH or (best != null and d >= best.global_position.distance_to(from)):
 			continue
-		var q := PhysicsRayQueryParameters3D.create(from, c.global_position + Vector3(0, float(c.def.size) * 0.5, 0))
+		var aim := c.global_position + Vector3(0, float(c.def.size) * 0.5, 0)
+		# The ground's collision is loaded only around the host: hills are checked from the height field too.
+		if not terrain_gen.clear_line(from, aim):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(from, aim)
 		q.exclude = [sb.get_rid()]
 		var hit := space.intersect_ray(q)
 		if hit.is_empty() or hit.collider == c:

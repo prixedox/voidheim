@@ -6,6 +6,9 @@ class_name Cache
 extends Node3D
 
 const PICKUP_RADIUS := 2.0
+## The most a guest's dropped pack may weigh: what a pilot can drag along overloaded (four times the
+## carry limit). A guest's pack is its own word, so the host bounds it by what a body could have carried.
+const MAX_GUEST_WEIGHT := VoidPlayer.CARRY_LIMIT * 4.0
 
 var items: Dictionary
 ## Its id in the world, the same on every copy (Main._next_pid).

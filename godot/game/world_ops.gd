@@ -249,6 +249,8 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			# A player drops where they fell (or last stood, over the void); the authority's thieves anywhere.
 			if peer != main.multiplayer.get_unique_id() and Vector2(float(op.x) - near.x, float(op.z) - near.z).length() > 60.0:
 				return "out of reach"
+			if peer != main.multiplayer.get_unique_id() and Inventory.total_weight(op.items) > Cache.MAX_GUEST_WEIGHT:
+				return "more than a body carries"
 		"pack_take":
 			var pack := main._pack(int(op.get("pid", 0))) if typeof(op.get("pid")) in [TYPE_INT, TYPE_FLOAT] else null
 			if pack == null:

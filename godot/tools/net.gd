@@ -31,8 +31,9 @@ var joined_at := ""
 ## Guest: the token each host issued this player, by "address:port" (kept in HOSTS_PATH).
 var _tokens := {}
 const HOSTS_PATH := "user://hosts.cfg"
-## Host: the key behind each token it issued (kept in GUESTS_PATH). A token is a secret only the guest
-## it was issued to holds, so no guest can play as another.
+## Host: the key behind each token it issued, by the token's hash (kept in GUESTS_PATH, section
+## "hashed"). A token is a secret only the guest it was issued to holds, so no guest can play as another,
+## and the host's file holds only hashes, so reading it gives no token away.
 var _issued := {}
 const GUESTS_PATH := "user://guests.cfg"
 ## Keys are whole numbers below this, so a save's JSON numbers hold them exactly.
@@ -47,7 +48,7 @@ func _ready() -> void:
 	var port := PORT
 	key = _load_key()
 	_tokens = _load_section(HOSTS_PATH, "tokens")
-	_issued = _load_section(GUESTS_PATH, "keys")
+	_issued = _load_issued()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--key=") and valid_key(arg.trim_prefix("--key=").to_int()):
 			key = arg.trim_prefix("--key=").to_int()
@@ -147,6 +148,28 @@ static func _store(path: String, section: String, k: String, v: Variant) -> void
 	cfg.save(path)
 
 
+## The hash a host keeps of token `t`: SHA-256, as hex.
+static func token_hash(t: String) -> String:
+	return t.sha256_text()
+
+
+## Host: the issued keys by token hash. Files from before hashing kept raw tokens under "keys": they are
+## hashed into "hashed" and the raw section is dropped.
+static func _load_issued() -> Dictionary:
+	var out := _load_section(GUESTS_PATH, "hashed")
+	var raw := _load_section(GUESTS_PATH, "keys")
+	if raw.is_empty():
+		return out
+	var cfg := ConfigFile.new()
+	cfg.load(GUESTS_PATH)
+	for t: String in raw:
+		out[token_hash(t)] = raw[t]
+		cfg.set_value("hashed", token_hash(t), raw[t])
+	cfg.erase_section("keys")
+	cfg.save(GUESTS_PATH)
+	return out
+
+
 ## Whether `t` looks like a token a host issues: 32 hex digits.
 static func valid_token(t: Variant) -> bool:
 	return t is String and (t as String).length() == 32 and (t as String).is_valid_hex_number()
@@ -164,7 +187,7 @@ func _hello(token: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or keys.has(id):
 		return
-	var k := int(_issued.get(token, 0)) if valid_token(token) else 0
+	var k := int(_issued.get(token_hash(token), 0)) if valid_token(token) else 0
 	if k != 0 and keys.values().has(k):
 		return
 	if k == 0:
@@ -172,8 +195,8 @@ func _hello(token: String) -> void:
 		k = randi_range(1, KEY_TOP - 1)
 		while k == key or _issued.values().has(k):
 			k = randi_range(1, KEY_TOP - 1)
-		_issued[token] = k
-		_store(GUESTS_PATH, "keys", token, k)
+		_issued[token_hash(token)] = k
+		_store(GUESTS_PATH, "hashed", token_hash(token), k)
 	keys[id] = k
 	_welcome.rpc_id(id, token, k)
 
