@@ -27,6 +27,11 @@ const DOOR_REACH := 2.4
 const DOOR_SLIDE := 0.6
 const DOOR_SECONDS := 0.45
 var _doors: Array[Node3D] = []
+## The highest ground under a cell key (the world sets it): an upper floor with nothing under it stands
+## on a pillar down to there. Unset (tests), floors stand without one.
+var ground := Callable()
+## How thick a pillar under a floor is (m).
+const PILLAR := 0.45
 
 
 func _ready() -> void:
@@ -240,6 +245,9 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 			body.position = Vector3((x + 0.5) * c, y, (z + 0.5) * c)
 			body.add_child(_wall_part("metal_floor" if kind == "metal_floor" else "floor", ghost))
 			_shape(body, Vector3(c, 0.2, c), Vector3(0, -0.1, 0), ghost)
+			var drop := pillar_drop(key, y)
+			if drop > 0.0:
+				_pillar(body, drop, ghost)
 		"roof":
 			body.position = Vector3((x + 0.5) * c, y + VoidBuild.WALL_HEIGHT, (z + 0.5) * c)
 			if kind == "roof_slope":
@@ -1008,6 +1016,32 @@ func _slope(parent: Node3D, width: float, low: Vector2, high: Vector2, ghost: bo
 	col.rotation.x = atan2(run.y, -run.x)
 	col.position = Vector3(0, (low.y + high.y) / 2, (low.x + high.x) / 2) - col.basis.y * 0.1
 	parent.add_child(col)
+
+
+## How far a floor at `key`, height `y`, hangs over bare ground with no floor of a lower storey under it
+## (m): its pillar's length. 0 on the ground storey, over a floor, or where the ground isn't known.
+func pillar_drop(key: String, y: float) -> float:
+	var level := VoidBuild.level_of(key)
+	if level == 0 or not ground.is_valid():
+		return 0.0
+	for lv in level:
+		if pieces.has(VoidBuild.at_level(key, lv)):
+			return 0.0
+	return maxf(y - 0.2 - float(ground.call(key)), 0.0)
+
+
+## A square pillar from a floor's underside down `drop` metres to the ground (and a little into it, so a
+## slope never shows daylight under its foot).
+func _pillar(body: Node3D, drop: float, ghost: bool) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(PILLAR, drop + 0.5, PILLAR)
+	mesh.mesh = box
+	mesh.position = Vector3(0, -0.2 - (drop + 0.5) / 2, 0)
+	mesh.material_override = GHOST if ghost else _mats.get("plain_dark")
+	mesh.name = "Pillar"
+	body.add_child(mesh)
+	_shape(body, Vector3(PILLAR, drop, PILLAR), Vector3(0, -0.2 - drop / 2, 0), ghost)
 
 
 func _shape(parent: Node3D, size: Vector3, at: Vector3, ghost: bool) -> void:

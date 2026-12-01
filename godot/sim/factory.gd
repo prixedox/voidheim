@@ -76,8 +76,24 @@ const FUEL_CAP := 10
 const ROUTER_CAP := 2
 const LIFT_CAP := 4
 ## Pieces that stand only on the ground storey: miners dig the deposit under them, the generator sits on
-## its vent, the pad launches rockets, the turbine and the Beacon are too tall for a storey.
-const GROUND_ONLY: Array[String] = ["miner", "miner_2", "miner_3", "geothermal", "landing_pad", "wind_turbine", "beacon"]
+## its vent, the turbine and the Beacon are too tall for a storey. A landing pad may stand on a roof-top
+## storey too: its rockets go up and land there, and its cargo goes out onto that storey's belts.
+const GROUND_ONLY: Array[String] = ["miner", "miner_2", "miner_3", "geothermal", "wind_turbine", "beacon"]
+
+
+## Every landing pad on every storey: [{cell, level, machine}], the ground's first, then by cell.
+func pads() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var levels: Array = storeys().keys()
+	levels.sort()
+	for level: int in levels:
+		var f := storey(level)
+		var cells: Array = f.machines.keys()
+		cells.sort()
+		for cell: Vector2i in cells:
+			if f.machines[cell].kind == "landing_pad":
+				out.append({"cell": cell, "level": level, "machine": f.machines[cell]})
+	return out
 ## Catching up runs the real factory this long, then goes by its measured rate (seconds); at most a
 ## day is caught up.
 const CATCH_UP_SETTLE := 600.0

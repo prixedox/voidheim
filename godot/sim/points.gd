@@ -90,6 +90,32 @@ static func can_search(p: Dictionary, at: Vector3, slack := 0.0) -> bool:
 	return Vector2(at.x - float(p.x), at.z - float(p.z)).length() < REACH + slack
 
 
+## Where point `p` stands on ground `height` (Callable(x, z) -> y): [y, plinth], `plinth` how far the
+## ground falls away under it (m). Most sink to the lowest ground under them so they never float; an
+## outpost's deck sits on the highest ground under its walls, so no slope pokes through its floor, on a
+## rock plinth down to the lowest.
+static func seat(p: Dictionary, height: Callable) -> Array:
+	var at := Vector2(float(p.x), float(p.z))
+	var lowest: float = height.call(at.x, at.y)
+	var highest := lowest
+	var spots: Array[Vector2] = []
+	if p.kind == "outpost":
+		var half := OUTPOST_INSIDE + Vector2(0.3, 0.3)
+		for sx: float in [-1.0, 0.0, 1.0]:
+			for sz: float in [-1.0, 0.0, 1.0]:
+				spots.append(Vector2(sx * half.x, sz * half.y).rotated(-float(p.yaw)))
+	else:
+		for i in 4:
+			spots.append(Vector2.from_angle(TAU * i / 4.0) * 0.8)
+	for d in spots:
+		var h: float = height.call(at.x + d.x, at.y + d.y)
+		lowest = minf(lowest, h)
+		highest = maxf(highest, h)
+	if p.kind == "outpost":
+		return [highest + 0.02, highest - lowest]
+	return [lowest - 0.05, 0.0]
+
+
 static func label(kind: String) -> String:
 	return KINDS[kind][2]
 

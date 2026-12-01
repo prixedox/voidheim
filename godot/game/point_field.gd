@@ -25,13 +25,11 @@ func refresh(at: Vector3) -> void:
 	for p in points:
 		var d := Vector2(p.x - at.x, p.z - at.z).length()
 		if d < SHOW and not built.has(p.id):
-			var node := PointOfInterest.new(p.id, p.kind)
-			# Sunk to the lowest ground under it, so it never floats on a slope.
-			var ground := _gen.height(p.x, p.z)
-			for i in 4:
-				var q := Vector2(p.x, p.z) + Vector2.from_angle(TAU * i / 4.0) * 0.8
-				ground = minf(ground, _gen.height(q.x, q.y))
-			node.position = Vector3(p.x, ground - 0.05, p.z)
+			# Sunk to the lowest ground under it, so it never floats on a slope; an outpost sits on the
+			# highest, on a plinth, so the slope never pokes through its deck (Points.seat).
+			var seat := Points.seat(p, _gen.height)
+			var node := PointOfInterest.new(p.id, p.kind, float(seat[1]))
+			node.position = Vector3(p.x, float(seat[0]), p.z)
 			node.rotation.y = p.yaw
 			add_child(node)
 			built[p.id] = node
