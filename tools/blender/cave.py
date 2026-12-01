@@ -22,7 +22,9 @@ from kit import cyl, export, g, join, link, material, preview, select_only, wear
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/cave.glb"
+# --layout picks one of LAYOUTS (RegionFeatures.CAVE_LAYOUTS): 0 -> cave.glb, 1 -> cave_b.glb, 2 -> cave_c.glb.
+LAYOUT = int(args[args.index("--layout") + 1]) if "--layout" in args else 0
+OUT = args[args.index("--out") + 1] if "--out" in args else ROOT + "/godot/art/" + ["cave.glb", "cave_b.glb", "cave_c.glb"][LAYOUT]
 PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -34,14 +36,34 @@ BONE = material("Bone", (0.78, 0.74, 0.64), 0.7)
 
 # The halls in the game's frame: (from x, z), (to x, z), radius at the floor, height of the roof. The same
 # as RegionFeatures.CAVE_HALLS (which leaves out the heights).
-HALLS = [
-    ((0.0, 16.0), (0.5, 5.0), 2.4, 3.6),      # the mouth tunnel
-    ((0.5, 0.0), (0.5, 0.0), 7.0, 6.5),       # the main chamber
-    ((-4.0, -4.0), (-8.5, -10.5), 2.0, 3.2),  # the passage to the den
-    ((-10.0, -13.5), (-10.0, -13.5), 5.0, 4.5),  # the den
-    ((5.0, -4.5), (9.5, -9.0), 1.9, 3.0),     # the passage to the grotto
-    ((11.0, -12.0), (11.0, -12.0), 4.5, 5.0),  # the grotto
+# Every layout keeps this order: mouth tunnel, main chamber, den passage, den, grotto passage, grotto.
+LAYOUTS = [
+    [
+        ((0.0, 16.0), (0.5, 5.0), 2.4, 3.6),      # the mouth tunnel
+        ((0.5, 0.0), (0.5, 0.0), 7.0, 6.5),       # the main chamber
+        ((-4.0, -4.0), (-8.5, -10.5), 2.0, 3.2),  # the passage to the den
+        ((-10.0, -13.5), (-10.0, -13.5), 5.0, 4.5),  # the den
+        ((5.0, -4.5), (9.5, -9.0), 1.9, 3.0),     # the passage to the grotto
+        ((11.0, -12.0), (11.0, -12.0), 4.5, 5.0),  # the grotto
+    ],
+    [  # den off the right, grotto off the left
+        ((0.0, 16.0), (0.5, 5.0), 2.4, 3.6),
+        ((0.5, 0.0), (0.5, 0.0), 7.0, 6.5),
+        ((5.0, -4.0), (9.0, -10.0), 2.0, 3.2),
+        ((10.5, -13.5), (10.5, -13.5), 5.0, 4.5),
+        ((-4.0, -4.5), (-8.5, -9.0), 1.9, 3.0),
+        ((-10.0, -12.0), (-10.0, -12.0), 4.5, 5.0),
+    ],
+    [  # a long passage straight back to a deep den, the grotto off the left
+        ((0.0, 16.0), (0.5, 5.0), 2.4, 3.6),
+        ((0.5, 0.0), (0.5, 0.0), 7.0, 6.5),
+        ((0.5, -6.0), (0.5, -14.0), 2.1, 3.3),
+        ((0.5, -19.0), (0.5, -19.0), 5.2, 4.8),
+        ((-6.0, -2.0), (-11.0, -4.0), 1.9, 3.0),
+        ((-15.0, -5.5), (-15.0, -5.5), 4.5, 5.0),
+    ],
 ]
+HALLS = LAYOUTS[LAYOUT]
 # The rock round them: this much wall to the sides and over the roof, and down to SKIRT below the floor so a
 # downhill side never shows a gap. The mouth tunnel's rock stops at MOUTH_ROCK (z), so the tunnel opens.
 WALL, ROOF, SKIRT, MOUTH_ROCK = 3.5, 3.0, 10.0, 9.0

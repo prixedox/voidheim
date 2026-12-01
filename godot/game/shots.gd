@@ -129,7 +129,7 @@ static func pose(main: Main, shot: String) -> void:
 			caves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
 			var f: Dictionary = caves[0]
 			var from := RegionFeatures.to_world(f, Vector2(6.0, 36.0) if shot == "cave" else Vector2(-2.0, -1.0))
-			var to := RegionFeatures.to_world(f, Vector2(0.0, 8.0) if shot == "cave" else Vector2(-9.5, -12.5))
+			var to := RegionFeatures.to_world(f, Vector2(0.0, 8.0) if shot == "cave" else RegionFeatures.halls(f)[3][0] + Vector2(0.5, 1.0))
 			var stand := Vector3(from.x, main.terrain_gen.height(from.x, from.y) + 0.2, from.y)
 			main.player.global_position = stand
 			main.player.view.global_position = stand + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)

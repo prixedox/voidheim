@@ -26,23 +26,26 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 		scene.free()
 		# features.glb's old cave mound is left unused.
 		_shapes.erase("cave")
-		var cave := (load("res://art/cave.glb") as PackedScene).instantiate()
-		var mi := cave.find_child("cave", true, false) as MeshInstance3D
-		_meshes["cave"] = mi.mesh
-		# Only its rock collides: you walk through the den's bones and the grotto's crystals.
-		for i in mi.mesh.get_surface_count():
-			var mat := mi.mesh.surface_get_material(i)
-			if mat != null and mat.resource_name == "Rock":
-				var shape := ConcavePolygonShape3D.new()
-				var arrays := mi.mesh.surface_get_arrays(i)
-				var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				var faces := PackedVector3Array()
-				for k: int in arrays[Mesh.ARRAY_INDEX]:
-					faces.append(verts[k])
-				shape.set_faces(faces)
-				_shapes["cave"] = shape
-		assert(_shapes.has("cave"), "cave.glb has no Rock surface")
-		cave.free()
+		# One model per cave layout (RegionFeatures.CAVE_LAYOUTS): "cave", "cave_1", "cave_2".
+		for n in RegionFeatures.CAVE_LAYOUTS.size():
+			var key := _cave_model(n)
+			var cave := (load(RegionFeatures.CAVE_LAYOUTS[n].model) as PackedScene).instantiate()
+			var mi := cave.find_child("cave", true, false) as MeshInstance3D
+			_meshes[key] = mi.mesh
+			# Only its rock collides: you walk through the den's bones and the grotto's crystals.
+			for i in mi.mesh.get_surface_count():
+				var mat := mi.mesh.surface_get_material(i)
+				if mat != null and mat.resource_name == "Rock":
+					var shape := ConcavePolygonShape3D.new()
+					var arrays := mi.mesh.surface_get_arrays(i)
+					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					var faces := PackedVector3Array()
+					for k: int in arrays[Mesh.ARRAY_INDEX]:
+						faces.append(verts[k])
+					shape.set_faces(faces)
+					_shapes[key] = shape
+			assert(_shapes.has(key), "%s has no Rock surface" % RegionFeatures.CAVE_LAYOUTS[n].model)
+			cave.free()
 	_rock = Surface.material(Surface.Pattern.ROCK, (Color(0.42, 0.39, 0.37) * tint).clamp(), 0.9, 0.0, 3.0)
 	for f: Dictionary in RegionFeatures.of(gen):
 		var centre := Vector2(f.x, f.z)
@@ -71,7 +74,7 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 				add_child(lamp)
 			"cave":
 				# On the floor levelled under its halls; its mouth faces downhill, its back in the slope.
-				var body := _place(gen, "cave", centre, float(f.yaw), 1.0, 0.0)
+				var body := _place(gen, _cave_model(int(f.get("layout", 0))), centre, float(f.yaw), 1.0, 0.0)
 				body.position.y = float(f.floor)
 				# Dark but for the grotto's crystals.
 				var glow := OmniLight3D.new()
@@ -79,7 +82,7 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 				glow.light_energy = 1.2
 				glow.omni_range = 7.0
 				glow.shadow_enabled = false
-				var grotto := RegionFeatures.to_world(f, RegionFeatures.CAVE_HALLS[5][0])
+				var grotto := RegionFeatures.to_world(f, RegionFeatures.halls(f)[5][0])
 				glow.position = Vector3(grotto.x, float(f.floor) + 2.0, grotto.y)
 				glow.distance_fade_enabled = true
 				glow.distance_fade_begin = 120.0
@@ -94,6 +97,11 @@ func _init(gen: TerrainGen, tint: Color) -> void:
 				glow.distance_fade_enabled = true
 				glow.distance_fade_begin = 250.0
 				add_child(glow)
+
+
+## The mesh key of cave layout `n`'s model.
+static func _cave_model(n: int) -> String:
+	return "cave" if n == 0 else "cave_%d" % n
 
 
 ## One model as a static body at `at` (x, z), turned `yaw`, scaled `size`, sunk to the lowest ground within

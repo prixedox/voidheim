@@ -26,7 +26,7 @@ const KINDS := {
 	"geysers": {"name": "Geyser Field", "vents": 4, "reach": 18.0, "nodes": 3},
 	"fumaroles": {"name": "Fumaroles", "vents": 5, "reach": 16.0, "nodes": 2},
 	"grotto": {"name": "Crystal Grotto", "vents": 0, "reach": 16.0, "nodes": 4},
-	"cave": {"name": "Cave", "vents": 0, "reach": 24.0, "nodes": 5},
+	"cave": {"name": "Cave", "vents": 0, "reach": 26.0, "nodes": 5},
 	"impact": {"name": "Impact Site", "vents": 0, "reach": 20.0, "nodes": 4},
 }
 ## A geyser erupts for BURST seconds every PERIOD, each vent at its own offset in the cycle.
@@ -41,7 +41,7 @@ const WARM_REACH := 7.0
 
 ## A cave's halls in its own frame (x across, z out of its mouth; metres): [from, to, radius at the floor].
 ## The same layout as tools/blender/cave.py's HALLS (art/cave.glb): the mouth tunnel, the main chamber, the
-## passage to the den, the den, the passage to the grotto and the grotto.
+## passage to the den, the den, the passage to the grotto and the grotto. Layout 0 of CAVE_LAYOUTS.
 const CAVE_HALLS := [
 	[Vector2(0.0, 16.0), Vector2(0.5, 5.0), 2.4],
 	[Vector2(0.5, 0.0), Vector2(0.5, 0.0), 7.0],
@@ -50,6 +50,37 @@ const CAVE_HALLS := [
 	[Vector2(5.0, -4.5), Vector2(9.5, -9.0), 1.9],
 	[Vector2(11.0, -12.0), Vector2(11.0, -12.0), 4.5],
 ]
+## Every cave's layout, picked by its id (`cave_layout`): {halls (as CAVE_HALLS, in the same order: mouth,
+## chamber, den passage, den, grotto passage, grotto), ore, crystal (where its rich nodes lie), model (the
+## glb tools/blender/cave.py builds for it with --layout)}. All share the mouth tunnel and main chamber, so
+## the mouth's light and floor work the same; the back halls differ. Layout 1 has the den off the right and
+## the grotto off the left; layout 2 runs a long passage straight back to a deep den, the grotto off the left.
+const CAVE_LAYOUTS := [
+	{"halls": CAVE_HALLS, "ore": [Vector2(-3.5, 2.5), Vector2(4.5, 1.5), Vector2(-11.5, -15.5)],
+		"crystal": [Vector2(12.2, -13.4), Vector2(9.6, -12.6)], "model": "res://art/cave.glb"},
+	{"halls": [
+		[Vector2(0.0, 16.0), Vector2(0.5, 5.0), 2.4],
+		[Vector2(0.5, 0.0), Vector2(0.5, 0.0), 7.0],
+		[Vector2(5.0, -4.0), Vector2(9.0, -10.0), 2.0],
+		[Vector2(10.5, -13.5), Vector2(10.5, -13.5), 5.0],
+		[Vector2(-4.0, -4.5), Vector2(-8.5, -9.0), 1.9],
+		[Vector2(-10.0, -12.0), Vector2(-10.0, -12.0), 4.5],
+	], "ore": [Vector2(4.5, 2.5), Vector2(-3.5, 1.5), Vector2(12.0, -15.5)],
+		"crystal": [Vector2(-11.2, -13.4), Vector2(-8.6, -12.6)], "model": "res://art/cave_b.glb"},
+	{"halls": [
+		[Vector2(0.0, 16.0), Vector2(0.5, 5.0), 2.4],
+		[Vector2(0.5, 0.0), Vector2(0.5, 0.0), 7.0],
+		[Vector2(0.5, -6.0), Vector2(0.5, -14.0), 2.1],
+		[Vector2(0.5, -19.0), Vector2(0.5, -19.0), 5.2],
+		[Vector2(-6.0, -2.0), Vector2(-11.0, -4.0), 1.9],
+		[Vector2(-15.0, -5.5), Vector2(-15.0, -5.5), 4.5],
+	], "ore": [Vector2(-3.5, 2.5), Vector2(4.5, 1.5), Vector2(1.5, -21.0)],
+		"crystal": [Vector2(-16.5, -7.0), Vector2(-13.8, -3.6)], "model": "res://art/cave_c.glb"},
+]
+## A cave's floor is raised until the land over its halls stands no more than CAVE_TOP above it, so on a
+## steep slope its rock still caps the halls rather than sitting in a scooped hollow (the mouth gets a ramp).
+const CAVE_TOP := 6.0
+const CAVE_RAISE := 12.0
 ## The cave's floor is the ground at its mouth, this far out (its frame).
 const CAVE_MOUTH := Vector2(0.0, 15.0)
 ## The ground is levelled this far past a hall's wall, so it never pokes through the rock's foot; beyond,
@@ -63,6 +94,7 @@ const CAVE_DARK := 5.0
 const CAVE_ROOF := 7.0
 ## Where a cave's rich nodes lie (its frame): the region's best ore in the main chamber and the den, crystal
 ## in the grotto.
+## (Layout 0's; see CAVE_LAYOUTS.)
 const CAVE_ORE := [Vector2(-3.5, 2.5), Vector2(4.5, 1.5), Vector2(-11.5, -15.5)]
 const CAVE_CRYSTAL := [Vector2(12.2, -13.4), Vector2(9.6, -12.6)]
 ## A den in the cave's den at this chance, of DEN_SIZE creatures, standing round its middle.
@@ -143,14 +175,25 @@ static func _lay_out_cave(id: String, at: Vector2, rng: RandomNumberGenerator, r
 			low = high
 			out = d
 	var vents: Array[Vector2] = []
-	var f := {"id": id, "kind": "cave", "x": at.x, "z": at.y, "yaw": atan2(out.x, out.y), "vents": vents}
+	var layout := cave_layout(id)
+	var f := {"id": id, "kind": "cave", "x": at.x, "z": at.y, "yaw": atan2(out.x, out.y), "vents": vents, "layout": layout}
 	var mouth := to_world(f, CAVE_MOUTH)
 	f.floor = gen.height(mouth.x, mouth.y)
+	# On a steep slope the land over the back halls stands far above the mouth: raise the floor so the rock
+	# still caps it, but by no more than CAVE_RAISE, so the ramp out of its mouth stays inside the carving's reach.
+	var lowest := float(f.floor)
+	for h: Array in halls(f):
+		for t: float in [0.0, 0.5, 1.0]:
+			var p := to_world(f, (h[0] as Vector2).lerp(h[1], t))
+			f.floor = maxf(float(f.floor), gen.height(p.x, p.y) - CAVE_TOP)
+	f.floor = minf(float(f.floor), lowest + CAVE_RAISE)
 	var nodes: Array[Dictionary] = []
-	var spots: Array = CAVE_ORE + CAVE_CRYSTAL
+	var def: Dictionary = CAVE_LAYOUTS[layout]
+	var ores: Array = def.ore
+	var spots: Array = ores + (def.crystal as Array)
 	for n in spots.size():
 		var p := to_world(f, spots[n])
-		nodes.append({"id": "%s:%d" % [id, n], "kind": rich if n < CAVE_ORE.size() else "crystal", "x": p.x, "z": p.y, "yaw": rng.randf() * TAU})
+		nodes.append({"id": "%s:%d" % [id, n], "kind": rich if n < ores.size() else "crystal", "x": p.x, "z": p.y, "yaw": rng.randf() * TAU})
 	f.nodes = nodes
 	var den: Array[Dictionary] = []
 	var kinds := Creatures.vault_guards(gen.body)
@@ -158,7 +201,7 @@ static func _lay_out_cave(id: String, at: Vector2, rng: RandomNumberGenerator, r
 	if not local.is_empty():
 		kinds.assign(local)
 	if rng.randf() < DEN_CHANCE and not kinds.is_empty():
-		var centre: Vector2 = CAVE_HALLS[3][0]
+		var centre: Vector2 = halls(f)[3][0]
 		for i in rng.randi_range(DEN_SIZE.x, DEN_SIZE.y):
 			var p := to_world(f, centre + Vector2.from_angle(TAU * i / 3.0 + rng.randf()) * rng.randf_range(1.0, 2.5))
 			den.append({"id": "%s:den:%d" % [id, i], "kind": kinds[rng.randi() % kinds.size()], "x": p.x, "z": p.y})
@@ -177,10 +220,21 @@ static func to_local(f: Dictionary, at: Vector2) -> Vector2:
 	return Vector2(p.x, p.z)
 
 
-## How far `local` (a cave's frame) lies outside its halls (m; 0 or less inside, measured to the wall).
-static func hall_gap(local: Vector2) -> float:
+## Which of CAVE_LAYOUTS the cave `id` has: fixed by its id, so every copy of the world agrees.
+static func cave_layout(id: String) -> int:
+	return absi(hash(id + ":layout")) % CAVE_LAYOUTS.size()
+
+
+## Cave `f`'s halls (CAVE_HALLS' shape); a cave from before layouts has layout 0's.
+static func halls(f: Dictionary) -> Array:
+	return CAVE_LAYOUTS[int(f.get("layout", 0))].halls
+
+
+## How far `local` (a cave's frame) lies outside its halls (m; 0 or less inside, measured to the wall);
+## `layout` picks CAVE_LAYOUTS (0, CAVE_HALLS, by default).
+static func hall_gap(local: Vector2, layout: int = 0) -> float:
 	var gap := INF
-	for h: Array in CAVE_HALLS:
+	for h: Array in CAVE_LAYOUTS[layout].halls:
 		var a: Vector2 = h[0]
 		var b: Vector2 = h[1]
 		var t := 0.0 if a == b else clampf((local - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
@@ -193,14 +247,14 @@ static func caves(gen: TerrainGen) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for f: Dictionary in of(gen):
 		if f.kind == "cave":
-			out.append({"x": f.x, "z": f.z, "yaw": f.yaw, "floor": f.floor})
+			out.append({"x": f.x, "z": f.z, "yaw": f.yaw, "floor": f.floor, "layout": f.layout})
 	return out
 
 
 ## Ground height `h` at (x, z) with cave `c` carved in: level with its floor under its halls (and
 ## CAVE_MARGIN past), and back to the land no steeper than CAVE_SLOPE.
 static func carve(c: Dictionary, x: float, z: float, h: float) -> float:
-	var gap := maxf(0.0, hall_gap(to_local(c, Vector2(x, z))) - CAVE_MARGIN)
+	var gap := maxf(0.0, hall_gap(to_local(c, Vector2(x, z)), int(c.get("layout", 0))) - CAVE_MARGIN)
 	return clampf(h, float(c.floor) - gap * CAVE_SLOPE, float(c.floor) + gap * CAVE_SLOPE)
 
 
@@ -211,7 +265,7 @@ const CAVE_WALL := 4.5
 
 static func under_cave(gen: TerrainGen, x: float, z: float) -> bool:
 	for f: Dictionary in of(gen):
-		if f.kind == "cave" and Vector2(f.x, f.z).distance_to(Vector2(x, z)) < float(KINDS.cave.reach) + CAVE_WALL and hall_gap(to_local(f, Vector2(x, z))) < CAVE_WALL:
+		if f.kind == "cave" and Vector2(f.x, f.z).distance_to(Vector2(x, z)) < float(KINDS.cave.reach) + CAVE_WALL and hall_gap(to_local(f, Vector2(x, z)), int(f.layout)) < CAVE_WALL:
 			return true
 	return false
 
@@ -231,7 +285,7 @@ static func caves_near(gen: TerrainGen, lo: Vector2, hi: Vector2, pad: float = 0
 ## grow there, terraformed or not.
 static func in_cave(caves: Array[Dictionary], x: float, z: float) -> bool:
 	for f in caves:
-		if hall_gap(to_local(f, Vector2(x, z))) < CAVE_WALL:
+		if hall_gap(to_local(f, Vector2(x, z)), int(f.layout)) < CAVE_WALL:
 			return true
 	return false
 
@@ -242,7 +296,7 @@ static func cave_dark(gen: TerrainGen, at: Vector3) -> float:
 		if f.kind != "cave" or Vector2(f.x, f.z).distance_to(Vector2(at.x, at.z)) > float(KINDS.cave.reach):
 			continue
 		var local := to_local(f, Vector2(at.x, at.z))
-		if hall_gap(local) <= 0.0 and at.y < float(f.floor) + CAVE_ROOF:
+		if hall_gap(local, int(f.layout)) <= 0.0 and at.y < float(f.floor) + CAVE_ROOF:
 			return smoothstep(CAVE_LIT, CAVE_DARK, local.y)
 	return 0.0
 
