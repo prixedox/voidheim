@@ -80,7 +80,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
 				return "malformed items"
 			# Two players handing in at once: the later one's delivery may be for a tier already closed.
-			if int(op.get("tier", -1)) != main.save.milestone or Milestones.takes(main.save.milestone, main.save.milestone_paid, op.items) != op.items:
+			if int(op.get("tier", -1)) != main.save.milestone or Milestones.takes(main.save.milestone, main.save.milestone_paid, op.items, main.ladder()) != op.items:
 				return "the milestone doesn't take that"
 		"beacon_deliver":
 			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "beacon":
@@ -89,7 +89,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "out of reach"
 			if not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty():
 				return "malformed items"
-			if int(op.get("phase", -1)) != main.save.beacon or Milestones.takes(main.save.beacon, main.save.beacon_paid, op.items, Beacon.PHASES) != op.items:
+			if int(op.get("phase", -1)) != main.save.beacon or Milestones.takes(main.save.beacon, main.save.beacon_paid, op.items, main.ladder(Beacon.PHASES)) != op.items:
 				return "the beacon doesn't take that"
 		"buy":
 			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "terminal":
@@ -660,10 +660,10 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.hud.message("Bought %s; %d credits left." % [Items.display_name(op.item), main.save.credits])
 				main.audio.play("chime", main.player.global_position)
 		"beacon_deliver":
-			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.beacon, main.save.beacon_paid, Beacon.PHASES))
+			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.beacon, main.save.beacon_paid, main.ladder(Beacon.PHASES)))
 			if int(op.get("phase", -1)) != main.save.beacon or items.is_empty():
 				return
-			var st := Milestones.deliver(main.save.beacon, main.save.beacon_paid, items, Beacon.PHASES)
+			var st := Milestones.deliver(main.save.beacon, main.save.beacon_paid, items, main.ladder(Beacon.PHASES))
 			main.save.beacon_paid = st.paid
 			if int(st.done) > main.save.beacon:
 				main.save.beacon = st.done
@@ -675,12 +675,12 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.audio.play("chime", main.player.global_position)
 				main.audio.ui("ui_milestone")
 			elif mine:
-				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.beacon, main.save.beacon_paid, Beacon.PHASES))])
+				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.beacon, main.save.beacon_paid, main.ladder(Beacon.PHASES)))])
 		"deliver":
-			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.milestone, main.save.milestone_paid))
+			var items := Storage.clamp_to(op.items, Milestones.remaining(main.save.milestone, main.save.milestone_paid, main.ladder()))
 			if int(op.get("tier", -1)) != main.save.milestone or items.is_empty():
 				return
-			var st := Milestones.deliver(main.save.milestone, main.save.milestone_paid, items)
+			var st := Milestones.deliver(main.save.milestone, main.save.milestone_paid, items, main.ladder())
 			main.save.milestone_paid = st.paid
 			if int(st.done) > main.save.milestone:
 				main.save.milestone = st.done
@@ -689,7 +689,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main.audio.play("chime", main.player.global_position)
 				main.audio.ui("ui_milestone")
 			elif mine:
-				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.milestone, main.save.milestone_paid))])
+				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.milestone, main.save.milestone_paid, main.ladder()))])
 		"loot_point":
 			if main.save.looted.has(op.id):
 				return

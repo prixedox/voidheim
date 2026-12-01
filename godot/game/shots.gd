@@ -21,7 +21,7 @@ static func pose(main: Main, shot: String) -> void:
 			StoryScene.play_ending(main, true)
 		"pause":
 			# v12: Esc in game, the settings page open at the right.
-			main.pause.show_hardship(main.save.difficulty)
+			main.pause.show_hardship(main.save.difficulty, main.save.tuning)
 			main.pause.toggle()
 			main.pause.show_page("settings")
 		"tutorial":
@@ -875,7 +875,7 @@ static func pose(main: Main, shot: String) -> void:
 			main.trade.open(main.player.inventory)
 		"paused":
 			if not main.pause.visible:
-				main.pause.show_hardship(main.save.difficulty)
+				main.pause.show_hardship(main.save.difficulty, main.save.tuning)
 				main.pause.toggle()
 		"map":
 			# A walk out to the canyons and back, as if explored.

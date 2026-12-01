@@ -88,6 +88,12 @@ var jet_flame := 0.0
 const JET_FLAME_SECONDS := 0.35
 var rested_comfort := 0
 var damage_scale := 1.0
+## v12 T7: a Creative world's pilot (see Hardship.tune): the jet flies while Space is held, for nothing.
+var creative := false
+## Climb (and sink) speed of Creative flight, m/s.
+const CREATIVE_LIFT := 8.0
+## Creative: after flying, hang where you let go instead of falling (cleared on landing).
+var _creative_hover := false
 ## Seconds left putting a patch on, or 0; you move slowly and can't swing meanwhile.
 var patching := 0.0
 const PATCH_SECONDS := 1.5
@@ -338,6 +344,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = lerpf(velocity.y, rise, minf(1.0, delta * 4.0))
 	elif is_on_floor():
 		_jetted = false
+		_creative_hover = false
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = FootMotor.JUMP_SPEED
 	elif floating:
@@ -345,6 +352,15 @@ func _physics_process(delta: float) -> void:
 	elif void_world and Input.is_action_just_pressed("jump") and _steep(_touching()):
 		# Sliding down a shard's side: push off it, out over the void.
 		_push_off(_touching())
+	elif creative and Input.is_action_pressed("jump"):
+		# v12 T7, Creative: the jet flies while Space is held, for nothing; Sprint with it sinks instead.
+		# Let go and you hang there until you land.
+		var lift := -CREATIVE_LIFT if Input.is_action_pressed("sprint") else CREATIVE_LIFT
+		velocity.y = lerpf(velocity.y, lift, minf(1.0, delta * 4.0))
+		jet_flame = maxf(jet_flame, 0.1)
+		_creative_hover = true
+	elif creative and _creative_hover:
+		velocity.y = lerpf(velocity.y, 0.0, minf(1.0, delta * 6.0))
 	else:
 		if Input.is_action_just_pressed("jump") and not _jetted and Modules.jets(module):
 			jet()

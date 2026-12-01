@@ -177,10 +177,11 @@ const DEFS := {
 
 
 ## Whether a recipe can be made right now: its station is in reach and its inputs are held.
-static func can_make(id: String, inv: Dictionary, stations_near: Array) -> bool:
+## `cost_scale` (v12 T7, a world's tuning `costs`; see Hardship.scale_cost) scales what it takes; 0 is free.
+static func can_make(id: String, inv: Dictionary, stations_near: Array, cost_scale := 1.0) -> bool:
 	var r: Dictionary = DEFS[id]
 	var placed: bool = r.station == "suit" or (stations_near.has(r.station) and level(stations_near) >= int(r.get("level", 1)))
-	return placed and Inventory.can_afford(inv, r.in)
+	return placed and Inventory.can_afford(inv, Hardship.scale_cost(r.in, cost_scale))
 
 
 ## The fabricator's level with `stations_near` in reach: 1 plus each kind of extension.
@@ -193,7 +194,7 @@ static func level(stations_near: Array) -> int:
 
 
 ## The inventory after making a recipe once, or null if it can't be made.
-static func make(id: String, inv: Dictionary, stations_near: Array) -> Variant:
-	if not can_make(id, inv, stations_near):
+static func make(id: String, inv: Dictionary, stations_near: Array, cost_scale := 1.0) -> Variant:
+	if not can_make(id, inv, stations_near, cost_scale):
 		return null
-	return Inventory.merge(Inventory.pay(inv, DEFS[id].in), DEFS[id].out)
+	return Inventory.merge(Inventory.pay(inv, Hardship.scale_cost(DEFS[id].in, cost_scale)), DEFS[id].out)

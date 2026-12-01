@@ -71,6 +71,9 @@ var aboard := -1
 ## How harsh this world is (a Hardship mode), chosen when it was started; saves from before it existed are
 ## Frontier, the rules they were played under.
 var difficulty := Hardship.DEFAULT
+## v12 T7: the world's tuning (see Hardship.tune): scales for air, damage, costs, milestones and
+## creatures, whether a fall drops the pack, and Creative. Empty is Standard, as every older save is.
+var tuning := {}
 ## Waking weakened from a fall (see Hardship): yours, not a world's.
 var trauma := Hardship.none()
 ## How worn your drills and weapons are (see Gear.condition): yours, not a world's.
@@ -134,6 +137,7 @@ func to_dict() -> Dictionary:
 		"achievements": achievements,
 		"goal": goal,
 		"difficulty": difficulty,
+		"tuning": tuning,
 		"trauma": trauma,
 		"condition": condition,
 		"levels": levels,
@@ -514,6 +518,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(mode) != TYPE_STRING or not Hardship.MODES.has(mode):
 		return {"data": null, "error": "save difficulty must be one of %s, got %s" % [Hardship.ORDER, mode]}
 	s.difficulty = str(mode)
+	var tuning_value: Variant = d.get("tuning", {})
+	if not Hardship.valid_tuning(tuning_value):
+		return {"data": null, "error": "save tuning must hold only %s within their ranges, drops and creative, got %s" % [Hardship.SCALE_ORDER, tuning_value]}
+	s.tuning = (tuning_value as Dictionary).duplicate()
 	var tr: Variant = d.get("trauma", Hardship.none())
 	if not Hardship.valid_trauma(tr):
 		return {"data": null, "error": "save trauma must be {stacks: 0–%d, left: 0–%d s}, got %s" % [Hardship.TRAUMA_MAX, int(Hardship.TRAUMA_SECONDS), tr]}

@@ -87,11 +87,7 @@ func _ready() -> void:
 	main_items.append_array([_item("Play Together", show_page.bind("together")),
 		_item("Settings", show_page.bind("settings")), _item("Credits", _show_credits), _item("Quit", func() -> void: get_tree().quit())])
 	_add_page(pages, "main", main_items)
-	var new_items: Array[Control] = [_heading("HOW HARSH A WORLD")]
-	for mode: String in Hardship.ORDER:
-		new_items.append(_card(mode))
-	new_items.append_array([_item("Start", _new_world), _item("Back", show_page.bind("main"))])
-	_add_page(pages, "new", new_items)
+	_add_page(pages, "new", [_heading("A NEW WORLD"), _new_world_options(), _item("Start", _new_world), _item("Back", show_page.bind("main"))])
 	_join_address.placeholder_text = "Host address, e.g. 192.168.1.20"
 	_join_address.custom_minimum_size = Vector2(360, 40)
 	_add_page(pages, "together", [_heading("PLAY TOGETHER"), _item("Host a Game (port %d)" % Net.PORT, _host), _join_address,
@@ -233,15 +229,15 @@ func _heading(text: String) -> Label:
 
 
 ## One Hardship mode as a card to pick: its name, and what death costs there.
-func _card(mode: String) -> Button:
+func _card(preset: String) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.button_group = _cards
-	b.button_pressed = mode == Hardship.DEFAULT
-	b.text = "%s\n%s" % [Hardship.MODES[mode].name.to_upper(), Hardship.MODES[mode].about]
+	b.button_pressed = preset == Hardship.DEFAULT_PRESET
+	b.text = "%s\n%s" % [Hardship.PRESETS[preset].name.to_upper(), Hardship.PRESETS[preset].about]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.custom_minimum_size = Vector2(440, 76)
+	b.custom_minimum_size = Vector2(420, 62)
 	b.add_theme_stylebox_override(&"normal", SuitTheme.panel(Color(SuitTheme.INK, 0.6), 2))
 	b.add_theme_stylebox_override(&"hover", SuitTheme.panel(Color(SuitTheme.TRIM, 0.12), 3))
 	b.add_theme_stylebox_override(&"pressed", SuitTheme.panel(Color(SuitTheme.TRIM, 0.22), 5))
@@ -250,7 +246,7 @@ func _card(mode: String) -> Button:
 	b.toggled.connect(func(on: bool) -> void:
 		if on:
 			_audio.ui("ui_tick")
-			Main.new_world_difficulty = mode)
+			_pick_preset(preset))
 	b.mouse_entered.connect(b.grab_focus)
 	return b
 
@@ -322,10 +318,109 @@ func _new_world() -> void:
 		if err != OK:
 			_status.text = "Could not set the old save aside (%s); nothing changed." % error_string(err)
 			return
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	Main.new_world_seed = rng.randi_range(1, 1999999999)
+	Main.new_world_seed = _seed_value()
+	Main.new_world_difficulty = _mode
+	Main.new_world_tuning = _tuning.duplicate()
 	_start()
+
+
+# --- v12 T7: the New World page: a preset (Relaxed, Standard, Hard, Custom, Creative), Custom's own
+# numbers, and the world's seed (typed, or rolled).
+
+var _mode := Hardship.PRESETS[Hardship.DEFAULT_PRESET].mode as String
+var _tuning := {}
+var _custom := VBoxContainer.new()
+var _custom_mode := OptionButton.new()
+var _custom_drops := CheckBox.new()
+var _sliders := {}
+var _seed := LineEdit.new()
+
+
+## The page's options in a scroll box: the preset cards, Custom's numbers (shown with Custom), the seed.
+func _new_world_options() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(450, 380)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	for preset: String in Hardship.PRESET_ORDER:
+		box.add_child(_card(preset))
+	# Custom: the death mode, each scale, and whether a fall drops the pack.
+	_custom.visible = false
+	for mode: String in Hardship.ORDER:
+		_custom_mode.add_item(Hardship.MODES[mode].name)
+	_custom_mode.selected = Hardship.ORDER.find(Hardship.DEFAULT)
+	_custom_mode.item_selected.connect(func(i: int) -> void:
+		_mode = Hardship.ORDER[i]
+		_custom_drops.button_pressed = bool(Hardship.MODES[_mode].drops))
+	_custom.add_child(_option_row("Death", _custom_mode))
+	for key: String in Hardship.SCALE_ORDER:
+		var def: Dictionary = Hardship.SCALES[key]
+		var s := HSlider.new()
+		s.min_value = def.min
+		s.max_value = def.max
+		s.step = def.step
+		s.value = 1.0
+		s.custom_minimum_size.x = 200
+		var shown := Label.new()
+		shown.text = "x1.00"
+		s.value_changed.connect(func(x: float) -> void:
+			shown.text = "x%.2f" % x
+			_tuning[key] = x)
+		var row := _option_row(def.name, s)
+		row.add_child(shown)
+		_sliders[key] = s
+		_custom.add_child(row)
+	_custom_drops.text = "A fall leaves the pack where you fell"
+	_custom_drops.button_pressed = true
+	_custom_drops.toggled.connect(func(on: bool) -> void: _tuning.drops = on)
+	_custom.add_child(_custom_drops)
+	box.add_child(_custom)
+	# The seed: the same seed makes the same land, for sharing a world's shape.
+	_seed.placeholder_text = "World seed (blank: random)"
+	_seed.custom_minimum_size.x = 220
+	var roll := Button.new()
+	roll.text = "Random"
+	roll.pressed.connect(func() -> void:
+		_audio.ui("ui_tick")
+		_seed.text = str(Hardship.random_seed()))
+	var seed_row := _option_row("Seed", _seed)
+	seed_row.add_child(roll)
+	box.add_child(seed_row)
+	return scroll
+
+
+func _option_row(label: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size.x = 150
+	l.add_theme_font_size_override(&"font_size", 14)
+	row.add_child(l)
+	row.add_child(control)
+	return row
+
+
+## A preset picked: its death mode and tuning. Custom starts from the numbers showing and opens its box.
+func _pick_preset(preset: String) -> void:
+	_custom.visible = preset == "custom"
+	if preset == "custom":
+		_mode = Hardship.ORDER[_custom_mode.selected]
+		_tuning = {"drops": _custom_drops.button_pressed}
+		for key: String in _sliders:
+			_tuning[key] = float((_sliders[key] as HSlider).value)
+		return
+	_mode = Hardship.PRESETS[preset].mode
+	_tuning = (Hardship.PRESETS[preset].tuning as Dictionary).duplicate()
+
+
+## The seed typed (see Hardship.seed_from), or a rolled one when blank.
+func _seed_value() -> int:
+	var typed := _seed.text.strip_edges()
+	return Hardship.random_seed() if typed == "" else Hardship.seed_from(typed)
 
 
 func _start() -> void:
