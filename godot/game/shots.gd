@@ -35,6 +35,35 @@ static func pose(main: Main, shot: String) -> void:
 				main.base.place(key, ["blender", "converter", "accelerator", "encoder"][i], main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
 			main.player.view_yaw = PI
 			main.player.view_pitch = -0.25
+		"cryo_plant":
+			# Rime's Cryo Plant (2026-12-01 world notes) 6 m ahead of the pilot by day, in its frost blue.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			var c := VoidBuild.cell_of(main.player.global_position + Vector3(0, 0, 6))
+			var key := "fac:%d:%d" % [c.x, c.y]
+			main.base.place(key, "cryo_plant", main.base.level_for(key, main._cell_ground(key)), {"dir": 0})
+			main.player.view_yaw = PI
+			main.player.view_pitch = -0.3
+		"pillars":
+			# Base-building loose ends (2026-12-01): a 3 x 2 upper deck over bare ground, standing on pillars
+			# down to the ground (Base.pillar_drop), a landing pad on its roof storey, seen from the side by day.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var c := VoidBuild.cell_of(Vector3(-24, 0, 24))
+			var y := -INF
+			for dx in 3:
+				for dz in 2:
+					y = maxf(y, main._cell_ground("cell:%d:%d" % [c.x + dx, c.y + dz]))
+			var up := ceilf(y * 4.0) / 4.0 + 0.05 + VoidBuild.WALL_HEIGHT
+			for dx in 3:
+				for dz in 2:
+					main.base.place("cell:%d:%d:1" % [c.x + dx, c.y + dz], "floor", up)
+			var pad := VoidBuild.at_level("fac:%d:%d" % [c.x + 1, c.y], 1)
+			main.base.place(pad, "landing_pad", up, {"dir": 0})
+			main._factory_add(pad, main.base.pieces[pad])
+			var at := Vector3(-24 - 8, 0, 24 - 6)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
+			main.player.view_yaw = atan2(-look.x, -look.z)
+			main.player.view_pitch = -0.15
 		"sitting", "lying", "kneeling":
 			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
@@ -134,12 +163,19 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_pitch = -0.1 if shot == "outpost" else -0.35
 			if shot == "outpost_inside":
 				main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 0.6)
-		"cave", "cave_inside":
+		"cave", "cave_inside", "cave_b", "cave_c":
 			# The nearest canyon cave with a den by day: its mouth in the hillside from down the slope, or from
 			# the back of its main chamber by the suit lamp (the pilot's body hidden, not the lamp), looking down
-			# the passage into the den, its creatures out.
+			# the passage into the den, its creatures out. cave_b and cave_c: that inside view in the nearest
+			# cave of the second and third layouts (RegionFeatures.CAVE_LAYOUTS), den or not.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
-			var caves := RegionFeatures.of(main.terrain_gen).filter(func(d: Dictionary) -> bool: return d.kind == "cave" and not (d.den as Array).is_empty())
+			var layout: int = {"cave_b": 1, "cave_c": 2}.get(shot, -1)
+			var caves := RegionFeatures.of(main.terrain_gen).filter(func(d: Dictionary) -> bool:
+				if d.kind != "cave":
+					return false
+				return int(d.get("layout", 0)) == layout if layout >= 0 else not (d.den as Array).is_empty())
+			if layout >= 0:
+				shot = "cave_inside"
 			caves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
 			var f: Dictionary = caves[0]
 			var from := RegionFeatures.to_world(f, Vector2(6.0, 36.0) if shot == "cave" else Vector2(-2.0, -1.0))
