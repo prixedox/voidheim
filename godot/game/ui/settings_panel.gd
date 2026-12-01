@@ -43,6 +43,16 @@ func _ready() -> void:
 	v.custom_minimum_size.x = 220
 	v.value_changed.connect(func(x: float) -> void: _store("volume", x))
 	add_child(_row("Volume", v))
+	# v12 audio: the music, the world's sounds and the interface, each on its own bus.
+	for key: String in VoidSettings.VOLUMES:
+		var b := HSlider.new()
+		b.min_value = 0.0
+		b.max_value = 1.0
+		b.step = 0.05
+		b.value = float(settings.get(key, VoidSettings.DEFAULTS[key]))
+		b.custom_minimum_size.x = 220
+		b.value_changed.connect(func(x: float) -> void: _store(key, x))
+		add_child(_row({"music": "Music", "sfx": "Effects", "ui": "Interface"}[key], b))
 
 
 func _store(key: String, value: Variant) -> void:

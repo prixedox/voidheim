@@ -44,6 +44,20 @@ static func register() -> void:
 			Sfx.register(name, PROFILE)
 
 
+## Every volume in the settings onto its bus: master, music, the world's sounds (effects and ambience
+## together, the ambience kept its 6 dB under) and the interface.
+static func apply_volumes(s: Dictionary) -> void:
+	AudioBuses.ensure()
+	AudioBuses.set_master_volume(float(s.get("volume", VoidSettings.DEFAULTS.volume)))
+	AudioBuses.set_music_volume(float(s.get("music", VoidSettings.DEFAULTS.music)))
+	var sfx := float(s.get("sfx", VoidSettings.DEFAULTS.sfx))
+	for bus: StringName in [AudioBuses.SFX, AudioBuses.AMBIENCE, AudioBuses.UI]:
+		var level := float(s.get("ui", VoidSettings.DEFAULTS.ui)) if bus == AudioBuses.UI else sfx
+		var i := AudioServer.get_bus_index(bus)
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(level, 0.0001)) - (6.0 if bus == AudioBuses.AMBIENCE else 0.0))
+		AudioServer.set_bus_mute(i, level <= 0.0)
+
+
 ## `footing_at(point) -> &"dirt", &"rock", &"snow", &"metal" or &"water"`: what a foot at a point stands on.
 func setup_footing(footing_at: Callable) -> void:
 	_sfx.setup(footing_at)

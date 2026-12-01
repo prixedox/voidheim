@@ -671,6 +671,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				else:
 					main.hud.message("Beacon phase %d, %s, built. Next: %s." % [main.save.beacon, Beacon.PHASES[main.save.beacon - 1].name, Beacon.PHASES[main.save.beacon].name])
 				main.audio.play("chime", main.player.global_position)
+				main.audio.ui("ui_milestone")
 			elif mine:
 				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.beacon, main.save.beacon_paid, Beacon.PHASES))])
 		"deliver":
@@ -684,6 +685,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				var tier: Dictionary = Milestones.TIERS[main.save.milestone - 1]
 				main.hud.message("Milestone %d, %s, done: %s can be built." % [main.save.milestone, tier.name, ", ".join(Milestones.opens(tier))])
 				main.audio.play("chime", main.player.global_position)
+				main.audio.ui("ui_milestone")
 			elif mine:
 				main.hud.message("Handed in %s. Still needed: %s." % [main._items_text(items), main._items_text(Milestones.remaining(main.save.milestone, main.save.milestone_paid))])
 		"loot_point":

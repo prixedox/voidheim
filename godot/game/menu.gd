@@ -24,11 +24,16 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(MAIN)
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	AudioBuses.set_master_volume(float(SettingsPanel.load_settings().volume))
+	Audio.apply_volumes(SettingsPanel.load_settings())
 	SuitTheme.install()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(TitleBackdrop.new())
 	add_child(_audio)
+	# The title theme, and the rest of the score rendering behind it for the game.
+	var music := OutholdMusic.new()
+	add_child(music)
+	music.want({"cue": "title"})
+	OutholdMusic.warm()
 	add_child(_wash())
 	var col := VBoxContainer.new()
 	col.anchor_top = 0.12
@@ -85,6 +90,7 @@ func _ready() -> void:
 		_item("Join", _join), _item("Back", show_page.bind("main"))])
 	var settings := SettingsPanel.new()
 	settings.custom_minimum_size.x = 420
+	settings.changed.connect(Audio.apply_volumes)
 	_add_page(pages, "settings", [_heading("SETTINGS"), settings, _item("Back", show_page.bind("main"))])
 	show_page("main")
 	_fade_in()

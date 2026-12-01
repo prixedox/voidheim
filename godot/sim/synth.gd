@@ -125,16 +125,124 @@ static func make(name: String) -> PackedFloat32Array:
 		"meteor_fall":
 			# A rock coming in: a whistle falling in pitch over a growing roar.
 			return _render(Meteors.LEAD, func(t: float, n: float) -> float: return (sin(TAU * (1700.0 - 300.0 * t) * t) * 0.15 + n * 0.6) * (t / Meteors.LEAD) ** 2, rng, 0.85)
+		# v12 audio: each world's own bed, and the interface's answers.
+		"lava":
+			return _lava(rng)
+		"ice":
+			return _ice(rng)
+		"jungle":
+			return _jungle(rng)
+		"void":
+			return _void()
+		"birds":
+			return _birds(rng)
+		"ui_craft":
+			# Something made: a soft wooden knock and a rising pair of notes.
+			return _render(0.32, func(t: float, n: float) -> float: return (n * 0.5 * _env(t, 0.001, 0.03) + sin(TAU * (523.0 if t < 0.1 else 784.0) * t) * _env(fmod(t, 0.1) if t < 0.2 else 0.0, 0.003, 0.1) * 0.35 * (1.0 if t < 0.2 else 0.0)), rng, 0.6)
+		"ui_error":
+			# Not allowed: two low, flat buzzes.
+			return _render(0.3, func(t: float, _n: float) -> float: return signf(sin(TAU * 150.0 * t)) * 0.22 * _env(fmod(t, 0.15), 0.004, 0.11), rng, 0.0)
+		"ui_milestone":
+			# A milestone or a Beacon phase: four notes climbing a major chord, the last held.
+			return _render(1.6, func(t: float, _n: float) -> float: return _fanfare(t), rng, 0.0)
 	push_error("No sound called %s" % name)
 	return PackedFloat32Array()
 
 
+## Four rising notes (C E G C), each a soft bell, the last ringing out.
+static func _fanfare(t: float) -> float:
+	var out := 0.0
+	var notes := [523.25, 659.25, 783.99, 1046.5]
+	for i in notes.size():
+		var at := i * 0.12
+		if t >= at:
+			var u := t - at
+			var hz: float = notes[i]
+			out += (sin(TAU * hz * u) + 0.3 * sin(TAU * hz * 2.0 * u)) * _env(u, 0.004, 1.4 if i == 3 else 0.35) * 0.22
+	return out
+
+
+## Cinder's ground: a deep rumble that swells and settles, with now and then a thick bubble bursting.
+static func _lava(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 8.0
+	var bed := Synth.lowpass(Synth.lowpass(Synth.noise(length + 0.5, rng), 90.0), 120.0)
+	for i in bed.size():
+		bed[i] *= 3.0 * (0.7 + 0.3 * sin(TAU * i / (Synth.RATE * 4.0)))
+	var at := rng.randf_range(0.2, 1.0)
+	while at < length:
+		var hz := rng.randf_range(55.0, 110.0)
+		var pop := Synth.envelope(Synth.sine(Synth.glide(0.25, hz, hz * 1.8, 0.2)), 0.01, 0.08)
+		bed = Synth.mix(bed, Synth.lowpass(pop, 600.0), rng.randf_range(0.3, 0.6), at)
+		at += rng.randf_range(0.6, 2.2)
+	return Synth.normalize(Synth.loop_seam(bed, 0.5), 0.5)
+
+
+## Rime's ice: a thin high whistle of wind over the sheets, and their creaks and ticks as they shift.
+static func _ice(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 8.0
+	var bed := Synth.bandpass(Synth.noise(length + 0.5, rng), 1500.0, 3200.0, 6000.0, 2.0)
+	for i in bed.size():
+		bed[i] *= 0.4 * (0.6 + 0.4 * sin(TAU * i / (Synth.RATE * 2.7)))
+	var at := rng.randf_range(0.3, 1.5)
+	while at < length:
+		if rng.randf() < 0.5:
+			var hz := rng.randf_range(300.0, 700.0)
+			var creak := Synth.envelope(Synth.saw(Synth.glide(0.5, hz, hz * 0.7, 0.45)), 0.05, 0.2)
+			bed = Synth.mix(bed, Synth.bandpass(creak, hz * 0.5, hz, hz * 4.0, 1.5), 0.35, at)
+		else:
+			var tick := Synth.envelope(Synth.highpass(Synth.noise(0.03, rng), 4000.0), 0.0005, 0.01)
+			bed = Synth.mix(bed, tick, 0.5, at)
+		at += rng.randf_range(0.8, 2.5)
+	return Synth.normalize(Synth.loop_seam(bed, 0.5), 0.45)
+
+
+## Verdance by day: a buzz of insects under far, warbling calls of things in the canopy.
+static func _jungle(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 8.0
+	var bed := Synth.bandpass(Synth.noise(length + 0.5, rng), 2500.0, 4500.0, 8000.0, 3.0)
+	for i in bed.size():
+		bed[i] *= 0.25 * (0.5 + 0.5 * sin(TAU * 7.0 * i / Synth.RATE))
+	var at := rng.randf_range(0.0, 0.8)
+	while at < length:
+		var hz := rng.randf_range(700.0, 1600.0)
+		var call := Synth.sine(Synth.glide(0.3, hz, hz * rng.randf_range(0.6, 1.5), 0.25))
+		for i in call.size():
+			call[i] *= 0.6 + 0.4 * sin(TAU * 28.0 * i / Synth.RATE)
+		bed = Synth.mix(bed, Synth.envelope(call, 0.02, 0.15), rng.randf_range(0.15, 0.35), at)
+		at += rng.randf_range(0.3, 1.4)
+	return Synth.normalize(Synth.loop_seam(bed, 0.4), 0.4)
+
+
+## The Belt's void: a low hum of two near tones beating slowly, with a faint high shimmer.
+static func _void() -> PackedFloat32Array:
+	var length := 8.0
+	var hum := Synth.mix(Synth.sine(Synth.steady(length, 55.0)), Synth.sine(Synth.steady(length, 55.25)), 1.0)
+	hum = Synth.mix(hum, Synth.sine(Synth.steady(length, 110.5)), 0.3)
+	hum = Synth.mix(hum, Synth.sine(Synth.steady(length, 1760.0)), 0.02)
+	return Synth.normalize(hum, 0.4)
+
+
+## A living world's day: songbirds, each a run of quick chirps sweeping up or down.
+static func _birds(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 8.0
+	var out := Synth.silence(length + 0.5)
+	var at := rng.randf_range(0.0, 0.5)
+	while at < length:
+		var hz := rng.randf_range(2200.0, 4200.0)
+		var up := rng.randf() < 0.5
+		for c in rng.randi_range(2, 6):
+			var chirp := Synth.sine(Synth.glide(0.07, hz * (0.8 if up else 1.25), hz, 0.06))
+			out = Synth.mix(out, Synth.envelope(chirp, 0.004, 0.03), rng.randf_range(0.2, 0.4), at + c * 0.09)
+		at += rng.randf_range(0.6, 1.8)
+	return Synth.normalize(Synth.loop_seam(out, 0.4), 0.35)
+
+
 ## Sounds that loop seamlessly (the others play once).
-const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs"]
+const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
 	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
-	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig"]
+	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone"]
 
 
 ## Frog-like callers round a lake at night, on the engine's Synth: a few voices, each a low buzzy croak
