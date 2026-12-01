@@ -202,6 +202,8 @@ var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
 ## Cinder's heat shimmer over the view (only on a lava world, above Low).
 var heat_haze := HeatHaze.new()
+## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
+var weather_fx := WeatherFx.new()
 ## You place and remove pieces this far along your aim at most (metres).
 const BUILD_REACH := 10.0
 var _build_kind := "floor"
@@ -373,6 +375,9 @@ func _ready() -> void:
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	player.camera.add_child(heat_haze)
 	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
+	add_child(weather_fx)
+	weather_fx.configure(SolarSystem.BODIES[save.body].get("ground", ""), SolarSystem.is_void(save.body))
+	weather_fx.flashed.connect(_on_far_flash)
 	base.ground = _cell_ground
 	base.beacon_phase = save.beacon
 	for key: String in save.pieces:
@@ -1279,7 +1284,7 @@ func _update_storm() -> void:
 	if lead != INF and coming != _storm_warned:
 		_storm_warned = coming
 		audio.play("alarm", player.global_position, -2.0)
-		hud.message("Dust storm %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % ["now" if lead == 0.0 else "in %d s" % ceili(lead), int(VoidWeather.STORM_SIGHT)])
+		hud.message("%s %s! You'll see %d m, the suit burns air twice as fast outside, and creatures lose you in it." % [VoidWeather.storm_name(weather_fx.kind), "now" if lead == 0.0 else "in %d s" % ceili(lead), int(VoidWeather.STORM_SIGHT)])
 	var window := floori(sky.time / VoidWeather.WINDOW)
 	if blow > 0.0 and window != _storm_worn and not Net.is_guest():
 		_storm_worn = window
@@ -1587,6 +1592,13 @@ func _above_surroundings(at: Vector3) -> float:
 	return terrain_gen.height(at.x, at.z) - around / 8.0
 
 
+## Far lightning (WeatherFx): thunder rolls in from somewhere off in the rain after `delay` seconds.
+func _on_far_flash(delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	var away := Vector2.from_angle(randf() * TAU) * 60.0
+	audio.play("thunder", player.global_position + Vector3(away.x, 20.0, away.y), -8.0 - 2.0 * delay)
+
+
 func _on_bolt_landed(at: Vector3) -> void:
 	audio.play("thunder", at)
 	Effects.burst(self, at + Vector3(0, 0.3, 0), Color(0.8, 0.9, 1.0), 16)
@@ -1664,8 +1676,9 @@ func _update_planet(delta: float) -> void:
 	# Dust browns the sky and closes the view in to Weather.STORM_SIGHT: exponential fog hides ~86% at
 	# 2/density, so the pilot a few metres off stays clear while the land past 30 m is gone.
 	var dust := VoidWeather.dust(save.world_seed, sky.time, planet)
-	# Plain dust here: the world's cast below tints it like the rest of the sky.
-	var grit := Color(0.7, 0.52, 0.36)
+	# Plain dust here (ash on Cinder, snow on Rime: VoidWeather.storm_tint); the world's cast below tints
+	# it like the rest of the sky.
+	var grit := VoidWeather.storm_tint(weather_fx.kind)
 	air.sky_top = (air.sky_top as Color).lerp(grit.darkened(0.25), 0.85 * dust)
 	air.sky_horizon = (air.sky_horizon as Color).lerp(grit, 0.9 * dust)
 	air.fog_density = lerpf(float(air.fog_density), 2.0 / VoidWeather.STORM_SIGHT, dust)
@@ -1683,7 +1696,12 @@ func _update_planet(delta: float) -> void:
 	sky.set_atmosphere(air)
 	clouds.follow(player.global_position, minf(0.95, float(air.cloud_cover) + 0.3 * wet), sky.daylight(), air.sky_horizon)
 	rain.follow(player.camera.global_position, wet)
-	dust_storm.follow(player.camera.global_position, VoidWeather.storm(save.world_seed, sky.time, planet), (grit * cast).clamp())
+	var blow := VoidWeather.storm(save.world_seed, sky.time, planet)
+	# The grit streaks are dust's alone; ash, snow and meteors are WeatherFx's.
+	dust_storm.follow(player.camera.global_position, blow if weather_fx.kind == "dust" else 0.0, (grit * cast).clamp())
+	dust_storm.speed_scale = 0.8 + 0.7 * VoidWeather.gust(sky.time)
+	var cam := player.camera.global_position
+	weather_fx.follow(cam, terrain_gen.height(cam.x, cam.z), blow, wet, sky.time, _sheltered(), get_process_delta_time())
 	# Ribbons blow over bare ground; grass and moss hold the dust down.
 	var bare := 1.0 - Flora.life_at(player.global_position.x, player.global_position.z, _sources_cache, planet, _native)
 	breeze.follow(player.global_position, terrain_gen.height(player.global_position.x, player.global_position.z), bare * (1.0 - float(wet)), (grit * cast).clamp())
@@ -1691,7 +1709,8 @@ func _update_planet(delta: float) -> void:
 	motes.follow(player.camera.global_position)
 	water.position = Vector3(player.global_position.x, float(air.water_level), player.global_position.z)
 	player.water_level = float(air.water_level)
-	terrain.material.set_shader_parameter("ice", float(air.ice))
+	# A blizzard lays snow over the ground while it blows (VoidWeather.snow_cover).
+	terrain.material.set_shader_parameter("ice", maxf(float(air.ice), VoidWeather.snow_cover(weather_fx.kind, blow)))
 	# The ground darkens and shines as the world gets wetter, and for a while in the rain.
 	terrain.material.set_shader_parameter("wet", maxf(Terraform.wetness(planet), 0.7 * wet))
 	# Cinder's fissures dim as its sunshades crust the lava over; a thawing world's nights shorten.
@@ -1740,6 +1759,7 @@ func _apply_quality() -> void:
 	if props != null:
 		props.draw = WorldProps.DRAW_LOW if quality == "low" else WorldProps.DRAW
 	Effects.amount_scale = {"low": 0.5, "high": 1.25}.get(quality, 1.0)
+	weather_fx.set_quality(quality)
 
 
 func _altitude(sb: ShipBody) -> float:

@@ -95,3 +95,54 @@ static func dust(world_seed: int, time: float, values: Dictionary) -> float:
 	var lead := storm_in(world_seed, time, values)
 	var gathering := 0.0 if lead == INF or lead == 0.0 else 0.3 * (1.0 - lead / STORM_WARNING)
 	return maxf(gathering, storm(world_seed, time, values))
+
+
+## v12: what a storm window brings on each world. The same windows and strengths as the dust storm, seen
+## and named by the world's ground: Outhold's dust, Cinder's ash and embers, Rime's blizzard, the Belt's
+## micro-meteor showers (no air to blow, so grit falls from orbit instead).
+const STORM_KINDS := {"lava": "ash", "frost": "blizzard", "shard": "meteor"}
+const STORM_NAMES := {"dust": "Dust storm", "ash": "Ash storm", "blizzard": "Blizzard", "meteor": "Micro-meteor shower"}
+## The haze each kind closes the view in with (multiplied by the world's own cast like the rest of the sky).
+const STORM_TINTS := {
+	"dust": Color(0.7, 0.52, 0.36),
+	"ash": Color(0.36, 0.33, 0.32),
+	"blizzard": Color(0.88, 0.92, 0.98),
+	"meteor": Color(0.05, 0.05, 0.08),
+}
+
+
+## The storm kind of a world whose ground is `ground` ("lava", "frost", "shard", "spore", "" …); a void
+## body always gets the meteor shower.
+static func storm_kind(ground: String, void_body: bool = false) -> String:
+	if void_body:
+		return "meteor"
+	return STORM_KINDS.get(ground, "dust")
+
+
+static func storm_name(kind: String) -> String:
+	return STORM_NAMES.get(kind, "Dust storm")
+
+
+static func storm_tint(kind: String) -> Color:
+	return STORM_TINTS.get(kind, STORM_TINTS.dust)
+
+
+## 0 … 1: how hard the wind gusts at `time` within a storm: two slow beats that sometimes line up, so the
+## grit surges every few seconds and now and then hard. The same on every copy (only the clock).
+static func gust(time: float) -> float:
+	var a := 0.5 + 0.5 * sin(time * 0.9)
+	var b := 0.5 + 0.5 * sin(time * 0.37 + 1.3)
+	return clampf(a * b * 1.4, 0.0, 1.0)
+
+
+## How much snow lies on a frost world's ground in a blizzard of `strength` (0 … 1): it comes and goes
+## with the storm's own fade.
+static func snow_cover(kind: String, strength: float) -> float:
+	return 0.6 * clampf(strength, 0.0, 1.0) if kind == "blizzard" else 0.0
+
+
+## Seconds between distant lightning flashes in rain of `strength` (INF when too light for thunder).
+static func flash_gap(strength: float) -> float:
+	if strength < 0.5:
+		return INF
+	return lerpf(14.0, 5.0, (strength - 0.5) / 0.5)
