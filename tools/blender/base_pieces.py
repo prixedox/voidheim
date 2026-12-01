@@ -434,6 +434,10 @@ def floor():
         parts.append(box((x0 + C / 2, -0.02, z0 + C / 2), (C - 0.03, 0.04, C - 0.03), PANEL, bevel=0.006))
     parts += [box((0, 0.004, z * 0.12), (1.2, 0.008, 0.04), DARK, bevel=0.0) for z in (-1.5, -0.5, 0.5, 1.5)]
     parts += [box((x, 0.004, z), (0.035, 0.012, 0.035), DARK, bevel=0.0) for x in (-0.9, -0.1, 0.1, 0.9) for z in (-0.9, -0.1, 0.1, 0.9)]
+    # Guide lights: a lit dot sunk at each plate's outer corner, so a row of floors reads as a lit walkway
+    # in the dark (v12), and a dark kick strip round the tray's edge.
+    parts += [box((x, 0.002, z), (0.06, 0.006, 0.06), GLOW, bevel=0.0) for x in (-0.94, 0.94) for z in (-0.94, 0.94)]
+    parts += [box((0, -0.03, s * (C - 0.01)), (2 * C, 0.05, 0.02), DARK, bevel=0.0) for s in (-1, 1)]
     return finish("floor", parts)
 
 
@@ -452,7 +456,12 @@ def roof():
 
 def roof_lamp():
     """A ceiling lamp hung under a roof panel: a dark housing round a warm lit face."""
-    return finish("roof_lamp", [box((0, -0.025, 0), (0.5, 0.05, 0.5), DARK, bevel=0.01), box((0, -0.052, 0), (0.42, 0.006, 0.42), LAMP, bevel=0.0)])
+    # v12: a bezel round the face and four bolts, so it reads as a fitting rather than a flat square.
+    parts = [box((0, -0.025, 0), (0.5, 0.05, 0.5), DARK, bevel=0.01), box((0, -0.052, 0), (0.42, 0.006, 0.42), LAMP, bevel=0.0)]
+    parts += [box((0, -0.056, s * 0.225), (0.5, 0.012, 0.03), PANEL, bevel=0.003) for s in (-1, 1)]
+    parts += [box((s * 0.225, -0.056, 0), (0.03, 0.012, 0.42), PANEL, bevel=0.003) for s in (-1, 1)]
+    parts += [box((x, -0.06, z), (0.025, 0.01, 0.025), DARK, bevel=0.0) for x in (-0.225, 0.225) for z in (-0.225, 0.225)]
+    return finish("roof_lamp", parts)
 
 
 def metal_wall():

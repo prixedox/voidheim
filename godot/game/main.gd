@@ -2684,6 +2684,8 @@ func _update_ghost() -> void:
 	_update_blueprint_ghost()
 	var key := _aimed_key() if build_mode and _blueprint.is_empty() else ""
 	if key == _ghost_key:
+		if _ghost != null:
+			Base.tint_ghost(_ghost, _ghost_ok(key))
 		return
 	_ghost_key = key
 	if _ghost != null:
@@ -2692,7 +2694,21 @@ func _update_ghost() -> void:
 	if key == "" or base.pieces.has(key):
 		return
 	_ghost = base.make_piece(key, _build_kind, base.level_for(key, _cell_ground(key)), true, _build_dir)
+	Base.snap_markers(_ghost, key)
 	add_child(_ghost)
+	Base.tint_ghost(_ghost, _ghost_ok(key))
+
+
+## Whether the aimed piece could be built at `key` right now, as place_aimed would judge it (without
+## fetching from chests): the ghost shows green or red by it.
+func _ghost_ok(key: String) -> bool:
+	if not stations_within(player.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+		return false
+	if _locked(_build_kind) != "" or VoidBuild.blocked(base.pieces, key, _build_kind, _build_dir) != "":
+		return false
+	if _build_kind == "fish_farm" and not _over_water(key):
+		return false
+	return Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost) != null
 
 
 ## Place the chosen piece where you aim: needs a fabricator near, the cost in hand, and the spot free.
@@ -2970,6 +2986,8 @@ func _update_power(delta: float) -> void:
 	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
 	power_share = shares.other
 	base.set_floodlights(power_share, Scenery.of(quality).light_shadows)
+	# The ceiling lamps run off the habitat until a grid is built, then off its power like any user.
+	base.set_lamps(power_share if _supplied > 0.0 or capacity > 0.0 else 1.0, 1.0 - sky.daylight())
 	_battery_capacity = capacity
 	_update_life_support(float(shares.life), delta)
 	# A guest's factory and planet are the host's, sent every second; only the host runs them.

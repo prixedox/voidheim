@@ -26,12 +26,33 @@ var people: Array[Vector3] = []
 const DOOR_REACH := 2.4
 const DOOR_SLIDE := 0.6
 const DOOR_SECONDS := 0.45
+## An airlock cycles (lights blinking amber) this long before its leaves part (s).
+const CYCLE_SECONDS := 0.35
+const CYCLE_AMBER := Color(1.0, 0.62, 0.15)
 var _doors: Array[Node3D] = []
 ## The highest ground under a cell key (the world sets it): an upper floor with nothing under it stands
 ## on a pillar down to there. Unset (tests), floors stand without one.
 var ground := Callable()
 ## How thick a pillar under a floor is (m).
 const PILLAR := 0.45
+## A new piece goes up over this long (s), lit by a band of light climbing it; a removed one sinks and
+## breaks apart over CRUMBLE_SECONDS.
+const RISE_SECONDS := 0.55
+const CRUMBLE_SECONDS := 0.5
+## How far a rising piece's parts start below where they stand (m).
+const RISE_DROP := 0.45
+## The ceiling lamps: how bright one is at night with full power, and by day (a base still reads lit).
+const LAMP_ENERGY := 1.4
+const LAMP_DAY := 0.35
+## Below this share of their power met, the lamps flicker.
+const LAMP_FLICKER_BELOW := 0.6
+var _lamps: Array[OmniLight3D] = []
+var _lamp_share := 1.0
+var _lamp_night := 1.0
+## Doorway and airlock key -> its shimmer quad, shown while a room with air lies on either side.
+var _shimmers := {}
+static var _glow_shader: Shader = preload("res://game/build_glow.gdshader")
+static var _shimmer_material := _make_shimmer()
 
 
 func _ready() -> void:
@@ -42,8 +63,16 @@ func _ready() -> void:
 	# the hull's painted seams would run across the modelled ones.
 	_mats.plain_panel = _mat(Color(0.78, 0.79, 0.8), 0.55, 0.15)
 	_mats.plain_dark = _mat(Color(0.22, 0.23, 0.26), 0.5, 0.5)
-	var glass := _mat(Color(0.6, 0.85, 1.0, 0.3), 0.05, 0.0)
+	# Glass catches the sky: nearly clear face-on, a bright cold sheen at a slant (rim), sharp highlights.
+	var glass := _mat(Color(0.55, 0.78, 0.92, 0.22), 0.02, 0.35)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic_specular = 1.0
+	glass.rim_enabled = true
+	glass.rim = 0.6
+	glass.rim_tint = 0.7
+	glass.clearcoat_enabled = true
+	glass.clearcoat = 1.0
+	glass.clearcoat_roughness = 0.02
 	_mats.glass = glass
 	var glow := _mat(Color(0.3, 1.0, 0.8), 0.3, 0.0)
 	glow.emission_enabled = true
@@ -122,10 +151,16 @@ func _fault_smoke() -> CPUParticles3D:
 	return p
 
 
-func remove(key: String) -> void:
+## `animate`: the piece sinks and breaks apart (crumble) instead of vanishing; it stops being solid at once.
+func remove(key: String, animate := false) -> void:
 	pieces.erase(key)
 	_turns.erase(key)
-	(_nodes[key] as Node).queue_free()
+	_shimmers.erase(key)
+	var node := _nodes[key] as Node3D
+	if animate and node.is_inside_tree():
+		crumble(node)
+	else:
+		node.queue_free()
 	_nodes.erase(key)
 	_refresh_rooms()
 	_refresh_belts_around(key)
@@ -264,10 +299,12 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 				body.add_child(_wall_part("roof_lamp", false))
 				var lamp := OmniLight3D.new()
 				lamp.light_color = Color(1.0, 0.78, 0.5)
-				lamp.light_energy = 1.4
+				lamp.light_energy = _lamp_energy(0.0)
 				lamp.omni_range = 4.5
 				lamp.position = Vector3(0, -0.4, 0)
+				lamp.name = "Lamp"
 				body.add_child(lamp)
+				_lamps.append(lamp)
 		"stair":
 			# Climbs a storey over two cells toward its dir, from its foot cell's back edge to the next
 			# cell's far edge; stairs and ramp alike walk as a smooth slope.
@@ -306,13 +343,24 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 					for s: float in [-1.0, 1.0]:
 						_shape(body, Vector3(0.35, h, 0.2), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
 					_shape(body, Vector3(c, h - 2.2, 0.2), Vector3(0, (h + 2.2) / 2, 0), ghost)
+					if not ghost:
+						_shimmer(body, key, Vector2(c - 0.7, 2.2))
 				"window":
 					body.add_child(_wall_part("window", ghost))
 					_shape(body, Vector3(c, 0.9, 0.2), Vector3(0, 0.45, 0), ghost)
 					_shape(body, Vector3(c, 0.4, 0.2), Vector3(0, h - 0.2, 0), ghost)
 					_shape(body, Vector3(c - 0.1, h - 1.3, 0.06), Vector3(0, 0.9 + (h - 1.3) / 2, 0), ghost)
 				"airlock":
-					body.add_child(_wall_part("airlock", ghost))
+					var frame := _wall_part("airlock", ghost)
+					body.add_child(frame)
+					if not ghost:
+						# Its own lights, so each airlock shows its own cycle (_slide_doors).
+						var lights := (_mats.glow as StandardMaterial3D).duplicate() as StandardMaterial3D
+						for i in frame.mesh.get_surface_count():
+							if frame.get_surface_override_material(i) == _mats.glow:
+								frame.set_surface_override_material(i, lights)
+						body.set_meta("lights", lights)
+						body.set_meta("wait", 0.0)
 					for s: float in [-1.0, 1.0]:
 						_shape(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
 					_shape(body, Vector3(c, 0.35, 0.3), Vector3(0, h - 0.175, 0), ghost)
@@ -324,6 +372,7 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 						body.add_child(part)
 					if not ghost:
 						_doors.append(body)
+						_shimmer(body, key, Vector2(c - 0.7, 2.25))
 	return body
 
 
@@ -922,6 +971,7 @@ func count_of(table: Dictionary) -> Dictionary:
 func _process(delta: float) -> void:
 	_clock += delta
 	_slide_doors(delta)
+	_update_lamps()
 	for key: String in working:
 		if not _nodes.has(key):
 			continue
@@ -950,10 +1000,27 @@ func _slide_doors(delta: float) -> void:
 	_doors = _doors.filter(func(d: Variant) -> bool: return is_instance_valid(d))
 	for door: Node3D in _doors:
 		var near := people.any(func(p: Vector3) -> bool: return door.global_position.distance_to(p) <= DOOR_REACH)
+		# The cycle: someone near, the lights blink amber for CYCLE_SECONDS (the chamber equalising), then
+		# the leaves part; gone, they close and the lights settle back to green.
+		var wait := float(door.get_meta("wait", 0.0))
+		wait = minf(wait + delta, CYCLE_SECONDS) if near else 0.0
+		door.set_meta("wait", wait)
 		var left := door.get_node("LeafL") as Node3D
-		var open := move_toward(-left.position.x / DOOR_SLIDE, 1.0 if near else 0.0, delta / DOOR_SECONDS)
+		var open := move_toward(-left.position.x / DOOR_SLIDE, 1.0 if near and wait >= CYCLE_SECONDS else 0.0, delta / DOOR_SECONDS)
+		var lights := door.get_meta("lights", null) as StandardMaterial3D
+		if lights:
+			var cycling := (near and wait < CYCLE_SECONDS) or (open > 0.0 and open < 1.0)
+			var blink := 0.35 + 0.65 * float(fmod(_clock, 0.3) < 0.15) if cycling else 1.0
+			var colour := CYCLE_AMBER if cycling or open > 0.0 else Color(0.3, 1.0, 0.8)
+			lights.emission = colour
+			lights.albedo_color = colour
+			lights.emission_energy_multiplier = 2.0 * blink
 		left.position.x = -open * DOOR_SLIDE
 		(door.get_node("LeafR") as Node3D).position.x = open * DOOR_SLIDE
+		# The air curtain shows while the door stands open beside a room with air.
+		var shimmer := door.get_node_or_null("Shimmer") as Node3D
+		if shimmer:
+			shimmer.visible = open > 0.05 and bool(shimmer.get_meta("aired", false))
 
 
 ## How far open the airlock door at `key` is (0 shut … 1 open); read by checks.
@@ -977,6 +1044,217 @@ func _refresh_rooms() -> void:
 		if key.begins_with("stair:"):
 			dirs[key] = int(pieces[key].get("dir", 0))
 	rooms = VoidBuild.rooms(_kinds(), dirs)
+	_refresh_shimmers()
+
+
+## Every doorway and airlock with a room holding air on either side shows its shimmer (an airlock's only
+## while its door stands open, in _slide_doors).
+func _refresh_shimmers() -> void:
+	var aired := {}
+	for room: Dictionary in rooms:
+		if room.air:
+			for spot: Vector3i in room.spots:
+				aired[spot] = true
+	for key: String in _shimmers:
+		var quad := _shimmers[key] as Node3D
+		if not is_instance_valid(quad):
+			continue
+		var parts := key.split(":")
+		var x := int(parts[1])
+		var z := int(parts[2])
+		var lv := VoidBuild.level_of(key)
+		var sides := [Vector3i(x, lv, z - 1), Vector3i(x, lv, z)] if parts[0] == "h" else [Vector3i(x - 1, lv, z), Vector3i(x, lv, z)]
+		quad.set_meta("aired", aired.has(sides[0]) or aired.has(sides[1]))
+		quad.visible = quad.get_meta("aired") and pieces.get(key, {}).get("kind", "") != "airlock"
+
+
+## A doorway's shimmer quad (hidden until _refresh_shimmers finds air beside it), `size` the opening's
+## width and height.
+func _shimmer(body: Node3D, key: String, size: Vector2) -> void:
+	var quad := MeshInstance3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = size
+	quad.mesh = mesh
+	quad.position = Vector3(0, size.y / 2, 0)
+	quad.material_override = _shimmer_material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.name = "Shimmer"
+	quad.visible = false
+	quad.set_meta("aired", false)
+	body.add_child(quad)
+	_shimmers[key] = quad
+
+
+static func _make_shimmer() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/air_shimmer.gdshader")
+	return m
+
+
+## A piece just built goes up: its parts rise RISE_DROP into place, a band of light climbing them, the
+## glow fading behind. Only the look moves; its collision stands where it belongs from the start.
+func rise(key: String) -> Tween:
+	if not _nodes.has(key):
+		return null
+	var node := _nodes[key] as Node3D
+	if not node.is_inside_tree():
+		return null
+	var parts: Array[Node3D] = []
+	var homes: Array[Vector3] = []
+	var glow := _glow_material(Color(0.35, 0.95, 1.0))
+	for child: Node in node.get_children():
+		if child is MeshInstance3D and child.name != "Shimmer":
+			parts.append(child)
+			homes.append((child as Node3D).position)
+			(child as MeshInstance3D).material_overlay = glow
+	if parts.is_empty():
+		return null
+	var tween := node.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var e := 1.0 - pow(1.0 - t, 3.0)
+		for i in parts.size():
+			if is_instance_valid(parts[i]):
+				parts[i].position = homes[i] - Vector3(0, RISE_DROP * (1.0 - e), 0)
+				parts[i].scale = Vector3.ONE * lerpf(0.94, 1.0, e)
+		glow.set_shader_parameter("progress", t)
+		glow.set_shader_parameter("fade", 1.0 - t * t), 0.0, 1.0, RISE_SECONDS)
+	tween.tween_callback(func() -> void:
+		for p: Node3D in parts:
+			if is_instance_valid(p):
+				(p as MeshInstance3D).material_overlay = null)
+	return tween
+
+
+## A removed piece, already gone from the base: it stops being solid, sinks and shrinks with a warm glow
+## running down it and a puff of dust, then is freed.
+func crumble(node: Node3D) -> void:
+	if node is CollisionObject3D:
+		(node as CollisionObject3D).collision_layer = 0
+		(node as CollisionObject3D).collision_mask = 0
+	var glow := _glow_material(Color(1.0, 0.55, 0.2))
+	var parts: Array[Node3D] = []
+	for child: Node in node.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).material_overlay = glow
+		parts.append(child)
+	for light: Node in node.find_children("*", "Light3D", true, false):
+		(light as Light3D).visible = false
+	var dust := _crumble_dust()
+	node.add_child(dust)
+	dust.emitting = true
+	var start := node.position
+	var tween := node.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		node.position = start - Vector3(0, 0.35 * t * t, 0)
+		for p: Node3D in parts:
+			if is_instance_valid(p):
+				p.scale = Vector3.ONE * lerpf(1.0, 0.7, t)
+		glow.set_shader_parameter("progress", 1.0 - t)
+		glow.set_shader_parameter("fade", 1.0 - t), 0.0, 1.0, CRUMBLE_SECONDS)
+	tween.tween_callback(node.queue_free)
+
+
+func _glow_material(colour: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _glow_shader
+	m.set_shader_parameter("colour", colour)
+	m.set_shader_parameter("progress", 0.0)
+	m.set_shader_parameter("fade", 1.0)
+	return m
+
+
+func _crumble_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 28
+	p.lifetime = 1.1
+	p.position.y = 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.9, 0.6, 0.3)
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 2.2
+	p.gravity = Vector3(0, -4.0, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.2
+	p.color = Color(0.62, 0.6, 0.56, 0.7)
+	var chip := BoxMesh.new()
+	chip.size = Vector3(0.09, 0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	chip.material = m
+	p.mesh = chip
+	return p
+
+
+## The ceiling lamps follow the power and the dark: off with no power, dim by day, full at night, and
+## they flicker when less than LAMP_FLICKER_BELOW of the power is met. `night` 0 (day) … 1 (night).
+func set_lamps(share: float, night: float) -> void:
+	_lamp_share = share
+	_lamp_night = night
+
+
+func _lamp_energy(flicker: float) -> float:
+	if _lamp_share <= 0.0:
+		return 0.0
+	var e := LAMP_ENERGY * lerpf(LAMP_DAY, 1.0, _lamp_night) * clampf(_lamp_share * 1.4, 0.2, 1.0)
+	return e * (1.0 - flicker)
+
+
+## How much of a lamp's light a brown-out takes this instant (0 … 1): steady above LAMP_FLICKER_BELOW,
+## more stutter the less power is met. Each lamp keys its own seed so the room doesn't blink as one.
+func _flicker(seed: float) -> float:
+	if _lamp_share >= LAMP_FLICKER_BELOW or _lamp_share <= 0.0:
+		return 0.0
+	var strain := 1.0 - _lamp_share / LAMP_FLICKER_BELOW
+	var n := sin(_clock * 23.0 + seed * 7.1) * sin(_clock * 9.3 + seed * 3.7) * sin(_clock * 2.1 + seed)
+	return clampf(n * 1.6 * strain + (0.85 * strain if fmod(_clock + seed, 3.0) < 0.12 * strain else 0.0), 0.0, 0.95)
+
+
+func _update_lamps() -> void:
+	_lamps = _lamps.filter(func(l: Variant) -> bool: return is_instance_valid(l))
+	for i in _lamps.size():
+		var lamp := _lamps[i]
+		lamp.light_energy = _lamp_energy(_flicker(float(i) * 1.37))
+		lamp.visible = lamp.light_energy > 0.01
+	var steady := _lamp_energy(_flicker(0.5))
+	(_mats.lamp as StandardMaterial3D).emission_energy_multiplier = 3.0 * steady / LAMP_ENERGY if _lamp_share > 0.0 else 0.0
+
+
+## Tint a placement ghost: green where it can be built, red (striped, stuttering) where it can't, and
+## mark the cell's corners it snaps to.
+static func tint_ghost(ghost: Node3D, ok: bool) -> void:
+	var tint := Vector3(0.35, 1.0, 0.55) if ok else Vector3(1.0, 0.28, 0.22)
+	for mi: Node in ghost.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).set_instance_shader_parameter("tint", tint)
+		(mi as GeometryInstance3D).set_instance_shader_parameter("blocked", 0.0 if ok else 1.0)
+
+
+## Small glowing posts at the corners of the cell (or ends of the edge) a ghost snaps to.
+static func snap_markers(ghost: Node3D, key: String) -> void:
+	var c := VoidBuild.CELL
+	var corners: Array[Vector3] = []
+	match key.split(":")[0]:
+		"cell", "device", "fac", "roof":
+			for sx: float in [-0.5, 0.5]:
+				for sz: float in [-0.5, 0.5]:
+					corners.append(Vector3(sx * c, 0, sz * c))
+		"h", "v":
+			corners = [Vector3(-c / 2, 0, 0), Vector3(c / 2, 0, 0)]
+	for at: Vector3 in corners:
+		var post := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.04
+		mesh.bottom_radius = 0.04
+		mesh.height = 0.5
+		post.mesh = mesh
+		post.position = at + Vector3(0, 0.25, 0)
+		post.material_override = GHOST
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		post.name = "Snap"
+		ghost.add_child(post)
 
 
 ## The devices standing in the room with air that holds `p`; empty outside one.
