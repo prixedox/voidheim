@@ -7,7 +7,7 @@ extends RefCounted
 const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8, "music": 0.7, "sfx": 1.0, "ui": 1.0,
 	"tutorial": true, "fullscreen": false, "resolution": "1280x720", "invert_y": false, "fov": 70.0,
 	"captions": false, "palette": "normal", "ui_scale": 1.0, "toggle_sprint": false, "toggle_block": false,
-	"camera_shake": true, "flashes": true, "head_bob": true}
+	"camera_shake": true, "flashes": true, "head_bob": true, "name": "Pilot", "color": 0}
 ## The volumes besides the master one, each 0 to 1 on its own bus (v12 audio).
 const VOLUMES := ["music", "sfx", "ui"]
 const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
@@ -80,6 +80,17 @@ static func parse(text: String) -> Dictionary:
 					out.ui_scale = float(value)
 				else:
 					errors.append("UI scale '%s' must be %s to %s; using %s" % [value, UI_SCALE_RANGE.x, UI_SCALE_RANGE.y, DEFAULTS.ui_scale])
+			# v12 T5: the name and suit colour others see in co-op (the host checks the name again).
+			"name":
+				if Lobby.valid_name(value):
+					out.name = value
+				else:
+					errors.append("player name '%s' isn't usable; using %s" % [value, DEFAULTS.name])
+			"color":
+				if value.is_valid_int() and Lobby.valid_color(int(value)):
+					out.color = int(value)
+				else:
+					errors.append("suit colour '%s' must be 0 to %d; using %s" % [value, Lobby.COLORS.size() - 1, DEFAULTS.color])
 			_:
 				errors.append("unknown setting '%s' ignored" % key)
 	return {"settings": out, "errors": errors}

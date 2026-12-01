@@ -46,6 +46,24 @@ const KEY_TOP := 2147483647
 
 signal world_received(save: SaveData)
 signal peers_changed
+## v12 T5: the player list changed (names, colours, pings; see roster).
+signal roster_changed
+## v12 T5: someone came or went, by name (for the join and leave toasts).
+signal player_joined(player_name: String)
+signal player_left(player_name: String)
+## v12 T5: this guest was sent away by the host, and why.
+signal kicked(why: String)
+
+## v12 T5: everyone in the game, by peer id: {name, color, ping (ms, -1 unknown), host}. The host keeps it
+## (names checked by Lobby.unique_name) and sends it to every guest whenever it changes and every
+## ROSTER_EVERY seconds with fresh pings.
+var roster := {}
+const ROSTER_EVERY := 2.0
+var _roster_timer := 0.0
+## How many players the host lets in (itself included; see host).
+var max_players := Lobby.PLAYERS_RANGE.y
+## v12 T5: the unix time each host was last joined, by "address:port" (HOSTS_PATH, section "recent").
+var _recent := {}
 
 
 func _ready() -> void:
@@ -53,6 +71,7 @@ func _ready() -> void:
 	var port := PORT
 	key = _load_key()
 	_tokens = _load_section(HOSTS_PATH, "tokens")
+	_recent = _load_section(HOSTS_PATH, "recent")
 	_issued = _load_issued()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--key=") and valid_key(arg.trim_prefix("--key=").to_int()):
@@ -65,28 +84,44 @@ func _ready() -> void:
 		elif arg.begins_with("--join="):
 			join.call_deferred(arg.trim_prefix("--join="), port)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, str(_tokens.get(joined_at, ""))))
+	multiplayer.connected_to_server.connect(func() -> void:
+		var me := identity()
+		_hello.rpc_id(1, str(_tokens.get(joined_at, "")), me.name, me.color))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
 		keys.erase(id)
 		packs.erase(id)
+		if roster.has(id):
+			player_left.emit(str(roster[id].name))
+			roster.erase(id)
+			if role == Role.HOST:
+				_send_roster()
+			roster_changed.emit()
 		peers_changed.emit())
 	multiplayer.server_disconnected.connect(func() -> void:
 		push_error("Lost the connection to the host; playing on alone.")
 		role = Role.OFFLINE
 		others.clear()
+		roster.clear()
 		multiplayer.multiplayer_peer = null
+		roster_changed.emit()
 		peers_changed.emit())
 
 
-func host(port: int = PORT) -> Error:
+## Host a game on `port` for up to `players` (the host included, Lobby.PLAYERS_RANGE).
+func host(port: int = PORT, players: int = MAX_GUESTS + 1) -> Error:
+	players = clampi(players, Lobby.PLAYERS_RANGE.x, Lobby.PLAYERS_RANGE.y)
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, MAX_GUESTS)
+	var err := peer.create_server(port, players - 1)
 	if err != OK:
 		push_error("Could not host on port %d: %s" % [port, error_string(err)])
 		return err
 	multiplayer.multiplayer_peer = peer
 	role = Role.HOST
+	max_players = players
+	var me := identity()
+	roster = {1: {"name": me.name, "color": me.color, "ping": 0, "host": true}}
+	roster_changed.emit()
 	return OK
 
 
@@ -99,6 +134,8 @@ func join(address: String, port: int = PORT) -> Error:
 	multiplayer.multiplayer_peer = peer
 	role = Role.GUEST
 	joined_at = "%s:%d" % [address, port]
+	_recent[joined_at] = int(Time.get_unix_time_from_system())
+	_store(HOSTS_PATH, "recent", joined_at, _recent[joined_at])
 	return OK
 
 
@@ -112,6 +149,8 @@ func leave() -> void:
 	game_key = 0
 	others.clear()
 	keys.clear()
+	roster.clear()
+	roster_changed.emit()
 
 
 func is_guest() -> bool:
@@ -189,9 +228,16 @@ static func new_token() -> String:
 ## Host: a guest says who it is with the token this host issued it, or none the first time (a new token
 ## and key are issued then). A token already in the game (a copy of it) gets nothing.
 @rpc("any_peer", "call_remote", "reliable")
-func _hello(token: String) -> void:
+func _hello(token: String, wanted_name: String, color: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or keys.has(id):
+		return
+	# The name and colour are the guest's word: the host cleans the name, makes it unique, and keeps a
+	# colour only when it's one of Lobby.COLORS.
+	var taken := roster.values().map(func(r: Dictionary) -> String: return str(r.name))
+	var given := Lobby.unique_name(wanted_name, taken)
+	if given == "":
+		kick(id, "Too many players with that name.")
 		return
 	var k := int(_issued.get(token_hash(token), 0)) if valid_token(token) else 0
 	if k != 0 and keys.values().has(k):
@@ -205,6 +251,10 @@ func _hello(token: String) -> void:
 		_store(GUESTS_PATH, "hashed", token_hash(token), k)
 	keys[id] = k
 	_welcome.rpc_id(id, token, k)
+	roster[id] = {"name": given, "color": color if Lobby.valid_color(color) else 0, "ping": _ping(id), "host": false}
+	player_joined.emit(given)
+	_send_roster()
+	roster_changed.emit()
 
 
 ## Guest: the host knows us by `k`; `token` is what to show it next time.
@@ -216,6 +266,100 @@ func _welcome(token: String, k: int) -> void:
 	if _tokens.get(joined_at) != token:
 		_tokens[joined_at] = token
 		_store(HOSTS_PATH, "tokens", joined_at, token)
+
+
+## v12 T5: this player's name and suit colour from the settings file: {name, color}.
+static func identity() -> Dictionary:
+	var s := SettingsPanel.load_settings()
+	var n := Lobby.clean_name(s.get("name", ""))
+	return {"name": n if n != "" else "Pilot", "color": int(s.color) if Lobby.valid_color(s.get("color")) else 0}
+
+
+## v12 T5: the hosts joined lately, newest first ("address:port").
+func recent_hosts() -> Array:
+	return Lobby.recent(_recent)
+
+
+## Host: the round trip to guest `id` in ms (-1 when unknown).
+func _ping(id: int) -> int:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null or role != Role.HOST:
+		return -1
+	var p := enet.get_peer(id)
+	return int(p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) if p != null else -1
+
+
+## Host: the player list to every guest.
+func _send_roster() -> void:
+	if role == Role.HOST and multiplayer.multiplayer_peer != null:
+		_roster.rpc(roster)
+
+
+## Host, every frame: fresh pings into the list now and then.
+func tick_roster(delta: float) -> void:
+	if role != Role.HOST:
+		return
+	_roster_timer -= delta
+	if _roster_timer > 0.0:
+		return
+	_roster_timer = ROSTER_EVERY
+	for id: int in roster:
+		if not roster[id].host:
+			roster[id].ping = _ping(id)
+	_send_roster()
+	roster_changed.emit()
+
+
+## Guest: the host's player list. Someone new in it, or gone from it, is announced.
+@rpc("authority", "call_remote", "reliable")
+func _roster(list: Dictionary) -> void:
+	if role != Role.GUEST or not Lobby.valid_roster(list):
+		return
+	var me := multiplayer.get_unique_id()
+	for id: int in list:
+		if not roster.has(id) and id != me and not roster.is_empty():
+			player_joined.emit(str(list[id].name))
+	for id: int in roster:
+		if not list.has(id):
+			player_left.emit(str(roster[id].name))
+	roster = list
+	roster_changed.emit()
+
+
+## Host: send guest `id` away, telling it why.
+func kick(id: int, why: String = "The host sent you away.") -> void:
+	if role != Role.HOST or id == 1 or multiplayer.multiplayer_peer == null:
+		return
+	_kicked.rpc_id(id, why.left(120))
+	# A moment for the word to arrive before the line drops.
+	get_tree().create_timer(0.3).timeout.connect(func() -> void:
+		var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if enet != null and enet.get_peer(id) != null:
+			enet.disconnect_peer(id))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _kicked(why: String) -> void:
+	if role != Role.GUEST:
+		return
+	kicked.emit(why.left(120))
+	leave()
+
+
+## v12 S4 in co-op: the host shows each boss telegraph and bolt fan to every guest (BossFx draws them
+## there; the blows themselves still come by send_struck).
+func send_boss_fx(ev: Dictionary) -> void:
+	if role == Role.HOST and multiplayer.multiplayer_peer != null and not multiplayer.get_peers().is_empty():
+		_boss_fx.rpc(ev)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _boss_fx(ev: Dictionary) -> void:
+	if role != Role.GUEST or not BossFx.valid(ev):
+		return
+	var main := get_tree().current_scene
+	if main != null and main.has_method("boss_fx"):
+		main.call("boss_fx", ev)
 
 
 ## The token the host at `at` ("address:port") issued this player, or "".

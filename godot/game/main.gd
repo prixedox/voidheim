@@ -155,6 +155,9 @@ var log_panel := LogPanel.new()
 var journal := JournalPanel.new()
 ## v12 T6: the toast for each achievement earned (Achievements), one at a time.
 var achievement_toast := AchievementToast.new()
+## v12 T5: the co-op player list (O) and, on a guest, the host's boss warnings and bolts.
+var player_list := PlayerList.new()
+var _boss_view := BossFx.new(self)
 ## The corner's "Saved" mark, shown a moment after each save (autosave or by hand).
 var save_badge := SaveBadge.new()
 var wrecks := {}
@@ -493,6 +496,13 @@ func _ready() -> void:
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
 		Net.world_received.connect(_on_world_received)
+	# v12 T5: who comes and goes, by name (Net.roster); a guest sent away hears why.
+	if not Net.player_joined.is_connected(_on_player_joined):
+		Net.player_joined.connect(_on_player_joined)
+		Net.player_left.connect(_on_player_left)
+		Net.kicked.connect(_on_kicked)
+	add_child(player_list)
+	add_child(_boss_view)
 	add_child(save_badge)
 	# A new world's first start: the pod comes down (StoryScene). Never for a guest, a trip, or a posed run.
 	if not save.opened and not Capture.active() and not Net.is_guest() and save.body == "outhold":
@@ -536,6 +546,7 @@ func _process(delta: float) -> void:
 	_update_storm()
 	_update_cold()
 	_update_journal(delta)
+	Net.tick_roster(delta)
 	if SolarSystem.is_void(save.body) and not player.dead:
 		player.over_void = terrain_gen.void_at(player.global_position.x, player.global_position.z)
 		if player.floating:
@@ -1195,6 +1206,22 @@ func _achievement_facts() -> Dictionary:
 		"beacon_lit": lit, "ending": ending_variant() if lit else "",
 		"logs_read": read, "logs_total": total, "max_level": best,
 	}
+func _on_player_joined(n: String) -> void:
+	hud.message("%s joined." % n)
+	audio.ui("ui_select")
+
+
+func _on_player_left(n: String) -> void:
+	hud.message("%s left." % n)
+
+
+func _on_kicked(why: String) -> void:
+	hud.message("%s Playing on alone." % why)
+
+
+## Guest: a boss special or phase turn the host's BossBrain sent (Net.send_boss_fx), drawn here.
+func boss_fx(ev: Dictionary) -> void:
+	_boss_view.play(ev)
 
 
 func toggle_journal() -> void:
@@ -1349,6 +1376,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		log_panel.toggle(save.logs, _ending(), save.sides)
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_J:
 		toggle_journal()
+	elif event.is_action_pressed("players"):
+		player_list.toggle()
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)
@@ -4447,7 +4476,11 @@ func apply_creatures(list: Array) -> void:
 	var shown := false
 	for c: Creature in remote_creatures.values():
 		if c.def.get("boss", false) and c.state != Creature.State.DEAD:
-			hud.show_boss(c.def.name, c.hp, c.def.hp)
+			# Its phase from its health, as the host's bar shows it (v12 T5).
+			var label: String = c.def.name
+			if Bosses.FIGHTS.has(c.kind) and Bosses.phase_count(c.kind) > 1:
+				label = "%s  ·  %s" % [c.def.name, ["I", "II", "III", "IV"][mini(Bosses.phase(c.kind, c.hp / maxf(float(c.def.hp), 1.0)), 3)]]
+			hud.show_boss(label, c.hp, c.def.hp)
 			shown = true
 	if not shown:
 		hud.show_boss("", 0, 1)

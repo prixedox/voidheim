@@ -39,15 +39,17 @@ const ACTIONS := {
 	"system_map": {"name": "System map", "key": [KEY_M], "pad": [JOY_BUTTON_DPAD_LEFT]},
 	# From the pilot's seat: the flown ship's cargo panel (and, docked, the station's cargo to load).
 	"cargo": {"name": "Ship's cargo (flying)", "key": [KEY_U]},
+	# v12 T5: the co-op player list (names, pings, the host's kick).
+	"players": {"name": "Players (co-op)", "key": [KEY_O]},
 	"pause": {"name": "Pause", "key": [KEY_ESCAPE], "pad": [JOY_BUTTON_START]},
 }
 ## Actions with no pad button of their own: every standard button is taken. Walking is the stick's tilt;
 ## the pack is a tap of Back, and the rest sit on the quick wheel (Back held, see WHEEL).
-const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid", "cargo", "inventory"]
+const KEYBOARD_ONLY := ["walk", "blueprint", "lamp", "fire", "grid", "cargo", "inventory", "players"]
 ## The quick wheel's slots, clockwise from the top: [label, action, or a key (the log is L, not an action)].
 const WHEEL := [
 	["Suit lamp", "lamp"], ["Fire caster", "fire"], ["Ship's cargo", "cargo"], ["Log", KEY_L],
-	["Blueprint", "blueprint"], ["Ship grid size", "grid"],
+	["Blueprint", "blueprint"], ["Ship grid size", "grid"], ["Players", "players"],
 ]
 ## How long Back must be held to open the wheel rather than the pack.
 const WHEEL_HOLD := 0.3
