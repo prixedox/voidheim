@@ -433,7 +433,8 @@ func guest_drop(peer: int, items: Dictionary) -> Dictionary:
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).
-const MOVES := ["", "swing", "hold", "heavy", "cancel", "dodge", "patch", "eat", "drink", "work", "kneel", "sit", "lie", "stand"]
+const MOVES := ["", "swing", "hold", "heavy", "cancel", "dodge", "patch", "eat", "drink", "work", "kneel", "sit", "lie", "stand",
+	"build", "weld", "pickup", "hit", "fall", "rise"]
 
 
 ## Whether `mv` is a well-formed move: [name, count, combo step, dodge x, dodge z].

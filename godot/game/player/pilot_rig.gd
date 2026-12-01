@@ -46,9 +46,15 @@ var _shell: StandardMaterial3D
 var _suit := ""
 ## Holding the drawn-back pose of a wound-up strike.
 var _charged := false
+## A hand gesture the engine has no clip for (PilotMoves: "build", "weld", "pickup"), and how far in (s).
+var _gesture := ""
+var _gesture_t := 0.0
+var _gesture_frozen := false
 
 
 func _ready() -> void:
+	# After the body has posed itself each frame, so the gestures' arms bend over its pose (pose_arm).
+	process_priority = 1
 	BodyMesh.use_people([preload("res://art/pilot_body.glb")])
 	_body = BodyMesh.build(0)
 	# use_people is engine-wide; nothing else in Outhold builds a person, but leave it as found.
@@ -160,8 +166,12 @@ func patch(seconds: float) -> void:
 
 
 ## An everyday action for `seconds`: "eat", "drink", "work" (hands busy at a station) or "kneel"
-## (planting, picking).
+## (planting, picking); or a hand gesture of PilotMoves ("build", "weld", "pickup"), which keeps its own length.
 func act(name: String, seconds: float) -> void:
+	if PilotMoves.has(name):
+		_gesture = name
+		_gesture_t = 0.0
+		return
 	match name:
 		"eat":
 			_body.eat(seconds)
@@ -175,9 +185,16 @@ func act(name: String, seconds: float) -> void:
 			push_error("PilotRig.act: no action %s" % name)
 
 
-## The everyday action playing ("eat", "drink", "work", "kneel"), or "".
+## For capture shots: gesture `name` held still at `t` seconds in.
+func freeze_gesture(name: String, t: float) -> void:
+	_gesture = name
+	_gesture_t = t
+	_gesture_frozen = true
+
+
+## The everyday action or gesture playing ("eat", "drink", "work", "kneel", "build", "weld", "pickup"), or "".
 func acting() -> String:
-	return String(_body.action())
+	return _gesture if _gesture != "" else String(_body.action())
 
 
 ## "sit" on a seat behind the feet, "lie" on a bed under the hips, or "" to get up; held until changed.
@@ -247,7 +264,35 @@ func _process(delta: float) -> void:
 	_body.vertical_speed = vertical_speed
 	_body.held = &"bat" if _charged or blocking else &"fists"
 	_body.set_guard(blocking)
+	if _gesture != "":
+		_gesture_t += 0.0 if _gesture_frozen else delta
+		if _gesture_t >= PilotMoves.seconds(_gesture) or resting() != "" or _body.is_down():
+			_gesture = ""
 	_sway(delta)
+	if _gesture != "":
+		_pose_gesture()
+
+
+## Bends the arms to the gesture's hand targets (PilotMoves.hand, from the shoulder in arm lengths), blended
+## over the engine's pose by the gesture's weight. The engine's people face -z, so ahead is -z here.
+func _pose_gesture() -> void:
+	var w := PilotMoves.weight(_gesture, _gesture_t)
+	if w <= 0.0:
+		return
+	var sk := _body.skeleton
+	for side: int in [1, -1]:
+		var target: Variant = PilotMoves.hand(_gesture, side, _gesture_t)
+		if target == null:
+			continue
+		var arm: Array = BodyMesh.ARMS[1 if side > 0 else 0]
+		var shoulder := sk.get_bone_global_pose(arm[0]).origin
+		var elbow := sk.get_bone_global_pose(arm[1]).origin
+		var wrist := sk.get_bone_global_pose(arm[2])
+		var length := shoulder.distance_to(elbow) + elbow.distance_to(wrist.origin)
+		var out := signf(shoulder.x) if absf(shoulder.x) > 0.01 else float(side)
+		var t: Vector3 = target
+		var goal := shoulder + Vector3(t.x * out, t.y, -t.z) * length
+		_body.pose_arm(side, Transform3D(wrist.basis, wrist.origin.lerp(goal, w)), Vector3(out, -1.0, 0.4))
 
 
 ## The sleeper breathes and now and then turns over, rolled about its length (the rig's z) at the bed's
@@ -268,5 +313,10 @@ func _sway(delta: float) -> void:
 		var hips := Vector3(0, 1.0, 0)
 		var turn := Basis(Vector3.RIGHT, float(f.pitch)) * Basis(Vector3.BACK, float(f.roll))
 		pose = Transform3D(Basis.IDENTITY, hips) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -hips)
+	if _gesture != "":
+		# A stoop: the hips sink and the body pitches forward about them.
+		var s := PilotMoves.stoop(_gesture, _gesture_t)
+		var hips := Vector3(0, 1.0 - s.x, 0)
+		pose = pose * Transform3D(Basis.IDENTITY, hips) * Transform3D(Basis(Vector3.RIGHT, s.y), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -Vector3(0, 1.0, 0))
 	# Eased toward the goal so floating's start and end, and lying's, blend.
 	_pose.transform = _pose.transform.interpolate_with(pose, minf(1.0, delta * 6.0))
