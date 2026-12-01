@@ -21,6 +21,7 @@ var _search := LineEdit.new()
 var _recipes := RichTextLabel.new()
 var _worlds := RichTextLabel.new()
 var _stats := RichTextLabel.new()
+var _marks := RichTextLabel.new()
 var _viewport := SubViewport.new()
 var _turntable := Node3D.new()
 var _camera := Camera3D.new()
@@ -52,7 +53,7 @@ func _ready() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.custom_minimum_size = Vector2(1000, 560)
 	col.add_child(_tabs)
-	for page: RichTextLabel in [_goals, _logs, _worlds, _stats, _recipes, _beast_text]:
+	for page: RichTextLabel in [_goals, _logs, _worlds, _stats, _recipes, _beast_text, _marks]:
 		page.bbcode_enabled = true
 		page.scroll_active = true
 		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_add_page("Recipes", _recipes_page())
 	_add_page("Worlds", _worlds)
 	_add_page("Stats", _stats)
+	_add_page("Achievements", _marks)
 	var hint := Label.new()
 	hint.text = "J or Esc closes · click a tab to turn the page"
 	hint.add_theme_color_override("font_color", SuitTheme.DIM)
@@ -144,6 +146,7 @@ func show_view(view: Dictionary) -> void:
 	_fill_recipes()
 	_worlds.text = worlds_text(view.body, view.planets, view.stats)
 	_stats.text = stats_text(view.stats)
+	_marks.text = achievements_text(view.get("achievements", PackedStringArray()))
 
 
 func _input(event: InputEvent) -> void:
@@ -264,4 +267,25 @@ static func stats_text(stats: Dictionary) -> String:
 		parts.append("\n[color=%s]Deposits by kind:[/color] %s" % [GREY, ", ".join(mined)])
 	var n := Journal.bestiary_count(stats)
 	parts.append("[color=%s]Bestiary:[/color] %d of %d kinds met" % [GREY, n.x, n.y])
+	return "\n".join(parts)
+
+
+## The Achievements page: earned marks first (in the colour of their kind, with their glyph), then the
+## rest dimmed with how to earn them.
+static func achievements_text(earned: PackedStringArray) -> String:
+	var parts: PackedStringArray = ["[color=%s][b]ACHIEVEMENTS[/b][/color]  [color=%s]%d of %d[/color]\n" % [GOLD, GREY, earned.size(), Achievements.DEFS.size()]]
+	for id in earned:
+		if not Achievements.known(id):
+			continue
+		var d: Dictionary = Achievements.DEFS[id]
+		var c: Color = Achievements.COLORS.get(d.kind, Color.WHITE)
+		parts.append("[color=#%s]%s[/color] [b]%s[/b]  [color=%s]%s[/color]" % [c.to_html(false), d.icon, d.title, GREY, d.text])
+	var left: PackedStringArray = []
+	for id: String in Achievements.DEFS:
+		if not earned.has(id):
+			var d: Dictionary = Achievements.DEFS[id]
+			left.append("[color=%s]○ %s · %s[/color]" % [GREY, d.title, d.text])
+	if not left.is_empty():
+		parts.append("\n[color=%s][b]Still to earn[/b][/color]" % GOLD)
+		parts.append_array(left)
 	return "\n".join(parts)

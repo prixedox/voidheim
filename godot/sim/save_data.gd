@@ -56,6 +56,8 @@ var logs := PackedStringArray()
 var told := PackedStringArray()
 ## The side goals already met and rewarded (Goals.SIDE ids; yours, not a world's). v12: old saves have none.
 var sides := PackedStringArray()
+## v12 T6: the achievements this character has earned (Achievements ids, in the order earned).
+var achievements := PackedStringArray()
 ## The goal you're on (an index into Goals.LIST; its size once all are done).
 var goal := 0
 ## Ground this world's drills have dug away (TerrainGen.dug_save: {"i:j": centimetres}).
@@ -129,6 +131,7 @@ func to_dict() -> Dictionary:
 		"logs": logs,
 		"told": told,
 		"sides": sides,
+		"achievements": achievements,
 		"goal": goal,
 		"difficulty": difficulty,
 		"trauma": trauma,
@@ -163,7 +166,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats", "achievements"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -533,6 +536,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	s.levels = {}
 	for id: String in lv:
 		s.levels[id] = int(lv[id])
+	var ac: Variant = d.get("achievements", [])
+	if not Achievements.valid(ac):
+		return {"data": null, "error": "save achievements must be known ids, each once, got %s" % [ac]}
+	s.achievements = PackedStringArray(ac as Array)
 	var js: Variant = d.get("stats", {})
 	if not Journal.valid(js):
 		return {"data": null, "error": "save stats must map names to numbers of at least 0, got %s" % [js]}

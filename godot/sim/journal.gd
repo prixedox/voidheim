@@ -4,7 +4,7 @@ class_name Journal
 extends RefCounted
 
 ## The journal's pages, in order.
-const TABS: Array[String] = ["Goals", "Logs", "Bestiary", "Recipes", "Worlds", "Stats"]
+const TABS: Array[String] = ["Goals", "Logs", "Bestiary", "Recipes", "Worlds", "Stats", "Achievements"]
 
 ## stat id -> its label on the Stats page, in order. Counters live in `stats` under these ids; per-kind
 ## counters under "met:<kind>", "killed:<kind>", "mined:<node kind>" and seconds per world under "time:<body>".
