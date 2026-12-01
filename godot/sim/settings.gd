@@ -5,13 +5,17 @@ class_name VoidSettings
 extends RefCounted
 
 const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8, "music": 0.7, "sfx": 1.0, "ui": 1.0,
-	"tutorial": true, "fullscreen": false, "resolution": "1280x720", "invert_y": false, "fov": 70.0}
+	"tutorial": true, "fullscreen": false, "resolution": "1280x720", "invert_y": false, "fov": 70.0,
+	"captions": false, "palette": "normal", "ui_scale": 1.0, "toggle_sprint": false, "toggle_block": false,
+	"camera_shake": true, "flashes": true, "head_bob": true}
 ## The volumes besides the master one, each 0 to 1 on its own bus (v12 audio).
 const VOLUMES := ["music", "sfx", "ui"]
 const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
 ## Field of view on foot, in degrees (the engine's camera is built for 70).
 const FOV_RANGE := Vector2(55.0, 100.0)
 ## Window sizes offered when not fullscreen.
+## UI scale (v12 T3), applied as the window's content scale.
+const UI_SCALE_RANGE := Vector2(0.75, 1.5)
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"]
 
 
@@ -50,7 +54,8 @@ static func parse(text: String) -> Dictionary:
 				else:
 					errors.append("%s volume '%s' must be 0 to 1; using %s" % [key, value, DEFAULTS[key]])
 			# v12 T1: whether the first hour's tutorial cards show (Tutorial).
-			"tutorial", "fullscreen", "invert_y":
+			# v12 T3: accessibility switches.
+			"tutorial", "fullscreen", "invert_y", "captions", "toggle_sprint", "toggle_block", "camera_shake", "flashes", "head_bob":
 				if value == "true" or value == "false":
 					out[key] = value == "true"
 				else:
@@ -65,6 +70,16 @@ static func parse(text: String) -> Dictionary:
 					out.fov = float(value)
 				else:
 					errors.append("field of view '%s' must be %s to %s; using %s" % [value, FOV_RANGE.x, FOV_RANGE.y, DEFAULTS.fov])
+			"palette":
+				if Access.PALETTES.has(value):
+					out.palette = value
+				else:
+					errors.append("unknown palette '%s'; using %s" % [value, DEFAULTS.palette])
+			"ui_scale":
+				if value.is_valid_float() and float(value) >= UI_SCALE_RANGE.x and float(value) <= UI_SCALE_RANGE.y:
+					out.ui_scale = float(value)
+				else:
+					errors.append("UI scale '%s' must be %s to %s; using %s" % [value, UI_SCALE_RANGE.x, UI_SCALE_RANGE.y, DEFAULTS.ui_scale])
 			_:
 				errors.append("unknown setting '%s' ignored" % key)
 	return {"settings": out, "errors": errors}

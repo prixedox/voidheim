@@ -17,6 +17,11 @@ var heard := {}
 
 static var _registered := false
 
+## v12 T3: a sound worth a caption played (see Access.CAPTIONS); the HUD shows it when captions are on.
+signal captioned(text: String)
+## Loops captioned and still loud (Access.loop_edge), so a steady storm captions once.
+var _loud := {}
+
 
 func _ready() -> void:
 	AudioBuses.ensure()
@@ -67,6 +72,9 @@ func setup_footing(footing_at: Callable) -> void:
 func play(name: String, at: Vector3, volume_db: float = 0.0) -> void:
 	heard[name] = int(heard.get(name, 0)) + 1
 	_sfx.play(name, at, volume_db)
+	var c := Access.caption(name)
+	if c != "":
+		captioned.emit(c)
 
 
 ## A footstep at `at` (the feet), sounding of whatever is underfoot.
@@ -89,6 +97,11 @@ func ui(name: String) -> void:
 ## Set a loop's loudness, 0 (silent) … 1.
 func loop_level(name: String, level: float) -> void:
 	var p: AudioStreamPlayer = _loops[name]
+	if Access.LOOP_CAPTIONS.has(name):
+		var edge := Access.loop_edge(name, level, bool(_loud.get(name, false)))
+		_loud[name] = edge.on
+		if edge.show:
+			captioned.emit(Access.LOOP_CAPTIONS[name])
 	# The Ambience bus already sits 6 dB down, so only the thruster takes the cut here.
 	p.volume_db = linear_to_db(clampf(level, 0.0001, 1.0)) - (6.0 if p.bus == AudioBuses.SFX else 0.0)
 
