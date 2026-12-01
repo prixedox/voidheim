@@ -43,6 +43,11 @@ func _ready() -> void:
 	v.custom_minimum_size.x = 220
 	v.value_changed.connect(func(x: float) -> void: _store("volume", x))
 	add_child(_row("Volume", v))
+	# v12 T1: the first hour's tutorial cards (Tutorial) on or off.
+	var t := CheckBox.new()
+	t.button_pressed = bool(settings.get("tutorial", true))
+	t.toggled.connect(func(on: bool) -> void: _store("tutorial", on))
+	add_child(_row("Tutorial", t))
 
 
 func _store(key: String, value: Variant) -> void:

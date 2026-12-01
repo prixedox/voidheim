@@ -3,7 +3,7 @@
 class_name VoidSettings
 extends RefCounted
 
-const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8}
+const DEFAULTS := {"quality": "medium", "sensitivity": 1.0, "volume": 0.8, "tutorial": true}
 const SENSITIVITY_RANGE := Vector2(0.2, 3.0)
 
 
@@ -36,10 +36,16 @@ static func parse(text: String) -> Dictionary:
 					out.volume = float(value)
 				else:
 					errors.append("volume '%s' must be 0 to 1; using %s" % [value, DEFAULTS.volume])
+			# v12 T1: whether the first hour's tutorial cards show (Tutorial).
+			"tutorial":
+				if value in ["true", "false"]:
+					out.tutorial = value == "true"
+				else:
+					errors.append("tutorial '%s' must be true or false; using %s" % [value, DEFAULTS.tutorial])
 			_:
 				errors.append("unknown setting '%s' ignored" % key)
 	return {"settings": out, "errors": errors}
 
 
 static func format(s: Dictionary) -> String:
-	return "quality=%s\nsensitivity=%s\nvolume=%s\n" % [s.quality, s.sensitivity, s.volume]
+	return "quality=%s\nsensitivity=%s\nvolume=%s\ntutorial=%s\n" % [s.quality, s.sensitivity, s.volume, "true" if s.get("tutorial", true) else "false"]

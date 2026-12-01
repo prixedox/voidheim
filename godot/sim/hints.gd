@@ -51,7 +51,8 @@ static func text(id: String) -> String:
 
 ## Whether `id` names a hint (a save's `told` may hold only these).
 static func known(id: String) -> bool:
-	return TEXTS.has(id) or (id.begins_with("cold_") and Cold.BODY.has(id.trim_prefix("cold_")))
+	# v12 T1: the tutorial's steps are kept in the same list (Tutorial.PREFIX).
+	return TEXTS.has(id) or (id.begins_with("cold_") and Cold.BODY.has(id.trim_prefix("cold_"))) or Tutorial.known(id)
 
 
 ## What to say for `id` given the hints already `told`: its text the first time, "" once told.
