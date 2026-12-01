@@ -39,8 +39,8 @@ const GRADES := {
 ## low in its sky by night), haze (forward scatter round the sun)}. Outhold's air is all terraforming's.
 const WORLD_AIR := {
 	"outhold": {"top": Color(0.10, 0.11, 0.16), "horizon": Color(0.74, 0.62, 0.52), "lean": 0.0, "fog": 0.0, "sun": Color(1, 1, 1), "glow": Color(0, 0, 0), "haze": 0.3},
-	"cinder": {"top": Color(0.16, 0.07, 0.05), "horizon": Color(0.82, 0.4, 0.2), "lean": 0.75, "fog": 0.0042, "sun": Color(1.0, 0.72, 0.5), "glow": Color(1.0, 0.28, 0.06), "haze": 0.9},
-	"rime": {"top": Color(0.2, 0.32, 0.55), "horizon": Color(0.82, 0.9, 0.98), "lean": 0.7, "fog": 0.0028, "sun": Color(0.92, 0.96, 1.0), "glow": Color(0.3, 0.5, 0.8), "haze": 0.5},
+	"cinder": {"top": Color(0.16, 0.07, 0.05), "horizon": Color(0.82, 0.4, 0.2), "lean": 0.75, "fog": 0.0024, "sun": Color(1.0, 0.72, 0.5), "glow": Color(1.0, 0.28, 0.06), "haze": 0.6},
+	"rime": {"top": Color(0.2, 0.32, 0.55), "horizon": Color(0.82, 0.9, 0.98), "lean": 0.7, "fog": 0.0018, "sun": Color(0.92, 0.96, 1.0), "glow": Color(0.3, 0.5, 0.8), "haze": 0.5},
 	"verdance": {"top": Color(0.1, 0.28, 0.32), "horizon": Color(0.6, 0.78, 0.62), "lean": 0.7, "fog": 0.0034, "sun": Color(1.0, 0.97, 0.85), "glow": Color(0.2, 0.7, 0.5), "haze": 0.6},
 	"shard_belt": {"top": Color(0.0, 0.0, 0.01), "horizon": Color(0.05, 0.05, 0.08), "lean": 0.0, "fog": 0.0, "sun": Color(1.0, 0.98, 0.95), "glow": Color(0.5, 0.45, 0.4), "haze": 0.0},
 }
