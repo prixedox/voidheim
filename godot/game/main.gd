@@ -562,12 +562,39 @@ func _update_goal(delta: float) -> void:
 	# A world finished before the counter existed starts counting now.
 	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
+	_update_story()
 	if _night_nudge:
 		hud.show_goal("NIGHT  Get warm before the suit's HEAT runs out\nStand by a heater (B), or get inside the pod.")
 	elif save.goal >= Goals.LIST.size():
 		hud.show_goal("")
 	else:
 		hud.show_goal("GOAL  %s\n%s" % [Goals.LIST[save.goal][1], Goals.LIST[save.goal][2]])
+
+
+## v12 story: the pilot's diary entries now due go into the log, and side goals newly met pay their reward.
+func _update_story() -> void:
+	var gs := _goal_state()
+	var beaten: Array = defeated.keys()
+	var visited: Array = [save.body]
+	for body: String in save.worlds:
+		visited.append(body)
+		beaten.append_array(Array((save.worlds[body] as SaveData).defeated))
+	var state := {"goal": save.goal, "visited": visited, "planet": gs.planet, "defeated": beaten, "logs": Array(save.logs), "beacon": save.beacon, "inventory": player.inventory}
+	for id: String in Story.due(state, save.logs):
+		save.logs.append(id)
+		hud.message("Diary: \"%s\" (L to read)." % Story.DIARY[id][1])
+	for id: String in Goals.sides_due(state, save.sides):
+		save.sides.append(id)
+		var reward: Dictionary = Goals.SIDE[id].reward
+		for item: String in reward:
+			player.inventory = Inventory.add(player.inventory, item, int(reward[item]))
+		hud.message("Side goal done: %s. Reward: %s." % [Goals.SIDE[id].title, _items_text(reward)])
+		audio.play("chime", player.global_position + Vector3(0, 1.6, 0), -6.0)
+
+
+## Which ending the Beacon brought ("living" or "kept"), for the ending sequence (Story.ending_lines).
+func ending_variant() -> String:
+	return Story.ending_variant(_goal_state().planet)
 
 
 ## The epilogue and what it took, once Outhold breathes; "" before.
@@ -580,11 +607,11 @@ func _ending() -> String:
 	var days := int(sky.time / SkyCycle.DAY_SECONDS) + 1
 	var kept := Pressure.days(save.kept_since, sky.time)
 	var keep := "" if kept <= 1 else "Kept alive %d days since. The planet pushes back harder; keep the machines running.\n" % kept
-	var lit := "[color=#7fd8c0][b]THE BEACON IS LIT[/b][/color]\n%s\n\n" % HolderLogs.BEACON_EPILOGUE if Beacon.lit(save.beacon) else ""
+	var lit := "[color=#7fd8c0][b]THE BEACON IS LIT[/b][/color]\n%s\n\n%s\n\n" % [HolderLogs.BEACON_EPILOGUE, "\n".join(Story.ending_lines(ending_variant()))] if Beacon.lit(save.beacon) else ""
 	return lit + "[color=#7fd8c0][b]OUTHOLD BREATHES[/b][/color]\n%s\n\nDay %d · %d of %d worlds walked · %d guardians beaten · %d of %d logs found\n%s" % [
 		HolderLogs.EPILOGUE, days, save.worlds.size() + 1,
 		SolarSystem.BODIES.values().filter(func(b: Dictionary) -> bool: return b.landable).size(),
-		bosses, save.logs.size(), HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size(), keep]
+		bosses, Story.holder_count(save.logs), HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size(), keep]
 
 
 ## What the goals look at (see Goals.met).
@@ -1034,7 +1061,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		audio.ui("ui_tick")
 		hud.message("Suit lamp on: it uses a little more air (T puts it out)." if player.lamp_on() else "Suit lamp off.")
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
-		log_panel.toggle(save.logs, _ending())
+		log_panel.toggle(save.logs, _ending(), save.sides)
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)

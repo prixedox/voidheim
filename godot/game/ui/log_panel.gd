@@ -23,10 +23,20 @@ func _ready() -> void:
 	panel.add_child(_text)
 
 
-func toggle(found: PackedStringArray, ending: String) -> void:
+func toggle(found: PackedStringArray, ending: String, sides: PackedStringArray = PackedStringArray()) -> void:
 	visible = not visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
-	_text.text = _logs(found) + ending
+	_text.text = _sides(sides) + _logs(found) + ending
+
+
+## v12: the side goals, three to a world, those done ticked.
+static func _sides(done: PackedStringArray) -> String:
+	var parts: PackedStringArray = ["[color=#f2be59][b]SIDE GOALS[/b][/color] (%d of %d done)" % [done.size(), Goals.SIDE.size()]]
+	for id: String in Goals.SIDE:
+		var g: Dictionary = Goals.SIDE[id]
+		var mark := "[color=#7fd8c0]done[/color]" if done.has(id) else "[color=#a8a39a]%s[/color]" % SolarSystem.BODIES[g.world].name
+		parts.append("[b]%s[/b] (%s): %s" % [g.title, mark, g.how])
+	return "\n".join(parts) + "\n\n"
 
 
 ## The end of the game: the epilogue and what it took, shown at once; L shows it again later.
@@ -38,7 +48,14 @@ func show_ending(found: PackedStringArray, ending: String) -> void:
 
 static func _logs(found: PackedStringArray) -> String:
 	var total := HolderLogs.LOGS.size() + HolderLogs.NOTES.size() + HolderLogs.RECORDS.size()
-	var parts: PackedStringArray = ["[color=#f2be59][b]THE SIGNAL[/b][/color] — what the Holders left, world by world (%d of %d found)" % [found.size(), total]]
+	var parts := PackedStringArray()
+	# v12: the pilot's own diary first, newest last.
+	var diary := Array(found).filter(func(id: String) -> bool: return Story.is_diary(id))
+	if not diary.is_empty():
+		parts.append("[color=#7fd8c0][b]YOUR DIARY[/b][/color] (%d of %d)" % [diary.size(), Story.DIARY.size()])
+		for id: String in diary:
+			parts.append("[b]%s[/b]\n%s\n" % [Story.DIARY[id][1], Story.DIARY[id][2]])
+	parts.append("[color=#f2be59][b]THE SIGNAL[/b][/color] — what the Holders left, world by world (%d of %d found)" % [Story.holder_count(found), total])
 	parts.append("[color=#a8a39a]Logs lie in their wrecks, field notes at probes and beacons, vault records on the terminals under the landmarks.[/color]\n")
 	for body: String in SolarSystem.BODIES:
 		var ids: Array[String] = []
