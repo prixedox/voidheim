@@ -3,13 +3,22 @@
 class_name Effects
 extends RefCounted
 
+## How many particles each effect throws, by the graphics quality (main's `_apply_quality`): low halves
+## them, high adds a quarter. Lights and rings are kept; only counts scale.
+static var amount_scale := 1.0
+
+
+## `n` particles at the current quality, never fewer than `least`.
+static func count(n: int, least: int = 1) -> int:
+	return maxi(least, roundi(n * amount_scale))
+
 
 ## A soft puff of dust that swells and fades: footsteps, landings. `size` scales it.
 static func dust(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
-	p.amount = 5
+	p.amount = count(5, 2)
 	p.lifetime = 1.1
 	p.explosiveness = 0.9
 	p.direction = Vector3.UP
@@ -155,7 +164,7 @@ static func burst(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
-	p.amount = amount
+	p.amount = count(amount)
 	p.lifetime = 0.8
 	p.explosiveness = 1.0
 	p.direction = Vector3.UP
@@ -370,7 +379,7 @@ static func wound(parent: Node, at: Vector3, along: Vector3, blood: Color, glow:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
-	p.amount = amount
+	p.amount = count(amount)
 	p.lifetime = 0.9
 	p.explosiveness = 0.95
 	# Up and out over the body as well as along the blow, so it shows from behind the striker.
@@ -418,7 +427,7 @@ static func sparks(parent: Node, at: Vector3, along: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
-	p.amount = 30
+	p.amount = count(30, 8)
 	p.lifetime = 0.5
 	p.explosiveness = 1.0
 	p.direction = (-along.normalized() + Vector3.UP * 0.6).normalized()
@@ -460,6 +469,125 @@ static func sparks(parent: Node, at: Vector3, along: Vector3) -> void:
 	t.tween_property(light, "light_energy", 0.0, 0.15).from(3.0)
 	t.tween_callback(light.queue_free)
 	flash(parent, at, Color(1.0, 0.9, 0.7))
+
+
+## A ring of `color` racing out over the ground from `at` to `radius` metres and fading: a meteor's blast,
+## a big body falling, a block bursting. Flat, additive, no light, so it costs one quad.
+static func shockwave(parent: Node, at: Vector3, color: Color, radius: float) -> void:
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.86
+	torus.outer_radius = 1.0
+	torus.rings = 24
+	torus.ring_segments = 4
+	ring.mesh = torus
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = Color(color, 0.8)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.set_meta("effect", "shockwave")
+	parent.add_child(ring)
+	ring.global_position = at + Vector3(0, 0.15, 0)
+	ring.scale = Vector3(0.3, 0.05, 0.3)
+	var t := ring.create_tween().set_parallel()
+	t.tween_property(ring, "scale", Vector3(radius, 0.25, radius), 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.45).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(ring.queue_free)
+
+
+## Motes of `color` light rising slowly from `at` and winking out: a creature's last breath leaving it,
+## the sparkle over something taken into the pack (`amount` small).
+static func motes(parent: Node, at: Vector3, color: Color, amount: int) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = count(amount, 3)
+	p.lifetime = 1.4
+	p.explosiveness = 0.7
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.35
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.6
+	p.gravity = Vector3(0, 0.4, 0)
+	p.damping_min = 0.5
+	p.damping_max = 1.0
+	var fade := Gradient.new()
+	fade.set_color(0, Color(color.lightened(0.4), 1.0))
+	fade.set_color(1, Color(color, 0.0))
+	p.color_ramp = fade
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.1))
+	p.scale_amount_curve = shrink
+	var q := QuadMesh.new()
+	q.size = Vector2(0.14, 0.14)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _glow_texture()
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("effect", "motes")
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## A pickup's glint: a quick blink and a few motes of `color` over where it was taken.
+static func glint(parent: Node, at: Vector3, color: Color) -> void:
+	flash(parent, at, color.lightened(0.5))
+	motes(parent, at, color, 6)
+
+
+## A thruster's smoke trail in air: grey puffs left behind in the world (not the nozzle's frame) that
+## swell and thin. The caller parents it to the nozzle and switches `emitting` with the flame.
+static func trail() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.local_coords = false
+	p.amount = count(24, 6)
+	p.lifetime = 1.6
+	p.direction = Vector3.DOWN
+	p.spread = 12.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 4.0
+	p.gravity = Vector3(0, 0.6, 0)
+	p.damping_min = 2.0
+	p.damping_max = 3.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.25))
+	grow.add_point(Vector2(1.0, 1.6))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.75, 0.72, 0.7, 0.35))
+	fade.set_color(1, Color(0.6, 0.6, 0.62, 0.0))
+	p.color_ramp = fade
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _puff_texture()
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("effect", "trail")
+	return p
 
 
 static var _shard_mesh: ArrayMesh

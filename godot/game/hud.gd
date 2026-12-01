@@ -280,7 +280,9 @@ func show_vitals(v: Vitals, air_left: float, heat_left: float, spare: float) -> 
 	(_bars.heat as SegBar).warn = heat_left != INF and heat_left < 30.0
 	var near_death := clampf(1.0 - v.health / (v.max_health * 0.35), 0.0, 1.0)
 	var suffocating := 0.0 if air_left == INF else clampf(1.0 - air_left / Vitals.AIR_CRITICAL, 0.0, 1.0)
-	danger = maxf(near_death, suffocating)
+	# The cold or the heat closing in darkens the edges too, from 30 s of reserve left.
+	var exposed := 0.0 if heat_left == INF else clampf(1.0 - heat_left / 30.0, 0.0, 1.0)
+	danger = maxf(maxf(near_death, suffocating), exposed)
 	(_vignette.material as ShaderMaterial).set_shader_parameter("amount", danger)
 
 

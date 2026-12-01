@@ -873,6 +873,8 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 		if plated and not heavy:
 			_hint("heavy")
 		player.punch(facing, 1.0 if heavy else 0.35)
+		if heavy:
+			player.shake(0.12)
 		hit_stop(VoidCombat.HEAVY_HIT_STOP if heavy else VoidCombat.HIT_STOP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * 12.0, NodeField.LAYER)
@@ -932,6 +934,9 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 		hud.message(", ".join(parts))
 	Effects.burst(self, at + Vector3(0, 0.6, 0), NodeLook.COLORS[kind], 30)
 	Effects.dust(self, at + Vector3(0, 0.3, 0), (NodeLook.COLORS[kind] as Color).lightened(0.3), 2.2)
+	Effects.shockwave(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 1.8)
+	if _drilling == null:
+		Effects.glint(self, at + Vector3(0, 0.9, 0), NodeLook.COLORS[kind])
 	audio.play("break_rock", at, 2.0)
 
 
@@ -1313,6 +1318,7 @@ func _update_meteors() -> void:
 			chunk.queue_free()
 			player.inventory = Inventory.add(player.inventory, "meteor_iron", 1)
 			hud.message("+1 %s" % Items.display_name("meteor_iron"))
+			Effects.glint(self, chunk.global_position + Vector3(0, 0.4, 0), Color(1.0, 0.75, 0.45))
 	var sheltered := _sheltered()
 	# Looked up only when an impact comes due: walking every base piece each frame costs.
 	var machines: Array = []
@@ -1407,6 +1413,10 @@ func _on_meteor_landed(at: Vector3) -> void:
 	Effects.flash(self, at + Vector3(0, 0.5, 0), Color(1.0, 0.6, 0.3))
 	Effects.burst(self, at + Vector3(0, 0.3, 0), Color(1.0, 0.55, 0.25), 24)
 	Effects.dust(self, at, (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 2.5)
+	# The blast's ring over the ground, rock thrown far, and a scorch where it struck.
+	Effects.shockwave(self, at, Color(1.0, 0.6, 0.3), Meteors.RADIUS)
+	Effects.burst(self, at + Vector3(0, 0.5, 0), _ground_dust().darkened(0.3), 30)
+	splats.splat(at, Color(0.08, 0.06, 0.05), Meteors.RADIUS * 0.45, _rng.randf() * TAU)
 	audio.play("impact", at)
 	var flat := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
 	player.shake(clampf(1.2 - flat / 25.0, 0.0, 1.0))
@@ -1535,6 +1545,7 @@ func _apply_quality() -> void:
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
+	Effects.amount_scale = {"low": 0.5, "high": 1.25}.get(quality, 1.0)
 
 
 func _altitude(sb: ShipBody) -> float:
@@ -2241,6 +2252,8 @@ func on_ship_input(peer: int, sid: int, move: Vector3, turn: Vector2) -> void:
 func _on_block_destroyed(sb: ShipBody, _cell: Vector3i, kind: String) -> void:
 	Effects.burst(self, sb.global_position, Color(0.8, 0.8, 0.85), 20)
 	Effects.flash(self, sb.global_position, Color(1.0, 0.7, 0.4))
+	Effects.sparks(self, sb.global_position, Vector3.UP)
+	Effects.shockwave(self, sb.global_position, Color(1.0, 0.7, 0.4), 4.0)
 	# Broken by a crash or a creature, not ground down: it leaves scrap in the hold, to smelt back to iron.
 	if _grinder == 0 and sb.ship.hold_capacity() > 0:
 		var scrap := {"op": "hold_stow", "sid": sb.sid, "items": {"scrap_metal": Ship.scrap(kind)}, "by": 0}
@@ -3487,6 +3500,7 @@ func interact() -> void:
 	if player.global_position.y < player.water_level and fauna.catch_near(player.global_position + Vector3(0, 0.8, 0), CATCH_REACH):
 		player.inventory = Inventory.add(player.inventory, "fish", 1)
 		hud.message("Caught a lake fish.")
+		Effects.glint(self, player.global_position + Vector3(0, 1.0, 0), Color(0.6, 0.85, 1.0))
 		audio.play("splash", player.global_position + Vector3(0, 1.0, 0))
 		return
 	if _use_vault():
@@ -4002,6 +4016,11 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
 	splats.splat(Vector3(at.x, c.ground_at(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
+	# Its last breath leaves it in motes of its blood's colour; a big body lands with a ring of dust.
+	Effects.motes(self, at + Vector3(0, 0.6 * float(def.size), 0), def.blood, roundi(10 * float(def.size)))
+	if float(def.size) >= 1.6:
+		Effects.shockwave(self, Vector3(at.x, c.ground_at(at.x, at.z), at.z), _ground_dust().lightened(0.2), 2.5 * float(def.size))
+		player.shake(clampf(0.5 - player.global_position.distance_to(at) / 40.0, 0.0, 0.5))
 	if def.has("burst"):
 		_burst(at, def)
 	_drop_carried(c)
