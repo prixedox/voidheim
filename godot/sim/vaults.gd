@@ -27,6 +27,9 @@ const SCALD := 25.0
 ## kind -> [least, most] in a vault's locker.
 const LOOT := {"computer": [1, 2], "heat_sink": [2, 4], "steel": [4, 8], "credits": [80, 200], "fusion_cell": [0, 1], "titanium_ingot": [0, 4], "holder_relic": [2, 4]}
 
+## A chain that would hang over the void is walked again this many times before it is cut short.
+const RETRIES := 6
+
 const _STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -47,17 +50,29 @@ static func of(gen: TerrainGen, marks: Array[Dictionary]) -> Array[Dictionary]:
 			continue
 		var out_dir := Vector2.from_angle(rng.randf() * TAU)
 		var hatch := Vector2(m.x, m.z) + out_dir * (Landmarks.footprint(m.kind, float(m.size)) + 6.0)
-		var rooms := _walk(rng, rng.randi_range(ROOMS_MIN, ROOMS_MAX))
-		var low := INF
-		var whole := true
-		for c in rooms:
-			var centre := hatch + Vector2(c) * ROOM
-			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
-				var p := centre + corner * ROOM * 0.6
-				whole = whole and not gen.void_at(p.x, p.y) and p.length() < TerrainGen.RADIUS - 60.0
-				low = minf(low, gen.height(p.x, p.y))
-		if not whole:
+		var count := rng.randi_range(ROOMS_MIN, ROOMS_MAX)
+		var rooms := _walk(rng, count)
+		# Over a belt shard a room may hang over the void: walk the chain again a few times, and failing
+		# that keep it up to the first room that would (an entry and a locker's room at least).
+		var cut := _first_unsound(gen, hatch, rooms)
+		# Off the Belt a chain past the world's edge is skipped as it always was, so no vault there moves.
+		if cut >= 0 and not SolarSystem.is_void(gen.body):
 			continue
+		if cut >= 0:
+			for attempt in RETRIES:
+				var again := _walk(rng, count)
+				if _first_unsound(gen, hatch, again) < 0:
+					rooms = again
+					break
+			cut = _first_unsound(gen, hatch, rooms)
+			if cut >= 0:
+				rooms = rooms.slice(0, cut)
+		if rooms.size() < 2:
+			continue
+		var low := INF
+		for c in rooms:
+			for p: Vector2 in _room_spots(hatch, c):
+				low = minf(low, gen.height(p.x, p.y))
 		var vents: Array[Vector2] = []
 		for i in range(1, rooms.size() - 1):
 			if rng.randf() < 0.7:
@@ -68,6 +83,24 @@ static func of(gen: TerrainGen, marks: Array[Dictionary]) -> Array[Dictionary]:
 		v.guards = _guards(v, gen.body)
 		out.append(v)
 	return out
+
+
+## Where a room at grid cell `c` off `hatch` is tested against the ground: its corners and middle.
+static func _room_spots(hatch: Vector2, c: Vector2i) -> Array[Vector2]:
+	var centre := hatch + Vector2(c) * ROOM
+	var out: Array[Vector2] = []
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
+		out.append(centre + corner * ROOM * 0.6)
+	return out
+
+
+## The first of `rooms` that would hang over the void or past the world's edge, or -1 when all are sound.
+static func _first_unsound(gen: TerrainGen, hatch: Vector2, rooms: Array[Vector2i]) -> int:
+	for i in rooms.size():
+		for p: Vector2 in _room_spots(hatch, rooms[i]):
+			if gen.void_at(p.x, p.y) or p.length() >= TerrainGen.RADIUS - 60.0:
+				return i
+	return -1
 
 
 ## Who stands guard in vault `v`: one of the body's vault kinds (Creatures.vault_guards) in some rooms past

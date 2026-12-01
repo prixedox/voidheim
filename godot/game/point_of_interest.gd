@@ -28,9 +28,14 @@ var _glow: StandardMaterial3D
 var _time := 0.0
 
 
-func _init(point_id: String, point_kind: String) -> void:
+## How far the ground falls away under it (m): a rock plinth fills that much under its floor.
+var plinth := 0.0
+
+
+func _init(point_id: String, point_kind: String, plinth_depth := 0.0) -> void:
 	id = point_id
 	kind = point_kind
+	plinth = plinth_depth
 
 
 func _ready() -> void:
@@ -72,12 +77,34 @@ func _ready() -> void:
 		col.shape = box
 		col.position = SHAPES[kind][1]
 	add_child(col)
+	if plinth > 0.05:
+		_add_plinth(paint.Rock)
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.6, 0.25)
 	_light.light_energy = 1.6
 	_light.omni_range = 7.0
 	_light.position = LIGHTS.get(kind, Vector3(0, 1.2, 0.8))
 	add_child(_light)
+
+
+## A rock plinth under its footprint, from just under its floor down past the lowest ground beneath it.
+func _add_plinth(rock: Material) -> void:
+	var size: Vector2 = SHAPES[kind][0].x * Vector2.ONE if kind != "outpost" else Vector2(SHAPES.outpost[0].x, SHAPES.outpost[0].z)
+	var depth := plinth + 0.6
+	var box := BoxMesh.new()
+	box.size = Vector3(size.x + 0.3, depth, size.y + 0.3)
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	mi.name = "Plinth"
+	mi.material_override = rock
+	mi.position = Vector3(0, -depth / 2 - 0.01, 0)
+	add_child(mi)
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position = mi.position
+	add_child(col)
 
 
 static var _outpost_shape: Shape3D

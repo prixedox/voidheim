@@ -339,6 +339,7 @@ func _ready() -> void:
 	add_child(splats)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
+	base.ground = _cell_ground
 	base.beacon_phase = save.beacon
 	for key: String in save.pieces:
 		var piece: Dictionary = save.pieces[key]
@@ -1964,20 +1965,21 @@ var _pad_wait := {}
 ## Pads launch what belts brought them; shipments land when their trip is over, on the pad of the world
 ## they were sent to — this one, or another stored in the save.
 func _update_logistics(delta: float) -> void:
-	for cell: Vector2i in factory.machines:
-		var m: Dictionary = factory.machines[cell]
-		if m.kind != "landing_pad":
+	for pad: Dictionary in factory.pads():
+		var cell: Vector2i = pad.cell
+		var m: Dictionary = pad.machine
+		var key := VoidBuild.at_level("fac:%d:%d" % [cell.x, cell.y], int(pad.level))
+		if not base.pieces.has(key):
 			continue
-		var key := "fac:%d:%d" % [cell.x, cell.y]
 		var dest: String = base.pieces[key].get("dest", "")
 		if dest == "" or (m.input as Dictionary).is_empty():
-			_pad_wait.erase(cell)
+			_pad_wait.erase(key)
 			continue
-		_pad_wait[cell] = float(_pad_wait.get(cell, 0.0)) + delta
-		var shipment: Variant = Logistics.try_launch(m, save.body, dest, sky.time, _pad_wait[cell])
+		_pad_wait[key] = float(_pad_wait.get(key, 0.0)) + delta
+		var shipment: Variant = Logistics.try_launch(m, save.body, dest, sky.time, _pad_wait[key])
 		if shipment != null:
 			save.shipments.append(shipment)
-			_pad_wait.erase(cell)
+			_pad_wait.erase(key)
 			base.launch_from(key)
 			audio.play("launch", Vector3(VoidBuild.cell_centre(cell).x, base.pieces[key].y, VoidBuild.cell_centre(cell).y), 4.0)
 			hud.message("Cargo rocket away to %s." % SolarSystem.BODIES[dest].name)
@@ -1991,11 +1993,11 @@ func _update_logistics(delta: float) -> void:
 ## Put a shipment on a pad of its destination; false if that world has no pad yet (it waits in orbit).
 func _land(sh: Dictionary) -> bool:
 	if sh.to == save.body:
-		for cell: Vector2i in factory.machines:
-			if factory.machines[cell].kind == "landing_pad":
-				Logistics.deliver(sh, factory.machines[cell])
-				hud.message("Cargo landed from %s." % SolarSystem.BODIES[sh.from].name)
-				return true
+		# The first pad, by storey then cell: its cargo goes out onto the belts of the storey it stands on.
+		for pad: Dictionary in factory.pads():
+			Logistics.deliver(sh, pad.machine)
+			hud.message("Cargo landed from %s%s." % [SolarSystem.BODIES[sh.from].name, "" if int(pad.level) == 0 else " on the roof pad"])
+			return true
 		return false
 	var world: SaveData = save.worlds.get(sh.to)
 	if world == null:
@@ -2859,7 +2861,7 @@ func _factory_add(key: String, piece: Dictionary) -> void:
 	elif Factory.MACHINES.has(kind):
 		factory.add_machine(cell, kind, int(piece.dir), str(piece.get("recipe", "")), str(piece.get("ore", "")), level)
 		if kind == "landing_pad":
-			factory.machines[cell].filter = str(piece.get("filter", ""))
+			factory.machine_at(cell, level).filter = str(piece.get("filter", ""))
 
 
 var _supplied := 0.0
