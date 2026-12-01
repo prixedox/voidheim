@@ -71,3 +71,26 @@ func test_a_thief_takes_the_biggest_stack_and_never_fights() -> void:
 	var d: Dictionary = Creatures.DEFS.rag_scuttler
 	check(d.get("thief", false) and d.get("passive", false) and float(d.damage) == 0.0, "the scuttler fights: %s" % [d])
 	check(Creatures.windup_sound("rag_scuttler") == "", "the scuttler winds up")
+
+
+## v11 more creatures: every world gets a kind of a family it lacked, worn on a body already modelled.
+func test_each_world_gets_a_family_it_lacked() -> void:
+	check(Creatures.DEFS.size() >= 32, "only %d creature kinds" % Creatures.DEFS.size())
+	var want := {"dust_kite": ["outhold", "flies"], "grit_spitter": ["outhold", "spit"], "ash_kite": ["cinder", "flies"],
+		"snow_lurker": ["rime", "lurk"], "thorn_hound": ["verdance", "pack"], "drift_borer": ["shard_belt", "burrower"]}
+	for kind: String in want:
+		var d: Dictionary = Creatures.DEFS[kind]
+		check(d.get("body", "outhold") == want[kind][0], "%s lives on %s" % [kind, d.get("body", "outhold")])
+		check(d.has(want[kind][1]), "%s lacks %s" % [kind, want[kind][1]])
+		check(Creature.TONES.has(kind) and Creature.EYES.has(kind), "%s has no tone or eyes" % kind)
+		var found := false
+		for region: int in TerrainGen.Region.values():
+			found = found or Creatures.for_region(region, false, want[kind][0]).has(kind)
+		check(found, "%s spawns nowhere" % kind)
+		for item: String in d.drops:
+			check(Items.DEFS.has(item), "%s drops unknown %s" % [kind, item])
+	check(Creatures.shape("dust_kite") == "glider" and Creatures.shape("snow_lurker") == "stalker" and Creatures.shape("drift_borer") == "crawler", "new kinds wear the wrong bodies")
+	# Vaults keep their hand-to-hand guards only: the flyers, spitter, lurker and borer stay out.
+	check(not Creatures.vault_guards("outhold").has("dust_kite") and not Creatures.vault_guards("outhold").has("grit_spitter"), "an Outhold flyer or spitter guards a vault")
+	check(not Creatures.vault_guards("rime").has("snow_lurker") and not Creatures.vault_guards("shard_belt").has("drift_borer"), "a lurker or borer guards a vault")
+	check(Creatures.vault_guards("verdance").has("thorn_hound"), "the thorn hound doesn't guard Verdance's vaults")

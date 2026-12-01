@@ -245,20 +245,22 @@ func _dress_kind(size: float, tone: Color, under: Material) -> void:
 			_dress("bloom_crown", {"Petal": petal, "Core": _glow(Color(0.6, 1.0, 0.7), 2.5)}, _head, 1.0)
 		"hulk_core":
 			_dress("core_plating", {"Plate": plate, "Core": _glow(Color(0.35, 0.75, 1.0), 3.0)}, _body_pivot, size)
-		"dune_borer", "frost_borer":
-			var bit := _shell(tone.lightened(0.3), 0.25, 0.6) if kind == "frost_borer" else _shell(tone.darkened(0.2), 0.45, 0.4)
+		"dune_borer", "frost_borer", "drift_borer":
+			var bit := _shell(tone.lightened(0.3), 0.25, 0.6) if kind != "dune_borer" else _shell(tone.darkened(0.2), 0.45, 0.4)
 			_auger = _dress("borer_auger", {"Plate": bit, "Under": under}, _body_pivot, size)
 			_dress("borer_ridge", {"Plate": bit}, _body_pivot, size)
 		"rag_scuttler":
 			var rag := _shell(Color(0.45, 0.38, 0.3), 0.9, 0.0)
 			_dress("scuttler_bundle", {"Rag": rag, "Plate": _shell(Color(0.5, 0.5, 0.52), 0.4, 0.7)}, _body_pivot, size)
-		"slag_spitter", "spore_spitter":
-			var sac_glow := Color(1.0, 0.45, 0.08) if kind == "slag_spitter" else Color(0.55, 1.0, 0.45)
+		"slag_spitter", "spore_spitter", "grit_spitter":
+			var sac_glow: Color = {"slag_spitter": Color(1.0, 0.45, 0.08), "spore_spitter": Color(0.55, 1.0, 0.45)}.get(kind, Color(0.95, 0.8, 0.35))
 			_gullet = _dress("spitter_sac", {"Sac": _glow(sac_glow, 1.4), "Under": under}, _body_pivot, size)
 		"hulk_sentry":
 			_dress("sentry_turret", {"Plate": plate, "Visor": _glow(Color(0.3, 0.65, 1.0), 3.0)}, _body_pivot, size)
-		"cinder_hound", "rime_howler":
+		"cinder_hound", "rime_howler", "thorn_hound", "snow_lurker":
 			var spine: Material = _glow(Color(1.0, 0.4, 0.08), 1.2) if kind == "cinder_hound" else _shell(tone.lightened(0.35), 0.1, 0.4)
+			if kind == "thorn_hound":
+				spine = _shell(Color(0.3, 0.55, 0.2), 0.7, 0.0)
 			_dress("hound_spines", {"Spine": spine}, _body_pivot, size)
 
 
@@ -286,11 +288,13 @@ func _glow(color: Color, energy: float) -> StandardMaterial3D:
 ## that it beats from their roots, and a whip of a tail.
 func _build_glider(size: float, shell: Material, under: Material, eye: Material) -> void:
 	var membrane := StandardMaterial3D.new()
-	membrane.albedo_color = Color(0.35, 0.8, 0.65, 0.72)
+	# Each flyer's wings take its world's colour: Verdance green, Outhold dust, Cinder ember.
+	var wing: Color = {"dust_kite": Color(0.75, 0.6, 0.38), "ash_kite": Color(0.9, 0.35, 0.1)}.get(kind, Color(0.35, 0.8, 0.65))
+	membrane.albedo_color = Color(wing.r, wing.g, wing.b, 0.72)
 	membrane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	membrane.cull_mode = BaseMaterial3D.CULL_DISABLED
 	membrane.emission_enabled = true
-	membrane.emission = Color(0.1, 0.45, 0.35)
+	membrane.emission = wing * 0.5
 	membrane.roughness = 0.6
 	var paint := {"Shell": shell, "Under": under, "Eye": eye, "Membrane": membrane}
 	_dress("glider_body", paint, _body_pivot, size)
@@ -641,8 +645,8 @@ func _is_crawler() -> bool:
 	return Creatures.shape(kind) == "crawler"
 
 
-const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27), "canopy_glider": Color(0.42, 0.28, 0.5), "dune_borer": Color(0.66, 0.55, 0.36), "rag_scuttler": Color(0.4, 0.36, 0.3), "slag_spitter": Color(0.32, 0.14, 0.09), "cinder_hound": Color(0.24, 0.12, 0.1), "rime_howler": Color(0.62, 0.7, 0.8), "frost_borer": Color(0.55, 0.68, 0.8), "spore_spitter": Color(0.36, 0.42, 0.28), "hulk_sentry": Color(0.28, 0.3, 0.34)}
-const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0), "canopy_glider": Color(0.6, 1.0, 0.75), "dune_borer": Color(1.0, 0.7, 0.2), "rag_scuttler": Color(0.9, 0.85, 0.5), "slag_spitter": Color(1.0, 0.55, 0.1), "cinder_hound": Color(1.0, 0.35, 0.08), "rime_howler": Color(0.55, 0.85, 1.0), "frost_borer": Color(0.45, 0.85, 1.0), "spore_spitter": Color(0.7, 1.0, 0.4), "hulk_sentry": Color(0.3, 0.65, 1.0)}
+const TONES := {"crawler": Color(0.58, 0.5, 0.43), "stalker": Color(0.36, 0.44, 0.52), "night_crawler": Color(0.16, 0.14, 0.2), "queen": Color(0.46, 0.12, 0.17), "grazer": Color(0.8, 0.69, 0.55), "ember_crawler": Color(0.55, 0.2, 0.1), "magma_stalker": Color(0.3, 0.12, 0.08), "ember_titan": Color(0.13, 0.12, 0.12), "ice_crawler": Color(0.7, 0.8, 0.9), "frost_stalker": Color(0.45, 0.55, 0.7), "rime_wyrm": Color(0.78, 0.88, 0.95), "bloat_crawler": Color(0.5, 0.35, 0.55), "vine_stalker": Color(0.25, 0.4, 0.3), "bloom_mother": Color(0.45, 0.2, 0.5), "shard_crawler": Color(0.4, 0.42, 0.46), "hulk_stalker": Color(0.3, 0.32, 0.36), "hulk_core": Color(0.22, 0.24, 0.27), "canopy_glider": Color(0.42, 0.28, 0.5), "dune_borer": Color(0.66, 0.55, 0.36), "rag_scuttler": Color(0.4, 0.36, 0.3), "slag_spitter": Color(0.32, 0.14, 0.09), "cinder_hound": Color(0.24, 0.12, 0.1), "rime_howler": Color(0.62, 0.7, 0.8), "frost_borer": Color(0.55, 0.68, 0.8), "spore_spitter": Color(0.36, 0.42, 0.28), "hulk_sentry": Color(0.28, 0.3, 0.34), "dust_kite": Color(0.6, 0.5, 0.36), "grit_spitter": Color(0.55, 0.48, 0.36), "ash_kite": Color(0.2, 0.12, 0.1), "snow_lurker": Color(0.75, 0.82, 0.9), "thorn_hound": Color(0.26, 0.38, 0.22), "drift_borer": Color(0.34, 0.36, 0.42)}
+const EYES := {"crawler": Color(1.0, 0.55, 0.1), "stalker": Color(1.0, 0.62, 0.15), "night_crawler": Color(0.6, 0.3, 1.0), "ember_crawler": Color(1.0, 0.5, 0.1), "magma_stalker": Color(1.0, 0.4, 0.1), "ember_titan": Color(1.0, 0.45, 0.1), "ice_crawler": Color(0.4, 0.8, 1.0), "frost_stalker": Color(0.4, 0.8, 1.0), "rime_wyrm": Color(0.5, 0.9, 1.0), "queen": Color(1.0, 0.32, 0.16), "grazer": Color(0.02, 0.02, 0.02), "bloat_crawler": Color(0.5, 1.0, 0.6), "vine_stalker": Color(0.9, 1.0, 0.4), "bloom_mother": Color(0.6, 1.0, 0.7), "shard_crawler": Color(0.4, 0.7, 1.0), "hulk_stalker": Color(0.3, 0.65, 1.0), "hulk_core": Color(0.4, 0.8, 1.0), "canopy_glider": Color(0.6, 1.0, 0.75), "dune_borer": Color(1.0, 0.7, 0.2), "rag_scuttler": Color(0.9, 0.85, 0.5), "slag_spitter": Color(1.0, 0.55, 0.1), "cinder_hound": Color(1.0, 0.35, 0.08), "rime_howler": Color(0.55, 0.85, 1.0), "frost_borer": Color(0.45, 0.85, 1.0), "spore_spitter": Color(0.7, 1.0, 0.4), "hulk_sentry": Color(0.3, 0.65, 1.0), "dust_kite": Color(1.0, 0.7, 0.25), "grit_spitter": Color(1.0, 0.75, 0.3), "ash_kite": Color(1.0, 0.45, 0.1), "snow_lurker": Color(0.5, 0.85, 1.0), "thorn_hound": Color(0.8, 1.0, 0.35), "drift_borer": Color(0.4, 0.75, 1.0)}
 
 
 ## The creature parts modelled in Blender (tools/blender/creatures.py and dressing.py), by name, loaded
