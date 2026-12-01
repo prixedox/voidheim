@@ -13,6 +13,11 @@ planned in `docs/plans/2026-11-28-v11-big-game.md`: each task appends a **Progre
 - One play-check: `godot --headless --path godot -- --check=<name>` runs `godot/checks/<name>.gd`.
 - Screenshots (needs a display, WSLg works): `godot --path godot -- --capture=<shot>` writes
   `godot/captures/<shot>.png`; shots are posed in `godot/game/shots.gd`. Look at them for anything visible.
+- Running on the GPU under WSL: Godot's Vulkan finds only llvmpipe (software, very slow, captures time out
+  under load). The GPU works through Mesa's D3D12 GL driver with the Compatibility renderer:
+  `GALLIUM_DRIVER=d3d12 LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH godot --path godot
+  --rendering-method gl_compatibility --rendering-driver opengl3` (no SSAO or other Forward+ effects).
+  For the full Forward+ look on the GPU, run the Windows Godot 4.7.2 build on the project.
 
 ## Rules
 
