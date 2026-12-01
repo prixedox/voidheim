@@ -63,14 +63,14 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			if kind == "filter" and not (op.get("filter") == "" or Factory.cargo_items().has(op.get("filter"))):
 				return "not cargo"
 		"plant", "harvest":
-			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "planter":
+			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or not Farm.is_planter(main.base.pieces[op.key].kind):
 				return "no such planter"
 			if main._key_distance(op.key, near) > Main.BUILD_REACH + 6.0:
 				return "out of reach"
 			var bp: Dictionary = main.base.pieces[op.key]
 			if kind == "plant" and (bp.has("crop") or not Farm.CROPS.has(op.get("crop"))):
 				return "planter taken or no such crop"
-			if kind == "harvest" and (not bp.has("crop") or not Farm.ripe(bp.crop, bp.since, main.sky.time)):
+			if kind == "harvest" and (not bp.has("crop") or not Farm.ripe(bp.crop, bp.since, main.sky.time, bp.kind)):
 				return "nothing ripe"
 		"deliver":
 			if typeof(op.get("key")) != TYPE_STRING or not main.base.pieces.has(op.key) or main.base.pieces[op.key].kind != "terminal":

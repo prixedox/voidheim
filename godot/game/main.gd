@@ -3535,8 +3535,10 @@ func interact() -> void:
 		if key.begins_with("device:") and base.pieces[key].kind == "bed":
 			_use_bed(key)
 			return
-		if key.begins_with("device:") and base.pieces[key].kind == "planter":
+		if key.begins_with("device:") and Farm.is_planter(base.pieces[key].kind):
 			_use_planter(key)
+			return
+		if key.begins_with("device:") and _use_furniture(key):
 			return
 		if key.begins_with("device:") and base.pieces[key].kind == "chair":
 			_use_chair(key)
@@ -4154,15 +4156,15 @@ func _rest(level: int) -> void:
 func _use_planter(key: String) -> void:
 	var p: Dictionary = base.pieces[key]
 	if p.has("crop"):
-		if Farm.ripe(p.crop, p.since, sky.time):
+		if Farm.ripe(p.crop, p.since, sky.time, p.kind):
 			player.act("kneel", (base.get("_nodes")[key] as Node3D).global_position)
 			do_op({"op": "harvest", "key": key})
 		else:
-			var left := float(Farm.CROPS[p.crop].grow) * (1.0 - Farm.growth(p.crop, p.since, sky.time))
+			var left := Farm.grow_time(p.crop, p.kind) * (1.0 - Farm.growth(p.crop, p.since, sky.time, p.kind))
 			hud.message("%s growing: ripe in %d minutes." % [Items.display_name(p.crop), ceili(left / 60.0)])
 		return
 	if not base.breathable((base.get("_nodes")[key] as Node3D).global_position + Vector3(0, 1, 0)):
-		hud.message("Plants need air: set the planter in a room with an oxygen generator.")
+		hud.message("Plants need air: set the %s in a room with an oxygen generator." % VoidBuild.PIECES[p.kind].name.to_lower())
 		return
 	var seeds := []
 	for id: String in player.inventory:
@@ -4172,7 +4174,7 @@ func _use_planter(key: String) -> void:
 		hud.message("You carry no seeds. Supply caches and probes hold some.")
 		return
 	_choice_key = key
-	choices.open("Planter", [["Plant", seeds]])
+	choices.open(VoidBuild.PIECES[p.kind].name, [["Plant", seeds]])
 
 
 ## Where a sitter's body goes (in a chair's own frame) so the hips sit on the cushion, raised by its height
@@ -4186,6 +4188,30 @@ const BED_HIPS := Vector3(0, 0.06, 0.1)
 func _use_chair(key: String) -> void:
 	var chair := base.get("_nodes")[key] as Node3D
 	player.settle("sit", chair.to_global(CHAIR_SEAT), chair.global_rotation.y)
+
+
+## E on the v11 furniture round's pieces: the map table opens the explored map; the gear rack shows how
+## worn the gear you carry is; the cases and the tank say what they hold. False for anything else.
+func _use_furniture(key: String) -> bool:
+	match String(base.pieces[key].kind):
+		"map_table":
+			world_map.open(explored, _map_markers())
+		"gear_rack":
+			var lines := PackedStringArray()
+			for slot: String in ["drill", "weapon", "ranged", "shield", "suit"]:
+				var id := Gear.best(player.inventory, slot)
+				if id != "":
+					lines.append("%s %d%%" % [Items.display_name(id), roundi(100.0 * Gear.condition(player.condition, id)) if Gear.wears(id) else 100])
+			hud.message("On the rack: " + (", ".join(lines) if not lines.is_empty() else "nothing you carry."))
+		"trophy_mount":
+			hud.message("A crawler, mounted. It still looks hungry.")
+		"relic_display":
+			hud.message("A Holder relic under glass. Its markings shift when you look away.")
+		"aquarium":
+			hud.message("Lake fish circle the tank.")
+		_:
+			return false
+	return true
 
 
 ## Whether the bed you claimed on this world still stands.

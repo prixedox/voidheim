@@ -336,6 +336,15 @@ const FURNITURE := {
 	"lamp": [Vector3(0.3, 1.7, 0.3), Vector3(0, 0.85, 0)], "rug": [Vector3(1.6, 0.03, 1.2), Vector3(0, 0.015, 0)],
 	"crystal_display": [Vector3(0.66, 1.5, 0.66), Vector3(0, 0.75, 0)], "meteor_display": [Vector3(0.6, 1.3, 0.6), Vector3(0, 0.65, 0)],
 	"planter": [Vector3(1.56, 0.62, 0.96), Vector3(0, 0.31, 0)],
+	"trophy_mount": [Vector3(0.56, 1.5, 0.4), Vector3(0, 0.75, -0.62)], "gear_rack": [Vector3(1.36, 1.8, 0.4), Vector3(0, 0.9, -0.74)],
+	"map_table": [Vector3(1.6, 0.95, 1.1), Vector3(0, 0.475, 0)], "hydro_shelf": [Vector3(1.5, 0.62, 0.9), Vector3(0, 0.31, 0)],
+	"relic_display": [Vector3(0.68, 1.54, 0.68), Vector3(0, 0.77, 0)], "aquarium": [Vector3(1.6, 1.28, 0.7), Vector3(0, 0.64, 0)],
+}
+## The furniture that lights its room, and how: [colour, energy, range, height].
+const FURNITURE_LIGHTS := {
+	"planter": [Color(1.0, 0.75, 0.6), 0.8, 2.5, 1.4], "hydro_shelf": [Color(1.0, 0.75, 0.6), 0.7, 2.5, 1.6],
+	"lamp": [Color(1.0, 0.8, 0.55), 1.2, 6.0, 1.4], "relic_display": [Color(0.6, 0.35, 1.0), 0.6, 3.0, 1.15],
+	"aquarium": [Color(0.5, 0.8, 1.0), 0.5, 3.0, 1.1], "map_table": [Color(0.3, 1.0, 0.75), 0.3, 2.0, 1.1],
 }
 ## Each crop's fruit colour, and where crops stand in a planter's soil.
 const CROP_COLOURS := {"lichen": Color(0.55, 0.75, 0.45), "glow_tuber": Color(0.95, 0.8, 0.3), "frost_bean": Color(0.6, 0.85, 1.0), "sun_melon": Color(1.0, 0.55, 0.15)}
@@ -361,7 +370,7 @@ func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
 	crystal.emission = Color(0.2, 0.6, 0.9)
 	var paint := {"Panel": _mats.plain_panel, "Dark": _mats.plain_dark, "Trim": _mats.trim, "Glow": _mats.glow, "Lamp": lamp,
 		"Cloth": _mat(Color(0.16, 0.24, 0.32), 0.9, 0.0), "Crystal": crystal, "Rock": _mat(Color(0.18, 0.15, 0.13), 0.8, 0.6),
-		"Soil": _mat(Color(0.12, 0.08, 0.05), 0.95, 0.0)}
+		"Soil": _mat(Color(0.12, 0.08, 0.05), 0.95, 0.0), "Water": _water_glass(), "Relic": _relic_glow()}
 	var m := MeshInstance3D.new()
 	m.mesh = _furniture_meshes[kind]
 	for i in m.mesh.get_surface_count():
@@ -370,20 +379,30 @@ func _furniture(body: Node3D, kind: String, ghost: bool) -> void:
 		m.set_surface_override_material(i, GHOST if ghost else paint[slot])
 	body.add_child(m)
 	_shape(body, FURNITURE[kind][0], FURNITURE[kind][1], ghost)
-	if kind == "planter" and not ghost:
-		var grow := OmniLight3D.new()
-		grow.light_color = Color(1.0, 0.75, 0.6)
-		grow.light_energy = 0.8
-		grow.omni_range = 2.5
-		grow.position = Vector3(0, 1.4, -0.2)
-		body.add_child(grow)
-	if kind == "lamp" and not ghost:
+	if FURNITURE_LIGHTS.has(kind) and not ghost:
+		var l: Array = FURNITURE_LIGHTS[kind]
 		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.8, 0.55)
-		light.light_energy = 1.2
-		light.omni_range = 6.0
-		light.position.y = 1.4
+		light.light_color = l[0]
+		light.light_energy = l[1]
+		light.omni_range = l[2]
+		light.position = Vector3(0, l[3], -0.2 if kind == "planter" else 0.0)
 		body.add_child(light)
+
+
+## The aquarium's water: clear blue glass you see the fish through.
+func _water_glass() -> StandardMaterial3D:
+	var m := _mat(Color(0.25, 0.5, 0.65, 0.45), 0.05, 0.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+## A Holder relic's violet glow.
+func _relic_glow() -> StandardMaterial3D:
+	var m := _mat(Color(0.55, 0.3, 0.9), 0.3, 0.0)
+	m.emission_enabled = true
+	m.emission = Color(0.4, 0.2, 0.8)
+	m.emission_energy_multiplier = 1.5
+	return m
 
 
 ## Plant `crop` in the planter at `key` at sky time `since`; "" clears it.
@@ -422,13 +441,13 @@ func _crop_node(node: Node3D, crop: String) -> void:
 func show_growth(now: float) -> void:
 	for key: String in pieces:
 		var p: Dictionary = pieces[key]
-		if p.kind != "planter" or not p.has("crop") or not _nodes.has(key):
+		if not Farm.is_planter(p.kind) or not p.has("crop") or not _nodes.has(key):
 			continue
 		var crop := (_nodes[key] as Node3D).get_node_or_null("Crop") as Node3D
 		if crop == null:
 			_crop_node(_nodes[key], p.crop)
 			crop = (_nodes[key] as Node3D).get_node("Crop")
-		crop.scale = Vector3.ONE * lerpf(0.1, 1.0, Farm.growth(p.crop, p.since, now))
+		crop.scale = Vector3.ONE * lerpf(0.1, 1.0, Farm.growth(p.crop, p.since, now, p.kind))
 
 
 func _machine(body: Node3D, kind: String, ghost: bool) -> void:

@@ -13,6 +13,16 @@ const CROPS := {
 }
 
 
+## Pieces crops grow in: the planter, and the hydroponic shelf, a smaller rack for indoors that ripens
+## its crop in HYDRO_GROW of the time (lit and fed round the clock).
+const PLANTERS := ["planter", "hydro_shelf"]
+const HYDRO_GROW := 0.8
+
+
+static func is_planter(kind: String) -> bool:
+	return PLANTERS.has(kind)
+
+
 ## The crop a seed grows, or "" if `item` is no seed.
 static func crop_of(item: String) -> String:
 	for c: String in CROPS:
@@ -21,13 +31,18 @@ static func crop_of(item: String) -> String:
 	return ""
 
 
-## 0 … 1: how far a crop planted at `since` has grown by `now`.
-static func growth(crop: String, since: float, now: float) -> float:
-	return clampf((now - since) / float(CROPS[crop].grow), 0.0, 1.0)
+## Seconds `crop` takes to ripen in a piece of `kind` (a hydroponic shelf is quicker).
+static func grow_time(crop: String, kind: String = "planter") -> float:
+	return float(CROPS[crop].grow) * (HYDRO_GROW if kind == "hydro_shelf" else 1.0)
 
 
-static func ripe(crop: String, since: float, now: float) -> bool:
-	return growth(crop, since, now) >= 1.0
+## 0 … 1: how far a crop planted at `since` has grown by `now`, in a piece of `kind`.
+static func growth(crop: String, since: float, now: float, kind: String = "planter") -> float:
+	return clampf((now - since) / grow_time(crop, kind), 0.0, 1.0)
+
+
+static func ripe(crop: String, since: float, now: float, kind: String = "planter") -> bool:
+	return growth(crop, since, now, kind) >= 1.0
 
 
 ## What a harvest gives, the same for the same planter and planting (so every player's copy agrees).

@@ -5,7 +5,9 @@ extends RefCounted
 ## Comfort, Valheim's: each kind of thing that makes a room a home counts once. A room's comfort is 1 plus
 ## the kinds in it; Rested lasts longer the more comfortable the room you rested in.
 const KINDS := {"bed": "bed", "chair": "seat", "table": "table", "lamp": "light", "shelf": "storage", "rug": "floor",
-	"crystal_display": "curio", "meteor_display": "curio", "heater": "warmth"}
+	"crystal_display": "curio", "meteor_display": "curio", "heater": "warmth",
+	"trophy_mount": "trophy", "gear_rack": "armoury", "map_table": "study", "hydro_shelf": "garden",
+	"relic_display": "relic", "aquarium": "life"}
 ## Rested: REST_BASE seconds plus REST_PER_COMFORT a level; stamina comes back REST_STAMINA times as fast
 ## and health heals REST_REGEN a second more.
 const REST_BASE := 240.0
