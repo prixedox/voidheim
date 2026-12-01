@@ -271,16 +271,26 @@ static func flame() -> CPUParticles3D:
 	p.local_coords = false
 	p.direction = Vector3.DOWN
 	p.spread = 9.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 4.5
+	p.initial_velocity_min = 2.6
+	p.initial_velocity_max = 5.0
+	# Ragged: puffs live and fly unevenly, so the plume's edge tears and licks rather than standing as a column.
+	p.lifetime_randomness = 0.45
+	p.explosiveness = 0.1
+	p.randomness = 0.6
 	p.gravity = Vector3.ZERO
-	p.damping_min = 6.0
-	p.damping_max = 9.0
-	p.scale_amount_min = 0.3
-	p.scale_amount_max = 0.45
+	p.damping_min = 5.0
+	p.damping_max = 10.0
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.5
+	p.angle_min = 0.0
+	p.angle_max = 360.0
+	p.angular_velocity_min = -180.0
+	p.angular_velocity_max = 180.0
+	# Swells a little as it leaves the nozzle, then tapers to a point.
 	var shrink := Curve.new()
-	shrink.add_point(Vector2(0.0, 1.0))
-	shrink.add_point(Vector2(1.0, 0.25))
+	shrink.add_point(Vector2(0.0, 0.7))
+	shrink.add_point(Vector2(0.2, 1.0))
+	shrink.add_point(Vector2(1.0, 0.1))
 	p.scale_amount_curve = shrink
 	var heat := Gradient.new()
 	heat.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
@@ -308,6 +318,33 @@ static func flame() -> CPUParticles3D:
 	glow.omni_range = 4.0
 	glow.visible = false
 	p.add_child(glow)
+	# A short white-blue core at the nozzle, inside the orange plume: hot at the root, cooling outward.
+	var core := CPUParticles3D.new()
+	core.name = "Core"
+	core.emitting = false
+	core.amount = 16
+	core.lifetime = 0.12
+	core.lifetime_randomness = 0.3
+	core.local_coords = false
+	core.direction = Vector3.DOWN
+	core.spread = 3.0
+	core.initial_velocity_min = 4.0
+	core.initial_velocity_max = 5.0
+	core.gravity = Vector3.ZERO
+	core.scale_amount_min = 0.18
+	core.scale_amount_max = 0.24
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 1.0))
+	taper.add_point(Vector2(1.0, 0.2))
+	core.scale_amount_curve = taper
+	var white := Gradient.new()
+	white.set_color(0, Color(0.85, 0.92, 1.0, 1.0))
+	white.set_color(1, Color(1.0, 0.7, 0.3, 0.0))
+	core.color_ramp = white
+	core.mesh = q
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.visibility_aabb = p.visibility_aabb
+	p.add_child(core)
 	return p
 
 
@@ -315,6 +352,16 @@ static func flame() -> CPUParticles3D:
 static func burn(p: CPUParticles3D, on: bool) -> void:
 	p.emitting = on
 	(p.get_node("Glow") as OmniLight3D).visible = on
+	(p.get_node("Core") as CPUParticles3D).emitting = on
+
+
+## A burning flame() pointed along `dir`, its glow flickering at `t` s (IdleMotion.flicker).
+static func aim_flame(p: CPUParticles3D, dir: Vector3, t: float) -> void:
+	var f := IdleMotion.flicker(t)
+	p.direction = dir
+	(p.get_node("Core") as CPUParticles3D).direction = dir
+	(p.get_node("Glow") as OmniLight3D).light_energy = 2.5 * f
+	(p.get_node("Glow") as OmniLight3D).omni_range = 4.0 * (0.85 + 0.15 * f)
 
 
 ## A creature opened by a blow: droplets of its `blood` spray out along `along` (the blow's direction) and

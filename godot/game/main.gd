@@ -3738,6 +3738,7 @@ func spawn_creature(kind: String, at: Vector3) -> Creature:
 	c.struck.connect(_on_creature_struck)
 	c.telegraphed.connect(_on_telegraphed)
 	c.surfacing.connect(_on_surfacing)
+	c.sounded.connect(_on_creature_sounded)
 	c.stole.connect(_on_creature_stole)
 	c.died.connect(_on_creature_died.bind(c))
 	# A corpse frees itself once it has fallen; it leaves the list with it.
@@ -3888,6 +3889,7 @@ func apply_creatures(list: Array) -> void:
 			c.dust_color = _ground_dust()
 			c.telegraphed.connect(_on_telegraphed)
 			c.surfacing.connect(_on_surfacing)
+			c.sounded.connect(_on_creature_sounded)
 			c.position = row[2]
 			c.floor_y = _vault_floor(row[2])
 			add_child(c)
@@ -4230,6 +4232,11 @@ func _on_surfacing(c: Creature) -> void:
 	audio.play("rumble", c.global_position, 2.0)
 
 
+## A creature's own sound (a glob thrown or landing, a dive): heard where it happens.
+func _on_creature_sounded(sound: String, at: Vector3) -> void:
+	audio.play(sound, at, -3.0)
+
+
 ## Lock onto the creature nearest where you look, or let go of the one you're locked on.
 func toggle_lock() -> void:
 	if player.lock_target != null:
@@ -4291,7 +4298,7 @@ func _update_jet() -> void:
 	Effects.burn(_jet, on)
 	if on:
 		_jet.global_position = player.global_position + Vector3(0, 1.1, 0) - player.rig.global_basis.z * 0.35
-		_jet.direction = player.camera.global_basis.z if player.floating else Vector3.DOWN
+		Effects.aim_flame(_jet, player.camera.global_basis.z if player.floating else Vector3.DOWN, Time.get_ticks_msec() / 1000.0)
 
 
 ## A cracked suit hisses and trails vapour from the pack while there's no air outside to hold it in.

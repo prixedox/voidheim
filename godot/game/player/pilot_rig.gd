@@ -17,6 +17,10 @@ var airborne := false
 var vertical_speed := 0.0
 ## Guard raised: the engine's fists guard.
 var blocking := false
+## Adrift in zero-g (ZeroG): the body hangs loose in a slow sway instead of the engine's jump and fall poses.
+var floating := false
+## Drift along where the pilot faces (m/s, + ahead) while floating: the body leans into it.
+var drift_ahead := 0.0
 ## Where held tools attach (right hand).
 var tool_socket := Node3D.new()
 ## Where a shield straps on (left forearm), and the shield shown there.
@@ -32,6 +36,12 @@ const LAMP_RANGE := 20.0
 const SUIT_COLORS := {"": Color(1, 1, 1), "hide_suit": Color(0.55, 0.42, 0.3), "plated_suit": Color(0.52, 0.56, 0.62), "cobalt_suit": Color(0.2, 0.32, 0.62), "titanium_suit": Color(0.68, 0.7, 0.72), "iridium_suit": Color(0.3, 0.33, 0.4), "composite_suit": Color(0.14, 0.15, 0.16)}
 
 var _body: BodyMesh
+## Between the rig and the body: the sleeper's breath and roll and the floater's sway turn the body here,
+## since the engine's body places itself on the bed (its own position and pitch).
+var _pose := Node3D.new()
+## How long the body has lain (s), for when it turns over; how long it has floated, for its sway.
+var _lying := 0.0
+var _clock := 0.0
 var _shell: StandardMaterial3D
 var _suit := ""
 ## Holding the drawn-back pose of a wound-up strike.
@@ -48,7 +58,8 @@ func _ready() -> void:
 	# Feet planted on layer 1, where the ground, floors and rocks are; its rays start inside the pilot's
 	# own capsule, and a ray doesn't hit the shape it starts in.
 	_body.ground_mask = 1
-	add_child(_body)
+	add_child(_pose)
+	_pose.add_child(_body)
 	# The hard suit gets its own copy of the shell material, so wear() recolours this pilot alone.
 	for mi: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
@@ -228,9 +239,34 @@ func wear(suit: String) -> void:
 	_shell.metallic = 0.5 if suit in ["plated_suit", "cobalt_suit", "titanium_suit", "iridium_suit", "composite_suit"] else 0.15
 
 
-func _process(_delta: float) -> void:
-	_body.set_speed(0.0 if airborne else speed)
-	_body.airborne = airborne
+func _process(delta: float) -> void:
+	_clock += delta
+	_body.set_speed(0.0 if airborne or floating else speed)
+	# Afloat the body hangs loose (see _sway) rather than jumping or falling forever.
+	_body.airborne = airborne and not floating
 	_body.vertical_speed = vertical_speed
 	_body.held = &"bat" if _charged or blocking else &"fists"
 	_body.set_guard(blocking)
+	_sway(delta)
+
+
+## The sleeper breathes and now and then turns over, rolled about its length (the rig's z) at the bed's
+## height; the floater leans into its drift and sways, about its hips. Eased in and out, so getting up or
+## landing never snaps.
+func _sway(delta: float) -> void:
+	_lying = _lying + delta if resting() == "lie" else 0.0
+	var lie_w := smoothstep(0.0, 1.5, _lying)
+	var bed := BodyMesh.LIE_HEIGHT + 0.12
+	var pose := Transform3D.IDENTITY
+	if lie_w > 0.0:
+		var roll := IdleMotion.sleep_roll(_lying, get_instance_id()) * lie_w
+		var swell := 1.0 + IdleMotion.BREATH_SWELL * IdleMotion.breath(_lying) * lie_w
+		var about := Transform3D(Basis(Vector3.BACK, roll).scaled(Vector3(1.0, swell, 1.0)), Vector3.ZERO)
+		pose = Transform3D(Basis.IDENTITY, Vector3(0, bed, 0)) * about * Transform3D(Basis.IDENTITY, Vector3(0, -bed, 0))
+	elif floating:
+		var f := IdleMotion.float_pose(_clock, drift_ahead)
+		var hips := Vector3(0, 1.0, 0)
+		var turn := Basis(Vector3.RIGHT, float(f.pitch)) * Basis(Vector3.BACK, float(f.roll))
+		pose = Transform3D(Basis.IDENTITY, hips) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -hips)
+	# Eased toward the goal so floating's start and end, and lying's, blend.
+	_pose.transform = _pose.transform.interpolate_with(pose, minf(1.0, delta * 6.0))

@@ -46,6 +46,13 @@ const NOTES := {
 	"n19": ["shard_belt", "The Hulk", "The warship's crew were gone before we came. Its defences weren't. The drones still patrol its wreck and the core still thinks it's at war. When Outhold's forests grew it woke properly. Don't go near the canyon shards without a shield."],
 	"n20": ["shard_belt", "Holding On", "Vey's last note from the Belt: \"Bring the iridium home and finish the beacon. If anyone ever answers, tell them we held.\""],
 	"n16": ["verdance", "Ilse's Choice", "Ilse took the last seat off Verdance. She left a note for Vey on the vault door: keep the moons, I'll keep the seeds. I don't know if she meant to come back. The seeds are still here."],
+	# Survey notes on the creatures, two to a world, after its story notes (v11, I8's leftovers).
+	"n21": ["outhold", "Ground That Bites", "Vey's survey card: the Dune Borers come up under you, not at you. Listen for the grinding and the rumble, then step off the spot. The Rag Scuttlers never bite at all; they steal. Never leave a pack lying near the dunes."],
+	"n22": ["outhold", "Kites and Spitters", "Ilse sketched the Dust Kites riding the crater thermals, and swore they dive at anything that stands still. The Grit Spitters gurgle before they throw. The glob lands where you were, so be somewhere else."],
+	"n23": ["cinder", "Hounds", "Cinder Hounds run in threes and fours, more at night. Wake one and the rest come. The Slag Spitters gurgle like a kettle before they lob their molten globs. Ash Kites hang in the canyon updrafts. Look up."],
+	"n24": ["rime", "Howlers and Borers", "Rime Howlers hunt in packs on the ice; the howl means the rest are coming. Frost Borers tunnel under the crust and grind as they rise. The snow itself waits in the basalt fields: a Snow Lurker looks like a drift until you step on it."],
+	"n25": ["verdance", "What Grows Teeth", "Ilse's list of what in the swamp is not a plant: Vine Stalkers, Spore Spitters (they gurgle; move), Canopy Gliders, and the Thorn Hounds that run the ice and basalt in packs. She wrote the Bloom Mother's name last, and underlined it."],
+	"n26": ["shard_belt", "Drones and Drifters", "Every Hulk Sentry the warship left throws what it throws in an arc: step aside and it misses. The Drift Borers are worse. They chew through a shard's dust and come up under your boots with iridium in their bellies. Vey said it was the only easy iridium in the Belt, and the only lie she ever told me."],
 }
 
 
