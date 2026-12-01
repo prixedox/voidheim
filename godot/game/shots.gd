@@ -22,6 +22,18 @@ static func pose(main: Main, shot: String) -> void:
 			main._add_station("fabricator", main.player.global_position + Vector3(0, 0, -6), 0.0)
 			main.player.view_yaw = 0.0
 			main.player.view_pitch = -0.15
+		"journal", "journal_beasts":
+			# The journal (J) part way into a game: two goals done, a few creatures met and killed, numbers
+			# run up; on its Stats page, or the Bestiary with the first creature on its turntable.
+			main.save.goal = 4
+			for kind: String in ["crawler", "stalker", "night_crawler", "grazer"]:
+				Journal.meet(main.save.stats, kind)
+			for i in 7:
+				Journal.kill(main.save.stats, "crawler")
+			Journal.kill(main.save.stats, "stalker")
+			main.save.stats.merge({"played": 9000.0, "time:outhold": 9000.0, "walked": 6400.0, "mined": 85.0, "mined:iron": 40.0, "mined:copper": 22.0, "crafted": 31.0, "deaths": 2.0, "meals": 12.0}, true)
+			main.toggle_journal()
+			main.journal._tabs.current_tab = Journal.TABS.find("Bestiary" if shot == "journal_beasts" else "Stats")
 		"beacon", "beacon_mast":
 			# The Beacon 14 m ahead at dusk: lit, or with its mast standing and the core still to come.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.74

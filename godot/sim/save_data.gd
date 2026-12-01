@@ -92,6 +92,9 @@ var beacon := 0
 var beacon_paid := {}
 ## Credits the sink has paid and not yet spent (see Sink). The game's.
 var credits := 0
+## The journal's counters (see Journal): kills, deaths, distance, time per world, creatures met. The
+## character's: it goes with you into others' worlds. Missing in older saves: an empty journal.
+var stats := {}
 
 
 func to_json() -> String:
@@ -127,6 +130,7 @@ func to_dict() -> Dictionary:
 		"trauma": trauma,
 		"condition": condition,
 		"levels": levels,
+		"stats": stats,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
 		"view_yaw": view_yaw,
@@ -155,7 +159,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -521,6 +525,12 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	s.levels = {}
 	for id: String in lv:
 		s.levels[id] = int(lv[id])
+	var js: Variant = d.get("stats", {})
+	if not Journal.valid(js):
+		return {"data": null, "error": "save stats must map names to numbers of at least 0, got %s" % [js]}
+	s.stats = {}
+	for k: String in js:
+		s.stats[k] = float(js[k])
 	var sp: Variant = d.get("shipments", [])
 	if typeof(sp) != TYPE_ARRAY:
 		return {"data": null, "error": "save shipments must be a list, got %s" % [sp]}
