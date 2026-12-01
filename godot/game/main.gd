@@ -133,6 +133,7 @@ var _ground: ShaderMaterial
 var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
+var journal := JournalPanel.new()
 var wrecks := {}
 ## The world's points of interest, standing as you near them; and those whose guards came out this visit.
 var points: PointField
@@ -245,6 +246,7 @@ func _ready() -> void:
 	add_child(pause)
 	add_child(world_map)
 	add_child(log_panel)
+	add_child(journal)
 	for w: Dictionary in Wrecks.of(terrain_gen):
 		var wr := Wreck.new(w.id)
 		wr.position = Vector3(w.x, terrain_gen.height(w.x, w.z) - 0.6, w.z)
@@ -466,6 +468,7 @@ func _process(delta: float) -> void:
 	_update_planet(delta)
 	_update_storm()
 	_update_cold()
+	_update_journal(delta)
 	if SolarSystem.is_void(save.body) and not player.dead:
 		player.over_void = terrain_gen.void_at(player.global_position.x, player.global_position.z)
 		if player.floating:
@@ -919,8 +922,53 @@ func _wear(id: String) -> void:
 		hud.message("Your %s is worn and hits softer. Repair it at a fabricator (Tab)." % Items.display_name(id))
 
 
+## The journal's running counters (Journal): time played here, ground covered on foot or flown, and any
+## creature that comes within JOURNAL_MEET of the pilot entered in the bestiary.
+const JOURNAL_MEET := 25.0
+var _journal_at := Vector3.INF
+var _journal_scan := 0.0
+
+
+func _update_journal(delta: float) -> void:
+	if player.dead or Capture.active():
+		return
+	Journal.bump(save.stats, "played", delta)
+	Journal.bump(save.stats, "time:" + save.body, delta)
+	var here := player.global_position
+	if _journal_at != Vector3.INF:
+		var step := Vector2(here.x - _journal_at.x, here.z - _journal_at.z).length()
+		# A jump between frames is a teleport (travel, respawn), not ground covered.
+		if step < 60.0 * maxf(delta, 0.016):
+			Journal.bump(save.stats, "flown" if player.piloting != null else "walked", step)
+	_journal_at = here
+	_journal_scan -= delta
+	if _journal_scan > 0.0:
+		return
+	_journal_scan = 0.5
+	for c: Creature in creatures:
+		if is_instance_valid(c) and c.global_position.distance_to(here) < JOURNAL_MEET:
+			Journal.meet(save.stats, c.kind)
+
+
+func toggle_journal() -> void:
+	journal.toggle(_journal_view())
+
+
+## What the journal shows: the goal now and those done, logs found, the stats, every world's planet.
+func _journal_view() -> Dictionary:
+	var planets := {save.body: planet}
+	for b: String in save.worlds:
+		planets[b] = (save.worlds[b] as SaveData).planet
+	return {
+		"goal": save.goal, "logs": save.logs, "stats": save.stats, "milestone": save.milestone,
+		"body": save.body, "planets": planets, "terrain": terrain_gen,
+	}
+
+
 func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 	do_op({"op": "mined", "id": id})
+	Journal.bump(save.stats, "mined")
+	Journal.bump(save.stats, "mined:" + kind)
 	var got := Nodes.drops(kind, id)
 	if _drilling != null:
 		do_op({"op": "hold_stow", "sid": _drilling.sid, "items": got})
@@ -1035,6 +1083,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("Suit lamp on: it uses a little more air (T puts it out)." if player.lamp_on() else "Suit lamp off.")
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_L:
 		log_panel.toggle(save.logs, _ending())
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_J:
+		toggle_journal()
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)
@@ -1057,6 +1107,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("eat"):
 		var ate := player.eat()
 		if ate != "":
+			Journal.bump(save.stats, "meals")
 			hud.message("You eat the %s." % Items.display_name(ate))
 			audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
 		elif player.meals.size() >= Food.MAX_MEALS:
@@ -3672,6 +3723,7 @@ func _on_craft(recipe: String) -> void:
 		return
 	player.inventory = after
 	player.act("work")
+	Journal.bump(save.stats, "crafted")
 	var out: Dictionary = Recipes.DEFS[recipe].out
 	hud.message("Made %s" % Items.display_name(out.keys()[0]))
 	_refresh_craft()
@@ -3999,6 +4051,7 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	if c.last_hit_by == 0 or c.last_hit_by == multiplayer.get_unique_id():
 		audio.play("kill", at + Vector3(0, 0.5, 0))
 		_slow_beat()
+		Journal.kill(save.stats, kind, Bosses.DEFS.has(kind))
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
 	splats.splat(Vector3(at.x, c.ground_at(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
@@ -4071,6 +4124,7 @@ func _on_player_died() -> void:
 	if player.piloting != null:
 		do_op({"op": "unboard", "sid": player.piloting.sid})
 	var mode: Dictionary = Hardship.MODES[save.difficulty]
+	Journal.bump(save.stats, "deaths")
 	player.rig.collapse()
 	var told := "You fell."
 	if mode.drops:
