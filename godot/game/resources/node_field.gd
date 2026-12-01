@@ -79,6 +79,23 @@ func _spawn_cell(cell: Vector2i) -> Array[Node]:
 	return bodies
 
 
+## Where the nearest node still standing within `reach` of `at` is (v12 T1, the tutorial's marker);
+## Vector3.INF when none is loaded that near.
+func nearest(at: Vector3, reach: float) -> Vector3:
+	var best := Vector3.INF
+	var best_d := reach
+	for cell: Vector2i in _cells:
+		for body: Node in _cells[cell]:
+			var b := body as Node3D
+			if b == null or not is_instance_valid(b):
+				continue
+			var d := b.global_position.distance_to(at)
+			if d < best_d:
+				best_d = d
+				best = b.global_position
+	return best
+
+
 ## Someone else mined a node out: it's gone here too.
 func remove_node(id: String) -> void:
 	mined[id] = true

@@ -9,6 +9,16 @@ extends RefCounted
 ## Poses for the capture tool's named shots.
 static func pose(main: Main, shot: String) -> void:
 	match shot:
+		"tutorial":
+			# v12 T1: the tutorial on its smelter step, a fabricator set down 6 m ahead by day with the key
+			# badge floating over it, the card at the bottom right.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
+			main._tut_posed = true
+			main.tutorial_on = true
+			main.save.told = PackedStringArray(["tut_crash", "tut_look", "tut_move", "tut_drill", "tut_canister", "tut_fabricator"])
+			main._add_station("fabricator", main.player.global_position + Vector3(0, 0, -6), 0.0)
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.15
 		"beacon", "beacon_mast":
 			# The Beacon 14 m ahead at dusk: lit, or with its mast standing and the core still to come.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.74
