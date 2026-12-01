@@ -899,7 +899,11 @@ func _on_swung(from: Vector3, direction: Vector3, heavy: bool, step: int = 0) ->
 	Effects.burst(self, at, NodeLook.COLORS[kind], 10)
 	Effects.dust(self, at, (NodeLook.COLORS[kind] as Color).lightened(0.3), 0.7)
 	audio.play("hit_rock", at)
-	nodes.hit(body, Gear.damage(player.levels, drill) * Gear.hit_scale(player.condition, drill) * power)
+	# Afloat in zero-g there's nothing to brace on: the blow lands softer and kicks you back off the node.
+	nodes.hit(body, Gear.damage(player.levels, drill) * Gear.hit_scale(player.condition, drill) * power * ZeroG.mine_share(player.floating))
+	if player.floating:
+		player.velocity = ZeroG.recoil(player.velocity, player.global_position + Vector3(0, 1.0, 0), at)
+		_hint("zero_g_mining")
 	_wear(drill)
 
 
@@ -1672,6 +1676,11 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		var sb := _ship(int(op.sid))
 		var port := _ship(int(op.port))
 		op["moved"] = Ship.station_load(sb.hold, port.hold, sb.ship.hold_capacity(), str(op.item))
+	elif op.op == "station_unload":
+		# Unloading into a station's cargo: what it has room for, decided here so every copy moves the same.
+		var sb := _ship(int(op.sid))
+		var port := _ship(int(op.port))
+		op["moved"] = Ship.station_unload(sb.hold, port.hold, port.ship.hold_capacity(), str(op.item))
 	elif op.op == "plant":
 		op["since"] = sky.time
 	elif op.op == "draw":
@@ -2119,6 +2128,7 @@ func _add_ship(sb: ShipBody) -> void:
 		sb.sid = _next_sid
 	_next_sid = maxi(_next_sid, sb.sid + 1)
 	sb.gravity = float(SolarSystem.BODIES[save.body].gravity)
+	sb.void_world = SolarSystem.is_void(save.body)
 	add_child(sb)
 	ships.append(sb)
 	sb.block_destroyed.connect(_on_block_destroyed)
@@ -2274,11 +2284,14 @@ func _update_ships() -> void:
 	_update_features(get_process_delta_time())
 	_run_refineries(get_process_delta_time())
 	_run_assemblers(get_process_delta_time())
+	_run_tank_feed(get_process_delta_time())
 	_run_turrets(get_process_delta_time())
 	for sb in ships:
 		sb.air = air
 		var far := sb.global_position.distance_to(player.global_position) > SHIP_FREEZE_DISTANCE
 		var no_ground := not terrain.has_collision_at(sb.global_position.x, sb.global_position.z)
+		if sb.void_world:
+			sb.set_over_void(terrain_gen.void_at(sb.global_position.x, sb.global_position.z))
 		# A guest's copy is the host's to move; it stays frozen and follows.
 		if sb.remote:
 			continue
@@ -2471,6 +2484,29 @@ func _run_refineries(delta: float) -> void:
 		if sb.refine_timer >= Ship.REFINE_SECONDS:
 			sb.refine_timer -= Ship.REFINE_SECONDS
 			do_op({"op": "refine", "sid": sb.sid, "batches": n})
+
+
+## Seconds until stations next feed their tanks from their cargo.
+var _tank_feed_timer := 0.0
+const TANK_FEED_SECONDS := 1.0
+
+
+## Stations (ships with no cockpit) fill their own tanks from their cargo, a hydrogen cell and an oxygen
+## canister a second each while there's room (`Ship.tank_feed`), so a station takes hydrogen and air with
+## no cockpit aboard; ships docked there then fill from it. The world's authority runs it.
+func _run_tank_feed(delta: float) -> void:
+	if Net.is_guest():
+		return
+	_tank_feed_timer -= delta
+	if _tank_feed_timer > 0.0:
+		return
+	_tank_feed_timer = TANK_FEED_SECONDS
+	for sb in ships:
+		if sb.ship.has_cockpit() or sb.hold.is_empty():
+			continue
+		var feed := Ship.tank_feed(sb.hold, sb.h2, sb.ship.h2_capacity(), minf(sb.tank, sb.ship.air_capacity()), sb.ship.air_capacity(), HYDROGEN_PER_CELL, Expedition.CANISTER_AIR)
+		if int(feed.cells) + int(feed.canisters) > 0:
+			do_op({"op": "tank_feed", "sid": sb.sid, "cells": int(feed.cells), "canisters": int(feed.canisters)})
 
 
 ## Station assemblers make their chosen recipe from the hold, one each every few seconds; the world's
@@ -3206,6 +3242,10 @@ func _use_hold(sb: ShipBody) -> void:
 		for id: String in station.hold:
 			loads.append([_items_text({id: station.hold[id]}), "hold:load=" + id, false])
 		sections.append(["Load from the station's cargo (%d / %d)" % [Ship.held(station.hold), station.ship.hold_capacity()], loads])
+		var unloads := [["Everything (not turret bolts)", "hold:unload_to=", false]]
+		for id: String in sb.hold:
+			unloads.append([_items_text({id: sb.hold[id]}), "hold:unload_to=" + id, false])
+		sections.append(["Unload into the station's cargo", unloads])
 	if sb.ship.assemblers() > 0:
 		var queue := Ship.assembly_queue(sb.assembly)
 		var makes := [["Nothing (clear the queue)", "hold:make=", queue.is_empty()]]
@@ -3234,6 +3274,12 @@ func _on_hold_picked(sb: ShipBody, id: String) -> void:
 			hud.message("This ship isn't docked at a station.")
 		else:
 			do_op({"op": "station_load", "sid": sb.sid, "port": station.sid, "item": id.trim_prefix("load=")})
+	elif id.begins_with("unload_to="):
+		var station := _station_of(sb)
+		if station == null:
+			hud.message("This ship isn't docked at a station.")
+		else:
+			do_op({"op": "station_unload", "sid": sb.sid, "port": station.sid, "item": id.trim_prefix("unload_to=")})
 	elif id.begins_with("make="):
 		do_op({"op": "assembly", "sid": sb.sid, "recipe": id.trim_prefix("make=")})
 	elif id == "take":

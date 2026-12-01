@@ -12,6 +12,7 @@ const TEXTS := {
 	"air_range": "The metres beside O2 are how far you can still walk out and make it back to air. Turn round well before they run out.",
 	"breach": "A cracked suit leaks air, faster with every crack. H seals a crack with a Suit Patch (made in your pack, Tab).",
 	"zero_g": "Off the shards you float, sinking slowly toward the dark. Space against rock pushes off it; with a Jump Jet fitted, hold Space to fly where you look.",
+	"zero_g_mining": "Afloat, a drill blow has nothing to brace on: it bites softer and kicks you back off the rock. Stand on a shard to mine at full strength.",
 	"fall": "Falls hurt, the harder the landing the more, and a very hard one cracks the suit.",
 	"wear": "Every blow wears your tool a little, and worn it hits softer. A fabricator repairs it (Tab).",
 	"base_air": "Your rooms' air comes from the oxygen generator, and it needs power: short of power, the air runs down (BASE AIR).",

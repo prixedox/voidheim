@@ -59,3 +59,34 @@ static func push_off(normal: Vector3, look: Vector3) -> Vector3:
 		# Looking into the face or along it: what of the look runs along the face, plus a firm push out.
 		dir = (dir - n * dir.dot(n)) * 0.5 + n
 	return dir.normalized() * PUSH_SPEED
+
+
+## A ship's own zero-g: flying (or adrift) over the open void of a void world it feels only the faint
+## drift pull, so its dampeners hold it with a whisper of thrust and it keeps any heading, not levelled to
+## a horizon. Over a shard, or on any other world, it has the world's full gravity.
+static func ship_floats(void_world: bool, over_void: bool) -> bool:
+	return void_world and over_void
+
+
+## The gravity (m/s²) a ship of world gravity `gravity` feels.
+static func ship_gravity(gravity: float, void_world: bool, over_void: bool) -> float:
+	return pull(gravity, ship_floats(void_world, over_void))
+
+
+## Mining by hand afloat: with nothing to brace against, a drill blow lands at MINE_SHARE of its force and
+## its kick pushes the miner back off the node at RECOIL m/s, so a floater mines in short drifts back in.
+const MINE_SHARE := 0.6
+const RECOIL := 2.5
+
+
+## The share of a drill blow's force that lands: all of it standing, MINE_SHARE afloat.
+static func mine_share(floats: bool) -> float:
+	return MINE_SHARE if floats else 1.0
+
+
+## The miner's velocity after a blow at `at` from `from`, floating: `vel` plus RECOIL away from the node.
+static func recoil(vel: Vector3, from: Vector3, at: Vector3) -> Vector3:
+	var away := from - at
+	if away.length() < 0.01:
+		return vel
+	return vel + away.normalized() * RECOIL

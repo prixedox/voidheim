@@ -28,6 +28,10 @@ var turn_input := Vector2.ZERO
 var piloted := false
 ## This body's gravity for ships (m/s²).
 var gravity := Ship.MOON_GRAVITY
+## On a void world (the Shard Belt) over the open void the ship has its own zero-g (`ZeroG.ship_floats`):
+## only the faint drift pull, and no horizon to level to. The world sets both.
+var void_world := false
+var over_void := false
 ## Hydrogen aboard.
 var h2 := 0.0
 ## Air in the tank, used only when the ship is a rover (Ship.is_rover).
@@ -75,7 +79,7 @@ const SCORCH_STEPS := 4
 
 
 func _ready() -> void:
-	gravity_scale = gravity / float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+	_apply_gravity()
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	can_sleep = true
 	contact_monitor = true
@@ -86,6 +90,23 @@ func _ready() -> void:
 	linear_damp = 0.0
 	angular_damp = 0.4
 	_rebuild()
+
+
+## Whether this ship floats in its own zero-g now.
+func floats() -> bool:
+	return ZeroG.ship_floats(void_world, over_void)
+
+
+## Set whether the ship is over the open void; its gravity follows (only on a change, as the body resets).
+func set_over_void(v: bool) -> void:
+	if v == over_void:
+		return
+	over_void = v
+	_apply_gravity()
+
+
+func _apply_gravity() -> void:
+	gravity_scale = ZeroG.ship_gravity(gravity, void_world, over_void) / float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 
 
 func add_block(cell: Vector3i, kind: String, dir: int) -> void:
@@ -321,7 +342,7 @@ func _physics_process(delta: float) -> void:
 		f.visible = false
 	if remote or not piloted or ship.blocks.is_empty():
 		return
-	var g := Vector3(0, -gravity, 0)
+	var g := Vector3(0, -ZeroG.ship_gravity(gravity, void_world, over_void), 0)
 	var basis_now := global_basis.orthonormalized()
 	var v_local := basis_now.inverse() * linear_velocity
 	var g_local := basis_now.inverse() * g
@@ -359,10 +380,12 @@ func _physics_process(delta: float) -> void:
 	# the horizon, so a lander hovers flat and lifts straight.
 	var w_local := basis_now.inverse() * angular_velocity
 	var up_local := basis_now.inverse() * Vector3.UP
-	var pitch := turn_input.x * TURN_RATE if absf(turn_input.x) > 0.05 else up_local.z * 1.5
+	# In zero-g there is no horizon: with the mouse still the gyros only hold the ship's heading.
+	var level := 0.0 if floats() else 1.5
+	var pitch := turn_input.x * TURN_RATE if absf(turn_input.x) > 0.05 else up_local.z * level
 	# On wheels, steering asks the gyros for the turn too, rather than having them hold the heading.
 	var yaw := turn_input.y * TURN_RATE + (-move_input.x * 0.9 if _grip > 0.0 else 0.0)
-	var target := Vector3(pitch, yaw, -up_local.x * 1.5)
+	var target := Vector3(pitch, yaw, -up_local.x * level)
 	var torque_max := ship.torque() + (COCKPIT_TORQUE if ship.has_cockpit() else 0.0)
 	var t := (target - w_local) * mass * 6.0
 	t = t.limit_length(torque_max)

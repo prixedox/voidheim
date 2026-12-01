@@ -189,13 +189,19 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.refine_batches():
 				return "malformed refine"
+		"tank_feed":
+			if peer != main.multiplayer.get_unique_id():
+				return "only the host feeds station tanks"
+			var sb := main._ship(int(op.get("sid", -1)))
+			if sb == null or typeof(op.get("cells")) != TYPE_INT or typeof(op.get("canisters")) != TYPE_INT or int(op.cells) < 0 or int(op.cells) > 1 or int(op.canisters) < 0 or int(op.canisters) > 1:
+				return "malformed tank feed"
 		"assemble":
 			if peer != main.multiplayer.get_unique_id():
 				return "only the host runs assemblers"
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null or not Ship.assembles().has(op.get("recipe")) or typeof(op.get("batches")) != TYPE_INT or int(op.batches) < 1 or int(op.batches) > sb.ship.assemblers():
 				return "malformed assemble"
-		"assembly", "refuel", "station_load", "air_draw":
+		"assembly", "refuel", "station_load", "station_unload", "air_draw":
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null:
 				return "no such ship"
@@ -207,7 +213,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 				return "malformed refuel"
 			if kind == "air_draw" and (sb.pilot_peer != peer or not op.get("air") is float or not is_finite(op.air) or float(op.air) < 0.0 or float(op.air) > 50.0):
 				return "malformed air draw"
-			if kind == "station_load":
+			if kind in ["station_load", "station_unload"]:
 				var port := main._ship(int(op.get("port", -1)))
 				if port == null or typeof(op.get("item")) != TYPE_STRING or not sb.ship.docks_at(port.ship) or not sb.connects_to(port):
 					return "not docked at that station"
@@ -501,6 +507,14 @@ static func apply(main: Main, op: Dictionary) -> void:
 			var sb := main._ship(int(op.sid))
 			if sb != null:
 				sb.hold = Ship.refine(sb.hold, int(op.batches))
+		"tank_feed":
+			# A station unpacks a cell into its hydrogen tank and a canister into its air, on every copy.
+			var sb := main._ship(int(op.sid))
+			if sb != null:
+				var used := Storage.clamp_to({"hydrogen_cell": int(op.cells), "oxygen_canister": int(op.canisters)}, sb.hold)
+				sb.hold = Inventory.pay(sb.hold, used)
+				sb.h2 = minf(sb.ship.h2_capacity(), sb.h2 + int(used.get("hydrogen_cell", 0)) * Main.HYDROGEN_PER_CELL)
+				sb.tank = minf(sb.ship.air_capacity(), sb.tank + int(used.get("oxygen_canister", 0)) * Expedition.CANISTER_AIR)
 		"hold_spend":
 			var sb := main._ship(int(op.sid))
 			if sb != null:
@@ -544,6 +558,15 @@ static func apply(main: Main, op: Dictionary) -> void:
 				sb.hold = Inventory.merge(sb.hold, moved)
 				if mine:
 					main.hud.message("Loaded %s from the station. Hold %d / %d." % [main._items_text(moved), Ship.held(sb.hold), sb.ship.hold_capacity()] if not moved.is_empty() else "Nothing loaded: the hold is full or the station has none.")
+		"station_unload":
+			var sb := main._ship(int(op.sid))
+			var port := main._ship(int(op.port))
+			if sb != null and port != null and op.get("moved") is Dictionary:
+				var moved := Storage.clamp_to(op.moved, sb.hold)
+				sb.hold = Inventory.pay(sb.hold, moved)
+				port.hold = Inventory.merge(port.hold, moved)
+				if mine:
+					main.hud.message("Unloaded %s into the station. Station %d / %d." % [main._items_text(moved), Ship.held(port.hold), port.ship.hold_capacity()] if not moved.is_empty() else "Nothing unloaded: the station is full or the hold has none.")
 		"ship_gone":
 			var sb := main._ship(int(op.sid))
 			if sb != null:

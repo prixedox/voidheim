@@ -35,3 +35,16 @@ func test_moves() -> void:
 		var off := ZeroG.push_off(Vector3(1, 0, 0), look)
 		check(off.x > 0.0 and is_equal_approx(off.length(), ZeroG.PUSH_SPEED), "push off looking %s gave %s" % [look, off])
 	check(ZeroG.push_off(Vector3(1, 0, 0), Vector3(0.6, 0.8, 0)).y > 0.5, "pushing off looking up and out didn't go up")
+
+
+func test_ships_and_hand_mining_in_zero_g() -> void:
+	# A ship over the belt's void feels only the drift pull; over a shard or elsewhere, the full gravity.
+	check(ZeroG.ship_floats(true, true) and not ZeroG.ship_floats(true, false) and not ZeroG.ship_floats(false, true), "ship_floats wrong")
+	check_near(ZeroG.ship_gravity(4.0, true, true), 4.0 * ZeroG.DRIFT_PULL, 0.0001, "a ship over the void")
+	check_near(ZeroG.ship_gravity(4.0, true, false), 4.0, 0.0001, "a ship over a shard")
+	check_near(ZeroG.ship_gravity(4.0, false, true), 4.0, 0.0001, "a ship on a world with no void")
+	# Mining afloat: softer blows, and a kick back off the node.
+	check(ZeroG.mine_share(true) < 1.0 and ZeroG.mine_share(false) == 1.0, "mine_share wrong")
+	var v := ZeroG.recoil(Vector3.ZERO, Vector3(0, 0, 2), Vector3.ZERO)
+	check(v.z > 0.0 and is_equal_approx(v.length(), ZeroG.RECOIL), "recoil gave %s" % v)
+	check(ZeroG.recoil(Vector3.ONE, Vector3.ZERO, Vector3.ZERO) == Vector3.ONE, "recoil from the node's own point")
