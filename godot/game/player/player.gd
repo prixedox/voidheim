@@ -254,6 +254,7 @@ func _physics_process(delta: float) -> void:
 			rig.loop = PilotRig.Loop.IDLE
 			rig.speed = 0.0
 			rig.airborne = false
+			rig.floating = false
 			rig.vertical_speed = 0.0
 			return
 	# Once afloat you stay afloat until the water is shallow enough to stand in.
@@ -336,6 +337,8 @@ func _physics_process(delta: float) -> void:
 	rig.speed = Vector2(velocity.x, velocity.z).length()
 	rig.airborne = not is_on_floor() and not swimming
 	rig.vertical_speed = velocity.y
+	rig.floating = floating
+	rig.drift_ahead = velocity.dot(rig.global_basis.z)
 	rig.wear(Gear.best(inventory, "suit"))
 	_casting = maxf(0.0, _casting - delta)
 	_hold(_caster if _casting > 0.0 else Gear.best(inventory, "drill"))

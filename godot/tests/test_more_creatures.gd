@@ -94,3 +94,16 @@ func test_each_world_gets_a_family_it_lacked() -> void:
 	check(not Creatures.vault_guards("outhold").has("dust_kite") and not Creatures.vault_guards("outhold").has("grit_spitter"), "an Outhold flyer or spitter guards a vault")
 	check(not Creatures.vault_guards("rime").has("snow_lurker") and not Creatures.vault_guards("shard_belt").has("drift_borer"), "a lurker or borer guards a vault")
 	check(Creatures.vault_guards("verdance").has("thorn_hound"), "the thorn hound doesn't guard Verdance's vaults")
+
+
+## Field notes name the creatures I8 and the new families brought, each on its own world, so a reader
+## learns what each does before meeting it.
+func test_field_notes_name_the_creatures() -> void:
+	for kind: String in ["dune_borer", "rag_scuttler", "slag_spitter", "cinder_hound", "rime_howler", "frost_borer", "spore_spitter", "hulk_sentry", "dust_kite", "grit_spitter", "ash_kite", "snow_lurker", "thorn_hound", "drift_borer"]:
+		var def: Dictionary = Creatures.DEFS[kind]
+		var named := false
+		for id: String in HolderLogs.NOTES:
+			var note: Array = HolderLogs.NOTES[id]
+			if String(note[2]).contains(String(def.name)) and note[0] == def.get("body", "outhold"):
+				named = true
+		check(named, "no field note on %s names the %s" % [def.get("body", "outhold"), def.name])

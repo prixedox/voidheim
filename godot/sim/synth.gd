@@ -95,6 +95,21 @@ static func make(name: String) -> PackedFloat32Array:
 		"windup_wyrm":
 			# Ice cracking under strain, and a falling whistle.
 			return _render(0.9, func(t: float, n: float) -> float: return (n * (1.0 if fmod(t * 11.0, 1.0) < 0.1 else 0.25) + sin(TAU * (1500.0 - 900.0 * t) * t) * 0.2) * _env(t, 0.1, 0.9), rng, -0.6)
+		"windup_spitter":
+			# A wet gurgle swelling in the gland, rising to a hiccup as the glob comes up.
+			return _render(0.7, func(t: float, n: float) -> float: return (sin(TAU * (90.0 + 260.0 * t) * t) * 0.4 * (0.6 + 0.4 * sin(TAU * 17.0 * t)) + n * 0.35) * _env(t, 0.5, 0.7), rng, 0.7)
+		"windup_borer":
+			# An auger grinding up through grit: a buzzing growl of quick clicks over a low roar.
+			return _render(0.8, func(t: float, n: float) -> float: return (n * 0.6 + signf(sin(TAU * 38.0 * t)) * 0.18 + sin(TAU * (110.0 + 90.0 * t) * t) * 0.25) * _env(t, 0.35, 0.8), rng, 0.6)
+		"glob_spit":
+			# The glob thrown: a short wet hawk, noise pushed through a falling throat tone.
+			return _render(0.3, func(t: float, n: float) -> float: return (n * 0.7 + sin(TAU * (420.0 - 600.0 * t) * t) * 0.35) * _env(t, 0.01, 0.28), rng, 0.45)
+		"glob_splat":
+			# The glob landing: a smack, then a fizzing hiss as it eats at what it hit.
+			return _render(0.7, func(t: float, n: float) -> float: return (sin(TAU * (140.0 - 120.0 * t) * t) * 0.6 * _env(t, 0.002, 0.12) + n * 0.5 * _env(t, 0.01, 0.7)), rng, -0.35)
+		"dig":
+			# A burrower diving: grit churned and poured, a falling crunch.
+			return _render(0.9, func(t: float, n: float) -> float: return n * (0.5 + 0.5 * absf(sin(TAU * 7.0 * t))) * _env(t, 0.04, 0.9), rng, 0.8)
 		"rumble":
 			# Something heaving up through the ground.
 			return _render(1.2, func(t: float, n: float) -> float: return n * _env(t, 0.6, 1.2) * 0.9, rng, 0.98)
@@ -118,7 +133,8 @@ static func make(name: String) -> PackedFloat32Array:
 const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
-	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs"]
+	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
+	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig"]
 
 
 ## Frog-like callers round a lake at night, on the engine's Synth: a few voices, each a low buzzy croak

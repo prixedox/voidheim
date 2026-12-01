@@ -348,7 +348,26 @@ static func windup_sound(kind: String) -> String:
 		return "windup_wyrm"
 	if DEFS[kind].get("boss", false):
 		return "windup_boss"
+	# Spitters gurgle and borers grind, so a glob or a strike from under the ground can be heard coming.
+	if DEFS[kind].has("spit"):
+		return "windup_spitter"
+	if DEFS[kind].get("burrower", false):
+		return "windup_borer"
 	return "windup_crawler" if shape(kind) == "crawler" else "windup_stalker"
+
+
+## The sound a `kind` makes at `event`: "spit" (a glob thrown), "splat" (a glob landed) or "dive" (going
+## under the ground); "" when it makes none there. Lurkers wait under the ground quietly.
+static func event_sound(kind: String, event: String) -> String:
+	var def: Dictionary = DEFS[kind]
+	match event:
+		"spit":
+			return "glob_spit" if def.has("spit") else ""
+		"splat":
+			return "glob_splat" if def.has("spit") else ""
+		"dive":
+			return "" if def.get("lurk", false) else "dig"
+	return ""
 
 
 ## Crawlers of any colour: the kinds that hunt in packs and burrow.

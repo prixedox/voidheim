@@ -20,6 +20,8 @@ signal struck(creature: Creature, damage: float)
 signal telegraphed(creature: Creature)
 ## It starts heaving up out of the ground (the world plays the rumble).
 signal surfacing(creature: Creature)
+## A sound of its own at `at` (Creatures.event_sound): a glob thrown or landing, a dive under the ground.
+signal sounded(sound: String, at: Vector3)
 ## A thief reached a dropped pack: the world hands it what it takes (`carried`).
 signal stole(creature: Creature, cache: Node3D)
 
@@ -897,6 +899,7 @@ func _spit() -> void:
 	var tween := glob.create_tween()
 	tween.tween_method(func(t: float) -> void: glob.global_position = Creatures.glob_at(from, to, t), 0.0, 1.0, Creatures.glob_time(def, from, to))
 	tween.tween_callback(Creature._glob_landed.bind(weakref(self), glob, to, def.blood as Color))
+	_sound("spit", from)
 
 
 ## A glob lands at `at`: it splashes, and hurts the spitter's prey if it still stands within the splash.
@@ -906,6 +909,8 @@ static func _glob_landed(spitter: WeakRef, glob: MeshInstance3D, at: Vector3, co
 		Effects.burst(glob.get_parent(), at, color, 14)
 		glob.queue_free()
 	var c := spitter.get_ref() as Creature
+	if c != null:
+		c._sound("splat", at)
 	if c == null or c.puppet or c.target == null or not is_instance_valid(c.target):
 		return
 	if Creatures.glob_hits(c.def, at, c.target.global_position):
@@ -973,6 +978,8 @@ func _enter(next: State) -> void:
 		_spin = 1.0 if randf() < 0.5 else -1.0
 	elif next == State.EMERGE:
 		surfacing.emit(self)
+	elif next == State.BURROW and was != State.BURROW:
+		_sound("dive", global_position if is_inside_tree() else position)
 	if next != State.WINDUP:
 		_flash.set_shader_parameter("glow", 0.0)
 		_eye.emission_energy_multiplier = 2.5
@@ -1281,3 +1288,10 @@ func stun(seconds: float) -> void:
 		return
 	_stagger_time = seconds
 	_enter(State.STAGGER)
+
+
+## Make kind's sound for `event` at `at`, if it has one.
+func _sound(event: String, at: Vector3) -> void:
+	var sound := Creatures.event_sound(kind, event)
+	if sound != "":
+		sounded.emit(sound, at)
