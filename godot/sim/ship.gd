@@ -199,6 +199,26 @@ static func dock_supply(ship: Dictionary, station: Dictionary) -> Dictionary:
 	return {"ship": s, "station": st, "moved": put.stowed, "h2": h2, "air": air}
 
 
+## A station feeds its own tanks from its cargo, with no cockpit aboard: one hydrogen cell (`per_cell`
+## of hydrogen) and one oxygen canister (`per_canister` of air) a cycle, each only while that tank has room
+## for all of it. Returns {cells, canisters} to unpack, either 0.
+static func tank_feed(hold: Dictionary, h2: float, h2_cap: float, air: float, air_cap: float, per_cell: float, per_canister: float) -> Dictionary:
+	var cells := 1 if int(hold.get("hydrogen_cell", 0)) > 0 and h2_cap - h2 >= per_cell else 0
+	var canisters := 1 if int(hold.get("oxygen_canister", 0)) > 0 and air_cap - air >= per_canister else 0
+	return {"cells": cells, "canisters": canisters}
+
+
+## What a ship docked at a station unloads into the station's cargo: all it holds of `item`, or with ""
+## everything but turret bolts (they stay aboard, as on docking), as far as the station's `capacity`
+## leaves room in `station_hold`.
+static func station_unload(hold: Dictionary, station_hold: Dictionary, capacity: int, item: String) -> Dictionary:
+	var want := {}
+	for id: String in hold:
+		if (item == "" and not Ranged.BOLTS.has(id)) or id == item:
+			want[id] = int(hold[id])
+	return stow(station_hold, want, capacity).stowed
+
+
 ## What a ship docked at a station loads from the station's cargo: all it holds of `item`, or with ""
 ## everything, as far as the ship's `capacity` leaves room in `hold`.
 static func station_load(hold: Dictionary, station_hold: Dictionary, capacity: int, item: String) -> Dictionary:

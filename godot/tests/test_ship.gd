@@ -370,3 +370,18 @@ func test_station_assembler_and_loading() -> void:
 	check(back.error == "" and back.data.ships[0].assembly == "", "an old save's ship assembles: %s" % [back])
 	old.ships[0].assembly = "iron_ingot"
 	check(SaveData.parse(JSON.stringify(old)).error != "", "an assembler recipe it can't make loaded")
+
+
+func test_station_unload_and_tank_feed() -> void:
+	# Unloading a docked ship into the station: one item, or everything but turret bolts, up to its room.
+	var hold := {"iron_ore": 40, "plate": 20, "iron_bolt": 30}
+	check(Ship.station_unload(hold, {}, 1000, "") == {"iron_ore": 40, "plate": 20}, "unloading everything took bolts or missed items")
+	check(Ship.station_unload(hold, {}, 1000, "iron_bolt") == {"iron_bolt": 30}, "unloading bolts by name")
+	check(Ship.station_unload(hold, {"stone": 90}, 100, "plate") == {"plate": 10}, "unloaded past the station's room")
+	check(Ship.station_unload(hold, {}, 100, "glass").is_empty(), "unloaded what the hold hasn't")
+	# A station with no cockpit feeds its tanks from its cargo, one cell and one canister a cycle, while they fit.
+	var feed := Ship.tank_feed({"hydrogen_cell": 3, "oxygen_canister": 2}, 0.0, 2000.0, 0.0, 100.0, 500.0, 40.0)
+	check(feed == {"cells": 1, "canisters": 1}, "an empty station fed %s" % [feed])
+	feed = Ship.tank_feed({"hydrogen_cell": 3, "oxygen_canister": 2}, 1600.0, 2000.0, 80.0, 100.0, 500.0, 40.0)
+	check(feed == {"cells": 0, "canisters": 0}, "fed past the tanks' room: %s" % [feed])
+	check(Ship.tank_feed({}, 0.0, 2000.0, 0.0, 100.0, 500.0, 40.0) == {"cells": 0, "canisters": 0}, "fed from an empty hold")
