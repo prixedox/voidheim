@@ -1608,6 +1608,9 @@ func host_op(op: Dictionary, peer: int) -> void:
 		push_warning("Refused a change from peer %d: %s (%s)" % [peer, why, op])
 		return
 	op = prepare_op(op, peer)
+	if op.op == "pack_drop" and (op.items as Dictionary).is_empty() and not op.get("replace", false):
+		push_warning("Refused a pack from peer %d: it carried none of it" % peer)
+		return
 	apply_op(op)
 	Net.broadcast_op(op)
 
@@ -1650,6 +1653,9 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		# A player's own pack is theirs; a thief's haul keeps the owner the world's authority names.
 		if peer != multiplayer.get_unique_id() or not op.has("owner"):
 			op["owner"] = Net.key_of(peer)
+		# A guest's pack is its own, but no more than it last said it carried.
+		if peer != multiplayer.get_unique_id() and Storage.valid_items(op.get("items")):
+			op["items"] = Net.guest_drop(peer, op.items)
 	elif op.op == "pack_take":
 		op["items"] = (_pack(int(op.pid)).items as Dictionary).duplicate()
 	elif op.op == "hold_take":
@@ -1881,6 +1887,7 @@ func _update_net(delta: float) -> void:
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
 		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown(), "suit": player.rig.suit_shown()})
+	Net.send_pack(player.inventory)
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
 			# Creatures after the one who left turn to you at once, not at the next retarget, by when it is freed.

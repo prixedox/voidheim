@@ -16,6 +16,11 @@ var role := Role.OFFLINE
 var joined := false
 ## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit}
 var others := {}
+## Host: what each guest last said its pack holds, by peer id (see send_pack). A guest's dropped pack
+## takes no more than this.
+var packs := {}
+## Guest: the hash of the pack last sent, so it is sent again only when it changes.
+var _pack_sent := 0
 var _send_timer := 0.0
 ## Who this player is across sessions (peer ids last only one): a number kept per install in KEY_PATH,
 ## or given by --key=<n>. Ships remember their builder by it, so it survives a save. In another's game
@@ -64,6 +69,7 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
 		keys.erase(id)
+		packs.erase(id)
 		peers_changed.emit())
 	multiplayer.server_disconnected.connect(func() -> void:
 		push_error("Lost the connection to the host; playing on alone.")
@@ -400,6 +406,30 @@ func send_state(delta: float, state: Dictionary) -> void:
 		return
 	_send_timer = 1.0 / SEND_RATE
 	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit)
+
+
+## Guest: tell the host what our pack holds whenever it changes, so a pack we drop is checked against it.
+func send_pack(items: Dictionary) -> void:
+	if role != Role.GUEST or not joined or items.hash() == _pack_sent:
+		return
+	_pack_sent = items.hash()
+	_pack.rpc_id(1, items)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _pack(items: Dictionary) -> void:
+	if role == Role.HOST and Storage.valid_items(items):
+		packs[multiplayer.get_remote_sender_id()] = items
+
+
+## Host: what of `items` a guest `peer` can drop, by its last word on its pack (or all of it, bounded by
+## weight in WorldOps, if it never said); what it dropped leaves that word, so a second drop can't copy it.
+func guest_drop(peer: int, items: Dictionary) -> Dictionary:
+	if not packs.has(peer):
+		return items
+	var out := Storage.clamp_to(items, packs[peer])
+	packs[peer] = Inventory.pay(packs[peer], out)
+	return out
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).
