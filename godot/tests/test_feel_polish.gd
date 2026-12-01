@@ -6,7 +6,7 @@ extends TestCase
 func test_wetness_follows_the_stages() -> void:
 	check(Terraform.wetness({}) == 0.0, "a dead moon's ground is wet")
 	check(Terraform.wetness({"biomass": 17000.0}) == 0.0, "wet before First Rain")
-	check(Terraform.wetness({"biomass": 20000000.0}) == 1.0, "a Living World isn't soaked")
+	check(Terraform.wetness({"biomass": 28000000.0}) == 1.0, "a Living World isn't soaked")
 	var last := 0.0
 	for s: Array in Terraform.STAGES:
 		var w := Terraform.wetness({"biomass": float(s[2])})
@@ -20,7 +20,7 @@ func test_night_chorus_by_stage() -> void:
 	var grass := {"biomass": 300000.0}
 	var insects := {"biomass": 6000000.0}
 	var fish := {"biomass": 10000000.0}
-	var living := {"biomass": 20000000.0}
+	var living := {"biomass": 28000000.0}
 	check(Terraform.night_chorus(grass, 1.0).values().all(func(v: float) -> bool: return v == 0.0), "night sounds at Grass")
 	check(Terraform.night_chorus(living, 0.0).values().all(func(v: float) -> bool: return v == 0.0), "night sounds by day")
 	var at_insects := Terraform.night_chorus(insects, 1.0)
@@ -43,7 +43,7 @@ func test_night_beds_render() -> void:
 
 ## Frogs call only by the water: full at the edge, fading out within earshot, silent far inland.
 func test_frogs_only_by_water() -> void:
-	var living := {"biomass": 20000000.0}
+	var living := {"biomass": 28000000.0}
 	# A lake west of x = 0: ground 5 m under the water east of it rises 1 m per metre inland.
 	var ground := func(x: float, _z: float) -> float: return x - 5.0
 	check(Terraform.shore(ground, -3.0, 0.0, 0.0) == 1.0, "in the lake isn't by the water")

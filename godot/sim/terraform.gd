@@ -26,7 +26,7 @@ const STAGES := [
 	["insects", "Insects", 6000000.0, "Insects hum over the meadows; fish farms can be built in the lakes"],
 	["fish", "Fish", 10000000.0, "Fish swim in the lakes; animal feeders can be built"],
 	["animals", "Animals", 15000000.0, "Herds graze the plains"],
-	["living", "Living World", 20000000.0, "Outhold is alive"],
+	["living", "Living World", 28000000.0, "Outhold is alive"],
 ]
 
 ## Machine kind -> what it adds per second.

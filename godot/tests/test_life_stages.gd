@@ -15,6 +15,6 @@ func test_life_stages() -> void:
 	# A full tier-3 park climbs from the air to a living world in a few hours of play.
 	var park := {"heater_3": 4, "vent_3": 4, "biodome": 4, "insect_hive": 4, "fish_farm": 4, "animal_feeder": 4}
 	var per_s := Terraform.ti(Terraform.step({}, park, 1.0))
-	var hours := (20000000.0 - 1200000.0) / per_s / 3600.0
+	var hours := (28000000.0 - 1200000.0) / per_s / 3600.0
 	check(hours > 0.5 and hours < 4.0, "a full park takes %.1f h from the air to a living world" % hours)
 	check(is_equal_approx(Terraform.progress({"heat": 1200000.0}), 1.0), "the look's scale moved off breathable")

@@ -99,8 +99,8 @@ Times are hours into the run when the step is met; work is the minutes the step 
 | build Insect Hive | 13.0 | 13 |
 | stage Animals | 13.3 | 39 |
 | build Fish Farm | 13.5 | 28 |
-| stage Living World | 13.7 | 24 |
 | build Animal Feeder | 14.0 | 32 |
+| stage Living World | 14.2 | 53 |
 | world Rime | 14.9 | 215 |
 | gear Gear tier 3 | 15.3 | 18 |
 | tier Shipping | 15.5 | 15 |
@@ -116,14 +116,14 @@ Times are hours into the run when the step is met; work is the minutes the step 
 | tier Packaging | 25.7 | 14 |
 | tier Advanced Materials | 25.8 | 9 |
 | tier Holder Tech | 26.1 | 19 |
-| tier Fusion Drive | 26.4 | 14 |
-| tier Composite Arms | 27.1 | 46 |
+| tier Fusion Drive | 26.4 | 13 |
+| tier Composite Arms | 27.1 | 45 |
 | gear Gear tier 6 | 27.2 | 3 |
-| tier Late Hulls | 28.5 | 76 |
+| tier Late Hulls | 28.4 | 75 |
 | phase Footing | 30.0 | 92 |
-| phase Lattice Mast | 31.5 | 88 |
-| phase Core | 34.1 | 155 |
-| phase Ignition | 35.7 | 91 |
+| phase Lattice Mast | 31.4 | 88 |
+| phase Core | 34.0 | 154 |
+| phase Ignition | 35.6 | 94 |
 | goal Light the Holders' Beacon | 35.7 | 0 |
 
 | World | Hours |
@@ -134,7 +134,7 @@ Times are hours into the run when the step is met; work is the minutes the step 
 | verdance | 3.6 |
 | shard_belt | 6.7 |
 
-**Headlines:** breathable air at 9.1 h; the Beacon lit at 35.7 h (the ending); a Living World at 13.7 h.
+**Headlines:** breathable air at 9.1 h; the Beacon lit at 35.7 h (the ending); a Living World at 14.2 h.
 Of the 35.7 h, 15.9 h are the assumed world budgets and about 19.8 h the measured economy, of which
 0.3 h is meals and fuel kept up along the way. Outhold's share is 16.9 h, past the 15 h target.
 
@@ -198,8 +198,9 @@ What moved Outhold from 9.8 h to 16.9 h (the run from 27.4 h to 35.7 h):
   (Rime) instead of titanium (Verdance, tier-3 drill); the insect hive lichen and glass instead of biofibre
   and resin; the fish farm lichen instead of biofibre; nutrient gel lichen instead of biofibre: the life
   machines no longer wait on Verdance, which comes after the life stages. They now stand within about two
-  hours of opening (were up to four), the last at 14.0 h just after a Living World (13.7 h): the tier-3
-  park still climbs fast, as `test_life_stages` intends.
+  hours of opening (were up to four), the last (the animal feeder) at 14.0 h, before a Living World (14.2 h): a Living World now asks
+  28M TI (was 20M), so the last life machine has a stage to bring, and the tier-3 park still climbs from
+  the air within `test_life_stages`' band.
 - **The late game asks more.** Milestone tiers 7 to 13 cost 1.8 times what they did (12 and 13 a further
   1.3), Beacon phases 3 times (relic parts, holder cores, quantum chips, plasma lenses, exotic matter and
   antimatter cells unchanged): the phases now take 92, 88, 155 and 91 minutes, the "hour or two" their
