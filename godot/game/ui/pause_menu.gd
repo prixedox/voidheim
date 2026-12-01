@@ -4,6 +4,7 @@ class_name PauseMenu
 extends CanvasLayer
 
 signal resume
+signal save_now
 signal to_title
 signal quit_game
 
@@ -16,6 +17,7 @@ var items: Array[MenuItem] = []
 var page := ""
 var page_rows: Array[PackedStringArray] = []
 var _page_box := VBoxContainer.new()
+var _settings_box := VBoxContainer.new()
 var _page_title := Label.new()
 var _page_grid := GridContainer.new()
 
@@ -74,21 +76,31 @@ void fragment() {
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 20
 	col.add_child(gap)
-	for spec: Array in [["Resume", resume], ["Save and quit to title", to_title], ["Save and quit the game", quit_game]]:
+	for spec: Array in [["Resume", resume], ["Save now", save_now], ["Save and quit to title", to_title], ["Save and quit the game", quit_game]]:
 		var sig: Signal = spec[1]
 		var item := MenuItem.new(spec[0], func() -> void: sig.emit())
 		items.append(item)
 		col.add_child(item)
-	for spec: Array in [["Controls", "controls"], ["Suit display", "suit"]]:
+	for spec: Array in [["Settings", "settings"], ["Controls", "controls"], ["Suit display", "suit"]]:
 		var id: String = spec[1]
 		var item := MenuItem.new(spec[0], func() -> void: show_page("" if page == id else id))
 		items.append(item)
 		col.add_child(item)
-	var gap2 := Control.new()
-	gap2.custom_minimum_size.y = 20
-	col.add_child(gap2)
+	# Settings open at the right like the other pages (they no longer fit under the entries).
+	_settings_box.anchor_left = 0.42
+	_settings_box.anchor_right = 0.97
+	_settings_box.anchor_top = 0.16
+	_settings_box.anchor_bottom = 0.95
+	_settings_box.add_theme_constant_override("separation", 12)
+	_settings_box.visible = false
+	add_child(_settings_box)
+	var st := Label.new()
+	st.text = "SETTINGS"
+	st.add_theme_font_override(&"font", SuitTheme.face(800, 6))
+	st.add_theme_font_size_override(&"font_size", 26)
+	_settings_box.add_child(st)
 	settings.custom_minimum_size.x = 420
-	col.add_child(settings)
+	_settings_box.add_child(settings)
 	_page_box.anchor_left = 0.42
 	_page_box.anchor_right = 0.97
 	_page_box.anchor_top = 0.16
@@ -123,12 +135,13 @@ func show_page(id: String) -> void:
 			page_rows = []
 			for line: Array in SUIT_LINES:
 				page_rows.append(PackedStringArray([line[0], line[1], ""]))
-		"":
+		"", "settings":
 			page_rows = []
 		_:
 			push_error("PauseMenu.show_page: no page %s" % id)
 			return
-	_page_box.visible = id != ""
+	_page_box.visible = id != "" and id != "settings"
+	_settings_box.visible = id == "settings"
 	for child in _page_grid.get_children():
 		child.queue_free()
 	_page_grid.columns = 3 if id == "controls" else 2

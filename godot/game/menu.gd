@@ -1,5 +1,6 @@
 ## The title screen: the world itself behind it at dusk, and down the left the suit's own menu: continue,
-## a new world (with how harsh it is), playing together, settings, quit. Pages fade into each other; Esc
+## a new world (with how harsh it is), load (the world in play or one set aside), playing together,
+## settings, credits, quit. Pages fade into each other; Esc
 ## goes back. Screenshot and check runs, and --host / --join on the command line, go straight into the
 ## game (except `--capture=menu` and `--check=menu`, which want this screen).
 extends Control
@@ -7,6 +8,8 @@ extends Control
 const MAIN := "res://game/main.tscn"
 const SAVE_PATH := "user://outhold.save"
 const FADE_S := 0.18
+## Screenshot runs that want this screen, and the page each shows.
+const SHOTS := {"menu": "main", "title": "main", "load": "load", "settings": "settings", "credits": "credits"}
 
 var _join_address := LineEdit.new()
 var _status := Label.new()
@@ -19,12 +22,14 @@ var _cards := ButtonGroup.new()
 func _ready() -> void:
 	var args := Array(OS.get_cmdline_user_args())
 	var direct := args.any(func(a: String) -> bool: return a == "--host" or a.begins_with("--join="))
-	var showing_menu := args.has("--capture=menu") or args.has("--check=menu")
+	var showing_menu := args.has("--check=menu") or SHOTS.keys().any(func(s: String) -> bool: return args.has("--capture=" + s))
 	if (Capture.active() and not showing_menu) or direct:
 		get_tree().change_scene_to_file.call_deferred(MAIN)
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	Audio.apply_volumes(SettingsPanel.load_settings())
+	var s := SettingsPanel.load_settings()
+	Audio.apply_volumes(s)
+	SettingsPanel.apply_display(s)
 	SuitTheme.install()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(TitleBackdrop.new())
@@ -76,8 +81,11 @@ func _ready() -> void:
 	var main_items: Array[Control] = []
 	if FileAccess.file_exists(SAVE_PATH):
 		main_items.append(_item("Continue", _start))
-	main_items.append_array([_item("New World", show_page.bind("new")), _item("Play Together", show_page.bind("together")),
-		_item("Settings", show_page.bind("settings")), _item("Quit", func() -> void: get_tree().quit())])
+	main_items.append(_item("New World", show_page.bind("new")))
+	if not SaveSlots.scan().is_empty():
+		main_items.append(_item("Load", show_page.bind("load")))
+	main_items.append_array([_item("Play Together", show_page.bind("together")),
+		_item("Settings", show_page.bind("settings")), _item("Credits", _show_credits), _item("Quit", func() -> void: get_tree().quit())])
 	_add_page(pages, "main", main_items)
 	var new_items: Array[Control] = [_heading("HOW HARSH A WORLD")]
 	for mode: String in Hardship.ORDER:
@@ -92,12 +100,84 @@ func _ready() -> void:
 	settings.custom_minimum_size.x = 420
 	settings.changed.connect(Audio.apply_volumes)
 	_add_page(pages, "settings", [_heading("SETTINGS"), settings, _item("Back", show_page.bind("main"))])
+	var load_items: Array[Control] = [_heading("WORLDS")]
+	for slot: Dictionary in SaveSlots.scan().slice(0, 6):
+		load_items.append(_slot_item(slot))
+	load_items.append(_item("Back", show_page.bind("main")))
+	_add_page(pages, "load", load_items)
+	_add_page(pages, "credits", [])
+	var version := Label.new()
+	version.text = Version.text()
+	version.anchor_left = 1.0
+	version.anchor_right = 1.0
+	version.anchor_top = 1.0
+	version.anchor_bottom = 1.0
+	version.offset_left = -260
+	version.offset_right = -24
+	version.offset_top = -40
+	version.offset_bottom = -16
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version.add_theme_font_size_override(&"font_size", 12)
+	version.add_theme_color_override(&"font_color", Color(SuitTheme.DIM, 0.7))
+	add_child(version)
 	show_page("main")
 	_fade_in()
+	Capture.shot_requested.connect(func(shot: String) -> void:
+		if SHOTS.has(shot):
+			if shot == "credits":
+				_show_credits()
+				_roll.progress = 0.3
+			else:
+				show_page(SHOTS[shot]))
+
+
+var _roll: CreditsRoll
+
+
+## The credits over the title's world; they end (or Esc) back to the menu.
+func _show_credits() -> void:
+	show_page("credits")
+	_roll = CreditsRoll.new()
+	add_child(_roll)
+	_roll.finished.connect(func() -> void:
+		_roll.queue_free()
+		show_page("main"))
+
+
+## A world to load: where and when it stands. The one in play starts as Continue does; one set aside
+## swaps with it (the one in play is set aside in turn, never deleted).
+func _slot_item(slot: Dictionary) -> Control:
+	var path: String = SaveSlots.DIR + slot.file
+	var r := SaveData.parse(FileAccess.get_file_as_string(path))
+	var about := SaveSlots.describe(r.data) if r.data != null else "can't be read: %s" % r.error
+	var when := "in play" if slot.live else Time.get_datetime_string_from_unix_time(int(slot.when), true)
+	var item := _item("%s\n%s" % [when, about], _load_slot.bind(slot))
+	item.disabled = r.data == null
+	item.ready.connect(func() -> void:
+		item.add_theme_font_size_override(&"font_size", 15)
+		item.custom_minimum_size = Vector2(440, 58))
+	return item
+
+
+func _load_slot(slot: Dictionary) -> void:
+	if not slot.live:
+		if FileAccess.file_exists(SAVE_PATH):
+			var aside := "%s.old-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
+			var err := DirAccess.rename_absolute(SAVE_PATH, aside)
+			if err != OK:
+				_status.text = "Could not set the world in play aside (%s); nothing changed." % error_string(err)
+				return
+		var err2 := DirAccess.rename_absolute(SaveSlots.DIR + slot.file, SAVE_PATH)
+		if err2 != OK:
+			_status.text = "Could not load that world (%s)." % error_string(err2)
+			return
+	_start()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _page != "main":
+		if is_instance_valid(_roll):
+			_roll.queue_free()
 		show_page("main")
 		get_viewport().set_input_as_handled()
 

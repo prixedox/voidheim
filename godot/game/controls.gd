@@ -84,6 +84,50 @@ const AXIS_NAMES := {
 
 func _ready() -> void:
 	InputBindings.register(events())
+	# Keys the player rebound (KeybindPanel), over the game's own.
+	# (Capture loads after this autoload, so its test is read off the command line here.)
+	var posed := Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture=") or a.begins_with("--check=") or a.begins_with("--bench="))
+	if FileAccess.file_exists(KeybindPanel.PATH) and not posed:
+		var r := VoidSettings.parse_binds(FileAccess.get_file_as_string(KeybindPanel.PATH), ACTIONS.keys())
+		for e: String in r.errors:
+			push_warning("keys: " + e)
+		for action: String in r.binds:
+			rebind(action, r.binds[action])
+
+
+## A key or mouse button as the keys file writes it ("key:<physical keycode>", "mouse:<button>"); "" for
+## anything else.
+static func bind_text(e: InputEvent) -> String:
+	if e is InputEventKey:
+		var k := e as InputEventKey
+		return "key:%d" % (k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode)
+	if e is InputEventMouseButton:
+		return "mouse:%d" % (e as InputEventMouseButton).button_index
+	return ""
+
+
+## Replace `action`'s keyboard and mouse bindings with `binds` (bind_text form); its pad bindings stay.
+static func rebind(action: String, binds: Array) -> void:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey or e is InputEventMouseButton:
+			InputMap.action_erase_event(action, e)
+	for b: String in binds:
+		var code := int(b.get_slice(":", 1))
+		InputMap.action_add_event(action, InputBindings.key(code as Key) if b.begins_with("key:") else InputBindings.mouse(code as MouseButton))
+
+
+## Every action's keyboard and mouse bindings in force, in bind_text form.
+static func desk_binds() -> Dictionary:
+	var out := {}
+	for action: String in ACTIONS:
+		var list := []
+		for e in InputMap.action_get_events(action):
+			var t := bind_text(e)
+			if t != "":
+				list.append(t)
+		if not list.is_empty():
+			out[action] = list
+	return out
 
 
 ## ACTIONS as InputEvents, ready for InputBindings.register.

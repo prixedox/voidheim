@@ -1,4 +1,5 @@
-## Graphics quality and mouse sensitivity, saved to the settings file as they change.
+## Graphics, the window, the mouse, the view and the volume, saved to the settings file as they change;
+## and the keys, rebound on a page of their own (KeybindPanel).
 class_name SettingsPanel
 extends VBoxContainer
 
@@ -7,6 +8,7 @@ const PATH := "user://settings.cfg"
 signal changed(settings: Dictionary)
 
 var settings := VoidSettings.DEFAULTS.duplicate()
+var keybinds := KeybindPanel.new()
 
 
 static func load_settings() -> Dictionary:
@@ -18,46 +20,79 @@ static func load_settings() -> Dictionary:
 	return r.settings
 
 
+## The window as the settings ask: fullscreen, or a window of the chosen size, centred. Screenshot,
+## check and headless runs keep the window they were started with.
+static func apply_display(s: Dictionary) -> void:
+	if Capture.active() or DisplayServer.get_name() == "headless":
+		return
+	if bool(s.fullscreen):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var want := VoidSettings.size_of(s.resolution)
+	var screen := DisplayServer.screen_get_usable_rect()
+	want = want.min(screen.size)
+	DisplayServer.window_set_size(want)
+	DisplayServer.window_set_position(screen.position + (screen.size - want) / 2)
+
+
 func _ready() -> void:
 	settings = load_settings()
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 8)
 	var q := OptionButton.new()
 	for name: String in Scenery.NAMES:
 		q.add_item(name.capitalize())
 	q.selected = Scenery.NAMES.find(settings.quality)
 	q.item_selected.connect(func(i: int) -> void: _store("quality", Scenery.NAMES[i]))
 	add_child(_row("Graphics", q))
-	var s := HSlider.new()
-	s.min_value = VoidSettings.SENSITIVITY_RANGE.x
-	s.max_value = VoidSettings.SENSITIVITY_RANGE.y
-	s.step = 0.05
-	s.value = settings.sensitivity
-	s.custom_minimum_size.x = 220
-	s.value_changed.connect(func(v: float) -> void: _store("sensitivity", v))
-	add_child(_row("Mouse sensitivity", s))
-	var v := HSlider.new()
-	v.min_value = 0.0
-	v.max_value = 1.0
-	v.step = 0.05
-	v.value = settings.volume
-	v.custom_minimum_size.x = 220
-	v.value_changed.connect(func(x: float) -> void: _store("volume", x))
-	add_child(_row("Volume", v))
+	var full := CheckButton.new()
+	full.button_pressed = settings.fullscreen
+	full.toggled.connect(func(on: bool) -> void:
+		_store("fullscreen", on)
+		apply_display(settings))
+	add_child(_row("Fullscreen", full))
+	var res := OptionButton.new()
+	for r: String in VoidSettings.RESOLUTIONS:
+		res.add_item(r.replace("x", " × "))
+	res.selected = VoidSettings.RESOLUTIONS.find(settings.resolution)
+	res.item_selected.connect(func(i: int) -> void:
+		_store("resolution", VoidSettings.RESOLUTIONS[i])
+		apply_display(settings))
+	add_child(_row("Window size", res))
+	add_child(_row("Mouse sensitivity", _slider(VoidSettings.SENSITIVITY_RANGE, 0.05, settings.sensitivity, "sensitivity")))
+	var inv := CheckButton.new()
+	inv.button_pressed = settings.invert_y
+	inv.toggled.connect(func(on: bool) -> void: _store("invert_y", on))
+	add_child(_row("Invert look", inv))
+	add_child(_row("Field of view", _slider(VoidSettings.FOV_RANGE, 1.0, settings.fov, "fov")))
+	add_child(_row("Volume", _slider(Vector2(0.0, 1.0), 0.05, settings.volume, "volume")))
 	# v12 audio: the music, the world's sounds and the interface, each on its own bus.
 	for key: String in VoidSettings.VOLUMES:
-		var b := HSlider.new()
-		b.min_value = 0.0
-		b.max_value = 1.0
-		b.step = 0.05
-		b.value = float(settings.get(key, VoidSettings.DEFAULTS[key]))
-		b.custom_minimum_size.x = 220
-		b.value_changed.connect(func(x: float) -> void: _store(key, x))
-		add_child(_row({"music": "Music", "sfx": "Effects", "ui": "Interface"}[key], b))
+		add_child(_row({"music": "Music", "sfx": "Effects", "ui": "Interface"}[key], _slider(Vector2(0.0, 1.0), 0.05, float(settings.get(key, VoidSettings.DEFAULTS[key])), key)))
 	# v12 T1: the first hour's tutorial cards (Tutorial) on or off.
 	var t := CheckBox.new()
 	t.button_pressed = bool(settings.get("tutorial", true))
 	t.toggled.connect(func(on: bool) -> void: _store("tutorial", on))
 	add_child(_row("Tutorial", t))
+	var keys := Button.new()
+	keys.text = "Rebind keys…"
+	keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	keys.pressed.connect(func() -> void: keybinds.visible = not keybinds.visible)
+	add_child(keys)
+	keybinds.visible = false
+	add_child(keybinds)
+
+
+func _slider(range_of: Vector2, step: float, value: float, key: String) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = range_of.x
+	s.max_value = range_of.y
+	s.step = step
+	s.value = value
+	s.custom_minimum_size.x = 220
+	s.value_changed.connect(func(v: float) -> void: _store(key, v))
+	return s
 
 
 func _store(key: String, value: Variant) -> void:

@@ -83,6 +83,9 @@ var levels := {}
 var left_at := 0.0
 ## Sky time the last goal was met, from when the world is kept alive (see Pressure); -1 before.
 var kept_since := -1.0
+## Whether this world's opening (the pod coming down, StoryScene) has played; a save from before it had
+## one has, so it never plays over a world already under way.
+var opened := true
 ## Milestone tiers finished, and what has been handed in towards the next (see Milestones). The game's,
 ## like kept_since: it follows the save across worlds.
 var milestone := 0
@@ -111,6 +114,7 @@ func to_dict() -> Dictionary:
 		"worlds": other,
 		"left_at": left_at,
 		"kept_since": kept_since,
+		"opened": opened,
 		"milestone": milestone,
 		"milestone_paid": milestone_paid,
 		"beacon": beacon,
@@ -464,6 +468,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ks) != TYPE_FLOAT or not is_finite(float(ks)) or float(ks) < -1.0:
 		return {"data": null, "error": "save kept_since must be -1 or a sky time, got %s" % [ks]}
 	s.kept_since = float(ks)
+	var op: Variant = d.get("opened", true)
+	if typeof(op) != TYPE_BOOL:
+		return {"data": null, "error": "save opened must be true or false, got %s" % [op]}
+	s.opened = bool(op)
 	var bd_key: Variant = d.get("bed", "")
 	if typeof(bd_key) != TYPE_STRING or (bd_key != "" and (not s.pieces.has(bd_key) or s.pieces[bd_key].kind != "bed")):
 		return {"data": null, "error": "save bed must be \"\" or a placed piece, got %s" % [bd_key]}
