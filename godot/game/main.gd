@@ -2220,6 +2220,13 @@ func _play_move(id: int, r: PilotRig, mv: Array) -> void:
 			r.settle(String(mv[0]))
 		"stand":
 			r.settle("")
+		"hit":
+			# Struck: the copy jolts away from the blow's side.
+			r.flinch(r.global_position + Vector3(float(mv[3]) * 2.0, 1.2, float(mv[4]) * 2.0))
+		"fall":
+			r.collapse()
+		"rise":
+			r.rise()
 		var act when VoidPlayer.ACT_SECONDS.has(act):
 			r.act(act, VoidPlayer.ACT_SECONDS[act])
 
@@ -3012,6 +3019,7 @@ func place_aimed() -> bool:
 	player.inventory = paid
 	var y := player.water_level if _build_kind == "fish_farm" else base.level_for(key, _cell_ground(key))
 	do_op({"op": "place", "key": key, "kind": _build_kind, "y": y, "extra": extra})
+	player.act("build", _ghost.global_position if _ghost != null else Vector3.INF)
 	_ghost_key = ""
 	return true
 
@@ -3479,6 +3487,7 @@ func _use_vault() -> bool:
 				hud.message("The locker is empty.")
 			else:
 				do_op({"op": "loot_vault", "id": v.id})
+				player.act("pickup")
 			return true
 		if here.distance_to(Vaults.terminal(v)) < Vaults.REACH:
 			var rec: String = v.record
@@ -3502,6 +3511,7 @@ func _weld(sb: ShipBody, cell: Vector3i, at: Vector3, normal: Vector3) -> void:
 		return
 	Effects.sparks(self, at, normal)
 	audio.play("hit_plate", at, -4.0)
+	player.act("weld", at)
 	do_op({"op": "ship_weld", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z], "plates": plates})
 
 
@@ -3775,6 +3785,7 @@ func interact() -> void:
 			hud.message("The %s has been searched." % Points.label(pt.kind).to_lower())
 		else:
 			do_op({"op": "loot_point", "id": pt.id, "kind": pt.kind})
+			player.act("pickup")
 		return
 	for id: String in wrecks:
 		var w: Wreck = wrecks[id].node
@@ -3783,6 +3794,7 @@ func interact() -> void:
 				hud.message("The wreck has been stripped.")
 			else:
 				do_op({"op": "loot_wreck", "id": id})
+				player.act("pickup")
 			return
 	var hit: Variant = _aim_point()
 	if hit != null and (hit as Dictionary).collider is ShipBody:
@@ -4388,6 +4400,7 @@ func _on_player_died() -> void:
 	var mode: Dictionary = Hardship.MODES[save.difficulty]
 	Journal.bump(save.stats, "deaths")
 	player.rig.collapse()
+	player._moved("fall", 0, Vector3.ZERO)
 	var told := "You fell."
 	if mode.drops:
 		# Ironman: the drop takes your earlier pack with it (only yours, in co-op).
@@ -4432,6 +4445,7 @@ func _on_player_died() -> void:
 	player.set_lamp(false)
 	player.dead = false
 	player.rig.rise()
+	player._moved("rise", 0, Vector3.ZERO)
 	if int(player.trauma.stacks) > 0:
 		hud.message("You wake weakened (Trauma ×%d) — %d minutes to shake it off." % [player.trauma.stacks, ceili(float(player.trauma.left) / 60.0)])
 
@@ -4616,6 +4630,7 @@ func _collect_caches() -> void:
 		if c.global_position.distance_to(player.global_position) < Cache.PICKUP_RADIUS and Time.get_ticks_msec() - c.asked > 2000:
 			c.asked = Time.get_ticks_msec()
 			do_op({"op": "pack_take", "pid": c.pid})
+			player.act("pickup")
 
 
 ## A creature winds up a strike: it hisses, and the first one aimed at you in a session says how to get

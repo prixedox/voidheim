@@ -74,7 +74,8 @@ var damage_scale := 1.0
 var patching := 0.0
 const PATCH_SECONDS := 1.5
 ## How long each everyday action plays (s): a meal, a drink, a job at a station, planting or picking.
-const ACT_SECONDS := {"eat": 3.2, "drink": 2.0, "work": 1.6, "kneel": 1.8}
+## The hand gestures (PilotMoves) keep their own length; listed here so moves and copies know them.
+const ACT_SECONDS := {"eat": 3.2, "drink": 2.0, "work": 1.6, "kneel": 1.8, "build": 0.8, "weld": 1.0, "pickup": 1.0}
 ## "sit" on a chair or "lie" on a bed, held still until you move, jump or press E; "" on your feet.
 var seated := ""
 ## Where you stood before settling, and stand again after: a spot the capsule is known to fit.
@@ -87,7 +88,8 @@ var _swing_cooldown := 0.0
 ## The light combo: the step the last swing played (-1 for none) and how long ago it started.
 var _combo_step := -1
 ## The last move other players' copies of you should show: its name ("swing", "hold", "heavy", "cancel",
-## "dodge", "patch", an everyday action from ACT_SECONDS, "sit", "lie" or "stand"), a count that changes with every move so a lost update can't replay or drop one, and
+## "dodge", "patch", an everyday action from ACT_SECONDS, "sit", "lie", "stand", "hit" (dir toward the blow),
+## "fall" or "rise"), a count that changes with every move so a lost update can't replay or drop one, and
 ## the combo step or the dodge's direction it needs.
 var move := {"name": "", "n": 0, "step": 0, "dir": Vector3.ZERO}
 var _since_swing := INF
@@ -496,6 +498,9 @@ func receive_hit(raw: float, from: Vector3, by: String = "creature") -> VoidComb
 	if float(result.damage) > 0.0:
 		if result.outcome != VoidCombat.Outcome.GUARD_BREAK:
 			rig.flinch(from)
+			# Other players' copies jolt too, away from where the blow came from.
+			var away := Vector3(from.x - global_position.x, 0.0, from.z - global_position.z)
+			_moved("hit", 0, away.normalized() if away.length() > 0.01 else Vector3.ZERO)
 		shake(0.35 + float(result.damage) / 40.0)
 		if _rng.randf() < VoidCombat.breach_chance(float(result.damage)):
 			_crack()

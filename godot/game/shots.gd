@@ -136,6 +136,17 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_yaw = 0.3 + PI * 0.75
 			main.player.view_pitch = 0.1
 			main.player.jet_flame = 1000.0
+		"eat", "drink", "gesture_build", "gesture_weld", "gesture_pickup":
+			# v12 pilot actions, seen from the side by day: the engine's eat and drink clips held long, and
+			# Outhold's own hand gestures (PilotMoves) held still at their peak.
+			main._pose_for_shot("pilot")
+			if shot == "eat" or shot == "drink":
+				main.player.rig.act(shot, 30.0)
+			else:
+				var g := shot.trim_prefix("gesture_")
+				main.player.rig.freeze_gesture(g, PilotMoves.seconds(g) * 0.5)
+			main.player.view_yaw = PI / 2
+			main.player.view_pitch = -0.05
 		"floating":
 			# The pilot adrift 2 m up, seen from the side, leaning into its drift with the jet burning ragged
 			# (P3's floating pose, P5's torn plume). The pilot is held still; its rig runs on.
