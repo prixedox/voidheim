@@ -11,6 +11,14 @@ var _nodes := {}
 var _turns := {}
 ## Factory machines at work right now (key -> true), set by the world each frame: their parts move.
 var working := {}
+## The share of the factory's power demand that's met (the world sets it each frame): status lamps go
+## red and lifts stop when it's gone.
+var power := 1.0
+var _lamp_clock := 0.0
+## Power cables strung from each powered piece to the network (see _rebuild_cables), rebuilt when a
+## powered piece comes or goes.
+var _cables: MultiMeshInstance3D
+var _cables_dirty := false
 var _clock := 0.0
 var rooms: Array[Dictionary] = []
 var _mats := {}
@@ -68,6 +76,8 @@ func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 		_show_fault(key, true)
 	_refresh_rooms()
 	_refresh_belts_around(key)
+	if _powered(kind):
+		_cables_dirty = true
 
 
 ## Whether the piece at `key` is knocked offline: it does nothing until repaired.
@@ -123,6 +133,8 @@ func _fault_smoke() -> CPUParticles3D:
 
 
 func remove(key: String) -> void:
+	if pieces.has(key) and _powered(pieces[key].kind):
+		_cables_dirty = true
 	pieces.erase(key)
 	_turns.erase(key)
 	(_nodes[key] as Node).queue_free()
@@ -638,10 +650,37 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 		"splitter", "merger":
 			body.add_child(_machine_part(kind, _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, 0.9, c * 0.8), Vector3(0, 0.45, 0), ghost)
+			if not ghost:
+				# Chevrons running over the lid the way items go: out to the sides from a splitter, in to a merger.
+				var flow := ShaderMaterial.new()
+				flow.shader = preload("res://game/belt.gdshader")
+				flow.set_shader_parameter("speed", 0.35)
+				flow.set_shader_parameter("stripe", Color(0.95, 0.75, 0.2) if kind == "splitter" else Color(0.3, 0.85, 0.95))
+				for side: int in [-1, 1]:
+					var lid := PlaneMesh.new()
+					lid.size = Vector2(c * 0.22, c * 0.32)
+					var arm := MeshInstance3D.new()
+					arm.mesh = lid
+					arm.material_override = flow
+					arm.position = Vector3(side * c * 0.2, 0.92, 0)
+					arm.rotation.y = side * PI / 2 * (1.0 if kind == "splitter" else -1.0)
+					body.add_child(arm)
 		"lift":
 			# A tower up to the next storey's deck (tools/blender/lift.py), its trays climbing inside.
 			body.add_child(_machine_part("lift", _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.8, VoidBuild.WALL_HEIGHT + 0.3, c * 0.8), Vector3(0, (VoidBuild.WALL_HEIGHT + 0.3) / 2, 0), ghost)
+			if not ghost:
+				# Two trays riding the tower, one going up as the other comes down, while it has power.
+				for i in 2:
+					var tray := MeshInstance3D.new()
+					tray.name = "Tray%d" % i
+					var slab := BoxMesh.new()
+					slab.size = Vector3(c * 0.5, 0.06, c * 0.5)
+					tray.mesh = slab
+					tray.material_override = _mats.trim
+					tray.position = Vector3(0, 0.3, 0)
+					body.add_child(tray)
+				_status_lamp(body, VoidBuild.WALL_HEIGHT + 0.35)
 		"landing_pad":
 			body.add_child(_machine_part("landing_pad", _power_paint(), ghost))
 			_shape(body, Vector3(c * 0.95, 0.3, c * 0.95), Vector3(0, 0.15, 0), ghost)
@@ -679,6 +718,18 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 			_shape(body, Vector3(c * 0.85, h, c * 0.85), Vector3(0, h / 2, 0), ghost)
 			if ghost:
 				return
+			if not Factory.is_store(kind):
+				_status_lamp(body, h)
+			# Exhaust while at work: smoke from a furnace's flue, steam off the reactor's cooling tower,
+			# bubbles boiling in the refinery's, blender's and cryo plant's vats.
+			match kind:
+				"smelter_m", "foundry", "fuel_generator":
+					_exhaust(body, Vector3(-c * 0.25, h + 0.25, -c * 0.2), Color(0.22, 0.2, 0.19, 0.55), 0.35, 1.0, 3.0)
+				"fission_plant":
+					_exhaust(body, Vector3(c * 0.5, 4.2, c * 0.5), Color(0.9, 0.92, 0.95, 0.45), 0.6, 0.8, 4.0)
+				"refinery", "cryo_plant", "blender":
+					var tint := Color(0.7, 0.5, 1.0, 0.8) if kind == "refinery" else Color(0.6, 0.95, 1.0, 0.8)
+					_exhaust(body, Vector3(0, h + 0.05, 0), tint, 0.07, 0.6, 1.2)
 			# Working parts, named so _process can move them while the machine runs.
 			match "miner" if Factory.is_miner(kind) else kind:
 				"miner":
@@ -699,9 +750,11 @@ func _factory_piece(body: Node3D, kind: String, ghost: bool, turn: int) -> void:
 					body.add_child(mover)
 				"smelter_m", "foundry", "fuel_generator", "fission_plant", "refinery":
 					# A furnace mouth under the hood that glows and flickers while it smelts.
-					var glow := _mat(Color(1.0, 0.45, 0.12), 0.5, 0.0)
+					# The fission plant's core shows Cherenkov green-blue, the furnaces fire orange.
+					var hot := Color(0.3, 1.0, 0.75) if kind == "fission_plant" else Color(1.0, 0.45, 0.12)
+					var glow := _mat(hot, 0.5, 0.0)
 					glow.emission_enabled = true
-					glow.emission = Color(1.0, 0.45, 0.12)
+					glow.emission = hot
 					glow.emission_energy_multiplier = 0.3
 					var mouth := MeshInstance3D.new()
 					mouth.name = "Glow"
@@ -918,10 +971,211 @@ func count_of(table: Dictionary) -> Dictionary:
 	return out
 
 
-## Wind turbines turn; airlock doors open and close.
+## Whether piece `kind` takes or makes factory power, so it hangs on the cable network.
+static func _powered(kind: String) -> bool:
+	return Factory.SOURCES.has(kind) or Factory.GENERATORS.has(kind) or kind == "battery" \
+		or (Factory.MACHINES.has(kind) and float(Factory.MACHINES[kind].power) > 0.0)
+
+
+## A small lamp on a machine's top front corner, lit by how it fares (see _update_lamps).
+func _status_lamp(body: Node3D, h: float) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.3, 0.25, 0.05)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.75, 0.15)
+	m.emission_energy_multiplier = 3.0
+	var bulb := MeshInstance3D.new()
+	bulb.name = "Lamp"
+	var s := SphereMesh.new()
+	s.radius = 0.08
+	s.height = 0.16
+	s.radial_segments = 8
+	s.rings = 4
+	bulb.mesh = s
+	bulb.material_override = m
+	var c := VoidBuild.CELL
+	bulb.position = Vector3(c * 0.32, h + 0.08, c * 0.32)
+	body.add_child(bulb)
+	body.set_meta("lamp", m)
+
+
+## Particles that rise off a working machine, named "Smoke": smoke, steam or bubbles (`size` a puff's
+## radius, `speed` how fast it rises, `life` how long one lasts).
+func _exhaust(body: Node3D, at: Vector3, color: Color, size: float, speed: float, life: float) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "Smoke"
+	p.emitting = false
+	p.amount = 18 if size > 0.2 else 10
+	p.lifetime = life
+	p.position = at
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.initial_velocity_min = speed * 0.6
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0.15, 0.05, 0.0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size * 0.8
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.6
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.5))
+	curve.add_point(Vector2(0.3, 1.0))
+	curve.add_point(Vector2(1.0, 1.0 if size > 0.2 else 0.2))
+	p.scale_amount_curve = curve
+	var fade := Gradient.new()
+	fade.set_color(0, color)
+	fade.set_color(1, Color(color.r, color.g, color.b, 0.0))
+	p.color_ramp = fade
+	var puff := SphereMesh.new()
+	puff.radius = size
+	puff.height = size * 2.0
+	puff.radial_segments = 8
+	puff.rings = 4
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	puff.material = m
+	p.mesh = puff
+	body.add_child(p)
+
+
+## Green while a machine works, yellow while it waits on input or on room for its output, red without
+## power or knocked offline; its smoke, steam or bubbles follow whether it works.
+func _update_lamps() -> void:
+	for key: String in _nodes:
+		var n := _nodes[key] as Node3D
+		if not n.has_meta("lamp"):
+			continue
+		var kind: String = pieces[key].kind
+		var at_work := working.has(key)
+		var draws := Factory.MACHINES.has(kind) and float(Factory.MACHINES[kind].power) > 0.0
+		var color := Color(1.0, 0.75, 0.15)
+		if is_offline(key) or (draws and power <= 0.01):
+			color = Color(1.0, 0.15, 0.1)
+			at_work = false
+		elif at_work or kind == "lift":
+			color = Color(0.25, 1.0, 0.35)
+		var m := n.get_meta("lamp") as StandardMaterial3D
+		m.emission = color
+		m.albedo_color = color * 0.3
+		var smoke := n.get_node_or_null("Smoke") as CPUParticles3D
+		if smoke and smoke.emitting != at_work:
+			smoke.emitting = at_work
+
+
+## Cables reach no further than this (m); a piece farther from the network stands on its own.
+const CABLE_REACH := 40.0
+const CABLE_SEGMENTS := 6
+
+
+## Cables from every powered piece into the network: the power sources join their nearest neighbour,
+## then each machine hangs on the nearest piece already joined (a spanning tree, so lines run machine to
+## machine as a grid would), sagging between, each drawn as a few straight runs in one MultiMesh.
+func _rebuild_cables() -> void:
+	_cables_dirty = false
+	if _cables == null:
+		_cables = MultiMeshInstance3D.new()
+		_cables.name = "Cables"
+		_cables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var tube := CylinderMesh.new()
+		tube.top_radius = 0.03
+		tube.bottom_radius = 0.03
+		tube.height = 1.0
+		tube.radial_segments = 5
+		tube.rings = 1
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.07, 0.07, 0.08)
+		m.roughness = 0.6
+		tube.material = m
+		mm.mesh = tube
+		_cables.multimesh = mm
+		add_child(_cables)
+	var joined: Array[Vector3] = []
+	var waiting: Array[Vector3] = []
+	for key: String in pieces:
+		var kind: String = pieces[key].kind
+		if not _powered(kind) or not _nodes.has(key):
+			continue
+		var top := (_nodes[key] as Node3D).position + Vector3(0, _cable_height(kind), 0)
+		if Factory.SOURCES.has(kind) or Factory.GENERATORS.has(kind) or kind == "battery":
+			joined.append(top)
+		else:
+			waiting.append(top)
+	var runs: Array = []
+	for i in range(1, joined.size()):
+		var best := joined[0]
+		for j in i:
+			if joined[j].distance_squared_to(joined[i]) < best.distance_squared_to(joined[i]):
+				best = joined[j]
+		if joined[i].distance_to(best) < CABLE_REACH:
+			runs.append([best, joined[i]])
+	while not waiting.is_empty() and not joined.is_empty():
+		var pick := 0
+		var from := joined[0]
+		var d := INF
+		for i in waiting.size():
+			for p: Vector3 in joined:
+				var dd := p.distance_squared_to(waiting[i])
+				if dd < d:
+					d = dd
+					pick = i
+					from = p
+		var to := waiting[pick]
+		waiting.remove_at(pick)
+		if sqrt(d) < CABLE_REACH:
+			runs.append([from, to])
+			joined.append(to)
+	var segs: Array[Transform3D] = []
+	for r: Array in runs:
+		var a: Vector3 = r[0]
+		var b: Vector3 = r[1]
+		var sag := clampf(a.distance_to(b) * 0.06, 0.05, 0.8)
+		var prev := a
+		for s in range(1, CABLE_SEGMENTS + 1):
+			var t := float(s) / CABLE_SEGMENTS
+			var p := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+			var along := p - prev
+			if along.length() > 0.001:
+				var up := along.normalized()
+				var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+				segs.append(Transform3D(Basis(side, up * along.length(), up.cross(side)), (prev + p) * 0.5))
+			prev = p
+	var mm := _cables.multimesh
+	mm.instance_count = segs.size()
+	for i in segs.size():
+		mm.set_instance_transform(i, segs[i])
+
+
+## Where on a piece of `kind` its cable meets it, above its foot (m).
+static func _cable_height(kind: String) -> float:
+	match kind:
+		"solar_panel":
+			return 1.1
+		"wind_turbine":
+			return 1.2
+		"battery":
+			return 1.45
+		"geothermal":
+			return 2.6
+		"lift":
+			return VoidBuild.WALL_HEIGHT + 0.3
+	return 1.85
+
+
+## Wind turbines turn; airlock doors open and close; lamps show how machines fare; cables follow the
+## network.
 func _process(delta: float) -> void:
 	_clock += delta
 	_slide_doors(delta)
+	if _cables_dirty:
+		_rebuild_cables()
+	_lamp_clock -= delta
+	if _lamp_clock <= 0.0:
+		_lamp_clock = 0.25
+		_update_lamps()
 	for key: String in working:
 		if not _nodes.has(key):
 			continue
@@ -939,10 +1193,19 @@ func _process(delta: float) -> void:
 		if glow:
 			(glow.material_override as StandardMaterial3D).emission_energy_multiplier = 2.2 + 0.6 * sin(_clock * 13.0) * sin(_clock * 7.0)
 	for key: String in _nodes:
-		if pieces[key].kind == "wind_turbine":
+		var kind: String = pieces[key].kind
+		if kind == "wind_turbine":
 			var rotor := (_nodes[key] as Node).get_node_or_null("Rotor") as Node3D
 			if rotor:
 				rotor.rotation.z += delta * 1.5
+		elif kind == "lift" and power > 0.01 and not is_offline(key):
+			# The trays ride the tower in turn, one going up while the other comes down.
+			var n := _nodes[key] as Node
+			for i in 2:
+				var tray := n.get_node_or_null("Tray%d" % i) as Node3D
+				if tray:
+					var phase := fmod(_clock * 0.35 + i * 0.5, 1.0)
+					tray.position.y = 0.3 + VoidBuild.WALL_HEIGHT * (1.0 - absf(phase * 2.0 - 1.0))
 
 
 ## Each airlock door eases open while someone stands within DOOR_REACH of it, and shut once they've gone.
