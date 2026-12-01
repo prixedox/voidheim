@@ -314,7 +314,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 				return {"data": null, "error": "save piece at %s has a bad planting time %s" % [key, pd.since]}
 			entry["since"] = float(pd.since)
 		if pd.has("crop"):
-			if entry.kind != "planter" or not Farm.CROPS.has(pd.crop) or not entry.has("since"):
+			if not Farm.is_planter(entry.kind) or not Farm.CROPS.has(pd.crop) or not entry.has("since"):
 				return {"data": null, "error": "save piece at %s grows %s, which isn't a planter's crop" % [key, pd.crop]}
 			entry["crop"] = str(pd.crop)
 		# Stairs, ramps and roof slopes keep the way they face.

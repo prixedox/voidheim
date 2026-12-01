@@ -64,6 +64,24 @@ static func pose(main: Main, shot: String) -> void:
 			var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
 			main.player.view_yaw = atan2(-look.x, -look.z)
 			main.player.view_pitch = -0.15
+		"furniture":
+			# Furniture round (2026-12-01): the six new pieces in a row on a bare floor, seen from the front by day.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			var c := VoidBuild.cell_of(main.player.global_position + Vector3(0, 0, 8))
+			var kinds := ["trophy_mount", "gear_rack", "map_table", "hydro_shelf", "relic_display", "aquarium"]
+			var y := -INF
+			for i in kinds.size():
+				y = maxf(y, main._cell_ground("cell:%d:%d" % [c.x + i - 2, c.y]))
+			y = ceilf(y * 4.0) / 4.0 + 0.05
+			for i in kinds.size():
+				main.base.place("cell:%d:%d" % [c.x + i - 2, c.y], "floor", y)
+				main.base.place("device:%d:%d" % [c.x + i - 2, c.y], kinds[i], y)
+			var mid := Vector3((c.x + 1.0) * VoidBuild.CELL, 0, (c.y + 0.5) * VoidBuild.CELL)
+			var at := mid + Vector3(0, 0, 9)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			var look := mid - main.player.global_position
+			main.player.view_yaw = atan2(-look.x, -look.z)
+			main.player.view_pitch = -0.2
 		"sitting", "lying", "kneeling":
 			# The pilot's everyday rests on furniture set on a bare floor ahead, seen from the side by day.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

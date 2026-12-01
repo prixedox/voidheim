@@ -4,7 +4,9 @@
 # case holding a frost crystal and a plinth holding a lump of meteoric iron.
 # Each stands on its 2 m cell in its own frame (y up, z toward its front), from the floor at y = 0. The game
 # paints by material slot: "Panel", "Dark", "Trim", "Glow", "Cloth" (mattress, seat and rug), "Lamp" (the
-# warm lamp face), "Crystal" and "Rock".
+# warm lamp face), "Crystal", "Rock", "Soil", and for the v11 furniture round "Water" (the aquarium's tank)
+# and "Relic" (a Holder relic's violet glow). The round adds a trophy mount, a gear rack, a map table, a
+# hydroponic shelf, a relic case and an aquarium.
 # Run: blender -b -P tools/blender/furniture.py -- [--preview out.png] [--only name]
 import math
 import os
@@ -14,7 +16,7 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.dont_write_bytecode = True
-from kit import box, cyl, export, join, lathe, material, preview  # noqa: E402
+from kit import box, cyl, export, join, lathe, material, preview, torus  # noqa: E402
 
 ROOT = __file__.rsplit("/tools/", 1)[0]
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -34,6 +36,8 @@ ROCK = material("Rock", (0.18, 0.15, 0.13), 0.8, 0.6)
 SOIL = material("Soil", (0.12, 0.08, 0.05), 0.95)
 LEAF = material("Leaf", (0.25, 0.55, 0.25), 0.8)
 FRUIT = material("Fruit", (0.9, 0.7, 0.2), 0.5)
+WATER = material("Water", (0.2, 0.45, 0.6), 0.05)
+RELIC = material("Relic", (0.55, 0.3, 0.9), 0.3, emit=(0.4, 0.2, 0.8))
 
 
 def bed():
@@ -167,7 +171,92 @@ def crops():
     return out
 
 
-build = [planter()] + crops() + [bed(), table(), chair(), shelf(), lamp(), rug(), crystal_display(), meteor_display()]
+def trophy_mount():
+    """A specimen stand at the back of the cell: a dark post on a foot, a plated board with the trim line,
+    and a crawler's carapace mounted on it, legs splayed."""
+    p = [box((0, 0.04, -0.6), (0.5, 0.08, 0.36), DARK, bevel=0.015), box((0, 0.6, -0.68), (0.08, 1.1, 0.08), DARK, bevel=0.01),
+         box((0, 1.25, -0.66), (0.56, 0.5, 0.05), PANEL, bevel=0.02), box((0, 1.04, -0.63), (0.4, 0.025, 0.01), TRIM, bevel=0.0)]
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.16, location=(0, 0.55, 1.28))
+    shell = bpy.context.active_object
+    shell.scale = (1.3, 0.7, 0.8)
+    shell.data.materials.append(ROCK)
+    p.append(shell)
+    for side in (-1, 1):
+        for k in range(3):
+            y = 1.18 + k * 0.08
+            p.append(cyl((side * 0.12, y, -0.6), (side * 0.26, y - 0.08, -0.6), 0.012, DARK, 6))
+    p.append(box((0, 1.3, -0.44), (0.08, 0.04, 0.02), GLOW, bevel=0.0))
+    return join("trophy_mount", p)
+
+
+def gear_rack():
+    """A rack against the back of the cell: two dark uprights, a top bar with hooks, a plated base shelf, and
+    hung on it a drill, a blade and a shield's outline."""
+    p = [box((0, 0.08, -0.72), (1.36, 0.16, 0.36), PANEL, bevel=0.02), box((0, 0.17, -0.55), (1.2, 0.02, 0.01), TRIM, bevel=0.0)]
+    for x in (-0.64, 0.64):
+        p.append(box((x, 0.95, -0.78), (0.07, 1.8, 0.07), DARK, bevel=0.01))
+    p.append(box((0, 1.75, -0.78), (1.36, 0.07, 0.07), DARK, bevel=0.01))
+    for x in (-0.4, 0.0, 0.4):
+        p.append(cyl((x, 1.72, -0.78), (x, 1.62, -0.7), 0.012, TRIM, 6))
+    p += [box((-0.4, 1.25, -0.7), (0.12, 0.6, 0.08), DARK, bevel=0.02), cyl((-0.4, 0.95, -0.7), (-0.4, 0.8, -0.7), 0.04, PANEL, 10, top=0.005),
+          box((0.0, 1.15, -0.7), (0.05, 0.9, 0.02), PANEL, bevel=0.005), box((0.0, 1.58, -0.7), (0.16, 0.04, 0.04), DARK, bevel=0.01),
+          box((0.4, 1.25, -0.72), (0.36, 0.5, 0.04), PANEL, bevel=0.03), box((0.4, 1.25, -0.695), (0.06, 0.4, 0.01), TRIM, bevel=0.0)]
+    return join("gear_rack", p)
+
+
+def map_table():
+    """A chart table: a slanted plated top on a dark frame, a glowing teal map face in it, a trim rim."""
+    p = [box((0, 0.42, 0), (1.3, 0.84, 0.8), DARK, bevel=0.03), box((0, 0.88, 0), (1.6, 0.08, 1.1), PANEL, bevel=0.02, rot=(-0.12, 0, 0)),
+         box((0, 0.93, 0), (1.4, 0.01, 0.9), GLOW, bevel=0.0, rot=(-0.12, 0, 0)), box((0, 0.6, 0.41), (1.0, 0.03, 0.01), TRIM, bevel=0.0)]
+    for x, z in ((-0.3, 0.1), (0.25, -0.15), (0.05, 0.25)):
+        p.append(cyl((x, 0.95, z), (x, 1.0, z), 0.03, TRIM, 8))
+    return join("map_table", p)
+
+
+def hydro_shelf():
+    """A hydroponic rack: a narrow tray on a dark frame (its soil at the planter's 0.62 m, so crops stand the
+    same), tubes along its front, a lit hood over it."""
+    p = [box((0, 0.5, 0), (1.5, 0.24, 0.9), PANEL, bevel=0.02), box((0, 0.2, 0), (1.4, 0.4, 0.8), DARK, bevel=0.02),
+         box((0, 0.6, 0), (1.4, 0.04, 0.8), SOIL, bevel=0.0)]
+    for y in (0.42, 0.5):
+        p.append(cyl((-0.74, y, 0.46), (0.74, y, 0.46), 0.02, GLOW, 8))
+    for x in (-0.72, 0.72):
+        for z in (-0.42, 0.42):
+            p.append(box((x, 1.2, z), (0.05, 1.2, 0.05), DARK, bevel=0.008))
+    p += [box((0, 1.82, 0), (1.52, 0.06, 0.92), DARK, bevel=0.01), box((0, 1.785, 0), (1.4, 0.01, 0.8), LAMP, bevel=0.0)]
+    return join("hydro_shelf", p)
+
+
+def relic_display():
+    """A tall case on a dark plinth, lit violet from below, a Holder relic (a ringed, carved stone) floating
+    in its middle."""
+    p = [cyl((0, 0, 0), (0, 0.8, 0), 0.3, DARK, 6, bevel=0.02), cyl((0, 0.8, 0), (0, 0.84, 0), 0.34, PANEL, 6, bevel=0.01),
+         cyl((0, 0.84, 0), (0, 0.85, 0), 0.26, RELIC, 6), box((0, 0.5, 0.28), (0.22, 0.06, 0.02), TRIM, bevel=0.003)]
+    for a in range(6):
+        ang = a * math.pi / 3
+        p.append(cyl((math.cos(ang) * 0.3, 0.84, math.sin(ang) * 0.3), (math.cos(ang) * 0.3, 1.5, math.sin(ang) * 0.3), 0.015, DARK, 6))
+    p.append(cyl((0, 1.5, 0), (0, 1.54, 0), 0.34, DARK, 6, bevel=0.01))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.12, location=(0, 0, 1.15))
+    stone = bpy.context.active_object
+    stone.scale = (1.0, 1.0, 1.4)
+    stone.data.materials.append(RELIC)
+    p += [stone, torus((0, 1.15, 0), (0, 1, 0), 0.18, 0.012, TRIM)]
+    return join("relic_display", p)
+
+
+def aquarium():
+    """A long tank on a dark cabinet: plated trim, water to near the top, a lid with a light, gravel and a
+    few lake fish held mid-swim."""
+    p = [box((0, 0.3, 0), (1.6, 0.6, 0.7), DARK, bevel=0.03), box((0, 0.45, 0.355), (1.2, 0.03, 0.01), TRIM, bevel=0.0),
+         box((0, 0.92, 0), (1.5, 0.6, 0.6), WATER, bevel=0.01), box((0, 0.64, 0), (1.48, 0.04, 0.58), ROCK, bevel=0.0),
+         box((0, 1.25, 0), (1.6, 0.06, 0.7), PANEL, bevel=0.015), box((0, 1.215, 0), (1.3, 0.01, 0.4), LAMP, bevel=0.0)]
+    for x, y, z, r in ((-0.4, 0.95, 0.05, 0.0), (0.2, 1.05, -0.1, 0.5), (0.45, 0.85, 0.12, -0.4)):
+        p.append(box((x, y, z), (0.16, 0.06, 0.03), TRIM, rot=(0, r, 0), bevel=0.01))
+    return join("aquarium", p)
+
+
+build = [planter()] + crops() + [bed(), table(), chair(), shelf(), lamp(), rug(), crystal_display(), meteor_display(),
+         trophy_mount(), gear_rack(), map_table(), hydro_shelf(), relic_display(), aquarium()]
 if PREVIEW:
     if "--only" in args:
         only = bpy.data.objects[args[args.index("--only") + 1]]

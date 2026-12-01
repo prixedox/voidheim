@@ -23,7 +23,7 @@ const FLOODLIGHT_HEIGHT := 3.3
 const FLOODLIGHT_KW := 2.0
 
 ## The build menu: every piece, in the order its pages show them, nine to a page.
-const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "cryo_plant", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "lift", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
+const MENU: Array[String] = ["floor", "wall", "window", "airlock", "roof", "metal_floor", "metal_wall", "glass_wall", "glass_roof", "doorway", "half_wall", "beam", "stairs", "ramp", "roof_slope", "bed", "planter", "table", "chair", "shelf", "lamp", "rug", "crystal_display", "meteor_display", "trophy_mount", "gear_rack", "map_table", "hydro_shelf", "relic_display", "aquarium", "o2_generator", "o2_relay", "floodlight", "heater", "vent", "algae_generator", "vegetube", "tree_spreader", "heater_2", "vent_2", "fusion_heater", "heater_3", "vent_3", "biodome", "insect_hive", "fish_farm", "animal_feeder", "sunshade", "belt", "fast_belt", "rapid_belt", "miner", "miner_2", "miner_3", "smelter_m", "foundry", "constructor", "assembler", "manufacturer", "refinery", "packager", "blender", "converter", "accelerator", "encoder", "cryo_plant", "chest", "big_chest", "sink", "terminal", "beacon", "splitter", "merger", "lift", "solar_panel", "wind_turbine", "battery", "fuel_generator", "geothermal", "fission_plant", "landing_pad"]
 
 ## kind -> {name, place: "cell" | "edge" | "roof" | "device" | "stair" | "factory", cost, closes (edges only)}
 const PIECES := {
@@ -56,6 +56,16 @@ const PIECES := {
 	"rug": {"name": "Rug", "place": "device", "cost": {"hide": 3}},
 	"crystal_display": {"name": "Crystal Display", "place": "device", "cost": {"frost_crystal": 4, "glass": 2, "plate": 2}},
 	"meteor_display": {"name": "Meteorite Plinth", "place": "device", "cost": {"meteor_iron": 3, "stone": 6}},
+	# v11 furniture round: each is a kind of comfort of its own (Rest.KINDS), and some do a little more.
+	# A mounted specimen; a rack your gear hangs on (E shows its wear); a table with the explored map on it
+	# (E opens it); a lit hydroponic rack that grows a crop like a planter, a little faster; a lit case for
+	# a Holder relic; a tank of lake fish.
+	"trophy_mount": {"name": "Trophy Mount", "place": "device", "cost": {"trophy_crawler": 1, "plate": 2, "rod": 2}},
+	"gear_rack": {"name": "Gear Rack", "place": "device", "cost": {"steel": 4, "rod": 6, "screw": 8}},
+	"map_table": {"name": "Map Table", "place": "device", "cost": {"plate": 6, "glass": 4, "circuit": 2, "wire": 4}},
+	"hydro_shelf": {"name": "Hydroponic Shelf", "place": "device", "cost": {"steel": 4, "glass": 4, "circuit": 2, "silica": 6, "ice": 6}},
+	"relic_display": {"name": "Relic Case", "place": "device", "cost": {"holder_relic": 1, "glass": 4, "steel": 2}},
+	"aquarium": {"name": "Aquarium", "place": "device", "cost": {"glass": 10, "plate": 4, "fish": 3, "ice": 8}},
 	"o2_generator": {"name": "Oxygen Generator", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 1, "ice": 4}},
 	# Refills suits nearby (Expedition.RELAY_REACH): a chain of them pushes how far you can go.
 	"o2_relay": {"name": "Oxygen Relay", "place": "device", "cost": {"iron_ingot": 3, "copper_ingot": 2, "glass": 1, "ice": 2}},
