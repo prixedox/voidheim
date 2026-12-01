@@ -20,6 +20,23 @@ const LOGS := {
 	"h13": ["shard_belt", "Into the Belt", "We flew the cutter into the Belt on Vey's word that the shards held what the Beacon's lens needs. Light gravity, no air, and the dark under every step. Nobody slept the first night."],
 	"h14": ["shard_belt", "Drones", "The warship's drones found us on the third day. They don't talk and they don't stop. We lost the cutter's hold and half the iridium with it. Vey says we take what we have and go."],
 	"h15": ["shard_belt", "Turning Back", "Not enough iridium for the lens, not enough fuel to stay. We left the drawings in the vault for whoever comes next, and set the beacon on the long loop. Somebody will finish it. Somebody always does."],
+	# v12, the story: three more to a world, so every wreck holds one. They carry the turn of the story:
+	# the recall was Meridian's, not the Council's, and the forty who left never reached home.
+	"h16": ["outhold", "Contract", "The Holding Council's contract, pinned above the galley: hold the three moons, make them breathe, hand them on to whoever the Council sends. Under it someone has pinned a second sheet, Meridian Concern's, offering a bonus per tonne of iridium. Nobody admits to pinning it."],
+	"h17": ["outhold", "Night Shift", "Ilse and I take the heater watch together now. She talks about the seed vault and I talk about the Beacon, and around two in the morning we both stop talking and just listen to the heaters run. It's the best sound on this moon."],
+	"h18": ["outhold", "Meridian's Man", "A Meridian courier landed today, uninvited, with a sealed packet for Vey. She read it on the pad and burned it in the heater. All she would say was: \"They want the Belt. They don't care what's standing on the way to it.\""],
+	"h19": ["cinder", "Long Band", "The recall came on the long band, signed by the Council. Vey ran the signature through the reactor's old cipher deck three times. The Council's seal was right. The relay it came through was Meridian's."],
+	"h20": ["cinder", "Rods for Rime", "We load the last rods for Rime ourselves. The rocket crews are already packing. If the recall is real, the furnace moon goes cold in a month. If it isn't, we just handed the moons to whoever sent it."],
+	"h21": ["cinder", "Burned Packet", "Vey told me what the courier's packet said, finally. Meridian would carry us all home, free, if we left the moons empty by the season's end. Empty. Not kept, not held. Empty, so their warship could strip the Belt without witnesses."],
+	"h22": ["rime", "Forty Seats", "The pickup ship flies Meridian's colours under the Council paint. Forty seats. Ilse wanted to stay; Vey made her go. \"Somebody has to tell the Council what was done here,\" she said. \"Somebody has to be believed.\""],
+	"h23": ["rime", "Lights Out", "The pickup left at dawn. I watched its drive light climb until it was just another star. Then it turned, not home but outward, toward the Belt. Vey saw it too. She didn't say a word. She went back to the vents."],
+	"h24": ["rime", "Still Here", "Day ninety alone at the vents. The pickup's transponder stopped at the Belt's far relay and never moved again. Cold sleep, maybe, if they're lucky. Somebody will have to call them home. Somebody has to light the Beacon."],
+	"h25": ["verdance", "Under Glass", "The seed vault doesn't need us. That's what the growth tells me every morning, pressing against the glass. It needs a world to go to. Outhold, maybe, one day, when the air is ready."],
+	"h26": ["verdance", "Ilse's Message", "A message from the pickup ship, half a year late, half of it lost in the relays: \"...not going home... the Belt... Meridian's... we're asleep, Vey, all forty... wake us when it's ours again...\""],
+	"h27": ["verdance", "Keeping", "If you are reading this, you came here on someone's word. Ask whose. The Holders came on the Council's and were sent away on Meridian's. Whatever you came for, the seed vault will still be here when you've decided."],
+	"h28": ["shard_belt", "Far Relay", "The far relay at the Belt's edge still turns. Inside it, forty sleepers in a ship that was told to wait for an order that never came. The relay will wake them for one signal only: the Beacon's."],
+	"h29": ["shard_belt", "Warship's Orders", "We cracked one drone's memory: Meridian's orders, standing since before we landed. Strip the Belt. Hold the relay. Answer no call from the moons. The warship never thought of itself as anything but obedient."],
+	"h30": ["shard_belt", "Vey's Last", "Vey's last log, recorded on the shard where she fell: \"The lens wants iridium, the Beacon wants a breathing world under it. Give it both and it calls the sleepers home, not Meridian. Whoever you are: it's your moon now. Hold it.\""],
 }
 
 

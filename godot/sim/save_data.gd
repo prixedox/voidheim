@@ -54,6 +54,8 @@ var looted := PackedStringArray()
 var logs := PackedStringArray()
 ## The one-time hints already given (Hints ids; yours, not a world's).
 var told := PackedStringArray()
+## The side goals already met and rewarded (Goals.SIDE ids; yours, not a world's). v12: old saves have none.
+var sides := PackedStringArray()
 ## The goal you're on (an index into Goals.LIST; its size once all are done).
 var goal := 0
 ## Ground this world's drills have dug away (TerrainGen.dug_save: {"i:j": centimetres}).
@@ -119,6 +121,7 @@ func to_dict() -> Dictionary:
 		"bed": bed,
 		"logs": logs,
 		"told": told,
+		"sides": sides,
 		"goal": goal,
 		"difficulty": difficulty,
 		"trauma": trauma,
@@ -152,7 +155,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "trauma", "condition", "levels", "stims", "module"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -469,13 +472,15 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ex) != TYPE_STRING or Explore.decode(ex) == null:
 		return {"data": null, "error": "save explored map is damaged"}
 	s.explored = str(ex)
-	for field: String in ["looted", "logs", "told"]:
+	for field: String in ["looted", "logs", "told", "sides"]:
 		var list: Variant = d.get(field, [])
 		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
 			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
 		s.set(field, PackedStringArray(list as Array))
-	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x) and not HolderLogs.NOTES.has(x) and not HolderLogs.RECORDS.has(x)):
+	if Array(s.logs).any(func(x: String) -> bool: return not HolderLogs.LOGS.has(x) and not HolderLogs.NOTES.has(x) and not HolderLogs.RECORDS.has(x) and not Story.is_diary(x)):
 		return {"data": null, "error": "save has an unknown log in %s" % [s.logs]}
+	if Array(s.sides).any(func(x: String) -> bool: return not Goals.SIDE.has(x)):
+		return {"data": null, "error": "save has an unknown side goal in %s" % [s.sides]}
 	if Array(s.told).any(func(x: String) -> bool: return not Hints.known(x)):
 		return {"data": null, "error": "save has an unknown hint in %s" % [s.told]}
 	var gl: Variant = d.get("goal", 0.0)

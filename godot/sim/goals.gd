@@ -24,6 +24,55 @@ const LIST := [
 ]
 
 
+## Side goals (v12), three to a world, done in any order alongside the main ones: read a world's story,
+## beat its guardian, bring back what it is known for. id -> {world, title, how, kind, arg, n, reward}.
+## Kinds: "story" (every log and field note of `world` read), "boss" (guardian `arg` beaten), "carry"
+## (`n` of item `arg` in the pack). The reward goes into the pack once, when the goal is first met.
+const SIDE := {
+	"outhold_story": {"world": "outhold", "title": "Who Held Outhold", "how": "Read every Holder log and field note on Outhold (wrecks, probes and beacons).", "kind": "story", "arg": "", "n": 0, "reward": {"holder_relic": 2, "circuit": 10}},
+	"outhold_queen": {"world": "outhold", "title": "The Canyon's Queen", "how": "Beat the Rift Queen in her lair.", "kind": "boss", "arg": "queen", "n": 0, "reward": {"steel": 20, "oxygen_canister": 4}},
+	"outhold_harvest": {"world": "outhold", "title": "First Harvest", "how": "Carry 20 lichen grown or gathered on Outhold.", "kind": "carry", "arg": "lichen", "n": 20, "reward": {"melon_seed": 4, "frost_bean_seed": 4}},
+	"cinder_story": {"world": "cinder", "title": "The Furnace Logs", "how": "Read every Holder log and field note on Cinder.", "kind": "story", "arg": "", "n": 0, "reward": {"fuel_rod": 4, "holder_relic": 1}},
+	"cinder_titan": {"world": "cinder", "title": "Heart of the Furnace", "how": "Beat the Ember Titan.", "kind": "boss", "arg": "ember_titan", "n": 0, "reward": {"heat_sink": 10, "thermal_regulator": 1}},
+	"cinder_uranium": {"world": "cinder", "title": "Rods for the Heaters", "how": "Carry 40 uranium ore from Cinder's canyons.", "kind": "carry", "arg": "uranium_ore", "n": 40, "reward": {"credits": 300}},
+	"rime_story": {"world": "rime", "title": "Vey's Vents", "how": "Read every Holder log and field note on Rime.", "kind": "story", "arg": "", "n": 0, "reward": {"deuterium": 10, "holder_relic": 1}},
+	"rime_wyrm": {"world": "rime", "title": "Under the Craters", "how": "Beat the Rime Wyrm.", "kind": "boss", "arg": "rime_wyrm", "n": 0, "reward": {"aluminium_ingot": 30, "cold_ward": 2}},
+	"rime_crystal": {"world": "rime", "title": "Frost Crystals", "how": "Carry 30 frost crystals.", "kind": "carry", "arg": "frost_crystal", "n": 30, "reward": {"superconductor": 6}},
+	"verdance_story": {"world": "verdance", "title": "The Seed Vault", "how": "Read every Holder log and field note on Verdance.", "kind": "story", "arg": "", "n": 0, "reward": {"spore_filter": 1, "holder_relic": 1}},
+	"verdance_mother": {"world": "verdance", "title": "The Bloom Mother", "how": "Beat the Bloom Mother in the swamp.", "kind": "boss", "arg": "bloom_mother", "n": 0, "reward": {"nutrient_gel": 10, "carbon_fibre": 20}},
+	"verdance_fibre": {"world": "verdance", "title": "Cuttings for Outhold", "how": "Carry 40 biofibre.", "kind": "carry", "arg": "biofiber", "n": 40, "reward": {"plastic": 30}},
+	"belt_story": {"world": "shard_belt", "title": "The Far Relay", "how": "Read every Holder log and field note in the Belt.", "kind": "story", "arg": "", "n": 0, "reward": {"holder_cipher": 2, "holder_relic": 2}},
+	"belt_hulk": {"world": "shard_belt", "title": "The Warship's Orders", "how": "Destroy the warship's core.", "kind": "boss", "arg": "hulk_core", "n": 0, "reward": {"ai_core": 1, "ballistic_plate": 10}},
+	"belt_iridium": {"world": "shard_belt", "title": "Iridium for the Lens", "how": "Carry 30 iridium ore.", "kind": "carry", "arg": "iridium_ore", "n": 30, "reward": {"iridium_ingot": 10}},
+}
+
+
+## Whether side goal `id` is met in `state` ({inventory, defeated: [boss], logs: [id]}).
+static func side_met(id: String, state: Dictionary) -> bool:
+	var g: Dictionary = SIDE[id]
+	match g.kind:
+		"story":
+			var logs: Array = Array(state.get("logs", []))
+			var ids: Array[String] = HolderLogs.for_body(g.world)
+			ids.append_array(HolderLogs.notes_for(g.world))
+			return ids.all(func(x: String) -> bool: return logs.has(x))
+		"boss":
+			return Array(state.get("defeated", [])).has(g.arg)
+		"carry":
+			return Inventory.count(state.get("inventory", {}), g.arg) >= int(g.n)
+	push_error("unknown side goal kind %s" % g.kind)
+	return false
+
+
+## The side goals newly met in `state`, leaving out those in `done`.
+static func sides_due(state: Dictionary, done: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in SIDE:
+		if not done.has(id) and side_met(id, state):
+			out.append(id)
+	return out
+
+
 ## The index of goal `id` in LIST.
 static func index(id: String) -> int:
 	for i in LIST.size():
