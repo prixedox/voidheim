@@ -64,6 +64,10 @@ const FLEET := [
 	{"miner": 4, "miner_2": 6, "miner_3": 12, "smelter_m": 6, "constructor": 6, "assembler": 6, "foundry": 4, "manufacturer": 4, "refinery": 2, "packager": 2},
 	{"miner": 4, "miner_2": 6, "miner_3": 12, "smelter_m": 6, "constructor": 6, "assembler": 6, "foundry": 4, "manufacturer": 4, "refinery": 2, "packager": 2, "blender": 2, "converter": 2},
 	{"miner": 4, "miner_2": 6, "miner_3": 14, "smelter_m": 6, "constructor": 6, "assembler": 6, "foundry": 4, "manufacturer": 5, "refinery": 2, "packager": 2, "blender": 2, "converter": 2, "accelerator": 1, "encoder": 1},	{"miner": 4, "miner_2": 6, "miner_3": 14, "smelter_m": 6, "constructor": 6, "assembler": 8, "foundry": 4, "manufacturer": 6, "refinery": 2, "packager": 2, "blender": 2, "converter": 2, "accelerator": 1, "encoder": 1},
+	# v11 Length: tiers 12 and 13 open no machines; the player is assumed to add a refinery and a
+	# manufacturer each for the boards, plastic, control units and casings they ask.
+	{"miner": 4, "miner_2": 6, "miner_3": 14, "smelter_m": 6, "constructor": 6, "assembler": 8, "foundry": 4, "manufacturer": 7, "refinery": 3, "packager": 2, "blender": 2, "converter": 2, "accelerator": 1, "encoder": 1},
+	{"miner": 4, "miner_2": 6, "miner_3": 14, "smelter_m": 6, "constructor": 6, "assembler": 8, "foundry": 4, "manufacturer": 8, "refinery": 4, "packager": 2, "blender": 2, "converter": 2, "accelerator": 1, "encoder": 1},
 ]
 ## Assumed: how many of each terraforming machine the player builds once it opens (the heater at the
 ## "heater" goal, the rest at their stage, VoidBuild.PIECES "stage"), with power for them. Built as soon
@@ -88,7 +92,7 @@ const ORDER: Array[String] = [
 	"goal:power", "tier:1", "tier:2", "goal:blue_sky", "goal:boss", "gear:2", "tier:3", "goal:ship",
 	"goal:travel", "world:cinder", "world:rime", "tier:4", "goal:cargo", "gear:3", "tier:5", "tier:6",
 	"goal:grass", "world:verdance", "gear:4", "world:shard_belt", "gear:5", "goal:breathable",
-	"goal:records", "tier:7", "tier:8", "tier:9", "tier:10", "tier:11", "gear:6", "phase:1", "phase:2", "phase:3", "phase:4", "goal:beacon",
+	"goal:records", "tier:7", "tier:8", "tier:9", "tier:10", "tier:11", "tier:12", "gear:6", "tier:13", "phase:1", "phase:2", "phase:3", "phase:4", "goal:beacon",
 ]
 
 ## Bands a step's time must fall in (seconds), [shortest, longest]: a step outside is an outlier. The

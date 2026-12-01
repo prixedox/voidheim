@@ -21,6 +21,13 @@ func run(main: Node) -> String:
 	player.inventory = {"hand_drill": 1, "composite_plate": 6, "servo": 2, "supercomputer": 1, "titanium_alloy": 8,
 		"carbon_fibre": 12, "insulated_cable": 5, "cooling_system": 1, "ballistic_plate": 3, "polymer": 6,
 		"plasma_lens": 1, "capacitor": 3, "board": 2, "cobalt_steel": 1, "sensor": 1}
+	# v11 Length: tier-6 gear opens at milestone 12, Composite Arms; locked below it.
+	main.save.milestone = Milestones.recipe_tier_of("composite_drill") - 1
+	var locked := player.inventory.duplicate()
+	main.call("_on_craft", "composite_drill")
+	if Inventory.count(player.inventory, "composite_drill") != Inventory.count(locked, "composite_drill"):
+		return "the composite drill was made before its milestone"
+	main.save.milestone = Milestones.TIERS.size()
 	for id: String in ["composite_drill", "composite_suit", "composite_shield", "plasma_caster", "shock_bolt", "rebreather"]:
 		var before := player.inventory.duplicate()
 		main.call("_on_craft", id)

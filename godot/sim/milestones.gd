@@ -5,8 +5,8 @@
 class_name Milestones
 extends RefCounted
 
-## In order: {name, cost {item: n}, unlocks [Build piece kinds], ships [Ship.BLOCKS kinds] (optional)}.
-## Pieces and blocks not listed are open from the start.
+## In order: {name, cost {item: n}, unlocks [Build piece kinds], ships [Ship.BLOCKS kinds] (optional),
+## recipes [Recipes.DEFS ids] (optional)}. Pieces, blocks and recipes not listed are open from the start.
 const TIERS := [
 	{"name": "Logistics", "cost": {"plate": 20, "wire": 20}, "unlocks": ["splitter", "merger", "battery", "lift"]},
 	{"name": "Assembly", "cost": {"plate": 40, "wire": 40, "iron_ingot": 30, "copper_ingot": 20}, "unlocks": ["assembler", "wind_turbine"]},
@@ -22,6 +22,12 @@ const TIERS := [
 	{"name": "Holder Tech", "cost": {"heavy_frame": 10, "superconductor": 20, "cooling_system": 10, "holder_cipher": 8, "servo": 10, "sensor": 10}, "unlocks": ["accelerator", "encoder"]},
 	# v11, J10's leftovers: the late parts open the late drive: the plasma thruster and the fusion reactor.
 	{"name": "Fusion Drive", "cost": {"capacitor": 20, "ai_core": 4, "plasma_nozzle": 8, "ballistic_plate": 20}, "unlocks": [], "ships": ["plasma_thruster", "fusion_reactor"]},
+	# v11 Length: the last two tiers put tier-6 gear and the other late blocks on the ladder, and ask for
+	# the packager's boards, plastic and supercomputers in bulk (also through control units and hull casings).
+	{"name": "Composite Arms", "cost": {"control_unit": 20, "board": 120, "plastic": 200, "composite_plate": 40, "carbon_fibre": 120, "servo": 20},
+		"unlocks": [], "recipes": ["composite_drill", "composite_blade", "composite_shield", "composite_suit", "plasma_caster"]},
+	{"name": "Late Hulls", "cost": {"control_unit": 40, "hull_casing": 60, "supercomputer": 30, "capacitor": 30, "heavy_frame": 20, "sensor": 30},
+		"unlocks": [], "ships": ["composite_armor", "servo_gyro", "supercapacitor", "reinforced_cargo"]},
 ]
 
 
@@ -41,13 +47,23 @@ static func ship_tier_of(kind: String) -> int:
 	return 0
 
 
-## The names of what tier `t` ({unlocks, ships}) opens, ship blocks marked as such.
+## The tier (1-based) that opens recipe `id` (Recipes.DEFS); 0 when it is open from the start.
+static func recipe_tier_of(id: String) -> int:
+	for i in TIERS.size():
+		if (TIERS[i].get("recipes", []) as Array).has(id):
+			return i + 1
+	return 0
+
+
+## The names of what tier `t` ({unlocks, ships, recipes}) opens, ship blocks marked as such.
 static func opens(t: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for kind: String in t.unlocks:
 		out.append(VoidBuild.PIECES[kind].name)
 	for kind: String in t.get("ships", []):
 		out.append("ship %s" % Ship.BLOCKS[kind].name)
+	for id: String in t.get("recipes", []):
+		out.append(Items.display_name((Recipes.DEFS[id].out as Dictionary).keys()[0]))
 	return out
 
 
