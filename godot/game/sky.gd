@@ -34,6 +34,16 @@ const GRADES := {
 	"verdance": [Color(0.03, 0.05, 0.04), Color(0.4, 0.5, 0.42), Color(0.95, 1.0, 0.9)],
 	"shard_belt": [Color(0.02, 0.025, 0.04), Color(0.42, 0.44, 0.5), Color(0.95, 0.96, 1.0)],
 }
+## Each world's own air, laid over what terraforming made of it (see set_atmosphere): {top, horizon (sky
+## colours it leans toward), lean (how far, 0 … 1), fog (least haze), sun (the sunlight's tint), glow (a light
+## low in its sky by night), haze (forward scatter round the sun)}. Outhold's air is all terraforming's.
+const WORLD_AIR := {
+	"outhold": {"top": Color(0.10, 0.11, 0.16), "horizon": Color(0.74, 0.62, 0.52), "lean": 0.0, "fog": 0.0, "sun": Color(1, 1, 1), "glow": Color(0, 0, 0), "haze": 0.3},
+	"cinder": {"top": Color(0.16, 0.07, 0.05), "horizon": Color(0.82, 0.4, 0.2), "lean": 0.75, "fog": 0.0042, "sun": Color(1.0, 0.72, 0.5), "glow": Color(1.0, 0.28, 0.06), "haze": 0.9},
+	"rime": {"top": Color(0.2, 0.32, 0.55), "horizon": Color(0.82, 0.9, 0.98), "lean": 0.7, "fog": 0.0028, "sun": Color(0.92, 0.96, 1.0), "glow": Color(0.3, 0.5, 0.8), "haze": 0.5},
+	"verdance": {"top": Color(0.1, 0.28, 0.32), "horizon": Color(0.6, 0.78, 0.62), "lean": 0.7, "fog": 0.0034, "sun": Color(1.0, 0.97, 0.85), "glow": Color(0.2, 0.7, 0.5), "haze": 0.6},
+	"shard_belt": {"top": Color(0.0, 0.0, 0.01), "horizon": Color(0.05, 0.05, 0.08), "lean": 0.0, "fog": 0.0, "sun": Color(1.0, 0.98, 0.95), "glow": Color(0.5, 0.45, 0.4), "haze": 0.0},
+}
 ## Fog this much thicker below the basin level, thinning out over the ten metres above it.
 const BASIN_FOG := 0.035
 const WORLD_LOOKS := {"outhold": [0.0, 0.3, 0.03, Color(0.72, 0.66, 0.6)], "cinder": [2.1, 0.18, 0.04, Color(0.95, 0.5, 0.3)], "rime": [4.0, 0.42, 0.024, Color(0.75, 0.86, 1.0)], "verdance": [5.2, 0.24, 0.035, Color(0.55, 0.85, 0.6)], "shard_belt": [3.1, 0.5, 0.02, Color(0.6, 0.6, 0.65)]}
@@ -100,6 +110,10 @@ func set_body(on: String) -> void:
 	var curve := GradientTexture1D.new()
 	curve.gradient = g
 	environment.adjustment_color_correction = curve
+	var look: Dictionary = WORLD_AIR.get(on, WORLD_AIR.outhold)
+	_sky_material.set_shader_parameter("horizon_glow", look.glow)
+	_sky_material.set_shader_parameter("glow_amount", 0.25 if on == "shard_belt" else (0.6 if on == "cinder" else 0.15))
+	_sky_material.set_shader_parameter("haze", look.haze)
 	_worlds = []
 	for id: String in WORLD_LOOKS:
 		if id != on:
@@ -124,6 +138,12 @@ var _overcast := 0.0
 
 func set_atmosphere(air: Dictionary) -> void:
 	_air = air
+	var look: Dictionary = WORLD_AIR.get(body, WORLD_AIR.outhold)
+	if float(look.lean) > 0.0:
+		_air = air.duplicate()
+		_air.sky_top = (air.sky_top as Color).lerp(look.top, look.lean)
+		_air.sky_horizon = (air.sky_horizon as Color).lerp(look.horizon, look.lean)
+		_air.fog_density = maxf(float(air.fog_density), look.fog)
 
 
 ## Where the basins lie (the height fog pools below it, m).
@@ -178,7 +198,7 @@ func _process(delta: float) -> void:
 	# Under rain clouds the sun goes dim and shadows soften to almost nothing.
 	_overcast = lerpf(_overcast, float(_air.get("overcast", 0.0)), minf(1.0, delta * 0.5))
 	sun.light_energy = 1.6 * daylight * (1.0 - 0.7 * _overcast)
-	sun.light_color = Color(1.0, 0.86, 0.7).lerp(Color(1.0, 0.97, 0.92), clampf(dir.y * 2.0, 0.0, 1.0))
+	sun.light_color = Color(1.0, 0.86, 0.7).lerp(Color(1.0, 0.97, 0.92), clampf(dir.y * 2.0, 0.0, 1.0)) * (WORLD_AIR.get(body, WORLD_AIR.outhold).sun as Color)
 	# By night the sky gives no light; a dim blue starlight takes over so the ground still reads.
 	environment.ambient_light_color = Color(0.3, 0.36, 0.55)
 	environment.ambient_light_sky_contribution = 0.35 + 0.65 * daylight
@@ -204,12 +224,12 @@ func _process(delta: float) -> void:
 	var dirs := PackedVector3Array()
 	var sizes := PackedFloat32Array()
 	var colors := PackedColorArray()
-	for w: Array in _worlds:
+	for w: Array in _worlds.slice(0, 4):
 		var a := angle + float(w[0])
 		dirs.append(Vector3(cos(a), sin(a), -float(w[1])).normalized())
 		sizes.append(float(w[2]))
 		colors.append(w[3])
-	while dirs.size() < 2:
+	while dirs.size() < 4:
 		dirs.append(Vector3.DOWN)
 		sizes.append(0.0)
 		colors.append(Color.BLACK)

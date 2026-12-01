@@ -314,6 +314,7 @@ static func ground_material(world_seed: int, body: String) -> ShaderMaterial:
 	ground.set_shader_parameter("lava", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "lava" else 0.0)
 	ground.set_shader_parameter("frost", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "frost" else 0.0)
 	ground.set_shader_parameter("spore", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "spore" else 0.0)
+	ground.set_shader_parameter("shard", 1.0 if SolarSystem.BODIES[body].get("ground", "") == "shard" else 0.0)
 	return ground
 
 
