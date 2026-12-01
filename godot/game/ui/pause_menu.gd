@@ -116,9 +116,9 @@ void fragment() {
 	_page_box.add_child(_page_grid)
 
 
-## Show the world's Hardship mode (an id from Hardship.MODES).
-func show_hardship(mode: String) -> void:
-	hardship.text = "%s — %s" % [Hardship.MODES[mode].name, Hardship.MODES[mode].about]
+## Show the world's Hardship mode (an id from Hardship.MODES) and, from v12 T7, its tuning (see Hardship.describe).
+func show_hardship(mode: String, tuning: Dictionary = {}) -> void:
+	hardship.text = "%s — %s" % [Hardship.describe(mode, tuning), Hardship.MODES[mode].about]
 	hardship.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 

@@ -28,7 +28,7 @@ static func describe(s: SaveData) -> String:
 	var where: String = SolarSystem.BODIES[s.body].name if SolarSystem.BODIES.has(s.body) else s.body
 	var day := int(s.time / SkyCycle.DAY_SECONDS) + 1
 	var goal: String = "the story is done" if s.goal >= Goals.LIST.size() else Goals.LIST[s.goal][1]
-	return "%s · day %d · %s · %s" % [where, day, Hardship.MODES[s.difficulty].name if Hardship.MODES.has(s.difficulty) else s.difficulty, goal]
+	return "%s · day %d · %s · %s" % [where, day, Hardship.describe(s.difficulty, s.tuning) if Hardship.MODES.has(s.difficulty) else s.difficulty, goal]
 
 
 ## The save folder's slots (see from_names).

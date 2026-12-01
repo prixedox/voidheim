@@ -6,6 +6,8 @@ extends Node3D
 static var new_world_seed := NEW_WORLD_SEED
 ## The Hardship mode picked on the menu for a new world.
 static var new_world_difficulty := Hardship.DEFAULT
+## v12 T7: the tuning picked on the New World page (see Hardship.tune); empty is Standard.
+static var new_world_tuning := {}
 
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
@@ -476,7 +478,8 @@ func _ready() -> void:
 	player.trauma = save.trauma.duplicate()
 	player.condition = save.condition.duplicate()
 	player.levels = save.levels.duplicate()
-	player.damage_scale = float(Hardship.MODES[save.difficulty].damage)
+	player.damage_scale = Hardship.damage(save.difficulty, save.tuning)
+	player.creative = tune().creative
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
 		Net.world_received.connect(_on_world_received)
@@ -886,11 +889,32 @@ func _load_save() -> SaveData:
 	return fresh
 
 
+## v12 T7: this world's tuning with every key filled in (see Hardship.tune).
+func tune() -> Dictionary:
+	return Hardship.tune(save.difficulty, save.tuning)
+
+
+## The most creatures out at once around you: day or night, scaled by the world's creature density.
+func _creature_cap() -> int:
+	return roundi((MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) * float(tune().density))
+
+
+## A recipe's or piece's cost in this world: scaled by the tuning's `costs` (Creative: free).
+func cost_of(cost: Dictionary) -> Dictionary:
+	return Hardship.scale_cost(cost, float(tune().costs))
+
+
+## The milestone ladder (or the Beacon's phases) in this world: costs scaled by the tuning's `milestones`.
+func ladder(tiers: Array = Milestones.TIERS) -> Array:
+	return Hardship.ladder(tiers, float(tune().milestones))
+
+
 ## A new world: the seed picked on the menu, morning, and a hand drill.
 func _fresh_save() -> SaveData:
 	var fresh := SaveData.new()
 	fresh.world_seed = new_world_seed
 	fresh.difficulty = new_world_difficulty
+	fresh.tuning = new_world_tuning.duplicate()
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
 	fresh.opened = false
@@ -1144,7 +1168,7 @@ func _on_node_broken(kind: String, id: String, at: Vector3) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		pause.show_hardship(save.difficulty)
+		pause.show_hardship(save.difficulty, save.tuning)
 		pause.toggle()
 	elif event.is_action_pressed("inventory"):
 		craft.toggle()
@@ -1299,7 +1323,7 @@ func _stage_name(id: String) -> String:
 ## creatures lose sight of you. Creatures' sight also follows the light on long-night worlds.
 func _update_storm() -> void:
 	var blow := VoidWeather.storm(save.world_seed, sky.time, planet)
-	player.vitals.air_scale = lerpf(1.0, VoidWeather.STORM_AIR, blow)
+	player.vitals.air_scale = lerpf(1.0, VoidWeather.STORM_AIR, blow) * float(tune().air)
 	var light := Creatures.light_sight(sky.daylight(), _lit(), SolarSystem.long_night(save.body))
 	for c: Creature in creatures:
 		c.sight_scale = lerpf(1.0, VoidWeather.STORM_CREATURE_SIGHT, blow) * light
@@ -2997,7 +3021,7 @@ func _ghost_ok(key: String) -> bool:
 		return false
 	if _build_kind == "fish_farm" and not _over_water(key):
 		return false
-	return Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost) != null
+	return Inventory.pay(player.inventory, cost_of(VoidBuild.PIECES[_build_kind].cost)) != null
 
 
 ## Place the chosen piece where you aim: needs a fabricator near, the cost in hand, and the spot free.
@@ -3021,9 +3045,9 @@ func place_aimed() -> bool:
 	if _build_kind == "fish_farm" and not _over_water(key):
 		hud.message("A fish farm floats on a lake: build it over water at least %.1f m deep." % FISH_DEPTH)
 		return false
-	var paid: Variant = Inventory.pay(player.inventory, VoidBuild.PIECES[_build_kind].cost)
+	var paid: Variant = Inventory.pay(player.inventory, cost_of(VoidBuild.PIECES[_build_kind].cost))
 	if paid == null:
-		if not _fetch_for(VoidBuild.PIECES[_build_kind].cost, place_aimed):
+		if not _fetch_for(cost_of(VoidBuild.PIECES[_build_kind].cost), place_aimed):
 			hud.message("Not enough for a %s (pack and chests)." % VoidBuild.PIECES[_build_kind].name)
 		return false
 	var extra := {}
@@ -3185,7 +3209,7 @@ func remove_aimed() -> bool:
 	var key := base.key_of((hit as Dictionary).collider)
 	if key == "":
 		return false
-	player.inventory = Inventory.merge(player.inventory, VoidBuild.PIECES[base.pieces[key].kind].cost)
+	player.inventory = Inventory.merge(player.inventory, cost_of(VoidBuild.PIECES[base.pieces[key].kind].cost))
 	# What a factory piece held comes back to whoever took it down (filled in by the host).
 	do_op({"op": "remove", "key": key})
 	return true
@@ -3432,9 +3456,9 @@ func _use_terminal(key: String) -> void:
 		choices.open("Every milestone is done", [spend])
 		return
 	var tier: Dictionary = Milestones.TIERS[save.milestone]
-	var need := Milestones.remaining(save.milestone, save.milestone_paid)
+	var need := Milestones.remaining(save.milestone, save.milestone_paid, ladder())
 	var opens := Milestones.opens(tier)
-	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
+	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), ladder())
 	var title := "Milestone %d: %s" % [save.milestone + 1, tier.name]
 	var hand_in := [] if offer.is_empty() else [["Hand in from pack and chests: %s" % _items_text(offer), "terminal:hand_in", false]]
 	_choice_key = key
@@ -3443,7 +3467,7 @@ func _use_terminal(key: String) -> void:
 
 ## Hand in what the next tier takes, fetching from chests first if the pack lacks it.
 func _hand_in() -> void:
-	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)))
+	var offer := Milestones.takes(save.milestone, save.milestone_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), ladder())
 	if offer.is_empty():
 		return
 	var paid: Variant = Inventory.pay(player.inventory, offer)
@@ -3462,8 +3486,8 @@ func _use_beacon(key: String) -> void:
 		choices.open("The Holders' Beacon is lit", [["It calls on, past the belt and the ring. Every phase is built.", []]])
 		return
 	var phase: Dictionary = Beacon.PHASES[save.beacon]
-	var need := Milestones.remaining(save.beacon, save.beacon_paid, Beacon.PHASES)
-	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), Beacon.PHASES)
+	var need := Milestones.remaining(save.beacon, save.beacon_paid, ladder(Beacon.PHASES))
+	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), ladder(Beacon.PHASES))
 	var hand_in := [] if offer.is_empty() else [["Hand in from pack and chests: %s" % _items_text(offer), "beacon:hand_in", false]]
 	choices.open("Beacon phase %d of %d: %s" % [save.beacon + 1, Beacon.PHASES.size(), phase.name],
 		[["Still needed: %s.%s" % [_items_text(need), " You carry none of it." if offer.is_empty() else ""], hand_in]])
@@ -3471,7 +3495,7 @@ func _use_beacon(key: String) -> void:
 
 ## Hand in what the Beacon's phase takes, fetching from chests first if the pack lacks it.
 func _hand_in_beacon() -> void:
-	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), Beacon.PHASES)
+	var offer := Milestones.takes(save.beacon, save.beacon_paid, Storage.pooled(player.inventory, _chests_near(player.global_position)), ladder(Beacon.PHASES))
 	if offer.is_empty():
 		return
 	var paid: Variant = Inventory.pay(player.inventory, offer)
@@ -4010,10 +4034,11 @@ func _on_craft(recipe: String) -> void:
 		hud.message("Opens at milestone %d, %s (Milestone Terminal)." % [gate, Milestones.TIERS[gate - 1].name])
 		audio.ui("ui_error")
 		return
-	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position))
+	var cost_scale := float(tune().costs)
+	var after: Variant = Recipes.make(recipe, player.inventory, stations_near(player.global_position), cost_scale)
 	if after == null:
-		if Recipes.can_make(recipe, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position)):
-			_fetch_for(Recipes.DEFS[recipe].in, _on_craft.bind(recipe))
+		if Recipes.can_make(recipe, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), cost_scale):
+			_fetch_for(cost_of(Recipes.DEFS[recipe].in), _on_craft.bind(recipe))
 		else:
 			audio.ui("ui_error")
 		return
@@ -4122,7 +4147,7 @@ func _update_creatures(delta: float) -> void:
 	_spawn_timer = SPAWN_EVERY
 	var living := creatures.filter(func(c: Creature) -> bool: return c.state != Creature.State.DEAD).size()
 	# Bodies lie a while after a kill; they mustn't hold back the next spawn.
-	if living >= (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY):
+	if living >= _creature_cap():
 		return
 	var angle := _rng.randf() * TAU
 	var r := _rng.randf_range(SPAWN_NEAR, SPAWN_FAR)
@@ -4134,7 +4159,7 @@ func _update_creatures(delta: float) -> void:
 	if Flora.layer_open("trees", planet) and Flora.life_at(at.x, at.z, _sources_cache, planet, _native) > 0.5 and _rng.randf() < 0.6:
 		kinds = ["grazer"]
 	var kind: String = kinds[_rng.randi() % kinds.size()]
-	var room := (MAX_CREATURES_NIGHT if _night() else MAX_CREATURES_DAY) - living
+	var room := _creature_cap() - living
 	spawn_band(kind, at, mini(room, Creatures.band_size(kind, _night(), _rng.randf())))
 
 
@@ -4430,7 +4455,7 @@ func _on_player_died() -> void:
 	player.rig.collapse()
 	player._moved("fall", 0, Vector3.ZERO)
 	var told := "You fell."
-	if mode.drops:
+	if tune().drops:
 		# Ironman: the drop takes your earlier pack with it (only yours, in co-op).
 		var replace: bool = mode.takes_old_pack and caches.any(_is_mine)
 		if replace:
