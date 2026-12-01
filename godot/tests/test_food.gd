@@ -60,3 +60,23 @@ func test_galley_meals() -> void:
 	for id: String in ["ration", "fish_fillet", "ember_skewer", "frost_broth"]:
 		field += float(Food.DEFS[id].seconds) / 4.0
 	check(n >= 12 and galley / n > field, "%d galley meals averaging %s s against field food's %s s" % [n, galley / maxf(n, 1), field])
+
+
+## v11 foods: one per world, each the best of the galley's meals at one thing.
+func test_world_foods_each_lead_at_something() -> void:
+	var best := func(key: String) -> String:
+		var top := ""
+		for id: String in Food.DEFS:
+			if top == "" or float(Food.DEFS[id][key]) > float(Food.DEFS[top][key]):
+				top = id
+		return top
+	check(best.call("health") == "ember_chili", "most health: %s" % best.call("health"))
+	check(best.call("stamina") == "drift_porridge", "most stamina: %s" % best.call("stamina"))
+	check(best.call("regen") == "verdant_wrap", "fastest healing: %s" % best.call("regen"))
+	check(best.call("seconds") == "frost_jerky", "longest: %s" % best.call("seconds"))
+	var sum := func(id: String) -> float: return float(Food.DEFS[id].health) + float(Food.DEFS[id].stamina)
+	for id: String in Food.DEFS:
+		check(id == "outhold_feast" or sum.call(id) < sum.call("outhold_feast"), "%s outdoes the feast" % id)
+	for id: String in ["ember_chili", "verdant_wrap", "frost_jerky", "drift_porridge", "outhold_feast"]:
+		check(Items.exists(id) and Recipes.DEFS.has(id) and Recipes.DEFS[id].station == "galley", "%s isn't cooked at a galley" % id)
+	check(Items.DEFS.size() >= 170, "only %d items" % Items.DEFS.size())

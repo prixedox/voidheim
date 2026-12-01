@@ -24,6 +24,14 @@ const DEFS := {
 	"melon_tart": {"health": 40.0, "stamina": 85.0, "regen": 2.0, "seconds": 1800.0},
 	"chitin_crisps": {"health": 35.0, "stamina": 40.0, "regen": 1.5, "seconds": 1200.0},
 	"trail_mix": {"health": 40.0, "stamina": 40.0, "regen": 1.0, "seconds": 2400.0},
+	# v11 foods from every world, each best at one thing: Cinder's chili the most health, Verdance's wrap the
+	# fastest healing, Rime's jerky the longest, the Belt's porridge the most stamina, and the feast (three
+	# galley meals in one) the most of everything for a single slot.
+	"ember_chili": {"health": 100.0, "stamina": 10.0, "regen": 1.5, "seconds": 1800.0},
+	"verdant_wrap": {"health": 50.0, "stamina": 50.0, "regen": 4.0, "seconds": 1200.0},
+	"frost_jerky": {"health": 45.0, "stamina": 30.0, "regen": 1.0, "seconds": 3600.0},
+	"drift_porridge": {"health": 20.0, "stamina": 100.0, "regen": 1.5, "seconds": 1800.0},
+	"outhold_feast": {"health": 90.0, "stamina": 80.0, "regen": 3.5, "seconds": 2400.0},
 }
 
 
