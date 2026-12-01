@@ -9,6 +9,18 @@ extends RefCounted
 ## Poses for the capture tool's named shots.
 static func pose(main: Main, shot: String) -> void:
 	match shot:
+		"opening":
+			# v12: the opening, held with the pod most of the way down in flames over the plain at morning.
+			StoryScene.play_opening(main, true)
+		"beacon_ending":
+			# v12: the ending, the camera out round the lit Beacon at dusk, the bars and its first line.
+			main._pose_for_shot("beacon")
+			StoryScene.play_ending(main, true)
+		"pause":
+			# v12: Esc in game, the settings page open at the right.
+			main.pause.show_hardship(main.save.difficulty)
+			main.pause.toggle()
+			main.pause.show_page("settings")
 		"tutorial":
 			# v12 T1: the tutorial on its smelter step, a fabricator set down 6 m ahead by day with the key
 			# badge floating over it, the card at the bottom right.

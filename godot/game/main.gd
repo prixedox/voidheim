@@ -146,6 +146,8 @@ var _ground: ShaderMaterial
 var pause := PauseMenu.new()
 var world_map := WorldMap.new()
 var log_panel := LogPanel.new()
+## The corner's "Saved" mark, shown a moment after each save (autosave or by hand).
+var save_badge := SaveBadge.new()
 var wrecks := {}
 ## The world's points of interest, standing as you near them; and those whose guards came out this visit.
 var points: PointField
@@ -318,11 +320,8 @@ func _ready() -> void:
 	OutholdMusic.warm()
 	audio.setup_footing(footing)
 	pause.resume.connect(pause.toggle)
-	pause.to_title.connect(func() -> void:
-		write_save()
-		Net.leave()
-		_travelling = true
-		get_tree().change_scene_to_file("res://game/menu.tscn"))
+	pause.to_title.connect(to_title)
+	pause.save_now.connect(save_now)
 	pause.quit_game.connect(func() -> void:
 		write_save()
 		_travelling = true
@@ -466,6 +465,24 @@ func _ready() -> void:
 	Capture.shot_requested.connect(_pose_for_shot)
 	if not Net.world_received.is_connected(_on_world_received):
 		Net.world_received.connect(_on_world_received)
+	add_child(save_badge)
+	# A new world's first start: the pod comes down (StoryScene). Never for a guest, a trip, or a posed run.
+	if not save.opened and not Capture.active() and not Net.is_guest() and save.body == "outhold":
+		save.opened = true
+		StoryScene.play_opening.call_deferred(self)
+
+
+## Save now and say so (the corner's "Saved" mark).
+func save_now() -> void:
+	write_save()
+
+
+## Save and leave for the title screen.
+func to_title() -> void:
+	write_save()
+	Net.leave()
+	_travelling = true
+	get_tree().change_scene_to_file("res://game/menu.tscn")
 
 
 func _process(delta: float) -> void:
@@ -646,9 +663,13 @@ func _update_goal(delta: float) -> void:
 			log_panel.show_ending(save.logs, _ending())
 			music.hold("ending", 150.0)
 		# Lighting the Beacon is the end of the story: its own epilogue over the first.
+		# Played out first (StoryScene: the beam, the Holders' answer, the credits), the epilogue after.
 		elif was <= Goals.index("beacon") and next > Goals.index("beacon"):
-			log_panel.show_ending(save.logs, _ending())
 			music.hold("ending", 240.0)
+			if Capture.active():
+				log_panel.show_ending(save.logs, _ending())
+			else:
+				StoryScene.play_ending(self).done.connect(func() -> void: log_panel.show_ending(save.logs, _ending()))
 	# A world finished before the counter existed starts counting now.
 	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
@@ -733,6 +754,8 @@ func write_save() -> void:
 		return
 	_gather_save()
 	_write_file(save)
+	if is_instance_valid(save_badge) and save_badge.is_inside_tree():
+		save_badge.flash()
 
 
 ## Everything in the world now, into `save`.
@@ -854,6 +877,7 @@ func _fresh_save() -> SaveData:
 	fresh.difficulty = new_world_difficulty
 	fresh.time = SkyCycle.DAY_SECONDS * 0.3
 	fresh.inventory = {"hand_drill": 1}
+	fresh.opened = false
 	return fresh
 
 
@@ -1632,13 +1656,17 @@ func _update_planet(delta: float) -> void:
 
 
 func _load_quality() -> void:
-	_apply_settings(SettingsPanel.load_settings())
+	var s := SettingsPanel.load_settings()
+	SettingsPanel.apply_display(s)
+	_apply_settings(s)
 
 
 func _apply_settings(s: Dictionary) -> void:
 	quality = s.quality
 	Audio.apply_volumes(s)
 	player.sensitivity = float(s.sensitivity)
+	player.invert_y = bool(s.invert_y)
+	player.fov_offset = float(s.fov) - FollowCamera.FOV_DEG
 	tutorial_on = bool(s.get("tutorial", true))
 	_apply_quality()
 

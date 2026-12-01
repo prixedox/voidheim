@@ -40,6 +40,13 @@ var sensitivity := 1.0:
 	set(v):
 		sensitivity = v
 		view.sensitivity = v
+## Up looks down, from settings.
+var invert_y := false
+## Field of view on foot from settings: the engine's camera eases to its own 70 degrees and its speed and
+## aim kicks; FovTrim nodes take this much off before it runs and put it back after, every frame.
+var fov_offset := 0.0
+## What the last FovTrim added to camera.fov, taken off again by the first one next frame.
+var fov_applied := 0.0
 var vitals := Vitals.new()
 var inventory := {}
 ## Whether the air here can be breathed (set by the world each frame).
@@ -172,6 +179,8 @@ func _ready() -> void:
 	add_child(col)
 	add_child(rig)
 	add_child(view)
+	add_child(FovTrim.new(self, false))
+	add_child(FovTrim.new(self, true))
 	view.follow(self)
 	view.pitch = -0.3
 	camera.far = 6000.0
@@ -181,6 +190,10 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Inverted look: the camera (a child, so it saw the motion first) turned the usual way; turn it back
+	# twice as far.
+	if invert_y and piloting == null and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		view.pitch += 2.0 * (event as InputEventMouseMotion).relative.y * FollowCamera.MOUSE_RADIANS_PER_PIXEL * sensitivity
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not building:
@@ -753,6 +766,8 @@ func _process(delta: float) -> void:
 				charged.emit()
 	# The right stick looks about (or steers the ship you fly), like the mouse.
 	var stick := Controls.look(delta) * sensitivity
+	if invert_y:
+		stick.y = -stick.y
 	if stick != Vector2.ZERO:
 		if piloting != null:
 			piloting.turn_input = (piloting.turn_input + Vector2(-stick.y, -stick.x) * 2.0).limit_length(1.0)
