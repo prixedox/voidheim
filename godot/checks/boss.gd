@@ -31,9 +31,15 @@ func run(main: Node) -> String:
 	if not altar.is_awake():
 		return "Thin Haze didn't wake the queen (no beam over her lair)"
 	main.call("interact")
+	# v12: E starts the rite; the queen breaks out of the ground when it ends.
+	if main.get("rite_boss") != "queen":
+		return "E at the woken lair didn't start the rite"
+	await tree.create_timer(Bosses.RITE + 0.5).timeout
 	var queen: Creature = main.get("boss")
 	if queen == null:
-		return "E at the woken lair didn't bring the queen up"
+		return "the rite at the woken lair didn't bring the queen up"
+	if not main.get_children().any(func(n: Node) -> bool: return n is BossBrain):
+		return "the queen rose without her fight's brain (BossBrain)"
 	var blows := 0
 	while is_instance_valid(queen) and queen.state != Creature.State.DEAD and blows < 60:
 		# Keep beside her and facing her; stay alive.

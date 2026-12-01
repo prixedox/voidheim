@@ -31,6 +31,10 @@ var def: Dictionary
 var cid := 0
 ## A guest's copy of the host's creature: no brain, it goes where the host says and only animates.
 var puppet := false
+## Held by a boss's special (game/creatures/boss_brain.gd): its own brain waits, and it is drawn moving at
+## held_speed while the special moves it.
+var held := false
+var held_speed := 0.0
 ## Who struck it last (peer id), so the kill's loot goes to them.
 var last_hit_by := 0
 ## What a thief carries off from a dropped pack (item -> count); dropped where it dies.
@@ -699,6 +703,10 @@ func _physics_process(delta: float) -> void:
 			_die_pose(delta)
 		else:
 			_animate(delta, _puppet_speed)
+		return
+	if held and state != State.DEAD:
+		# A boss's special (game/creatures/boss_brain.gd) moves it now; its own brain waits.
+		_animate(delta, held_speed)
 		return
 	_stagger = maxf(0.0, _stagger - delta * 8.0)
 	if def.get("flies", false):

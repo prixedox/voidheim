@@ -522,6 +522,30 @@ static func pose(main: Main, shot: String) -> void:
 				q.process_mode = Node.PROCESS_MODE_DISABLED
 				main.player.view_yaw = atan2(-(altar.global_position.x - at.x), -(altar.global_position.z - at.z))
 				main.player.view_pitch = -0.15
+		"boss_slam":
+			# v12: the Rift Queen mid-fight, her slam's warning ring glowing round you and her arena's wall
+			# of light behind, seen from a little back and above.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.62
+			if main.boss == null:
+				var altar: Altar = main.altars["queen"]
+				var at := altar.global_position + Vector3(-6, 0, 10)
+				main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+				var q := main.summon("queen")
+				var near := at.lerp(altar.global_position, 0.55)
+				q.global_position = Vector3(near.x, main.terrain_gen.height(near.x, near.z), near.z)
+				q.rotation.y = atan2(at.x - q.global_position.x, at.z - q.global_position.z)
+				var brain: BossBrain = null
+				for n: Node in main.get_children():
+					if n is BossBrain:
+						brain = n
+				brain._begin("slam")
+				brain._t = 1.0
+				brain._mark.modulate = Color(Bosses.FIGHTS.queen.color, BossBrain.MARK_ALPHA)
+				q.process_mode = Node.PROCESS_MODE_DISABLED
+				var back := at + (at - altar.global_position).normalized() * 6.0
+				main.player.global_position = Vector3(back.x, main.terrain_gen.height(back.x, back.z) + 0.3, back.z)
+				main.player.view_yaw = atan2(-(altar.global_position.x - back.x), -(altar.global_position.z - back.z))
+				main.player.view_pitch = -0.3
 		"wreck":
 			# The nearest wreck from a little way off, side on.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4

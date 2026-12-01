@@ -7,6 +7,11 @@ const REACH := 4.0
 
 var boss: String
 var _beam: MeshInstance3D
+var _rune: StandardMaterial3D
+## The rite (v12, Main.begin_rite): the runes blaze, the beam thickens and a light pulses at the stones.
+var _rite := false
+var _rite_t := 0.0
+var _rite_light := OmniLight3D.new()
 
 
 func _init(for_boss: String) -> void:
@@ -20,6 +25,12 @@ func _ready() -> void:
 	rune.emission_enabled = true
 	rune.emission = Color(1.0, 0.3, 0.15)
 	rune.emission_energy_multiplier = 2.0
+	_rune = rune
+	_rite_light.light_color = Color(1.0, 0.4, 0.2)
+	_rite_light.omni_range = 18.0
+	_rite_light.light_energy = 0.0
+	_rite_light.position.y = 3.0
+	add_child(_rite_light)
 	# The obelisk and standing stones modelled in Blender (tools/blender/altar.py).
 	var meshes := {}
 	var scene := (preload("res://art/altar.glb") as PackedScene).instantiate()
@@ -64,6 +75,27 @@ func is_awake() -> bool:
 ## The boss is beaten: the beam goes out; the stones stay.
 func quiet() -> void:
 	_beam.visible = false
+
+
+## The rite begins (`on`) or ends at this lair.
+func rite(on: bool) -> void:
+	_rite = on
+	_rite_t = 0.0
+	if not on:
+		_rune.emission_energy_multiplier = 2.0
+		_rite_light.light_energy = 0.0
+		_beam.scale = Vector3.ONE
+
+
+func _process(delta: float) -> void:
+	if not _rite:
+		return
+	_rite_t += delta
+	var k := clampf(_rite_t / Bosses.RITE, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(_rite_t * (6.0 + 14.0 * k))
+	_rune.emission_energy_multiplier = 2.0 + 10.0 * k * pulse
+	_rite_light.light_energy = 6.0 * k * pulse
+	_beam.scale = Vector3(1.0 + 4.0 * k, 1.0, 1.0 + 4.0 * k)
 
 
 ## An instance of `mesh` with each material slot painted from `paint`.

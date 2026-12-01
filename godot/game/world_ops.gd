@@ -241,7 +241,7 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			if (main.wrecks[op.id].node as Node3D).global_position.distance_to(near) > Wrecks.REACH + 6.0:
 				return "out of reach"
 		"summon":
-			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != main.save.body or main.defeated.has(op.boss) or main.boss != null:
+			if not Bosses.DEFS.has(op.get("boss")) or Bosses.DEFS[op.boss].body != main.save.body or main.defeated.has(op.boss) or main.boss != null or main.rite_boss != "":
 				return "can't summon that now"
 			if not Bosses.awake(op.boss, main._home_planet()):
 				return "it still sleeps"
@@ -405,8 +405,8 @@ static func apply(main: Main, op: Dictionary) -> void:
 			if c != null and not c.puppet:
 				c.stun(VoidCombat.PARRY_STUN)
 		"summon":
-			if not Net.is_guest():
-				main.summon(op.boss)
+			# Every copy sees the rite; the host (or a lone player) brings the boss up at its end.
+			main.begin_rite(op.boss)
 		"loot":
 			if mine:
 				main._loot(op.kind)

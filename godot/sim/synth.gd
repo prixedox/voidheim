@@ -16,6 +16,12 @@ static func make(name: String) -> PackedFloat32Array:
 			return SoundGen.make(&"crickets", 0)
 		"frogs":
 			return _frogs(rng)
+		"war_drums":
+			# A boss fight's drums: low thumps in a driving pattern, 4 s that loop (game/creatures/boss_brain.gd).
+			return _render(4.0, VoidSynth._drums, rng, 0.4)
+		"boss_roar":
+			# A boss turning to its next phase: a long ragged roar falling in pitch.
+			return _render(1.8, func(t: float, n: float) -> float: return (n * 0.7 + sin(TAU * (95.0 - t * 30.0) * t) * 0.5 + sin(TAU * (142.0 - t * 45.0) * t) * 0.3) * _env(t, 0.15, 1.8) * (0.75 + 0.25 * sin(t * 37.0)), rng, 0.85)
 		"swing":
 			return _render(0.28, func(t: float, n: float) -> float: return n * _env(t, 0.03, 0.25) * 0.5 * (0.4 + 0.6 * sin(t * 18.0)), rng, 0.6)
 		"hit_rock":
@@ -238,11 +244,11 @@ static func _birds(rng: RandomNumberGenerator) -> PackedFloat32Array:
 
 
 ## Sounds that loop seamlessly (the others play once).
-const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds"]
+const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds", "war_drums"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
 	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
-	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone"]
+	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone", "war_drums", "boss_roar"]
 
 
 ## Frog-like callers round a lake at night, on the engine's Synth: a few voices, each a low buzzy croak
@@ -271,6 +277,17 @@ static func _swell(t: float, from: float, to: float) -> float:
 
 
 ## Rise over `attack` seconds, then fall away by `length`.
+## The war drums at `t` s: a deep kick on every half second, the first of each two seconds the loudest,
+## and a higher tom on the off-beats.
+static func _drums(t: float, n: float) -> float:
+	var beat := fmod(t, 0.5)
+	var accent := 1.0 if fmod(t, 2.0) < 0.5 else 0.6
+	var kick := sin(TAU * (65.0 - beat * 40.0) * beat) * _env(beat, 0.003, 0.35) * accent
+	var off := fmod(t + 0.25, 1.0)
+	var tom := sin(TAU * 110.0 * off) * _env(off, 0.002, 0.15) * 0.35
+	return kick * 0.9 + tom + n * 0.08 * _env(beat, 0.001, 0.05)
+
+
 static func _env(t: float, attack: float, length: float) -> float:
 	if t < attack:
 		return t / attack
