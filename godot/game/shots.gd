@@ -8,6 +8,9 @@ extends RefCounted
 
 ## Poses for the capture tool's named shots.
 static func pose(main: Main, shot: String) -> void:
+	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.
+	if shot != "crafting" and main.craft.visible:
+		main.craft.toggle()
 	match shot:
 		"tutorial":
 			# v12 T1: the tutorial on its smelter step, a fabricator set down 6 m ahead by day with the key

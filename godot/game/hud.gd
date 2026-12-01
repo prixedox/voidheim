@@ -5,6 +5,8 @@ class_name Hud
 extends CanvasLayer
 
 const MESSAGE_SECONDS := 4.0
+## The widest a message line runs before it wraps (pixels of the 1280-wide canvas).
+const MESSAGE_WIDTH := 760.0
 ## A one-time hint (see Hints) stays this long, in its own panel, so a pickup's message can't wipe it.
 const TIP_SECONDS := 9.0
 ## A hit's red mark fades over this long (seconds).
@@ -36,6 +38,8 @@ var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
 var _message_left := 0.0
+## The world you stand on (SolarSystem.BODIES name), heading the planet panel; set by main.
+var world_name := ""
 var _compass := Compass.new()
 var _hits := HitMarks.new()
 var _lock := LockMark.new()
@@ -214,12 +218,18 @@ void fragment() {
 	_goal.add_theme_color_override("font_outline_color", Color.BLACK)
 	_goal.add_theme_constant_override("outline_size", 5)
 	add_child(_goal)
+	# Bounded to the middle of the screen and wrapped, on its own soft panel, so a long warning never runs
+	# off either edge (it did: "...urn back! Your air barely reaches...").
 	_message.anchor_left = 0.5
 	_message.anchor_right = 0.5
 	_message.anchor_top = 0.72
+	_message.offset_left = -MESSAGE_WIDTH * 0.5
+	_message.offset_right = MESSAGE_WIDTH * 0.5
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_message.add_theme_font_size_override("font_size", 22)
+	_message.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.55), 3))
+	_message.add_theme_font_size_override("font_size", 20)
 	_message.add_theme_font_override(&"font", SuitTheme.face(600, 1))
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 6)
@@ -371,7 +381,7 @@ func show_boss(boss_name: String, hp: float, max_hp: float) -> void:
 ## `kept_day` is the day of keeping the finished world alive (see Pressure), 0 before the ending.
 func show_planet(values: Dictionary, rates: Dictionary, supplied: float, demanded: float, stored: float, capacity: float, kept_day: int) -> void:
 	var stage: Array = Terraform.STAGES[Terraform.stage_index(values)]
-	var lines: PackedStringArray = ["TI %s · %s" % [_short(Terraform.ti(values)), stage[1]]]
+	var lines: PackedStringArray = ["%sTI %s · %s" % ["%s  ·  " % world_name.to_upper() if world_name != "" else "", _short(Terraform.ti(values)), stage[1]]]
 	for k: String in ["heat", "pressure", "oxygen", "biomass"]:
 		lines.append("%s %s  +%.1f/s" % [k.capitalize(), _short(float(values.get(k, 0.0))), float(rates.get(k, 0.0))])
 	# Cinder's sunshades: how far the lava has crusted over.
@@ -446,6 +456,7 @@ func tip_showing() -> String:
 func _process(delta: float) -> void:
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
+	_message.visible = _message_left > 0.0 and _message.text != ""
 	_tip_left -= delta
 	if _tip_left <= 0.0 and not _tips.is_empty():
 		_next_tip()

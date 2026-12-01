@@ -15,6 +15,12 @@ var _recipe_list := VBoxContainer.new()
 var _root := PanelContainer.new()
 ## Milestone tiers done (set by main before each refresh): recipes a later tier opens show locked.
 var milestone := 0
+## The recipe list's filter: text the output's name must hold, and whether only what can be made now shows.
+var _filter := LineEdit.new()
+var _ready_only := CheckBox.new()
+var _weight := Label.new()
+## The last refresh's arguments, so the filter can redraw the list without main.
+var _last: Array = []
 
 
 func _ready() -> void:
@@ -34,6 +40,23 @@ func _ready() -> void:
 	_root.add_child(columns)
 	columns.add_child(_column("Carrying", _inventory_list, 300))
 	columns.add_child(_column("Make", _recipe_list, 560))
+	# Over the recipes: a search box and "only what I can make here".
+	var make_col := columns.get_child(1) as VBoxContainer
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 10)
+	_filter.placeholder_text = "Search recipes"
+	_filter.custom_minimum_size.x = 300
+	_filter.text_changed.connect(func(_t: String) -> void: _redraw())
+	bar.add_child(_filter)
+	_ready_only.text = "Ready to make"
+	_ready_only.toggled.connect(func(_on: bool) -> void: _redraw())
+	bar.add_child(_ready_only)
+	make_col.add_child(bar)
+	make_col.move_child(bar, 1)
+	var carry_col := columns.get_child(0) as VBoxContainer
+	_weight.add_theme_color_override("font_color", SuitTheme.DIM)
+	carry_col.add_child(_weight)
+	carry_col.move_child(_weight, 1)
 
 
 func toggle() -> void:
@@ -44,6 +67,19 @@ func toggle() -> void:
 ## `inv` is the pack; `stock` is the pack and the chests in reach together, which recipes can draw on.
 ## `condition` is how worn the drills and weapons are (see Gear.condition).
 func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped: Array, condition: Dictionary, levels: Dictionary = {}) -> void:
+	_last = [inv, stock, stations_near, equipped, condition, levels]
+	_redraw()
+
+
+func _redraw() -> void:
+	if _last.is_empty():
+		return
+	var inv: Dictionary = _last[0]
+	var stock: Dictionary = _last[1]
+	var stations_near: Array = _last[2]
+	var equipped: Array = _last[3]
+	var condition: Dictionary = _last[4]
+	var levels: Dictionary = _last[5]
 	for c in _inventory_list.get_children():
 		c.queue_free()
 	for c in _recipe_list.get_children():
@@ -52,10 +88,35 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 	ids.sort()
 	if ids.is_empty():
 		_inventory_list.add_child(_label("Nothing yet. Mine boulders and deposits (left mouse).", Color(0.7, 0.7, 0.7)))
+	var carried := 0.0
 	for id: String in ids:
+		carried += Items.weight(id) * int(inv[id])
+	_weight.text = "%d kg carried" % roundi(carried)
+	# Plain goods sit in a grid of slots (hover for the name); what has a button keeps a row of its own.
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	var plain := ids.filter(func(id: String) -> bool: return not _has_actions(id))
+	for id: String in plain:
+		grid.add_child(ItemIcon.make(id, int(inv[id]), 38.0))
+	if not plain.is_empty():
+		_inventory_list.add_child(grid)
+	for id: String in ids:
+		if not _has_actions(id):
+			continue
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
 		var tag := " (in use)" if equipped.has(id) else ""
-		row.add_child(_label("%d × %s%s" % [inv[id], Items.display_name(id), tag], Color.WHITE))
+		row.add_child(ItemIcon.make(id, 0, 24.0))
+		var name_label := _label("%d × %s%s" % [inv[id], Items.display_name(id), tag], Color.WHITE)
+		name_label.tooltip_text = ItemIcon.describe(id)
+		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.clip_text = true
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.custom_minimum_size.x = 60
+		row.add_child(name_label)
 		if Gear.wears(id):
 			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Gear.repair_cost(id)) and stations_near.has(Gear.REPAIR_STATION))
 		if Gear.is_gear(id):
@@ -81,9 +142,19 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		stored += int(stock[id]) - Inventory.count(inv, id)
 	if stored > 0:
 		_inventory_list.add_child(_label("+ %d in chests nearby" % stored, Color(0.6, 0.8, 0.95)))
+	var query := _filter.text.strip_edges().to_lower()
+	var ready_rows: Array[Control] = []
+	var other_rows: Array[Control] = []
 	for id: String in Recipes.DEFS:
 		var r: Dictionary = Recipes.DEFS[id]
+		var out_id: String = r.out.keys()[0]
+		if query != "" and not Items.display_name(out_id).to_lower().contains(query) and not id.contains(query):
+			continue
+		if _ready_only.button_pressed and (Milestones.recipe_tier_of(id) > milestone or not Recipes.can_make(id, stock, stations_near)):
+			continue
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.add_child(ItemIcon.make(out_id, 0, 24.0))
 		var button := Button.new()
 		button.text = Items.display_name(r.out.keys()[0]) + ("" if int(r.out.values()[0]) == 1 else " ×%d" % r.out.values()[0])
 		button.custom_minimum_size.x = 170
@@ -91,6 +162,7 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		var locked := gate > milestone
 		button.disabled = locked or not Recipes.can_make(id, stock, stations_near)
 		button.pressed.connect(func() -> void: craft_requested.emit(id))
+		button.tooltip_text = ItemIcon.describe(out_id)
 		row.add_child(button)
 		var needs: PackedStringArray = []
 		for item: String in r.in:
@@ -100,8 +172,24 @@ func refresh(inv: Dictionary, stock: Dictionary, stations_near: Array, equipped:
 		if locked:
 			where += "  (opens at milestone %d)" % gate
 		var have: bool = not locked and (r.station == "suit" or (stations_near.has(r.station) and Recipes.level(stations_near) >= lv))
-		row.add_child(_label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45)))
+		var needs_label := _label(", ".join(needs) + where, Color(0.85, 0.85, 0.85) if have else Color(0.55, 0.5, 0.45))
+		# Long lists end in "…" rather than pushing the column wider; the whole of it shows on hover.
+		needs_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		needs_label.clip_text = true
+		needs_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		needs_label.custom_minimum_size.x = 60
+		needs_label.tooltip_text = needs_label.text
+		needs_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(needs_label)
+		# What can be made here and now comes first.
+		(ready_rows if not button.disabled else other_rows).append(row)
+	for row: Control in ready_rows + other_rows:
 		_recipe_list.add_child(row)
+
+
+## Whether item `id` gets a row of its own in the pack: anything with a button (gear, stims, modules, kits).
+static func _has_actions(id: String) -> bool:
+	return Gear.wears(id) or Gear.is_gear(id) or Stims.DEFS.has(id) or Modules.DEFS.has(id) or Station.KINDS.has(id)
 
 
 ## The gear's level, and an Upgrade button saying what the next one costs and where.
@@ -147,6 +235,7 @@ func _column(title: String, list: VBoxContainer, width: float) -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size.y = 480
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	box.add_child(scroll)
