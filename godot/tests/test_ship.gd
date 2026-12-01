@@ -370,3 +370,20 @@ func test_station_assembler_and_loading() -> void:
 	check(back.error == "" and back.data.ships[0].assembly == "", "an old save's ship assembles: %s" % [back])
 	old.ships[0].assembly = "iron_ingot"
 	check(SaveData.parse(JSON.stringify(old)).error != "", "an assembler recipe it can't make loaded")
+	# A queue: assemblers work down it, skipping what the hold can't pay for; a save keeps it.
+	var q := Ship.toggle_assembly("", "plate")
+	q = Ship.toggle_assembly(q, "circuit")
+	check(Ship.assembly_queue(q) == PackedStringArray(["plate", "circuit"]), "queue: %s" % q)
+	check(Ship.next_assembly({"iron_ingot": 1}, q) == "plate", "first payable recipe not first")
+	check(Ship.next_assembly({}, q) == "", "assembled from an empty hold")
+	check(Ship.assembly_queue(Ship.toggle_assembly(q, "plate")) == PackedStringArray(["circuit"]), "toggling a queued recipe didn't take it out")
+	check(Ship.toggle_assembly(q, "") == "", "\"\" didn't clear the queue")
+	var full := ""
+	for r: String in Ship.assembles().slice(0, Ship.ASSEMBLY_QUEUE + 1):
+		full = Ship.toggle_assembly(full, r)
+	check(Ship.assembly_queue(full).size() == Ship.ASSEMBLY_QUEUE, "queue grew past its cap")
+	old.ships[0].assembly = q
+	back = SaveData.parse(JSON.stringify(old))
+	check(back.error == "" and back.data.ships[0].assembly == q, "a queue didn't survive a save: %s" % [back])
+	old.ships[0].assembly = "plate,iron_ingot"
+	check(SaveData.parse(JSON.stringify(old)).error != "", "a queue with a recipe it can't make loaded")

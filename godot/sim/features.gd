@@ -216,6 +216,26 @@ static func under_cave(gen: TerrainGen, x: float, z: float) -> bool:
 	return false
 
 
+## The caves whose rock reaches within `pad` m of the square from `lo` to `hi` (world x, z): the few a patch
+## of ground needs to ask `in_cave` of.
+static func caves_near(gen: TerrainGen, lo: Vector2, hi: Vector2, pad: float = 0.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var r := float(KINDS.cave.reach) + CAVE_WALL + pad
+	for f: Dictionary in of(gen):
+		if f.kind == "cave" and f.x > lo.x - r and f.x < hi.x + r and f.z > lo.y - r and f.z < hi.y + r:
+			out.append(f)
+	return out
+
+
+## Whether (x, z) lies under the rock or in the halls of one of `caves` (from caves_near): no plants
+## grow there, terraformed or not.
+static func in_cave(caves: Array[Dictionary], x: float, z: float) -> bool:
+	for f in caves:
+		if hall_gap(to_local(f, Vector2(x, z))) < CAVE_WALL:
+			return true
+	return false
+
+
 ## How dark it is at `at` inside a cave: 0 outside or by its mouth, 1 deep in.
 static func cave_dark(gen: TerrainGen, at: Vector3) -> float:
 	for f: Dictionary in of(gen):

@@ -1033,6 +1033,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("production"):
 		production.visible = not production.visible
 		production.show_rates(per_minute(), _supplied, _demanded, battery_charge, _battery_capacity, _makers, _users)
+	elif event.is_action_pressed("cargo") and player.piloting != null:
+		# The flown ship's cargo, from the pilot's seat: docked at a station, its cargo loads aboard here.
+		var flown := player.piloting
+		if flown.ship.hold_capacity() > 0 or flown.ship.assemblers() > 0 or _station_of(flown) != null:
+			_use_hold(flown)
+		else:
+			hud.message("This ship has no cargo container.")
 	elif event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("patch"):
@@ -1167,7 +1174,7 @@ func _update_expedition() -> float:
 				_air_draw_timer = 1.0
 	hud.show_rover_tank(riding.tank / riding.ship.air_capacity() if riding != null else -1.0)
 	var flown := player.piloting
-	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share, flown.ship.machines_working(true, Ship.refinable(flown.hold) != "", Ship.assemblable(flown.hold, flown.assembly))) if flown != null else "")
+	hud.show_ship_power(Ship.power_text(flown.charge, flown.ship.battery_capacity(), flown.power_share, flown.ship.machines_working(true, Ship.refinable(flown.hold) != "", Ship.next_assembly(flown.hold, flown.assembly) != "")) if flown != null else "")
 	_hint_ship_power()
 	var outside := not (player.breathable or player.refill)
 	var canisters := Inventory.count(player.inventory, "oxygen_canister")
@@ -2430,9 +2437,12 @@ func _turret_target(space: PhysicsDirectSpaceState3D, sb: ShipBody, from: Vector
 func _run_power(delta: float) -> void:
 	if Net.is_guest():
 		return
-	var daylight := _sun()
+	var daylight := sky.daylight()
+	var storm := VoidWeather.storm(save.world_seed, sky.time, planet)
 	for sb in ships:
-		var p := sb.ship.power_step(sb.charge, daylight, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta, Ship.assemblable(sb.hold, sb.assembly))
+		# A ship high enough flies over the storm's dust into clear sun (VoidWeather.STORM_TOP).
+		var sun := VoidWeather.sunlight(daylight, VoidWeather.storm_at_altitude(storm, _altitude(sb)))
+		var p := sb.ship.power_step(sb.charge, sun, sb.pilot_peer != 0, Ship.refinable(sb.hold) != "", delta, Ship.next_assembly(sb.hold, sb.assembly) != "")
 		sb.charge = p.charge
 		sb.power_share = p.share
 
@@ -2459,13 +2469,14 @@ func _run_assemblers(delta: float) -> void:
 		return
 	for sb in ships:
 		var n := sb.ship.assemblers()
-		if n == 0 or not Ship.assemblable(sb.hold, sb.assembly):
+		var recipe := Ship.next_assembly(sb.hold, sb.assembly)
+		if n == 0 or recipe == "":
 			sb.assemble_timer = 0.0
 			continue
 		sb.assemble_timer += delta * sb.power_share
 		if sb.assemble_timer >= Ship.ASSEMBLE_SECONDS:
 			sb.assemble_timer -= Ship.ASSEMBLE_SECONDS
-			do_op({"op": "assemble", "sid": sb.sid, "recipe": sb.assembly, "batches": n})
+			do_op({"op": "assemble", "sid": sb.sid, "recipe": recipe, "batches": n})
 
 
 ## Life sources (vegetubes, tree spreaders) with their age: [{kind, x, z, age}].
@@ -3185,10 +3196,12 @@ func _use_hold(sb: ShipBody) -> void:
 			loads.append([_items_text({id: station.hold[id]}), "hold:load=" + id, false])
 		sections.append(["Load from the station's cargo (%d / %d)" % [Ship.held(station.hold), station.ship.hold_capacity()], loads])
 	if sb.ship.assemblers() > 0:
-		var makes := [["Nothing", "hold:make=", sb.assembly == ""]]
+		var queue := Ship.assembly_queue(sb.assembly)
+		var makes := [["Nothing (clear the queue)", "hold:make=", queue.is_empty()]]
 		for r: String in Ship.assembles():
-			makes.append(["%s from %s" % [_items_text(Recipes.DEFS[r].out), _items_text(Recipes.DEFS[r].in)], "hold:make=" + r, sb.assembly == r])
-		sections.append(["Station assembler: makes from the cargo", makes])
+			var at := queue.find(r)
+			makes.append(["%s%s from %s" % ["%d. " % (at + 1) if at >= 0 else "", _items_text(Recipes.DEFS[r].out), _items_text(Recipes.DEFS[r].in)], "hold:make=" + r, at >= 0])
+		sections.append(["Station assembler: queue up to %d, made from the cargo in order" % Ship.ASSEMBLY_QUEUE, makes])
 	var what := "Station" if sb.ship.is_station() else "Cargo hold"
 	choices.open("%s (%d / %d)" % [what, Ship.held(sb.hold), sb.ship.hold_capacity()], sections)
 
@@ -4211,7 +4224,7 @@ func _hint_ship_power() -> void:
 	if save.told.has("ship_power"):
 		return
 	for sb in ships:
-		if is_instance_valid(sb) and sb.power_share < 1.0 and (sb == player.piloting or sb.global_position.distance_to(player.global_position) < SHIP_POWER_HINT_REACH) and sb.ship.machines_working(sb.pilot_peer != 0 or sb == player.piloting, Ship.refinable(sb.hold) != "", Ship.assemblable(sb.hold, sb.assembly)):
+		if is_instance_valid(sb) and sb.power_share < 1.0 and (sb == player.piloting or sb.global_position.distance_to(player.global_position) < SHIP_POWER_HINT_REACH) and sb.ship.machines_working(sb.pilot_peer != 0 or sb == player.piloting, Ship.refinable(sb.hold) != "", Ship.next_assembly(sb.hold, sb.assembly) != ""):
 			_hint("ship_power")
 			return
 

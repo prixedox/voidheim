@@ -162,6 +162,41 @@ static func assemblable(hold: Dictionary, recipe: String) -> bool:
 	return recipe != "" and Inventory.can_afford(hold, Recipes.DEFS[recipe].in)
 
 
+## Most recipes a station's assemblers queue at once.
+const ASSEMBLY_QUEUE := 4
+
+
+## The recipes queued in `assembly` (comma-joined, as saved; "" queues none), in order.
+static func assembly_queue(assembly: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for r in assembly.split(",", false):
+		if assembles().has(r) and not out.has(r):
+			out.append(r)
+	return out
+
+
+## `assembly` with `recipe` added at its end, or taken out if queued already; "" clears the queue. A full
+## queue (ASSEMBLY_QUEUE) takes no more.
+static func toggle_assembly(assembly: String, recipe: String) -> String:
+	if recipe == "":
+		return ""
+	var q := assembly_queue(assembly)
+	if q.has(recipe):
+		q.remove_at(q.find(recipe))
+	elif q.size() < ASSEMBLY_QUEUE:
+		q.append(recipe)
+	return ",".join(q)
+
+
+## The first queued recipe in `assembly` the `hold` can pay for, "" when none: assemblers work down the
+## queue, so one short of its parts doesn't stall the rest.
+static func next_assembly(hold: Dictionary, assembly: String) -> String:
+	for r in assembly_queue(assembly):
+		if assemblable(hold, r):
+			return r
+	return ""
+
+
 ## The hold after up to `batches` of `recipe`, as many as it can pay for.
 static func assemble(hold: Dictionary, recipe: String, batches: int) -> Dictionary:
 	var out := hold.duplicate()

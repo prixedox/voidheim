@@ -44,12 +44,22 @@ const STORM_AIR := 2.0
 const STORM_CREATURE_SIGHT := 0.35
 ## Share of solar output a full storm's dust takes away.
 const STORM_SOLAR_LOSS := 0.7
+## A storm's dust lies low: a ship this high (m above the ground) flies over it into clear sun, and the
+## dust thins linearly across the STORM_TOP_BAND below that.
+const STORM_TOP := 220.0
+const STORM_TOP_BAND := 80.0
 
 
 ## Share (0 … 1) of full sun a solar panel gets at `daylight` with a storm blowing at `storm` (0 … 1):
 ## the dust over it cuts STORM_SOLAR_LOSS of it at full strength. Base and ship panels alike.
 static func sunlight(daylight: float, storm_strength: float) -> float:
 	return daylight * (1.0 - STORM_SOLAR_LOSS * clampf(storm_strength, 0.0, 1.0))
+
+
+## The storm strength a ship `altitude` m above the ground flies in: the full storm low down, none from
+## STORM_TOP up (it is above the dust), thinning across the band below it.
+static func storm_at_altitude(storm_strength: float, altitude: float) -> float:
+	return storm_strength * clampf((STORM_TOP - altitude) / STORM_TOP_BAND, 0.0, 1.0)
 
 
 ## Whether window number `window` brings a dust storm.
