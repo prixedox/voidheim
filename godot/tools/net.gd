@@ -16,6 +16,11 @@ var role := Role.OFFLINE
 var joined := false
 ## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit}
 var others := {}
+## Host: what each guest last said its pack holds, by peer id (see send_pack). A guest's dropped pack
+## takes no more than this.
+var packs := {}
+## Guest: the hash of the pack last sent, so it is sent again only when it changes.
+var _pack_sent := 0
 var _send_timer := 0.0
 ## Who this player is across sessions (peer ids last only one): a number kept per install in KEY_PATH,
 ## or given by --key=<n>. Ships remember their builder by it, so it survives a save. In another's game
@@ -31,8 +36,9 @@ var joined_at := ""
 ## Guest: the token each host issued this player, by "address:port" (kept in HOSTS_PATH).
 var _tokens := {}
 const HOSTS_PATH := "user://hosts.cfg"
-## Host: the key behind each token it issued (kept in GUESTS_PATH). A token is a secret only the guest
-## it was issued to holds, so no guest can play as another.
+## Host: the key behind each token it issued, by the token's hash (kept in GUESTS_PATH, section
+## "hashed"). A token is a secret only the guest it was issued to holds, so no guest can play as another,
+## and the host's file holds only hashes, so reading it gives no token away.
 var _issued := {}
 const GUESTS_PATH := "user://guests.cfg"
 ## Keys are whole numbers below this, so a save's JSON numbers hold them exactly.
@@ -47,7 +53,7 @@ func _ready() -> void:
 	var port := PORT
 	key = _load_key()
 	_tokens = _load_section(HOSTS_PATH, "tokens")
-	_issued = _load_section(GUESTS_PATH, "keys")
+	_issued = _load_issued()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--key=") and valid_key(arg.trim_prefix("--key=").to_int()):
 			key = arg.trim_prefix("--key=").to_int()
@@ -63,6 +69,7 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		others.erase(id)
 		keys.erase(id)
+		packs.erase(id)
 		peers_changed.emit())
 	multiplayer.server_disconnected.connect(func() -> void:
 		push_error("Lost the connection to the host; playing on alone.")
@@ -147,6 +154,28 @@ static func _store(path: String, section: String, k: String, v: Variant) -> void
 	cfg.save(path)
 
 
+## The hash a host keeps of token `t`: SHA-256, as hex.
+static func token_hash(t: String) -> String:
+	return t.sha256_text()
+
+
+## Host: the issued keys by token hash. Files from before hashing kept raw tokens under "keys": they are
+## hashed into "hashed" and the raw section is dropped.
+static func _load_issued() -> Dictionary:
+	var out := _load_section(GUESTS_PATH, "hashed")
+	var raw := _load_section(GUESTS_PATH, "keys")
+	if raw.is_empty():
+		return out
+	var cfg := ConfigFile.new()
+	cfg.load(GUESTS_PATH)
+	for t: String in raw:
+		out[token_hash(t)] = raw[t]
+		cfg.set_value("hashed", token_hash(t), raw[t])
+	cfg.erase_section("keys")
+	cfg.save(GUESTS_PATH)
+	return out
+
+
 ## Whether `t` looks like a token a host issues: 32 hex digits.
 static func valid_token(t: Variant) -> bool:
 	return t is String and (t as String).length() == 32 and (t as String).is_valid_hex_number()
@@ -164,7 +193,7 @@ func _hello(token: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or keys.has(id):
 		return
-	var k := int(_issued.get(token, 0)) if valid_token(token) else 0
+	var k := int(_issued.get(token_hash(token), 0)) if valid_token(token) else 0
 	if k != 0 and keys.values().has(k):
 		return
 	if k == 0:
@@ -172,8 +201,8 @@ func _hello(token: String) -> void:
 		k = randi_range(1, KEY_TOP - 1)
 		while k == key or _issued.values().has(k):
 			k = randi_range(1, KEY_TOP - 1)
-		_issued[token] = k
-		_store(GUESTS_PATH, "keys", token, k)
+		_issued[token_hash(token)] = k
+		_store(GUESTS_PATH, "hashed", token_hash(token), k)
 	keys[id] = k
 	_welcome.rpc_id(id, token, k)
 
@@ -377,6 +406,30 @@ func send_state(delta: float, state: Dictionary) -> void:
 		return
 	_send_timer = 1.0 / SEND_RATE
 	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit)
+
+
+## Guest: tell the host what our pack holds whenever it changes, so a pack we drop is checked against it.
+func send_pack(items: Dictionary) -> void:
+	if role != Role.GUEST or not joined or items.hash() == _pack_sent:
+		return
+	_pack_sent = items.hash()
+	_pack.rpc_id(1, items)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _pack(items: Dictionary) -> void:
+	if role == Role.HOST and Storage.valid_items(items):
+		packs[multiplayer.get_remote_sender_id()] = items
+
+
+## Host: what of `items` a guest `peer` can drop, by its last word on its pack (or all of it, bounded by
+## weight in WorldOps, if it never said); what it dropped leaves that word, so a second drop can't copy it.
+func guest_drop(peer: int, items: Dictionary) -> Dictionary:
+	if not packs.has(peer):
+		return items
+	var out := Storage.clamp_to(items, packs[peer])
+	packs[peer] = Inventory.pay(packs[peer], out)
+	return out
 
 
 ## The moves a peer's copy can be told to play (see VoidPlayer.move).

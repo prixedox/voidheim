@@ -39,6 +39,36 @@ func test_host_tokens_are_secret_and_checked() -> void:
 	check(not NetScript.valid_token("") and not NetScript.valid_token(2222) and not NetScript.valid_token("zz" + a.substr(2)) and not NetScript.valid_token(a + "0"), "a malformed token passes")
 
 
+func test_host_keeps_only_token_hashes() -> void:
+	var t := NetScript.new_token()
+	var h := NetScript.token_hash(t)
+	check(h.length() == 64 and h != t, "a token's hash is not SHA-256 hex")
+	check(NetScript.token_hash(t) == h, "a token hashes differently twice")
+	check(NetScript.token_hash(NetScript.new_token()) != h, "two tokens share a hash")
+
+
+func test_turrets_see_over_the_ground_not_through_it() -> void:
+	var gen := TerrainGen.new(7, "outhold")
+	var a := Vector3(0, gen.height(0, 0) + 200.0, 0)
+	var b := Vector3(40, gen.height(40, 0) + 200.0, 0)
+	check(gen.clear_line(a, b), "a line high above the ground is blocked")
+	var under := Vector3(20, gen.height(20, 0) - 30.0, 0)
+	check(not gen.clear_line(a, under + (under - a)), "a line through the ground is clear")
+
+
+func test_a_guests_pack_is_bounded_by_a_body() -> void:
+	check(Cache.MAX_GUEST_WEIGHT >= VoidPlayer.CARRY_LIMIT, "a guest's pack can't hold a full load")
+
+
+func test_a_guest_drops_no_more_than_it_last_carried() -> void:
+	var net: Node = NetScript.new()
+	check(net.guest_drop(5, {"plate": 9}) == {"plate": 9}, "a guest that never said is clamped")
+	net.packs[5] = {"plate": 4, "wire": 2}
+	check(net.guest_drop(5, {"plate": 9, "circuit": 3}) == {"plate": 4}, "a guest drops more than it carried")
+	check(net.guest_drop(5, {"plate": 4, "wire": 2}) == {"wire": 2}, "a dropped stack is dropped twice")
+	net.free()
+
+
 func test_progress_from_the_host_is_checked() -> void:
 	var ok := {"milestone": 2, "milestone_paid": {"circuit": 5}, "beacon": 1, "beacon_paid": {}}
 	check(NetScript.valid_progress(ok), "well-formed progress is refused")
