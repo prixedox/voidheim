@@ -55,6 +55,17 @@ const KIND_COLORS := {
 }
 
 
+static var _pictures := {}
+
+
+## The rendered picture for items of `kind` (godot/art/icons/<kind>.png), or null where there is none.
+static func picture(kind: String) -> Texture2D:
+	if not _pictures.has(kind):
+		var path := "res://art/icons/%s.png" % kind
+		_pictures[kind] = load(path) if ResourceLoader.exists(path) else null
+	return _pictures[kind]
+
+
 ## The icon's colour: its kind's, turned a little by the item's name.
 static func color_of(item: String) -> Color:
 	var base: Color = KIND_COLORS[kind_of(item)]
@@ -85,6 +96,18 @@ func _draw() -> void:
 	var dark := c.darkened(0.45)
 	draw_rect(Rect2(Vector2.ZERO, s), Color(SuitTheme.INK, 0.85))
 	draw_rect(Rect2(Vector2.ZERO, s), Color(c, 0.35), false, 1.0)
+	# v13 Y1: the kind's rendered model (tools/blender/item_icons.py), pale grey tinted the item's colour;
+	# the drawn shapes stand in where there is no render.
+	var picture := ItemIcon.picture(ItemIcon.kind_of(id))
+	if picture != null:
+		var pad := s * 0.06
+		draw_texture_rect(picture, Rect2(pad, s - pad * 2.0), false, c.lightened(0.2))
+	else:
+		_draw_shape(s, c, dark)
+	_draw_count(s)
+
+
+func _draw_shape(s: Vector2, c: Color, dark: Color) -> void:
 	var m := s * 0.5
 	var r := minf(s.x, s.y) * 0.32
 	match ItemIcon.kind_of(id):
@@ -120,6 +143,9 @@ func _draw() -> void:
 				draw_circle(m + Vector2(-r * 0.6 + i * r * 0.6, 0), r * 0.14, dark)
 		_:
 			draw_circle(m, r * 0.8, c)
+
+
+func _draw_count(s: Vector2) -> void:
 	if count > 0:
 		var font := get_theme_default_font()
 		var t := str(count) if count < 1000 else "%dk" % (count / 1000)
