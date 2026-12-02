@@ -11,6 +11,9 @@ static func pose(main: Main, shot: String) -> void:
 	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.
 	if shot != "crafting" and main.craft.visible:
 		main.craft.toggle()
+	if shot.begins_with("card_"):
+		_card(main, shot.trim_prefix("card_"))
+		return
 	match shot:
 		"opening":
 			# v12: the opening, held with the pod most of the way down in flames over the plain at morning.
@@ -1161,3 +1164,52 @@ static func pose(main: Main, shot: String) -> void:
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.72
 			main.player.view_yaw = -1.2
 			main.player.view_pitch = -0.15
+
+
+## v13 Y3: the journal's stills (StageMoments.still), no HUD and no pilot. A stage's is the plain from by
+## the pod at mid-morning with the planet just into that stage; a log's is where that kind of Holder writing
+## lies (a wreck, a probe, a vault). Taken by tools/cards.sh.
+static func _card(main: Main, card: String) -> void:
+	main.hud.visible = false
+	main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.42
+	match card:
+		"log_wreck":
+			pose(main, "wreck")
+			main.hud.visible = false
+		"log_vault":
+			pose(main, "vault_guards")
+			main.hud.visible = false
+		"log_probe":
+			var near: Dictionary = {}
+			for p: Dictionary in main.points.points:
+				if p.kind == "probe" and (near.is_empty() or Vector2(p.x, p.z).length() < Vector2(near.x, near.z).length()):
+					near = p
+			var at := Vector3(near.x + 7.0, 0, near.z + 6.0)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(-(near.x - at.x), -(near.z - at.z))
+			main.player.view_pitch = -0.15
+		_:
+			var stage := Terraform.STAGES.map(func(s: Array) -> String: return s[0]).find(card)
+			var p := {"heat": 1.0, "pressure": 1.0, "oxygen": 1.0, "biomass": 1.0}
+			while Terraform.stage_index(p) < stage:
+				for k: String in p:
+					p[k] = float(p[k]) * 1.05
+			main.planet = p
+			# Over the lowest ground near the pod, where the water gathers as the stages come: every stage seen
+			# from the same place, so the cards show the change.
+			var low := Vector2.ZERO
+			var low_h := INF
+			for i in range(-12, 13):
+				for j in range(-12, 13):
+					var q := Vector2(i, j) * 40.0
+					var h := main.terrain_gen.height(q.x, q.y)
+					if h < low_h:
+						low_h = h
+						low = q
+			var at := low + (Vector2(6, -4) - low).normalized() * 45.0
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.y) + 0.3, at.y)
+			main.player.view_yaw = atan2(-(low.x - at.x), -(low.y - at.y))
+			main.player.view_pitch = -0.2
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+	main.player.rig.visible = false
