@@ -857,6 +857,16 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.board(sb)
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.travel.call_deferred("cinder" if shot == "go_cinder" else "rime")
+		"bloom":
+			# v13 W2: a relay out on the plain by day, its colour bloomed out round it in the grey.
+			var at := main.pod.global_position + Vector3(40, 0, 10)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = PI * 0.5
+			main.player.view_pitch = -0.25
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
+			var c := VoidBuild.cell_of(main.player.global_position + Vector3(-12, 0, 0))
+			var key := "device:%d:%d" % [c.x, c.y]
+			main.base.place(key, "o2_relay", float(main._cell_ground(key)))
 		"arrived":
 			# Step out onto the new world and look around.
 			if main.player.piloting != null:

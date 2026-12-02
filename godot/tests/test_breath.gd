@@ -59,3 +59,14 @@ func test_relief_comes_after_a_trip_out() -> void:
 	check(Breath.relief(Breath.RELIEF_AFTER), "no exhale coming home from a trip")
 	check(VoidSynth.LOOPS.has("heartbeat") and VoidSynth.NAMES.has("exhale") and VoidSynth.NAMES.has("heartbeat"), "the sounds aren't made")
 	check(VoidSynth.make("heartbeat").size() == VoidSynth.RATE and VoidSynth.make("exhale").size() > VoidSynth.RATE, "the sounds' lengths")
+
+
+func test_a_relay_blooms_out() -> void:
+	check(Breath.bloom_radius(0.0) == 0.0, "colour already out the moment a relay comes alive")
+	var half := Breath.bloom_radius(Breath.BLOOM_SECONDS * 0.5)
+	check(half > Breath.SPOT_RADIUS * 0.5 and half < Breath.SPOT_RADIUS, "half way the colour reaches %.1f m" % half)
+	check(Breath.bloom_radius(Breath.BLOOM_SECONDS) == Breath.SPOT_RADIUS and Breath.bloom_radius(INF) == Breath.SPOT_RADIUS, "the bloom doesn't end full")
+	check(Breath.BLOOM_SECONDS >= 1.0 and Breath.BLOOM_SECONDS <= 2.5, "a bloom too quick or slow to watch")
+	var packed := Breath.pack_sized([Vector3(5, 0, 3.0), Vector3(1, 0, 9.0)] as Array[Vector3], Vector2.ZERO)
+	check(packed[0] == Vector4(1, 0, 9.0, 0) and packed[1].z == 3.0, "sized spots packed nearest first with their reach: %s" % [packed.slice(0, 2)])
+	check(VoidSynth.NAMES.has("bloom") and VoidSynth.make("bloom").size() > VoidSynth.RATE * 2, "no bloom chord")

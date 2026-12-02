@@ -20,10 +20,10 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Where the air is (`spots`, flat x/z), the pilot at `suit` with `air_share` of a full suit, and the
-## world's colour from terraforming (Breath.world_colour).
-func show_air(spots: Array[Vector2], suit: Vector3, air_share: float, world: float) -> void:
-	var packed := Breath.pack(spots, Vector2(suit.x, suit.z))
+## Where the air is (`spots` as x, z and the colour's reach, see Breath.bloom_radius), the pilot at `suit`
+## with `air_share` of a full suit, and the world's colour from terraforming (Breath.world_colour).
+func show_air(spots: Array[Vector3], suit: Vector3, air_share: float, world: float) -> void:
+	var packed := Breath.pack_sized(spots, Vector2(suit.x, suit.z))
 	_material.set_shader_parameter("spots", packed)
 	_material.set_shader_parameter("spot_count", mini(spots.size(), Breath.MAX_SPOTS))
 	_material.set_shader_parameter("suit", suit)
