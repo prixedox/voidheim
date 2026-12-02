@@ -220,3 +220,16 @@ static func flood_world(planet: Dictionary, age: float) -> float:
 	if flooding(age):
 		return clampf(Terraform.progress(planet), 0.0, 1.0) * FLOOD_HOLD
 	return world_colour(planet)
+
+
+## v13 Z5, fair loss: the pack you dropped where you fell keeps a little colour round it in the grey (not
+## air: only drawn), so the way back to it shows from afar; taking it back is its own small victory.
+const PACK_RADIUS := 6.0
+
+
+## Your dropped packs (x, z) as colour spots for the shader.
+static func pack_spots(packs: Array[Vector2]) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for p: Vector2 in packs:
+		out.append(Vector3(p.x, p.y, PACK_RADIUS))
+	return out

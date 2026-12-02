@@ -61,6 +61,14 @@ static func pose(main: Main, shot: String) -> void:
 			# Caught part way through the bloom.
 			for k: String in main._air_alive:
 				main._air_alive[k] -= Breath.BLOOM_SECONDS * 0.45
+		"pack_back":
+			# v13 Z5: walking back to the pack you fell with, 25 m off, its colour and beam in the grey.
+			var at := main.pod.global_position + Vector3(90, 0, 40)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = PI * 0.5
+			main.player.view_pitch = -0.12
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
+			main._add_cache(Vector3(at.x - 16.0, 0, at.z - 9.0), {"iron_ore": 6, "stone": 12})
 		"journal_calls":
 			# v13 Z2: the journal's Close calls page after a few trips cut too fine.
 			Journal.record_call(main.save.stats, "outhold", 412.0, 7.4)
