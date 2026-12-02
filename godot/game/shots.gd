@@ -896,6 +896,16 @@ static func pose(main: Main, shot: String) -> void:
 			main.sky.snap_atmosphere()
 			main._flood_at = Vector2(main.pod.global_position.x, main.pod.global_position.z)
 			main._flood_age = Breath.FLOOD_SECONDS * 0.3
+		"silhouettes":
+			# v13 Z1: a landmark 260 m off across the grey plain, a dark shape against the haze.
+			var shapes: Array[Dictionary] = main._shapes.filter(func(s: Dictionary) -> bool: return s.name in ["Mesa", "Arch", "Spire"])
+			shapes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.at as Vector2).length() < (b.at as Vector2).length())
+			var at: Vector2 = shapes[0].at
+			var from := at + (Vector2(6, -4) - at).normalized() * 260.0
+			main.player.global_position = Vector3(from.x, main.terrain_gen.height(from.x, from.y) + 0.3, from.y)
+			main.player.view_yaw = atan2(at.x - from.x, at.y - from.y) + PI
+			main.player.view_pitch = -0.05
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.45
 		"arrived":
 			# Step out onto the new world and look around.
 			if main.player.piloting != null:
@@ -924,6 +934,10 @@ static func pose(main: Main, shot: String) -> void:
 			for b: String in main.altars:
 				var a: Altar = main.altars[b]
 				Explore.reveal(main.explored, a.global_position.x, a.global_position.z, 150.0)
+			# v13 Z1: the shapes seen from afar on the way, questions where the walk didn't reach.
+			for sh: Dictionary in main._shapes:
+				if (sh.at as Vector2).length() < 900.0 and not main.save.sighted.has(sh.id):
+					main.save.sighted.append(sh.id)
 			main.world_map.open(main.explored, main._map_markers(), main._last_colour_spots, Breath.world_colour(main.planet))
 		"wreck":
 			var w: Wreck = main.wrecks[main.wrecks.keys()[0]].node
