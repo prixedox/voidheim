@@ -52,3 +52,44 @@ static func pack(spots: Array[Vector2], near: Vector2) -> Array[Vector4]:
 ## 1 inside `r`'s inner part, easing to 0 at `r`.
 static func _falloff(d: float, r: float) -> float:
 	return 1.0 - smoothstep(r * 0.65, r, d)
+
+
+## v13 W1, breath you can hear: the suit's breathing tracks the air left as well as effort, a heartbeat
+## comes in under it as the air runs out, and stepping back into air after a trip out gives a long exhale.
+## Seconds of air at which the fear starts, and at which it is full.
+const FEAR_FROM := 60.0
+const FEAR_FULL := 5.0
+## Outside at least this long (s) before coming back into air counts as a trip, and earns the exhale.
+const RELIEF_AFTER := 8.0
+
+
+## 0 … 1: how frightened the body is by the air left (s; INF when breathing freely).
+static func fear(air_seconds: float) -> float:
+	if air_seconds == INF:
+		return 0.0
+	return 1.0 - smoothstep(FEAR_FULL, FEAR_FROM, air_seconds)
+
+
+## How fast the breathing loop plays (1 as made): effort or fear, whichever is stronger.
+static func breath_rate(effort: float, fright: float) -> float:
+	return lerpf(0.85, 1.85, maxf(effort, fright * 0.95))
+
+
+## The breathing loop's loudness, 0 … 1.
+static func breath_level(effort: float, fright: float) -> float:
+	return lerpf(0.12, 0.6, maxf(effort, fright * 0.85))
+
+
+## The heartbeat loop's loudness, 0 … 1: silent until the air is well down, then rising.
+static func heart_level(fright: float) -> float:
+	return smoothstep(0.35, 1.0, fright) * 0.7
+
+
+## How fast the heartbeat plays (1 = about 60 beats a minute).
+static func heart_rate(fright: float) -> float:
+	return lerpf(1.0, 2.0, fright)
+
+
+## Whether coming back into air after `outside_for` seconds outside earns the exhale of relief.
+static func relief(outside_for: float) -> bool:
+	return outside_for >= RELIEF_AFTER

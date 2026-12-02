@@ -30,7 +30,7 @@ func _ready() -> void:
 	for name: String in VoidSynth.LOOPS:
 		var p := AudioStreamPlayer.new()
 		p.stream = SoundBank.stream(name)
-		p.bus = AudioBuses.SFX if name in ["thruster", "breath"] else AudioBuses.AMBIENCE
+		p.bus = AudioBuses.SFX if name in ["thruster", "breath", "heartbeat"] else AudioBuses.AMBIENCE
 		p.volume_db = -80.0
 		add_child(p)
 		p.play()
