@@ -40,6 +40,13 @@ static func pose(main: Main, shot: String) -> void:
 				main.save.logs.append(StageMoments.card_id(main.save.body, st))
 			main.toggle_journal()
 			main.journal._tabs.current_tab = Journal.TABS.find("Logs")
+		"journal_calls":
+			# v13 Z2: the journal's Close calls page after a few trips cut too fine.
+			Journal.record_call(main.save.stats, "outhold", 412.0, 7.4)
+			Journal.record_call(main.save.stats, "outhold", 268.0, 11.2)
+			Journal.record_call(main.save.stats, "cinder", 530.0, 3.9)
+			main.toggle_journal()
+			main.journal._tabs.current_tab = Journal.TABS.find("Close calls")
 		"journal", "journal_beasts":
 			# The journal (J) part way into a game: two goals done, a few creatures met and killed, numbers
 			# run up; on its Stats page, or the Bestiary with the first creature on its turntable.
