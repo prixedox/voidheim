@@ -219,6 +219,8 @@ var heat_haze := HeatHaze.new()
 var breath_fx := BreathFx.new()
 ## v13 W3: how at home the pilot is, 0 out in the grey … 1 in the pod's air or a base's rooms.
 var home := 0.0
+## v13 W4: whether the pilot stood inside an air spot's colour last frame, to chime on stepping out.
+var _was_in_air := false
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
 var weather_fx := WeatherFx.new()
 ## You place and remove pieces this far along your aim at most (metres).
@@ -540,7 +542,13 @@ func _process(delta: float) -> void:
 	base.people = people
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
 	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
-	breath_fx.show_air(_colour_spots(), player.global_position, air_share, Breath.world_colour(planet))
+	var colour_spots := _colour_spots()
+	breath_fx.show_air(colour_spots, player.global_position, air_share, Breath.world_colour(planet))
+	var in_air := Breath.inside_air(Vector2(player.global_position.x, player.global_position.z), colour_spots)
+	if _was_in_air and not in_air and not player.dead and player.piloting == null:
+		audio.play("edge", player.global_position + Vector3(0, 1.6, 0), -6.0)
+		hud.pulse_spare()
+	_was_in_air = in_air
 	var at_home := not player.dead and (pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0))
 	home = Breath.home_step(home, at_home, delta)
 	breath_fx.show_home(home)

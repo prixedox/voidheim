@@ -84,3 +84,12 @@ func test_home_settles_in_and_out() -> void:
 	check(Breath.HOME_OUT < Breath.HOME_IN, "stepping out is slower than settling in")
 	check(Breath.home_wind(0.8, 0.0) == 0.8 and Breath.home_wind(0.8, 1.0) < 0.2, "the walls don't shut out the wind")
 	check(Breath.HOME_HUD_FADE < 0.7, "the vitals fade unreadable at home")
+
+
+func test_the_edge_of_the_air() -> void:
+	var spots: Array[Vector3] = [Vector3(0, 0, Breath.SPOT_RADIUS), Vector3(100, 0, 4.0)]
+	check(Breath.inside_air(Vector2(10, 0), spots), "10 m from the pod isn't in its air")
+	check(not Breath.inside_air(Vector2(Breath.SPOT_RADIUS + 1.0, 0), spots), "past the line is still in the air")
+	check(Breath.inside_air(Vector2(102, 0), spots) and not Breath.inside_air(Vector2(106, 0), spots), "a blooming spot's reach isn't its own")
+	check(not Breath.inside_air(Vector2.ZERO, [] as Array[Vector3]), "air with no spots")
+	check(VoidSynth.NAMES.has("edge") and Access.caption("edge") != "", "no edge chime, or no caption for it")
