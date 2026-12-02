@@ -217,6 +217,8 @@ var motes := Motes.new()
 var heat_haze := HeatHaze.new()
 ## v13: colour is air (Breath): the view drained to grey away from air.
 var breath_fx := BreathFx.new()
+## v13 W3: how at home the pilot is, 0 out in the grey … 1 in the pod's air or a base's rooms.
+var home := 0.0
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
 var weather_fx := WeatherFx.new()
 ## You place and remove pieces this far along your aim at most (metres).
@@ -539,6 +541,10 @@ func _process(delta: float) -> void:
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
 	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
 	breath_fx.show_air(_colour_spots(), player.global_position, air_share, Breath.world_colour(planet))
+	var at_home := not player.dead and (pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0))
+	home = Breath.home_step(home, at_home, delta)
+	breath_fx.show_home(home)
+	hud.quieten(home)
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
@@ -2267,7 +2273,7 @@ func _update_sound(delta: float) -> void:
 			Effects.dust(self, p + Vector3(0, 0.1, 0), (SolarSystem.BODIES[save.body].palette as Color) * Color(0.82, 0.76, 0.68), 1.0 if player.rig.loop == PilotRig.Loop.RUN else 0.6)
 	var air := clampf(float(planet.get("pressure", 0.0)) / 30000.0, 0.0, 1.0)
 	var wet := VoidWeather.rain(save.world_seed, sky.time, planet)
-	audio.loop_level("wind", minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)))
+	audio.loop_level("wind", Breath.home_wind(minf(1.0, 0.05 + 0.6 * air + 0.3 * wet + 0.8 * VoidWeather.dust(save.world_seed, sky.time, planet)), home))
 	audio.loop_level("rain", wet)
 	audio.loop_level("storm", VoidWeather.dust(save.world_seed, sky.time, planet))
 	# Each world's own bed (lava, ice, jungle, the void's hum) and birdsong by day on a living world.

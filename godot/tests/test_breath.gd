@@ -70,3 +70,17 @@ func test_a_relay_blooms_out() -> void:
 	var packed := Breath.pack_sized([Vector3(5, 0, 3.0), Vector3(1, 0, 9.0)] as Array[Vector3], Vector2.ZERO)
 	check(packed[0] == Vector4(1, 0, 9.0, 0) and packed[1].z == 3.0, "sized spots packed nearest first with their reach: %s" % [packed.slice(0, 2)])
 	check(VoidSynth.NAMES.has("bloom") and VoidSynth.make("bloom").size() > VoidSynth.RATE * 2, "no bloom chord")
+
+
+func test_home_settles_in_and_out() -> void:
+	var h := 0.0
+	for i in 10:
+		h = Breath.home_step(h, true, 0.1)
+	check(h > 0.5 and h < 1.0, "a second indoors gives home %.2f" % h)
+	h = Breath.home_step(h, true, Breath.HOME_IN)
+	check(h == 1.0, "home never full")
+	h = Breath.home_step(h, false, Breath.HOME_OUT)
+	check(h == 0.0, "stepping out doesn't end home in %.1f s" % Breath.HOME_OUT)
+	check(Breath.HOME_OUT < Breath.HOME_IN, "stepping out is slower than settling in")
+	check(Breath.home_wind(0.8, 0.0) == 0.8 and Breath.home_wind(0.8, 1.0) < 0.2, "the walls don't shut out the wind")
+	check(Breath.HOME_HUD_FADE < 0.7, "the vitals fade unreadable at home")

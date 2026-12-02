@@ -15,6 +15,8 @@ uniform float suit_radius = 4.0;
 uniform float world = 0.0;
 uniform float dead_colour = 0.12;
 uniform vec3 air_line : source_color = vec3(0.45, 1.0, 0.82);
+// 0 … 1: at home (v13 W3): the view warmer and a touch brighter.
+uniform float home = 0.0;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 0.0, 1.0);
@@ -56,6 +58,7 @@ void fragment() {
 	vec3 grey = vec3(luma) * vec3(0.95, 0.98, 1.03);
 	vec3 out_col = mix(grey, col, keep);
 	// The air's edge, faint, on the ground only, and gone once the whole world breathes.
-	out_col = mix(out_col, air_line, line * 0.45 * (1.0 - world));
+	out_col = mix(out_col, air_line, line * 0.45 * (1.0 - world) * (1.0 - home));
+	out_col *= mix(vec3(1.0), vec3(1.1, 1.02, 0.86), home);
 	ALBEDO = out_col;
 }
