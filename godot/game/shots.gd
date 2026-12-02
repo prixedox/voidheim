@@ -518,7 +518,7 @@ static func pose(main: Main, shot: String) -> void:
 				Explore.reveal(main.explored, lerpf(0.0, 200.0, t), lerpf(0.0, 120.0, t), Explore.SIGHT)
 			main._add_cache(main.player.global_position + Vector3(60, 0, 40), {"iron_ore": 12}, 0, 0)
 			main._add_cache(main.player.global_position + Vector3(140, 0, 90), {"copper_ore": 8}, 0, Net.my_key() + 1)
-			main.world_map.open(main.explored, main._map_markers())
+			main.world_map.open(main.explored, main._map_markers(), main._last_colour_spots, Breath.world_colour(main.planet))
 		"closeup":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.36
 			main.player.view_yaw = 0.6
@@ -902,7 +902,7 @@ static func pose(main: Main, shot: String) -> void:
 			for b: String in main.altars:
 				var a: Altar = main.altars[b]
 				Explore.reveal(main.explored, a.global_position.x, a.global_position.z, 150.0)
-			main.world_map.open(main.explored, main._map_markers())
+			main.world_map.open(main.explored, main._map_markers(), main._last_colour_spots, Breath.world_colour(main.planet))
 		"wreck":
 			var w: Wreck = main.wrecks[main.wrecks.keys()[0]].node
 			var at := w.global_position + Vector3(14, 0, 10)

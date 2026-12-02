@@ -151,3 +151,26 @@ static func inside_air(at: Vector2, spots: Array[Vector3]) -> bool:
 		if at.distance_to(Vector2(s.x, s.y)) < s.z:
 			return true
 	return false
+
+
+## v13 X1, your colour on the map: the map is drawn grey like the world, colour round your air spots and
+## everywhere as far as terraforming has gone, and says how much of the world is in colour.
+## The least a spot's colour is drawn across on the map (px of 640), so a lone relay still shows.
+const MAP_SPOT_MIN_PX := 12.0
+
+
+## 0 … 1: how much of a world of `radius` metres is in colour: terraforming's share, and the air spots'
+## reach (x, z, reach) over the rest; overlaps are counted twice, so it is a little generous.
+static func colour_share(spots: Array[Vector3], world: float, radius: float) -> float:
+	var covered := 0.0
+	for s: Vector3 in spots:
+		covered += s.z * s.z
+	covered = minf(1.0, covered / (radius * radius))
+	return clampf(world + (1.0 - world) * covered, 0.0, 1.0)
+
+
+## The share as the map writes it: "12 % IN COLOUR", with hundredths under one per cent (early on, a pod
+## and a few relays are a few hundredths of the world).
+static func share_text(share: float) -> String:
+	var pct := share * 100.0
+	return ("%.2f" % pct if pct < 1.0 and pct > 0.0 else "%d" % roundi(pct)) + " % IN COLOUR"
