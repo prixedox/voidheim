@@ -50,6 +50,8 @@ func _ready() -> void:
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.albedo_color = Color(1.0, 0.6, 0.2, 0.35)
+	# After the colour-is-air pass (BreathFx, 10), which would paint over it (v13 Z5).
+	glow.render_priority = 20
 	beam.material_override = glow
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.position.y = 15.0

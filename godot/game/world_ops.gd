@@ -329,7 +329,10 @@ static func apply(main: Main, op: Dictionary) -> void:
 				main._remove_cache(pack)
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
-				main.hud.message("Recovered your pack." if pack == null or main._is_mine(pack) else "Picked up a dropped pack: %s." % main._items_text(op.items))
+				if pack == null or main._is_mine(pack):
+					main._recovered(op.items)
+				else:
+					main.hud.message("Picked up a dropped pack: %s." % main._items_text(op.items))
 				main._refresh_craft()
 		"pack_steal":
 			var pack := main._pack(int(op.pid))

@@ -572,6 +572,12 @@ func _process(delta: float) -> void:
 	_last_colour_spots = colour_spots
 	# v13 X3: the finale's flood runs out from the pod as one more, ever wider, spot.
 	var drawn := colour_spots.duplicate()
+	# v13 Z5: your dropped packs keep a little colour round them.
+	var mine: Array[Vector2] = []
+	for c: Cache in caches:
+		if _is_mine(c):
+			mine.append(Vector2(c.global_position.x, c.global_position.z))
+	drawn.append_array(Breath.pack_spots(mine))
 	if Breath.flooding(_flood_age):
 		_flood_age += delta
 		drawn.append(Vector3(_flood_at.x, _flood_at.y, Breath.flood_radius(_flood_age)))
@@ -4928,6 +4934,18 @@ func _remove_cache(c: Cache) -> void:
 
 
 ## Whether a dropped pack is this player's (or nobody's in particular).
+## v13 Z5: your own pack taken back: a small victory, with the chord and a glint, and counted.
+func _recovered(items: Dictionary) -> void:
+	var n := 0
+	for id: String in items:
+		n += int(items[id])
+	hud.message("Recovered your pack: all %d things back." % n if n > 0 else "Recovered your pack.")
+	audio.play("bloom", player.global_position + Vector3(0, 1.5, 0), -2.0)
+	Effects.glint(self, player.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.6, 0.2))
+	Journal.bump(save.stats, "recovered")
+	recoveries += 1
+
+
 func _is_mine(c: Cache) -> bool:
 	return c.owner_key == 0 or c.owner_key == Net.my_key()
 
@@ -5099,6 +5117,8 @@ var _find: GlintFind = null
 var finds := 0
 ## v13 Z4: mornings woken to this session, for the checks.
 var mornings := 0
+## v13 Z5: your own packs taken back this session, for the checks.
+var recoveries := 0
 
 
 ## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent, and as the
