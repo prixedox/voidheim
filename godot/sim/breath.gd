@@ -233,3 +233,8 @@ static func pack_spots(packs: Array[Vector2]) -> Array[Vector3]:
 	for p: Vector2 in packs:
 		out.append(Vector3(p.x, p.y, PACK_RADIUS))
 	return out
+
+
+## v13 Y2, the key image: the colour's reach round the relay the pilot stands by on the title (m), small, so
+## the circle and its mint line sit in frame and the rest of the world is grey.
+const KEY_ART_AIR := 7.0
