@@ -224,6 +224,11 @@ var _was_in_air := false
 ## v13 X2: how many stage moments have played this session, for the checks.
 var stage_moments := 0
 var _stage_seen := -1
+## v13 X3: seconds since the world turned breathable and its colour began to flood out from `_flood_at`
+## (the pod, x and z); negative when no flood is running. `floods` counts them for the checks.
+var _flood_age := -1.0
+var _flood_at := Vector2.ZERO
+var floods := 0
 ## v13 X1: the colour's air spots as last drawn, for the world map.
 var _last_colour_spots: Array[Vector3] = []
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
@@ -549,7 +554,12 @@ func _process(delta: float) -> void:
 	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
 	var colour_spots := _colour_spots()
 	_last_colour_spots = colour_spots
-	breath_fx.show_air(colour_spots, player.global_position, air_share, Breath.world_colour(planet))
+	# v13 X3: the finale's flood runs out from the pod as one more, ever wider, spot.
+	var drawn := colour_spots.duplicate()
+	if Breath.flooding(_flood_age):
+		_flood_age += delta
+		drawn.append(Vector3(_flood_at.x, _flood_at.y, Breath.flood_radius(_flood_age)))
+	breath_fx.show_air(drawn, player.global_position, air_share, Breath.flood_world(planet, _flood_age))
 	var in_air := Breath.inside_air(Vector2(player.global_position.x, player.global_position.z), colour_spots)
 	if _was_in_air and not in_air and not player.dead and player.piloting == null:
 		audio.play("edge", player.global_position + Vector3(0, 1.6, 0), -6.0)
@@ -1872,6 +1882,10 @@ func _update_planet(delta: float) -> void:
 		hud.tip("ORRA: %s" % StageMoments.LINES.get(st[0], ""))
 		audio.play("bloom", player.global_position + Vector3(0, 2.0, 0), -2.0)
 		stage_moments += 1
+		if Breath.floods_at(before, after):
+			_flood_age = 0.0
+			_flood_at = Vector2(pod.global_position.x, pod.global_position.z)
+			floods += 1
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
 	hud.world_name = SolarSystem.BODIES[save.body].name

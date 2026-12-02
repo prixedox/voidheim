@@ -880,6 +880,22 @@ static func pose(main: Main, shot: String) -> void:
 			var c := VoidBuild.cell_of(main.player.global_position + Vector3(-12, 0, 0))
 			var key := "device:%d:%d" % [c.x, c.y]
 			main.base.place(key, "o2_relay", float(main._cell_ground(key)))
+		"flood":
+			# v13 X3: the air just turned breathable; the colour runs out from the pod, its front mid-plain.
+			var ti: float = Terraform.STAGES[Terraform.STAGES.map(func(s: Array) -> String: return s[0]).find("breathable")][2]
+			main.planet = {"heat": ti * 0.4, "pressure": ti * 0.4, "oxygen": ti * 0.4, "biomass": ti * 0.4}
+			while not Terraform.reached(main.planet, "breathable"):
+				for k: String in main.planet:
+					main.planet[k] = float(main.planet[k]) * 1.1
+			var at := main.pod.global_position + Vector3(6, 0, 6)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = PI * 0.75
+			main.player.view_pitch = -0.18
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.42
+			main._update_planet(0.0)
+			main.sky.snap_atmosphere()
+			main._flood_at = Vector2(main.pod.global_position.x, main.pod.global_position.z)
+			main._flood_age = Breath.FLOOD_SECONDS * 0.3
 		"arrived":
 			# Step out onto the new world and look around.
 			if main.player.piloting != null:
