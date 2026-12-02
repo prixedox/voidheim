@@ -40,6 +40,14 @@ static func pose(main: Main, shot: String) -> void:
 				main.save.logs.append(StageMoments.card_id(main.save.body, st))
 			main.toggle_journal()
 			main.journal._tabs.current_tab = Journal.TABS.find("Logs")
+		"rare_find":
+			# v13 Z3: a crystal vein glowing on the grey plain, 13 m ahead and off to the right.
+			var at := main.pod.global_position + Vector3(70, 0, 30)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = PI * 0.5
+			main.player.view_pitch = -0.2
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.5
+			main._place_find("crystal_vein", Vector2(at.x - 13.0, at.z - 8.0))
 		"journal_calls":
 			# v13 Z2: the journal's Close calls page after a few trips cut too fine.
 			Journal.record_call(main.save.stats, "outhold", 412.0, 7.4)
