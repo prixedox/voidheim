@@ -1,5 +1,8 @@
 ## Behind the title: the game's own world at dusk. The pilot stands on the plain against the low sun, the
 ## crashed pod beside, dust blowing past beyond them, and the camera swaying slowly to and fro.
+## v13 Y2, the key image: the world grey, the pilot in the small circle of colour round an oxygen relay, its
+## mint line on the ground, and the mesas dark shapes in the haze (the same as the game's: BreathFx,
+## SilhouetteFx). Captured as godot/art/key_art.png (--capture=key_art) for the splash and the store page.
 class_name TitleBackdrop
 extends Node3D
 
@@ -20,6 +23,8 @@ var _pilot := PilotRig.new()
 var _around := Vector3.ZERO
 var _t := 0.0
 var _dust_wait := 0.0
+var _breath := BreathFx.new()
+var _relay := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -38,7 +43,9 @@ func _ready() -> void:
 	ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
 	_terrain = TerrainField.new(_gen, ground)
 	add_child(_terrain)
-	add_child(LandmarkField.new(_gen, Landmarks.of(_gen, [Vector2(6, -4)]), SolarSystem.BODIES[BODY].palette))
+	var marks := LandmarkField.new(_gen, Landmarks.of(_gen, [Vector2(6, -4)]), SolarSystem.BODIES[BODY].palette)
+	add_child(marks)
+	SilhouetteFx.apply(marks)
 	var pod := Pod.new()
 	add_child(pod)
 	pod.position = Vector3(6, _gen.height(6, -4), -4)
@@ -50,6 +57,8 @@ func _ready() -> void:
 	_camera.fov = 52.0
 	_camera.current = true
 	add_child(_camera)
+	_add_relay()
+	_camera.add_child(_breath)
 	_place_camera()
 
 
@@ -57,6 +66,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	_terrain.update_focus(delta, _around)
 	_place_camera()
+	var spots: Array[Vector3] = [Vector3(_relay.x, _relay.z, Breath.KEY_ART_AIR)]
+	_breath.show_air(spots, _around, 1.0, 0.0)
 	_dust_wait -= delta
 	if _dust_wait <= 0.0:
 		_dust_wait = randf_range(0.25, 0.6)
@@ -74,3 +85,26 @@ func _place_camera() -> void:
 	_camera.global_position = eye
 	var side := Vector3(-sin(a), 0, cos(a))
 	_camera.look_at(_around + Vector3(0, 1.3, 0) + side * 2.2, Vector3.UP)
+
+
+## An oxygen relay a couple of metres off the pilot, its colour round them both (as Base builds one: the
+## oxygen mast, slimmer and taller, and its blue beacon).
+func _add_relay() -> void:
+	var scene := (preload("res://art/habitat.glb") as PackedScene).instantiate()
+	var mast := scene.find_child("o2_generator", true, false) as MeshInstance3D
+	var mesh: Mesh = mast.mesh if mast != null else null
+	scene.free()
+	_relay = _around + Vector3(-2.6, 0, 2.6)
+	_relay.y = _gen.height(_relay.x, _relay.z)
+	if mesh != null:
+		var relay := MeshInstance3D.new()
+		relay.mesh = mesh
+		relay.scale = Vector3(0.45, 1.05, 0.45)
+		relay.position = _relay
+		add_child(relay)
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color(0.4, 0.75, 1.0)
+	beacon.light_energy = 0.7
+	beacon.omni_range = 5.0
+	beacon.position = _relay + Vector3(0, 1.6, 0)
+	add_child(beacon)

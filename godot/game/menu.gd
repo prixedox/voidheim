@@ -9,7 +9,7 @@ const MAIN := "res://game/main.tscn"
 const SAVE_PATH := "user://outhold.save"
 const FADE_S := 0.18
 ## Screenshot runs that want this screen, and the page each shows.
-const SHOTS := {"menu": "main", "title": "main", "load": "load", "settings": "settings", "credits": "credits"}
+const SHOTS := {"menu": "main", "title": "main", "load": "load", "settings": "settings", "credits": "credits", "key_art": "key"}
 
 var _join_address := LineEdit.new()
 ## v12 T5: the host page's world, port and player limit, and the join page's port.
@@ -93,6 +93,8 @@ func _ready() -> void:
 	main_items.append_array([_item("Play Together", show_page.bind("together")),
 		_item("Settings", show_page.bind("settings")), _item("Credits", _show_credits), _item("Quit", func() -> void: get_tree().quit())])
 	_add_page(pages, "main", main_items)
+	# v13 Y2: the key image is the title with no menu on it.
+	_add_page(pages, "key", [])
 	_add_page(pages, "new", [_heading("A NEW WORLD"), _new_world_options(), _item("Start", _new_world), _item("Back", show_page.bind("main"))])
 	_join_address.placeholder_text = "Host address, e.g. 192.168.1.20"
 	_join_address.custom_minimum_size = Vector2(360, 40)
@@ -162,7 +164,11 @@ func _ready() -> void:
 				_show_credits()
 				_roll.progress = 0.3
 			else:
-				show_page(SHOTS[shot]))
+				show_page(SHOTS[shot])
+			if shot == "key_art":
+				keys.visible = false
+				version.visible = false
+				_status.visible = false)
 
 
 var _roll: CreditsRoll
