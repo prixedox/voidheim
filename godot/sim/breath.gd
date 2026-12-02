@@ -173,8 +173,13 @@ static func colour_share(spots: Array[Vector3], world: float, radius: float) -> 
 ## The share as the map writes it: "12 % IN COLOUR", with hundredths under one per cent (early on, a pod
 ## and a few relays are a few hundredths of the world).
 static func share_text(share: float) -> String:
+	return pct_text(share) + " IN COLOUR"
+
+
+## A share as a percentage: "12 %", with hundredths under one per cent.
+static func pct_text(share: float) -> String:
 	var pct := share * 100.0
-	return ("%.2f" % pct if pct < 1.0 and pct > 0.0 else "%d" % roundi(pct)) + " % IN COLOUR"
+	return ("%.2f" % pct if pct < 1.0 and pct > 0.0 else "%d" % roundi(pct)) + " %"
 
 
 ## v13 X3, the finale floods with colour: when a world becomes breathable its colour doesn't switch on, it

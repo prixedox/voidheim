@@ -48,6 +48,19 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_pitch = -0.2
 			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.5
 			main._place_find("crystal_vein", Vector2(at.x - 13.0, at.z - 8.0))
+		"morning":
+			# v13 Z4: waking at first light, the morning card over the pod's air blooming back out.
+			var at := main.pod.global_position + Vector3(14, 0, 6)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = atan2(at.x - main.pod.global_position.x, at.z - main.pod.global_position.z)
+			main.player.view_pitch = -0.2
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 3.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.27
+			main.hud.clear_tips()
+			Daily.keep_dawn(main.save.stats, main.save.body, 0.00004)
+			main._morning()
+			# Caught part way through the bloom.
+			for k: String in main._air_alive:
+				main._air_alive[k] -= Breath.BLOOM_SECONDS * 0.45
 		"journal_calls":
 			# v13 Z2: the journal's Close calls page after a few trips cut too fine.
 			Journal.record_call(main.save.stats, "outhold", 412.0, 7.4)
