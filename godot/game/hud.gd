@@ -47,6 +47,8 @@ var _room_air := Label.new()
 var _rover_tank := Label.new()
 var _ship_power := Label.new()
 var _vignette := ColorRect.new()
+## The vitals' pane, faded a little at home (v13 W3).
+var _vitals_pane: PanelContainer
 
 
 func _ready() -> void:
@@ -65,6 +67,7 @@ func _ready() -> void:
 	pane.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pane)
+	_vitals_pane = pane
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
 	pane.add_child(box)
@@ -660,3 +663,18 @@ class LockMark extends Control:
 			var p := size * 0.5 + corner * r
 			draw_line(p, p - Vector2(corner.x * arm, 0), c, 2.5, true)
 			draw_line(p, p - Vector2(0, corner.y * arm), c, 2.5, true)
+
+
+## How at home the pilot is (0 … 1): the compass, the planet's readout and the vitals fade back, so home is
+## quiet; out in the grey they are full again (v13 W3).
+func quieten(home: float) -> void:
+	var a := 1.0 - Breath.HOME_HUD_FADE * home
+	_compass.modulate.a = a
+	_planet.modulate.a = a
+	if _vitals_pane != null:
+		_vitals_pane.modulate.a = a
+
+
+## How faded the HUD is now (1 full), for the checks.
+func quiet_alpha() -> float:
+	return _compass.modulate.a

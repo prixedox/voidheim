@@ -857,6 +857,13 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.board(sb)
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.travel.call_deferred("cinder" if shot == "go_cinder" else "rime")
+		"home":
+			# v13 W3: in the pod's air by day, looking out: the view warm, the HUD quiet, the plain grey beyond.
+			var at := main.pod.global_position + Vector3(2.0, 0, 1.0)
+			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.z) + 0.3, at.z)
+			main.player.view_yaw = -PI * 0.5
+			main.player.view_pitch = -0.1
+			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
 		"bloom":
 			# v13 W2: a relay out on the plain by day, its colour bloomed out round it in the grey.
 			var at := main.pod.global_position + Vector3(40, 0, 10)

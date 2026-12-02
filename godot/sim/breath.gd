@@ -115,3 +115,25 @@ static func pack_sized(spots: Array[Vector3], near: Vector2) -> Array[Vector4]:
 	while out.size() < MAX_SPOTS:
 		out.append(Vector4.ZERO)
 	return out
+
+
+## v13 W3, home feels like home: in the pod's air or a base's rooms with their air up, the view warms,
+## the HUD quietens and the wind drops away; stepping out, the world goes grey and the wind comes up.
+## Seconds to settle in, and to step back out.
+const HOME_IN := 1.5
+const HOME_OUT := 0.6
+## How far the HUD fades at home (its vitals stay readable), and how much of the wind is shut out.
+const HOME_HUD_FADE := 0.55
+const HOME_WIND_CUT := 0.85
+
+
+## The home feeling (0 out … 1 in) moved toward `inside` over `dt` seconds.
+static func home_step(home: float, inside: bool, dt: float) -> float:
+	if inside:
+		return minf(1.0, home + dt / HOME_IN)
+	return maxf(0.0, home - dt / HOME_OUT)
+
+
+## The wind's loudness with `home` of the walls round you.
+static func home_wind(wind: float, home: float) -> float:
+	return wind * (1.0 - HOME_WIND_CUT * home)

@@ -29,3 +29,8 @@ func show_air(spots: Array[Vector3], suit: Vector3, air_share: float, world: flo
 	_material.set_shader_parameter("suit", suit)
 	_material.set_shader_parameter("suit_radius", Breath.suit_radius(air_share))
 	_material.set_shader_parameter("world", world)
+
+
+## How at home the pilot is (0 … 1, Breath.home_step): the view warms.
+func show_home(home: float) -> void:
+	_material.set_shader_parameter("home", home)
