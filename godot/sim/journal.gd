@@ -4,7 +4,7 @@ class_name Journal
 extends RefCounted
 
 ## The journal's pages, in order.
-const TABS: Array[String] = ["Goals", "Logs", "Bestiary", "Recipes", "Worlds", "Stats", "Achievements"]
+const TABS: Array[String] = ["Goals", "Logs", "Bestiary", "Recipes", "Worlds", "Stats", "Close calls", "Achievements"]
 
 ## stat id -> its label on the Stats page, in order. Counters live in `stats` under these ids; per-kind
 ## counters under "met:<kind>", "killed:<kind>", "mined:<node kind>" and seconds per world under "time:<body>".
@@ -18,6 +18,7 @@ const STATS := [
 	["walked", "Distance on foot"],
 	["flown", "Distance flown"],
 	["meals", "Meals eaten"],
+	["close_calls", "Close calls"],
 ]
 
 
@@ -183,3 +184,44 @@ static func shown(id: String, stats: Dictionary) -> String:
 			return "%.1f km" % (v / 1000.0) if v >= 1000.0 else "%d m" % int(v)
 		_:
 			return str(int(v))
+
+
+## v13 Z2, near misses become stories: coming back into air with under CLOSE_SHARE of the suit's air left is
+## a close call, said on the HUD and written into `stats` as "call:<body>:<metres out>" = seconds of air
+## left; the KEEP_CALLS closest are kept for the journal's Close calls page.
+const CLOSE_SHARE := 0.10
+const KEEP_CALLS := 5
+
+
+## Whether coming back with `share` (0 … 1) of the suit's air at its lowest was a close call.
+static func close_call(share: float) -> bool:
+	return share > 0.0 and share < CLOSE_SHARE
+
+
+## `stats` with a close call on `body`, `far` metres out at the farthest, back with `air` seconds left:
+## counted, and kept if it is among the KEEP_CALLS closest.
+static func record_call(stats: Dictionary, body: String, far: float, air: float) -> Dictionary:
+	bump(stats, "close_calls")
+	var key := "call:%s:%d" % [body, roundi(far)]
+	stats[key] = minf(float(stats.get(key, INF)), maxf(air, 0.0))
+	var kept := calls(stats)
+	for c: Dictionary in kept.slice(KEEP_CALLS):
+		stats.erase(c.key)
+	return stats
+
+
+## The close calls kept, closest first: [{key, body, far, air}].
+static func calls(stats: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for k: String in stats:
+		var parts := k.split(":")
+		if parts.size() == 3 and parts[0] == "call":
+			out.append({"key": k, "body": parts[1], "far": float(parts[2]), "air": float(stats[k])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.air < b.air or (a.air == b.air and a.far > b.far))
+	return out
+
+
+## How a close call is told: "Made it back with 0:07 of air".
+static func call_line(air: float) -> String:
+	var s := maxi(0, floori(air))
+	return "Made it back with %d:%02d of air" % [s / 60, s % 60]

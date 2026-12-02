@@ -5073,6 +5073,13 @@ func _update_cold_alarm(delta: float) -> void:
 
 ## Seconds the pilot has been out of air on this trip (v13 W1).
 var _outside_for := 0.0
+## v13 Z2: this trip's lowest share of the suit's air, the seconds left then, and the farthest it went from
+## the pod; a fall on the way voids it. `close_calls` counts the calls made this session, for the checks.
+var _trip_low := 1.0
+var _trip_air := INF
+var _trip_far := 0.0
+var _trip_void := false
+var close_calls := 0
 
 
 ## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent, and as the
@@ -5090,11 +5097,26 @@ func _update_breath() -> void:
 	audio.loop_level("heartbeat", 0.0 if quiet else Breath.heart_level(fright))
 	if outside:
 		_outside_for += get_process_delta_time()
+		var share := player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
+		if share < _trip_low:
+			_trip_low = share
+			_trip_air = player.vitals.air_seconds(false, false)
+		_trip_far = maxf(_trip_far, Vector2(player.global_position.x - pod.global_position.x, player.global_position.z - pod.global_position.z).length())
+		_trip_void = _trip_void or player.dead
 		return
 	if Breath.relief(_outside_for) and not player.dead:
 		audio.play("exhale", player.global_position + Vector3(0, 1.5, 0), -2.0)
 		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), -10.0)
+	# v13 Z2: back in air with almost none left: a story, told now and kept in the journal.
+	if _outside_for > 0.0 and not player.dead and not _trip_void and Journal.close_call(_trip_low):
+		Journal.record_call(save.stats, save.body, _trip_far, _trip_air)
+		hud.message("%s." % Journal.call_line(_trip_air))
+		close_calls += 1
 	_outside_for = 0.0
+	_trip_low = 1.0
+	_trip_air = INF
+	_trip_far = 0.0
+	_trip_void = false
 
 
 ## Poses for the capture tool's named shots.

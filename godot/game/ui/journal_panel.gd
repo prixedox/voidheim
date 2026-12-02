@@ -21,6 +21,8 @@ var _search := LineEdit.new()
 var _recipes := RichTextLabel.new()
 var _worlds := RichTextLabel.new()
 var _stats := RichTextLabel.new()
+## v13 Z2: the closest calls.
+var _calls := RichTextLabel.new()
 var _marks := RichTextLabel.new()
 var _viewport := SubViewport.new()
 var _turntable := Node3D.new()
@@ -53,7 +55,7 @@ func _ready() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.custom_minimum_size = Vector2(1000, 560)
 	col.add_child(_tabs)
-	for page: RichTextLabel in [_goals, _logs, _worlds, _stats, _recipes, _beast_text, _marks]:
+	for page: RichTextLabel in [_goals, _logs, _worlds, _stats, _calls, _recipes, _beast_text, _marks]:
 		page.bbcode_enabled = true
 		page.scroll_active = true
 		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_add_page("Recipes", _recipes_page())
 	_add_page("Worlds", _worlds)
 	_add_page("Stats", _stats)
+	_add_page("Close calls", _calls)
 	_add_page("Achievements", _marks)
 	var hint := Label.new()
 	hint.text = "J or Esc closes · click a tab to turn the page"
@@ -146,6 +149,7 @@ func show_view(view: Dictionary) -> void:
 	_fill_recipes()
 	_worlds.text = worlds_text(view.body, view.planets, view.stats)
 	_stats.text = stats_text(view.stats)
+	_calls.text = calls_text(view.stats)
 	_marks.text = achievements_text(view.get("achievements", PackedStringArray()))
 
 
@@ -267,6 +271,18 @@ static func stats_text(stats: Dictionary) -> String:
 		parts.append("\n[color=%s]Deposits by kind:[/color] %s" % [GREY, ", ".join(mined)])
 	var n := Journal.bestiary_count(stats)
 	parts.append("[color=%s]Bestiary:[/color] %d of %d kinds met" % [GREY, n.x, n.y])
+	return "\n".join(parts)
+
+
+## The Close calls page (v13 Z2): the closest the suit's air has come to running out on the way back.
+static func calls_text(stats: Dictionary) -> String:
+	var parts: PackedStringArray = ["[color=%s][b]CLOSEST CALLS[/b][/color]\n" % GOLD]
+	var kept := Journal.calls(stats)
+	if kept.is_empty():
+		parts.append("[color=%s]None yet. Come back with under %d %% of your air and it's written here.[/color]" % [GREY, roundi(Journal.CLOSE_SHARE * 100.0)])
+	for c: Dictionary in kept:
+		var world: String = SolarSystem.BODIES[c.body].name if SolarSystem.BODIES.has(c.body) else c.body
+		parts.append("[b]%s[/b]  [color=%s]%s, %d m out[/color]" % [Journal.call_line(c.air), GREY, world, roundi(c.far)])
 	return "\n".join(parts)
 
 
