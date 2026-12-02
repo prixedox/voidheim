@@ -55,6 +55,13 @@ static func _logs(found: PackedStringArray) -> String:
 		parts.append("[color=#7fd8c0][b]YOUR DIARY[/b][/color] (%d of %d)" % [diary.size(), Story.DIARY.size()])
 		for id: String in diary:
 			parts.append("[b]%s[/b]\n%s\n" % [Story.DIARY[id][1], Story.DIARY[id][2]])
+	# v13 X2: the planet's changes, a card per stage reached, in order.
+	var cards := Array(found).filter(func(id: String) -> bool: return StageMoments.is_card(id))
+	if not cards.is_empty():
+		parts.append("[color=#7fd8c0][b]THE PLANET CHANGING[/b][/color]")
+		for id: String in cards:
+			var c := StageMoments.card(id)
+			parts.append("[b]%s[/b]\n%s\n" % [c[0], c[1]])
 	parts.append("[color=#f2be59][b]THE SIGNAL[/b][/color] — what the Holders left, world by world (%d of %d found)" % [Story.holder_count(found), total])
 	parts.append("[color=#a8a39a]Logs lie in their wrecks, field notes at probes and beacons, vault records on the terminals under the landmarks.[/color]\n")
 	for body: String in SolarSystem.BODIES:

@@ -221,6 +221,9 @@ var breath_fx := BreathFx.new()
 var home := 0.0
 ## v13 W4: whether the pilot stood inside an air spot's colour last frame, to chime on stepping out.
 var _was_in_air := false
+## v13 X2: how many stage moments have played this session, for the checks.
+var stage_moments := 0
+var _stage_seen := -1
 ## v13 X1: the colour's air spots as last drawn, for the world map.
 var _last_colour_spots: Array[Vector3] = []
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
@@ -768,6 +771,9 @@ func _update_story() -> void:
 	for id: String in Story.due(state, save.logs):
 		save.logs.append(id)
 		hud.message("Diary: \"%s\" (L to read)." % Story.DIARY[id][1])
+	# v13 X2: a card in the logs for each stage the world has reached.
+	for id: String in StageMoments.due(save.body, planet, save.logs):
+		save.logs.append(id)
 	for id: String in Goals.sides_due(state, save.sides):
 		save.sides.append(id)
 		var reward: Dictionary = Goals.SIDE[id].reward
@@ -1851,14 +1857,21 @@ func _on_meteor_landed(at: Vector3) -> void:
 
 ## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.
 func _update_planet(delta: float) -> void:
-	var before := Terraform.stage_index(planet)
 	var machines := base.count_of(Terraform.MACHINES)
 	if not Net.is_guest():
 		planet = Terraform.step(planet, machines, delta, power_share)
+	# Against the stage last seen (v13 X2), so a guest's planet sent from the host has its moment too, and
+	# a world just loaded doesn't announce what it already was.
 	var after := Terraform.stage_index(planet)
+	var before := _stage_seen if _stage_seen >= 0 else after
+	_stage_seen = after
 	if after > before:
 		var st: Array = Terraform.STAGES[after]
 		hud.message("%s — %s" % [st[1], st[3]])
+		# v13 X2: ORRA marks the moment, and a chord as the sky turns.
+		hud.tip("ORRA: %s" % StageMoments.LINES.get(st[0], ""))
+		audio.play("bloom", player.global_position + Vector3(0, 2.0, 0), -2.0)
+		stage_moments += 1
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
 	hud.world_name = SolarSystem.BODIES[save.body].name
@@ -5038,4 +5051,7 @@ func _update_breath() -> void:
 
 ## Poses for the capture tool's named shots.
 func _pose_for_shot(shot: String) -> void:
+	# A posed planet isn't reached by play: no stage moment for it (v13 X2).
+	_stage_seen = Terraform.STAGES.size()
 	Shots.pose(self, shot)
+	_stage_seen = -1

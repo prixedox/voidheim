@@ -132,6 +132,6 @@ static func is_diary(id: String) -> bool:
 	return DIARY.has(id)
 
 
-## How many of `logs` are the Holders' (logs, notes and records), leaving the diary out.
+## How many of `logs` are the Holders' (logs, notes and records), leaving the diary and the stage cards out.
 static func holder_count(logs: PackedStringArray) -> int:
-	return Array(logs).filter(func(id: String) -> bool: return not DIARY.has(id)).size()
+	return Array(logs).filter(func(id: String) -> bool: return not DIARY.has(id) and not id.begins_with("stage:")).size()

@@ -34,6 +34,12 @@ static func pose(main: Main, shot: String) -> void:
 			main._add_station("fabricator", main.player.global_position + Vector3(0, 0, -6), 0.0)
 			main.player.view_yaw = 0.0
 			main.player.view_pitch = -0.15
+		"journal_stages":
+			# v13 X2: the journal's Logs page with the planet's changes, three stages in.
+			for st: String in ["haze", "blue_sky", "thaw"]:
+				main.save.logs.append(StageMoments.card_id(main.save.body, st))
+			main.toggle_journal()
+			main.journal._tabs.current_tab = Journal.TABS.find("Logs")
 		"journal", "journal_beasts":
 			# The journal (J) part way into a game: two goals done, a few creatures met and killed, numbers
 			# run up; on its Stats page, or the Bestiary with the first creature on its turntable.
