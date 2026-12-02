@@ -137,3 +137,17 @@ static func home_step(home: float, inside: bool, dt: float) -> float:
 ## The wind's loudness with `home` of the walls round you.
 static func home_wind(wind: float, home: float) -> float:
 	return wind * (1.0 - HOME_WIND_CUT * home)
+
+
+## v13 W4, the edge is a decision: stepping out past the mint line chimes in the helmet and pulses the
+## spare-metres readout once, so going out is a choice you notice.
+## How long the readout pulses (s).
+const EDGE_PULSE := 0.9
+
+
+## Whether `at` (x, z) is within any air spot's colour reach (`spots` as x, z, reach).
+static func inside_air(at: Vector2, spots: Array[Vector3]) -> bool:
+	for s: Vector3 in spots:
+		if at.distance_to(Vector2(s.x, s.y)) < s.z:
+			return true
+	return false

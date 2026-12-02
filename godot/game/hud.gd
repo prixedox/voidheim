@@ -49,6 +49,9 @@ var _ship_power := Label.new()
 var _vignette := ColorRect.new()
 ## The vitals' pane, faded a little at home (v13 W3).
 var _vitals_pane: PanelContainer
+## Seconds left of the spare-metres readout's pulse, and how many pulses there have been (v13 W4).
+var _pulse_left := 0.0
+var pulses := 0
 
 
 func _ready() -> void:
@@ -511,6 +514,10 @@ func set_palette(name: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _pulse_left > 0.0:
+		_pulse_left = maxf(0.0, _pulse_left - delta)
+		var k := sin(PI * _pulse_left / Breath.EDGE_PULSE)
+		(_values.oxygen as Label).modulate = Color.WHITE.lerp(Color(0.55, 1.6, 1.3), k)
 	for i in range(_caption_rows.size() - 1, -1, -1):
 		_caption_rows[i][1] -= delta
 		var l := _caption_rows[i][0] as Label
@@ -678,3 +685,9 @@ func quieten(home: float) -> void:
 ## How faded the HUD is now (1 full), for the checks.
 func quiet_alpha() -> float:
 	return _compass.modulate.a
+
+
+## The spare-metres readout flares mint once (v13 W4: stepping out past the air's edge).
+func pulse_spare() -> void:
+	_pulse_left = Breath.EDGE_PULSE
+	pulses += 1

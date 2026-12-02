@@ -20,6 +20,7 @@ const CAPTIONS := {
 	"thunder": "[thunder]",
 	"exhale": "[you breathe out: back in air]",
 	"bloom": "[air flows out: colour returns]",
+	"edge": "[helmet chime: leaving the air]",
 }
 ## Loops captioned when they swell past LOOP_ON (and again only after falling under LOOP_OFF).
 const LOOP_CAPTIONS := {

@@ -90,6 +90,9 @@ static func make(name: String) -> PackedFloat32Array:
 			# v13 W1: a heart heard through the suit at low air: a low lub-dub once a second, the world
 			# playing it faster as the air runs out.
 			return _render(1.0, func(t: float, _n: float) -> float: return sin(TAU * 52.0 * t) * (0.9 * _env(t, 0.01, 0.12) + 0.6 * _env(maxf(t - 0.22, 0.0), 0.01, 0.12) * (1.0 if t > 0.22 else 0.0)), rng, 0.0)
+		"edge":
+			# v13 W4: the helmet's chime on stepping out of the air: two soft pings, falling.
+			return _render(0.7, func(t: float, _n: float) -> float: return sin(TAU * 880.0 * t) * _env(t, 0.005, 0.3) * 0.35 + sin(TAU * 659.3 * t) * _env(maxf(t - 0.18, 0.0), 0.005, 0.45) * (0.4 if t > 0.18 else 0.0), rng, 0.0)
 		"bloom":
 			# v13 W2: air reaching out from a relay that comes alive: a soft A major chord that swells in and
 			# rings away, with a breath of noise under it.
@@ -258,7 +261,7 @@ static func _birds(rng: RandomNumberGenerator) -> PackedFloat32Array:
 const LOOPS := ["thruster", "wind", "rain", "breath", "heartbeat", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds", "war_drums"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
-	"breath", "heartbeat", "exhale", "bloom", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
+	"breath", "heartbeat", "exhale", "bloom", "edge", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
 	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone", "war_drums", "boss_roar"]
 
 
