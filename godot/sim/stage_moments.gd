@@ -23,6 +23,26 @@ const LINES := {
 }
 
 
+## v13 Y3: the journal's stills, rendered from the game itself (tools/cards.sh): one per stage and one per
+## kind of Holder writing, at STILL_SIZE.
+const STILLS := "res://art/cards/%s.jpg"
+const STILL_SIZE := Vector2i(480, 270)
+
+
+## The still for a stage card's id or a Holder log's id ("" if it has none).
+static func still(id: String) -> String:
+	var name := ""
+	if is_card(id):
+		name = id.split(":")[-1]
+	elif HolderLogs.LOGS.has(id):
+		name = "log_wreck"
+	elif HolderLogs.NOTES.has(id):
+		name = "log_probe"
+	elif HolderLogs.RECORDS.has(id):
+		name = "log_vault"
+	return STILLS % name if name != "" else ""
+
+
 ## The journal card's id for `stage` reached on `body`.
 static func card_id(body: String, stage: String) -> String:
 	return "stage:%s:%s" % [body, stage]

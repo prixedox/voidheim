@@ -61,7 +61,7 @@ static func _logs(found: PackedStringArray) -> String:
 		parts.append("[color=#7fd8c0][b]THE PLANET CHANGING[/b][/color]")
 		for id: String in cards:
 			var c := StageMoments.card(id)
-			parts.append("[b]%s[/b]\n%s\n" % [c[0], c[1]])
+			parts.append("%s[b]%s[/b]\n%s\n" % [_still(id), c[0], c[1]])
 	parts.append("[color=#f2be59][b]THE SIGNAL[/b][/color] — what the Holders left, world by world (%d of %d found)" % [Story.holder_count(found), total])
 	parts.append("[color=#a8a39a]Logs lie in their wrecks, field notes at probes and beacons, vault records on the terminals under the landmarks.[/color]\n")
 	for body: String in SolarSystem.BODIES:
@@ -77,7 +77,15 @@ static func _logs(found: PackedStringArray) -> String:
 		for id: String in have:
 			var entry: Array = HolderLogs.LOGS.get(id, HolderLogs.NOTES.get(id, HolderLogs.RECORDS.get(id)))
 			var tag := "log" if HolderLogs.LOGS.has(id) else "field note" if HolderLogs.NOTES.has(id) else "vault record"
-			parts.append("[b]%s[/b] [color=#a8a39a](%s)[/color]\n%s\n" % [entry[1], tag, entry[2]])
+			parts.append("%s[b]%s[/b] [color=#a8a39a](%s)[/color]\n%s\n" % [_still(id), entry[1], tag, entry[2]])
 		if have.is_empty():
 			parts.append("Nothing found here yet.\n")
 	return "\n".join(parts)
+
+
+## v13 Y3: a card's still above its text, half size ("" where there is none).
+static func _still(id: String) -> String:
+	var path := StageMoments.still(id)
+	if path == "" or not ResourceLoader.exists(path):
+		return ""
+	return "[img=%dx%d]%s[/img]\n" % [StageMoments.STILL_SIZE.x / 2, StageMoments.STILL_SIZE.y / 2, path]

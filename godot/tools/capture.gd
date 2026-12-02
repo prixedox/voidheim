@@ -1,5 +1,7 @@
 ## Screenshot capture for checks: run
-## `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>] [--capture-gap=<frames>]`.
+## `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>] [--capture-gap=<frames>]
+## [--capture-settle=<frames>]` (frames after the pose before the picture, for a world that needs time to
+## grow into it, v13 Y3).
 ## Waits for the world to settle, saves captures/<name>.png per requested shot and quits. Does nothing
 ## unless asked, so it's safe as an autoload.
 extends Node
@@ -11,6 +13,7 @@ var _shots: PackedStringArray = []
 var _wait := 180
 ## Frames between shots.
 var _gap := 30
+var _settle := 0
 var _busy := false
 
 
@@ -28,6 +31,8 @@ func _ready() -> void:
 			_wait = int(arg.trim_prefix("--capture-wait="))
 		elif arg.begins_with("--capture-gap="):
 			_gap = int(arg.trim_prefix("--capture-gap="))
+		elif arg.begins_with("--capture-settle="):
+			_settle = int(arg.trim_prefix("--capture-settle="))
 	set_process(not _shots.is_empty())
 
 
@@ -39,6 +44,8 @@ func _process(_delta: float) -> void:
 	var shot := _shots[0]
 	_shots.remove_at(0)
 	shot_requested.emit(shot)
+	for i in _settle:
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures"))
