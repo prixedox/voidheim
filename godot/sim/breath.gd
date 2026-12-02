@@ -39,14 +39,10 @@ static func colour_at(at: Vector2, spots: Array[Vector2], suit_at: Vector2, suit
 
 ## The air spots for the shader: the MAX_SPOTS nearest `near`, each (x, z, radius, 0), padded with zeros.
 static func pack(spots: Array[Vector2], near: Vector2) -> Array[Vector4]:
-	var sorted := spots.duplicate()
-	sorted.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(near) < b.distance_squared_to(near))
-	var out: Array[Vector4] = []
-	for s: Vector2 in sorted.slice(0, MAX_SPOTS):
-		out.append(Vector4(s.x, s.y, SPOT_RADIUS, 0.0))
-	while out.size() < MAX_SPOTS:
-		out.append(Vector4.ZERO)
-	return out
+	var sized: Array[Vector3] = []
+	for s: Vector2 in spots:
+		sized.append(Vector3(s.x, s.y, SPOT_RADIUS))
+	return pack_sized(sized, near)
 
 
 ## 1 inside `r`'s inner part, easing to 0 at `r`.
@@ -93,3 +89,29 @@ static func heart_rate(fright: float) -> float:
 ## Whether coming back into air after `outside_for` seconds outside earns the exhale of relief.
 static func relief(outside_for: float) -> bool:
 	return outside_for >= RELIEF_AFTER
+
+
+## v13 W2, the colour bloom: an air spot that comes alive (placed, or its power back) pushes its colour out
+## from nothing to SPOT_RADIUS over BLOOM_SECONDS, easing out, with a soft chord.
+const BLOOM_SECONDS := 1.6
+
+
+## The colour's reach (m) round an air spot `age` seconds after it came alive (INF: long alive).
+static func bloom_radius(age: float) -> float:
+	if age >= BLOOM_SECONDS:
+		return SPOT_RADIUS
+	var t := clampf(age / BLOOM_SECONDS, 0.0, 1.0)
+	return SPOT_RADIUS * (1.0 - (1.0 - t) * (1.0 - t))
+
+
+## The air spots for the shader with their own reach: `spots` as (x, z, radius), the MAX_SPOTS nearest
+## `near` first, padded with zeros.
+static func pack_sized(spots: Array[Vector3], near: Vector2) -> Array[Vector4]:
+	var sorted := spots.duplicate()
+	sorted.sort_custom(func(a: Vector3, b: Vector3) -> bool: return Vector2(a.x, a.y).distance_squared_to(near) < Vector2(b.x, b.y).distance_squared_to(near))
+	var out: Array[Vector4] = []
+	for s: Vector3 in sorted.slice(0, MAX_SPOTS):
+		out.append(Vector4(s.x, s.y, s.z, 0.0))
+	while out.size() < MAX_SPOTS:
+		out.append(Vector4.ZERO)
+	return out

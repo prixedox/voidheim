@@ -538,7 +538,7 @@ func _process(delta: float) -> void:
 	base.people = people
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
 	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
-	breath_fx.show_air(_air_spots, player.global_position, air_share, Breath.world_colour(planet))
+	breath_fx.show_air(_colour_spots(), player.global_position, air_share, Breath.world_colour(planet))
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
@@ -1561,6 +1561,35 @@ func _update_expedition() -> float:
 func _lit() -> bool:
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	return player.lamp_on() or (power_share > 0.0 and _floodlights.any(func(f: Vector2) -> bool: return f.distance_to(here) <= VoidBuild.FLOODLIGHT_REACH))
+
+
+## When each living air spot came alive (key "x:z" -> seconds of _clock), for the colour bloom (v13 W2);
+## the ones alive in the first seconds after loading start full.
+var _air_alive := {}
+var _air_alive_ready := false
+var _clock := 0.0
+
+
+## The air spots the colour lives round (Breath), as x, z and reach: the pod always; generators and relays
+## while life support has power. One that comes alive blooms out with a chord.
+func _colour_spots() -> Array[Vector3]:
+	_clock += get_process_delta_time()
+	var spots: Array[Vector2] = [Vector2(pod.global_position.x, pod.global_position.z)]
+	if life_share >= 1.0:
+		spots.append_array(_spots_of(["o2_relay", "o2_generator"]))
+	var alive := {}
+	var out: Array[Vector3] = []
+	for s: Vector2 in spots:
+		var key := "%d:%d" % [roundi(s.x), roundi(s.y)]
+		var since: float = _air_alive.get(key, -INF if not _air_alive_ready else _clock)
+		if not _air_alive.has(key) and _air_alive_ready:
+			audio.play("bloom", Vector3(s.x, terrain_gen.height(s.x, s.y) + 1.0, s.y), -4.0)
+		alive[key] = since
+		out.append(Vector3(s.x, s.y, Breath.bloom_radius(_clock - since)))
+	_air_alive = alive
+	# Power settles over the first moments after loading; what is alive by then starts full.
+	_air_alive_ready = _clock > 2.0
+	return out
 
 
 ## Whether a powered oxygen relay reaches `at` (x, z).
