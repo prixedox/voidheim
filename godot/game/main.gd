@@ -4063,6 +4063,8 @@ func interact() -> void:
 		return
 	if _use_vault():
 		return
+	if _take_find():
+		return
 	var pt := points.searchable(player.global_position, 1.5)
 	var outside := points.near(player.global_position, Points.REACH + 1.5)
 	if pt.is_empty() and not outside.is_empty() and outside.kind == "outpost":
@@ -5080,6 +5082,9 @@ var _trip_air := INF
 var _trip_far := 0.0
 var _trip_void := false
 var close_calls := 0
+## v13 Z3: this trip's rare find, if one was rolled (gone back in air), and how many were taken this session.
+var _find: GlintFind = null
+var finds := 0
 
 
 ## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent, and as the
@@ -5096,6 +5101,8 @@ func _update_breath() -> void:
 	audio.loop_rate("heartbeat", Breath.heart_rate(fright))
 	audio.loop_level("heartbeat", 0.0 if quiet else Breath.heart_level(fright))
 	if outside:
+		if _outside_for == 0.0 and not player.dead:
+			_roll_find()
 		_outside_for += get_process_delta_time()
 		var share := player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
 		if share < _trip_low:
@@ -5117,6 +5124,53 @@ func _update_breath() -> void:
 	_trip_air = INF
 	_trip_far = 0.0
 	_trip_void = false
+	if _find != null:
+		_find.queue_free()
+		_find = null
+
+
+## v13 Z3: stepping out of the air, a find might be rolled; it glows somewhere ahead of where you set off.
+## Trips and dry trips are counted in the character's stats, so the chance grows across sessions too.
+func _roll_find() -> void:
+	var trip := int(save.stats.get("trips", 0.0))
+	var dry := int(save.stats.get("dry_trips", 0.0))
+	Journal.bump(save.stats, "trips")
+	var found := Finds.roll(save.world_seed, trip, dry)
+	if found.is_empty():
+		Journal.bump(save.stats, "dry_trips")
+		return
+	save.stats["dry_trips"] = 0.0
+	var heading := -player.camera.global_basis.z
+	var at := Finds.place(Vector2(player.global_position.x, player.global_position.z), Vector2(heading.x, heading.z), found)
+	_place_find(found.kind, at)
+
+
+func _place_find(kind: String, at: Vector2) -> void:
+	if _find != null:
+		_find.queue_free()
+	_find = GlintFind.new(kind)
+	_find.position = Vector3(at.x, terrain_gen.height(at.x, at.y), at.y)
+	add_child(_find)
+
+
+## E by this trip's find: it is yours, a rare thing in the pack and a line in the journal's numbers.
+func _take_find() -> bool:
+	if _find == null or _find.global_position.distance_to(player.global_position) > Finds.REACH + 1.0:
+		return false
+	var got := Finds.loot(_find.kind, hash([save.world_seed, int(save.stats.get("trips", 0.0))]))
+	var said: PackedStringArray = []
+	for item: String in got:
+		player.inventory = Inventory.add(player.inventory, item, int(got[item]))
+		said.append("%d %s" % [got[item], Items.display_name(item)])
+	hud.message("A rare find: %s. %s." % [Finds.KINDS[_find.kind][1], ", ".join(said)])
+	Effects.glint(self, _find.global_position + Vector3(0, 0.8, 0), Finds.KINDS[_find.kind][3])
+	audio.play("bloom", _find.global_position + Vector3(0, 1.0, 0), -2.0)
+	player.act("pickup")
+	Journal.bump(save.stats, "finds")
+	finds += 1
+	_find.queue_free()
+	_find = null
+	return true
 
 
 ## Poses for the capture tool's named shots.

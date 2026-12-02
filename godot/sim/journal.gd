@@ -19,6 +19,7 @@ const STATS := [
 	["flown", "Distance flown"],
 	["meals", "Meals eaten"],
 	["close_calls", "Close calls"],
+	["finds", "Rare finds"],
 ]
 
 
