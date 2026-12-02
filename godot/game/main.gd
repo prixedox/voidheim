@@ -4964,13 +4964,30 @@ func _update_cold_alarm(delta: float) -> void:
 		audio.play("alarm_cold", player.global_position + Vector3(0, 1.6, 0), -8.0)
 
 
-## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent.
+## Seconds the pilot has been out of air on this trip (v13 W1).
+var _outside_for := 0.0
+
+
+## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent, and as the
+## air runs down (Breath.fear), a heartbeat under it; back in air after a trip out, a long exhale (v13 W1).
 func _update_breath() -> void:
 	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.5
 	var spent := 1.0 - player.vitals.stamina / player.vitals.max_stamina
 	var effort := 0.0 if player.dead else clampf((1.0 if player.sprinting else 0.35 if moving else 0.0) + spent * 0.8, 0.0, 1.0)
-	audio.loop_rate("breath", lerpf(0.85, 1.75, effort))
-	audio.loop_level("breath", 0.0 if player.dead or player.piloting != null else lerpf(0.12, 0.5, effort))
+	var outside := not (player.breathable or player.refill)
+	var fright := 0.0 if player.dead or not outside else Breath.fear(player.vitals.air_seconds(false, player.sprinting))
+	var quiet := player.dead or player.piloting != null
+	audio.loop_rate("breath", Breath.breath_rate(effort, fright))
+	audio.loop_level("breath", 0.0 if quiet else Breath.breath_level(effort, fright))
+	audio.loop_rate("heartbeat", Breath.heart_rate(fright))
+	audio.loop_level("heartbeat", 0.0 if quiet else Breath.heart_level(fright))
+	if outside:
+		_outside_for += get_process_delta_time()
+		return
+	if Breath.relief(_outside_for) and not player.dead:
+		audio.play("exhale", player.global_position + Vector3(0, 1.5, 0), -2.0)
+		audio.play("hiss", player.global_position + Vector3(0, 1.4, 0), -10.0)
+	_outside_for = 0.0
 
 
 ## Poses for the capture tool's named shots.

@@ -86,6 +86,13 @@ static func make(name: String) -> PackedFloat32Array:
 			# One slow breath through the suit's mic: a soft draw in, a longer sigh out. The world speeds it
 			# up with effort by playing it faster.
 			return _render(2.4, func(t: float, n: float) -> float: return n * (0.35 * _swell(t, 0.0, 0.9) + 0.5 * _swell(t, 1.0, 2.2)), rng, 0.55)
+		"heartbeat":
+			# v13 W1: a heart heard through the suit at low air: a low lub-dub once a second, the world
+			# playing it faster as the air runs out.
+			return _render(1.0, func(t: float, _n: float) -> float: return sin(TAU * 52.0 * t) * (0.9 * _env(t, 0.01, 0.12) + 0.6 * _env(maxf(t - 0.22, 0.0), 0.01, 0.12) * (1.0 if t > 0.22 else 0.0)), rng, 0.0)
+		"exhale":
+			# v13 W1: the long breath out on coming back into air: a soft rush that falls away.
+			return _render(1.8, func(t: float, n: float) -> float: return n * _swell(t, 0.05, 1.75) * (1.0 - t / 2.2) * 0.7, rng, 0.6)
 		"storm":
 			# A dust storm's howl: a low roar that gusts, and a thin whistle riding over it.
 			return _render(4.0, func(t: float, n: float) -> float: return n * (0.55 + 0.45 * sin(TAU * t / 4.0) * sin(TAU * t / 2.0)) + 0.08 * sin(TAU * (380.0 + 40.0 * sin(TAU * t / 4.0)) * t), rng, 0.93)
@@ -244,10 +251,10 @@ static func _birds(rng: RandomNumberGenerator) -> PackedFloat32Array:
 
 
 ## Sounds that loop seamlessly (the others play once).
-const LOOPS := ["thruster", "wind", "rain", "breath", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds", "war_drums"]
+const LOOPS := ["thruster", "wind", "rain", "breath", "heartbeat", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds", "war_drums"]
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
-	"breath", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
+	"breath", "heartbeat", "exhale", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
 	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone", "war_drums", "boss_roar"]
 
 

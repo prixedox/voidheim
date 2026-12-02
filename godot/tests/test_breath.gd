@@ -40,3 +40,22 @@ func test_the_nearest_spots_are_packed() -> void:
 	check(packed[0].z == Breath.SPOT_RADIUS, "a spot's radius isn't packed")
 	var few := Breath.pack([Vector2(1, 2)] as Array[Vector2], Vector2.ZERO)
 	check(few.size() == Breath.MAX_SPOTS and few[1] == Vector4.ZERO, "the rest aren't zeros")
+
+
+func test_the_body_fears_the_air_running_out() -> void:
+	check(Breath.fear(INF) == 0.0 and Breath.fear(Breath.FEAR_FROM + 1.0) == 0.0, "afraid with air to spare")
+	check(Breath.fear(Breath.FEAR_FULL) == 1.0 and Breath.fear(0.0) == 1.0, "calm with the air gone")
+	check(Breath.fear(20.0) > Breath.fear(40.0), "less air, less fear")
+	check(Breath.breath_rate(0.0, 1.0) > Breath.breath_rate(0.0, 0.0) + 0.5, "breathing calm at the end of the air")
+	check(Breath.breath_level(0.0, 1.0) > Breath.breath_level(0.0, 0.0), "breathing quiet at the end of the air")
+	check(Breath.heart_level(0.0) == 0.0 and Breath.heart_level(0.2) == 0.0, "a heartbeat with plenty of air")
+	check(Breath.heart_level(1.0) > 0.5 and Breath.heart_rate(1.0) > Breath.heart_rate(0.4), "no pounding heart at the end")
+	var at_low := Breath.fear(Vitals.AIR_LOW)
+	check(Breath.heart_level(at_low) > 0.0, "no heartbeat yet at the low-air alarm (%.2f fear)" % at_low)
+
+
+func test_relief_comes_after_a_trip_out() -> void:
+	check(not Breath.relief(1.0), "an exhale for stepping out of the door and back")
+	check(Breath.relief(Breath.RELIEF_AFTER), "no exhale coming home from a trip")
+	check(VoidSynth.LOOPS.has("heartbeat") and VoidSynth.NAMES.has("exhale") and VoidSynth.NAMES.has("heartbeat"), "the sounds aren't made")
+	check(VoidSynth.make("heartbeat").size() == VoidSynth.RATE and VoidSynth.make("exhale").size() > VoidSynth.RATE, "the sounds' lengths")

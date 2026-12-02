@@ -18,12 +18,14 @@ const CAPTIONS := {
 	"dig": "[something burrows]",
 	"hurt": "[you are hurt]",
 	"thunder": "[thunder]",
+	"exhale": "[you breathe out: back in air]",
 }
 ## Loops captioned when they swell past LOOP_ON (and again only after falling under LOOP_OFF).
 const LOOP_CAPTIONS := {
 	"storm": "[storm howls]",
 	"war_drums": "[war drums]",
 	"thruster": "",
+	"heartbeat": "[your heart pounds]",
 }
 const LOOP_ON := 0.35
 const LOOP_OFF := 0.1
