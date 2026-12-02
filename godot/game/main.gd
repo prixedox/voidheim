@@ -4884,6 +4884,18 @@ func _sleep() -> void:
 	var bed := base.get("_nodes")[save.bed] as Node3D
 	player.settle("lie", bed.to_global(BED_HIPS), bed.global_rotation.y)
 	audio.play("chime", player.global_position)
+	_morning()
+
+
+## v13 Z4: the morning shows the colour gained since the last one: a card, and every air spot blooms again.
+func _morning() -> void:
+	var share := Breath.colour_share(_last_colour_spots, Breath.world_colour(planet), TerrainGen.RADIUS)
+	hud.tip(Daily.morning_text(SolarSystem.BODIES[save.body].name, Daily.day(sky.time), share, Daily.last_dawn(save.stats, save.body)))
+	Daily.keep_dawn(save.stats, save.body, share)
+	for k: String in _air_alive:
+		_air_alive[k] = _clock
+	audio.play("bloom", player.global_position + Vector3(0, 2.0, 0), -3.0)
+	mornings += 1
 
 
 ## Where you last stood on a shard, for a pack lost to the void.
@@ -5085,6 +5097,8 @@ var close_calls := 0
 ## v13 Z3: this trip's rare find, if one was rolled (gone back in air), and how many were taken this session.
 var _find: GlintFind = null
 var finds := 0
+## v13 Z4: mornings woken to this session, for the checks.
+var mornings := 0
 
 
 ## The suit's breathing: slow and quiet at rest, faster and louder running, sprinting or spent, and as the
