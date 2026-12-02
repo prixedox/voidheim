@@ -229,6 +229,10 @@ var _stage_seen := -1
 var _flood_age := -1.0
 var _flood_at := Vector2.ZERO
 var floods := 0
+## v13 Z1: the shapes that stand out in the grey (wrecks, landmarks, region features, lairs) as
+## {id, at (x, z), name, marked}: `marked` ones have their own map marker once their ground is walked, so
+## they get a "?" only until then. Sighted ones are in save.sighted.
+var _shapes: Array[Dictionary] = []
 ## v13 X1: the colour's air spots as last drawn, for the world map.
 var _last_colour_spots: Array[Vector3] = []
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
@@ -313,7 +317,9 @@ func _ready() -> void:
 		wr.position = Vector3(w.x, terrain_gen.height(w.x, w.z) - 0.6, w.z)
 		wr.rotation.y = w.yaw
 		add_child(wr)
+		SilhouetteFx.apply(wr)
 		wrecks[w.id] = {"node": wr, "log": w.log}
+		_shapes.append({"id": Silhouettes.id("wreck", w.x, w.z), "at": Vector2(w.x, w.z), "name": "Holder wreck"})
 		if save.looted.has(w.id):
 			wr.searched()
 	# Landmarks keep off the landing site, the wrecks and the lairs.
@@ -328,10 +334,16 @@ func _ready() -> void:
 	# Each region's signature place; landmarks and points keep off them too.
 	feature_field = FeatureField.new(terrain_gen, SolarSystem.BODIES[save.body].palette)
 	add_child(feature_field)
+	SilhouetteFx.apply(feature_field)
 	for f: Dictionary in RegionFeatures.of(terrain_gen):
 		clear.append(Vector2(f.x, f.z))
+		_shapes.append({"id": Silhouettes.id(f.kind, f.x, f.z), "at": Vector2(f.x, f.z), "name": RegionFeatures.KINDS[f.kind].name, "marked": true})
 	var marks := Landmarks.of(terrain_gen, clear)
-	add_child(LandmarkField.new(terrain_gen, marks, SolarSystem.BODIES[save.body].palette))
+	var landmark_field := LandmarkField.new(terrain_gen, marks, SolarSystem.BODIES[save.body].palette)
+	add_child(landmark_field)
+	SilhouetteFx.apply(landmark_field)
+	for m: Dictionary in marks:
+		_shapes.append({"id": Silhouettes.id(m.kind, m.x, m.z), "at": Vector2(m.x, m.z), "name": String(m.kind).capitalize()})
 	vaults = Vaults.of(terrain_gen, marks)
 	vault_field = VaultField.new(vaults, terrain_gen, save.looted)
 	add_child(vault_field)
@@ -477,7 +489,11 @@ func _ready() -> void:
 		var p := at as Vector2
 		altar.position = Vector3(p.x, terrain_gen.height(p.x, p.y), p.y)
 		add_child(altar)
+		SilhouetteFx.apply(altar)
+		# The beam is light, not a shape: it stays bright from across the moon.
+		(altar.get("_beam") as MeshInstance3D).material_overlay = null
 		altars[b] = altar
+		_shapes.append({"id": Silhouettes.id("lair", p.x, p.y), "at": p, "name": "Lair", "marked": true})
 		# Already awake on loading: the beam stands, but its waking isn't announced again.
 		if not defeated.has(b) and Bosses.awake(b, _home_planet()):
 			altar.wake()
@@ -611,7 +627,8 @@ func _process(delta: float) -> void:
 		points.refresh(player.global_position)
 		_rouse_guards()
 		_rouse_vault_guards()
-		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You")
+		# The sighted shapes (v13 Z1) stay on the map: out there they are their own marker.
+		_compass_markers = _map_markers().filter(func(m: Dictionary) -> bool: return m.label != "You" and not m.has("shape"))
 		_heaters = _heater_spots()
 		_wake_lairs()
 		_relays = _spots_of(["o2_relay"])
@@ -761,6 +778,7 @@ func _update_goal(delta: float) -> void:
 	if Goals.breathes(save.goal) and save.kept_since < 0.0:
 		save.kept_since = sky.time
 	_update_story()
+	_update_sighted()
 	if _night_nudge:
 		hud.show_goal("NIGHT  Get warm before the suit's HEAT runs out\nStand by a heater (B), or get inside the pod.")
 	elif save.goal >= Goals.LIST.size():
@@ -2200,9 +2218,25 @@ func apply_world_tick(state: Dictionary) -> void:
 
 ## What the world map marks: you, other players here, the pod, bases, stations, pads, caches, and the
 ## lairs you've found or whose boss has woken.
+## v13 Z1: the shapes near the middle of the view and in sight range are sighted, for the map.
+func _update_sighted() -> void:
+	if player.dead:
+		return
+	var eye := player.camera.global_position
+	var look := -player.camera.global_basis.z
+	for sh: Dictionary in _shapes:
+		if not save.sighted.has(sh.id) and Silhouettes.sighted(eye, look, Vector3(sh.at.x, 0.0, sh.at.y)):
+			save.sighted.append(sh.id)
+
+
 func _map_markers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var flat := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
+	# v13 Z1: what you've seen from afar is a question until you go there.
+	for sh: Dictionary in _shapes:
+		var visited := Explore.seen(explored, sh.at.x, sh.at.y)
+		if save.sighted.has(sh.id) and not (visited and sh.get("marked", false)):
+			out.append({"at": sh.at, "color": Color(0.62, 0.64, 0.68), "label": Silhouettes.label(sh.name, visited), "size": 3.0, "shape": true})
 	out.append({"at": flat.call(pod.global_position), "color": Color(0.3, 1.0, 0.8), "label": "Pod"})
 	# Ships with an antenna aboard call out where they are.
 	for sb: ShipBody in ships:

@@ -5,7 +5,7 @@ extends RefCounted
 
 const VERSION := 3
 ## What belongs to the planet you're on (and travels into `worlds` when you leave it), as opposed to you.
-const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted", "bed", "dug"]
+const WORLD_FIELDS: Array[String] = ["mined", "stations", "caches", "defeated", "pieces", "planet", "factory_items", "battery", "room_air", "ships", "left_at", "explored", "looted", "bed", "dug", "sighted"]
 
 var world_seed := 0
 var player_position := Vector3.ZERO
@@ -50,6 +50,8 @@ var worlds := {}
 var bed := ""
 ## Wrecks of this world already searched.
 var looted := PackedStringArray()
+## v13 Z1: the shapes of this world seen from afar (Silhouettes ids). Missing in older saves: none.
+var sighted := PackedStringArray()
 ## The Holders' logs and field notes you've found (yours, not a world's).
 var logs := PackedStringArray()
 ## The one-time hints already given (Hints ids; yours, not a world's).
@@ -129,6 +131,7 @@ func to_dict() -> Dictionary:
 		"shipments": shipments,
 		"explored": explored,
 		"looted": looted,
+		"sighted": sighted,
 		"dug": dug,
 		"bed": bed,
 		"logs": logs,
@@ -491,7 +494,7 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if typeof(ex) != TYPE_STRING or Explore.decode(ex) == null:
 		return {"data": null, "error": "save explored map is damaged"}
 	s.explored = str(ex)
-	for field: String in ["looted", "logs", "told", "sides"]:
+	for field: String in ["looted", "logs", "told", "sides", "sighted"]:
 		var list: Variant = d.get(field, [])
 		if typeof(list) != TYPE_ARRAY or (list as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING or (x as String).length() > 40):
 			return {"data": null, "error": "save %s must be a list of short ids, got %s" % [field, list]}
