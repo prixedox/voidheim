@@ -26,6 +26,10 @@ PREVIEW = args[args.index("--preview") + 1] if "--preview" in args else None
 
 HEIGHT = 1.8
 TRIANGLES = 40000
+# Low-poly style (docs/art-direction.md): painted at TRIANGLES, then thinned to a few thousand faces,
+# each one flat colour.
+LOW_TRIANGLES = 4000
+COLOURS = 10
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SOURCE)
@@ -88,6 +92,44 @@ for f in body.data.polygons:
     f.material_index = 1 if bright > 0.5 and sat < 0.12 else 0
 
 
+def flat_colours(o, pixels, uv_layer, k):
+    """Each face of `o` painted one colour into a face-corner colour attribute: the texture under its
+    centre, snapped to `k` colours (k-means), so the suit reads as flat facets of a small palette."""
+    hh, ww = pixels.shape[:2]
+    cols = []
+    for f in o.data.polygons:
+        u = sum(uv_layer[i].uv.x for i in f.loop_indices) / f.loop_total
+        v = sum(uv_layer[i].uv.y for i in f.loop_indices) / f.loop_total
+        cols.append(pixels[min(hh - 1, int(v * hh)) % hh, min(ww - 1, int(u * ww)) % ww, :3])
+    cols = np.array(cols, dtype=np.float32)
+    rng = np.random.default_rng(7)
+    centres = cols[rng.choice(len(cols), k, replace=False)]
+    for _ in range(20):
+        nearest = np.argmin(((cols[:, None, :] - centres[None, :, :]) ** 2).sum(-1), axis=1)
+        for c in range(k):
+            if (nearest == c).any():
+                centres[c] = cols[nearest == c].mean(0)
+    attr = o.data.color_attributes.new("Facets", "BYTE_COLOR", "CORNER")
+    for f, c in zip(o.data.polygons, nearest):
+        r, g_, b = centres[c]
+        for i in f.loop_indices:
+            attr.data[i].color = (r, g_, b, 1.0)
+        f.use_smooth = False
+    o.data.color_attributes.active_color = attr
+    # Both materials take their colour from the facets instead of the texture (the game still tints Shell).
+    for m in o.data.materials:
+        nodes, links = m.node_tree.nodes, m.node_tree.links
+        bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+        for n in [n for n in nodes if n.type == "TEX_IMAGE"]:
+            nodes.remove(n)
+        ca = nodes.new("ShaderNodeVertexColor")
+        ca.layer_name = "Facets"
+        links.new(ca.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.85
+        bsdf.inputs["Metallic"].default_value = 0.0
+
+
+
 # Joints read off orthographic renders of the standing model: arms held out about 35 degrees and a
 # little forward, legs apart.
 J = {"hips": (0, 0.0, 0.93), "spine": (0, 0.0, 1.1), "chest": (0, 0.0, 1.3), "neck": (0, 0.03, 1.53),
@@ -128,6 +170,13 @@ bpy.ops.object.modifier_apply(modifier=copy.name)
 bpy.data.objects.remove(proxy)
 unweighted = sum(1 for v in body.data.vertices if not any(e.weight > 0 for e in v.groups))
 assert unweighted == 0, "%d of %d body vertices got no bone weights" % (unweighted, len(body.data.vertices))
+# Thinned to the low-poly budget now that it is weighted (the weights solve on the full model), then
+# painted in flat facets.
+dec = body.modifiers.new("Low", "DECIMATE")
+dec.ratio = min(1.0, LOW_TRIANGLES / sum(len(p.vertices) - 2 for p in body.data.polygons))
+select_only(body)
+bpy.ops.object.modifier_apply(modifier="Low")
+flat_colours(body, px, body.data.uv_layers.active.data, COLOURS)
 arm = body.modifiers.new("Rig", "ARMATURE")
 arm.object = rig
 body.parent = rig

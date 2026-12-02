@@ -36,7 +36,7 @@ CRYSTAL = material("Crystal", (0.6, 0.85, 1.0), 0.1, emit=(0.2, 0.4, 0.5))
 FOOT = -0.12  # how far below y = 0 a rock reaches, so it sits into a slope
 
 
-def blob(seed, radius, height, lumps, cuts, flare=0.0, subdivisions=4):
+def blob(seed, radius, height, lumps, cuts, flare=0.0, subdivisions=2):
     """A stone: a sphere `radius` round and `height` tall pushed in and out by noise `lumps` deep, its foot cut
     flat at FOOT and chiselled by `cuts` planes [(normal, how far out along it)], game frame; `flare` widens it
     toward its foot, so it stands on the ground rather than balancing on it."""
@@ -208,7 +208,7 @@ def cluster():
 def mound():
     """A low sand heap, wind ripples running across it."""
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
     for v in bm.verts:
         n = v.co.normalized()
         push = 1.0 + 0.1 * noise.noise(n * 1.5 + Vector((3, 3, 3)))

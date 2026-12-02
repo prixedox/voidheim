@@ -158,7 +158,7 @@ def cave():
     modifier(o, "REMESH", mode="VOXEL", voxel_size=0.35)
     rough(o, 0.4, 0.35, 11)
     # The hall inside, and the mouth facing +z in the game's frame (-y in Blender's).
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0, location=(0, 0, 0.4))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=1.0, location=(0, 0, 0.4))
     hall = bpy.context.active_object
     hall.scale = (6.6, 6.6, 4.6)
     # An arched mouth: a cylinder lying along the way in, its axis low so it opens like a tunnel.
@@ -174,7 +174,7 @@ def cave():
 
 
 def meteorite():
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1.4, location=(0, 0, 0.5))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.4, location=(0, 0, 0.5))
     o = bpy.context.active_object
     o.scale = (1.2, 0.95, 0.8)
     select_only(o)

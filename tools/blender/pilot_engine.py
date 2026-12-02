@@ -5,6 +5,7 @@
 from math import pi
 
 import bpy
+from glb_joints import reorder_joints
 from mathutils import Matrix, Vector
 
 ENGINE_BONES = [
@@ -55,6 +56,7 @@ def to_engine(rig, body, out_path):
     bpy.ops.export_scene.gltf(filepath=out_path, use_selection=True, export_format="GLB",
                               export_animations=False, export_skins=True, export_yup=True,
                               export_apply=False, export_image_format="JPEG")
+    reorder_joints(out_path, ENGINE_BONES)
     print("wrote", out_path)
     return skeleton
 

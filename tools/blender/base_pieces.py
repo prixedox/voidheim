@@ -143,8 +143,8 @@ def frame(s, opening=None):
     """The charcoal frame on face `s`: the chamfered rim round the edge, the bar across, and bolts (a window's
     `opening`, a chamfered outline, is left out of the backing)."""
     parts = [slab(chamfered_rect(-W, 0, W, H, 0.075), "z", s * 0.04, s * RIM, DARK, 0.016,
-                  holes=[chamfered_rect(-W + FRAME, FRAME, W - FRAME, H - FRAME, 0.035)], segments=2),
-             slab(rect(-W + FRAME - 0.01, BAR[0], W - FRAME + 0.01, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=2),
+                  holes=[chamfered_rect(-W + FRAME, FRAME, W - FRAME, H - FRAME, 0.035)], segments=1),
+             slab(rect(-W + FRAME - 0.01, BAR[0], W - FRAME + 0.01, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=1),
              # Dark behind the plates, so the seams between them show.
              slab(chamfered_rect(-W + FRAME - 0.01, FRAME - 0.01, W - FRAME + 0.01, H - FRAME + 0.01, 0.01), "z", s * (BACK - 0.008),
                   s * (BACK + 0.002), DARK, 0.0, holes=[opening] if opening else ())]
@@ -309,10 +309,10 @@ def airlock_rim(s):
     f, ci, co, dx = FRAME, 0.035, 0.075, DOOR[0] + JAMB
     outline = [(-W, 0), (-dx, 0), (-dx, f), (-W + f, f), (-W + f, H - f - ci), (-W + f + ci, H - f), (W - f - ci, H - f),
                (W - f, H - f - ci), (W - f, f), (dx, f), (dx, 0), (W, 0), (W, H - co), (W - co, H), (-W + co, H), (-W, H - co)]
-    parts = [slab(outline, "z", s * 0.04, s * RIM, DARK, 0.016, segments=2)]
+    parts = [slab(outline, "z", s * 0.04, s * RIM, DARK, 0.016, segments=1)]
     for side in (-1, 1):
         x0, x1 = sorted((side * (W - f + 0.01), side * dx))
-        parts.append(slab(rect(x0, BAR[0], x1, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=2))
+        parts.append(slab(rect(x0, BAR[0], x1, BAR[1]), "z", s * 0.04, s * (RIM - 0.006), DARK, 0.014, segments=1))
         parts.append(slab(rect(x0, f - 0.01, x1, H - f + 0.01), "z", s * (BACK - 0.008), s * (BACK + 0.002), DARK, 0.0))
     parts.append(slab(rect(-dx, DOOR[1] + JAMB, dx, H - f + 0.01), "z", s * (BACK - 0.008), s * (BACK + 0.002), DARK, 0.0))
     rail = [(x, H - f / 2) for x in (-0.76, -0.3, 0.3, 0.76)]
@@ -351,7 +351,7 @@ def door_surround():
                (w + j, h + j - 0.09), (w + j - 0.09, h + j), (-w - j + 0.09, h + j), (-w - j, h + j - 0.09)]
     out = []
     for s in (1, -1):
-        out.append(slab(outline, "z", 0.0, s * (RIM + 0.015), DARK, 0.018, segments=2))
+        out.append(slab(outline, "z", 0.0, s * (RIM + 0.015), DARK, 0.018, segments=1))
         for side in (-1, 1):
             for k in range(4):
                 y = 0.06 + k * 0.16

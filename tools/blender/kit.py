@@ -2,6 +2,9 @@
 # cylinders, joining, a preview render and the glb export; and the swept-section modelling the crawler
 # was built with (sections, sweeps, soft and carved finishes, horns, rays onto a surface, and wear baked
 # into vertex colours).
+#
+# Low-poly style (docs/art-direction.md): primitives are coarse, nothing is subdivided more than once,
+# and export() shades every mesh flat, so each face reads as one facet of colour.
 import math
 
 import bmesh
@@ -41,6 +44,8 @@ def select_only(obj):
 
 
 def finish(o, mat, bevel=0.0, smooth=False):
+    # Low poly: no bevels; faces stay sharp.
+    bevel = 0.0
     if bevel:
         bv = o.modifiers.new("Bevel", "BEVEL")
         bv.width = bevel
@@ -58,7 +63,7 @@ def finish(o, mat, bevel=0.0, smooth=False):
     return o
 
 
-def box(center, size, mat, rot=(0, 0, 0), bevel=0.012):
+def box(center, size, mat, rot=(0, 0, 0), bevel=0.0):
     """A box with game-frame centre and size; `rot` is Blender euler."""
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=g(*center), rotation=rot)
     o = bpy.context.active_object
@@ -66,8 +71,9 @@ def box(center, size, mat, rot=(0, 0, 0), bevel=0.012):
     return finish(o, mat, bevel)
 
 
-def cyl(a, b, radius, mat, verts=20, top=None, bevel=0.0):
+def cyl(a, b, radius, mat, verts=8, top=None, bevel=0.0):
     """A cylinder, or a cone frustum with `top` radius, from game point `a` to `b`."""
+    verts = coarse(verts)
     a, b = Vector(g(*a)), Vector(g(*b))
     if top is None:
         bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=(b - a).length, location=(a + b) / 2)
@@ -119,6 +125,7 @@ def preview(path, objs, spacing, camera=(2.0, -5.5, 3.0), target=(0, 0, 1.0), le
 
 
 def export(path):
+    flatten_all()
     for o in bpy.context.scene.objects:
         o.select_set(o.type == "MESH")
     # The active colours are wear() baked for the game's shader; by default the exporter writes them second,
@@ -128,14 +135,36 @@ def export(path):
     print("wrote", path)
 
 
-def lathe(profile, mat, steps=48, thickness=0.0):
+def coarse(n, most=10, least=5):
+    """A round primitive's segment count cut to the low-poly budget."""
+    return max(least, min(most, int(n)))
+
+
+def flatten_all():
+    """Every mesh shaded flat, with no custom split normals, so the faces read as facets."""
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH":
+            continue
+        me = o.data
+        if hasattr(me, "has_custom_normals") and me.has_custom_normals:
+            select_only(o)
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        for p in me.polygons:
+            p.use_smooth = False
+        # Blender 4.1+: smooth-by-angle is a modifier; drop it so the flat faces export as they are.
+        for m in list(o.modifiers):
+            if m.type == "NODES" and "Smooth" in m.name:
+                o.modifiers.remove(m)
+
+
+def lathe(profile, mat, steps=12, thickness=0.0):
     """A shell turned about the game's y axis from `profile` [(radius, y)], faces turned outward and,
     with `thickness`, given walls so open ends don't show through."""
     mesh = bpy.data.meshes.new("Lathe")
     mesh.from_pydata([(r, 0, y) for r, y in profile], [(i, i + 1) for i in range(len(profile) - 1)], [])
     o = link(bpy.data.objects.new("Lathe", mesh))
     screw = o.modifiers.new("Lathe", "SCREW")
-    screw.steps = screw.render_steps = steps
+    screw.steps = screw.render_steps = coarse(steps, 12, 6)
     screw.use_merge_vertices = True
     screw.use_smooth_shade = True
     select_only(o)
@@ -205,7 +234,8 @@ def sweep(points, section, mat, up=(0, 1, 0)):
 
 
 def soft(o, levels=2):
-    """Rounded all over."""
+    """Rounded all over, coarsely: one subdivision at most, so it stays faceted."""
+    levels = min(levels, 1)
     select_only(o)
     o.modifiers.new("Smooth", "SUBSURF").levels = levels
     bpy.ops.object.modifier_apply(modifier="Smooth")
@@ -214,15 +244,8 @@ def soft(o, levels=2):
 
 
 def carved(o, bevel=0.012):
-    """Flat facets meeting at softly bevelled edges; gentle curves stay smooth."""
+    """Flat facets meeting at hard edges (low poly: no bevel)."""
     select_only(o)
-    bv = o.modifiers.new("Bevel", "BEVEL")
-    bv.width = bevel
-    bv.segments = 3
-    bv.limit_method = "ANGLE"
-    bv.angle_limit = math.radians(24)
-    bpy.ops.object.modifier_apply(modifier="Bevel")
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(28))
     return o
 
 
@@ -236,7 +259,7 @@ def surface(o, origin, toward):
 
 def torus(center, axis, radius, thick, mat):
     """A torus round game-frame `axis` at `center`."""
-    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=16, minor_segments=6,
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=10, minor_segments=4,
                                      location=g(*center), rotation=Vector(g(*axis)).to_track_quat("Z", "Y").to_euler())
     o = bpy.context.active_object
     bpy.ops.object.shade_smooth()

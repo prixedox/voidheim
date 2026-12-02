@@ -120,13 +120,13 @@ func set_body(on: String) -> void:
 			_worlds.append(WORLD_LOOKS[id])
 
 
-## The look the graphics level decides (GraphicsQuality.level): glow, volumetric fog, and a sun with soft
-## shadows. GraphicsQuality.apply sets the rest.
-func set_look(glow: bool, volumetric: bool, soft_shadows: bool) -> void:
-	environment.volumetric_fog_enabled = volumetric
+## The look the graphics level decides (GraphicsQuality.level): glow, and more shadow splits on higher levels.
+## GraphicsQuality.apply sets the rest. The low-poly style (docs/art-direction.md) keeps shadows hard-edged
+## and the haze plain distance fog at every level, so `volumetric` and soft shadows no longer change the look.
+func set_look(glow: bool, _volumetric: bool, soft_shadows: bool) -> void:
+	environment.volumetric_fog_enabled = false
 	environment.glow_enabled = glow
-	# A sun half a degree across: shadows sharp at the foot, softer further from what casts them.
-	sun.light_angular_distance = 0.5 if soft_shadows else 0.0
+	sun.light_angular_distance = 0.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if soft_shadows else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 

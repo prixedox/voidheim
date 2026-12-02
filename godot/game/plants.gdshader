@@ -18,6 +18,9 @@ void fragment() {
 	vec3 col = COLOR.rgb * (0.82 + 0.36 * tint);
 	col = mix(col, col * vec3(1.25, 1.1, 0.7), smoothstep(0.7, 1.0, tint) * 0.6);
 	ALBEDO = col;
+	// Low poly: each leaf face lit flat.
+	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = dot(n, VIEW) < 0.0 ? -n : n;
 	ROUGHNESS = 0.85;
 	BACKLIGHT = col * 0.45;
 }
