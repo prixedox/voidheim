@@ -43,6 +43,8 @@ var _pose := Node3D.new()
 var _lying := 0.0
 var _clock := 0.0
 var _shell: StandardMaterial3D
+## How many of the body's surfaces wear an accent (the visor and stripes, v13 Y4).
+var accents := 0
 var _suit := ""
 ## Holding the drawn-back pose of a wound-up strike.
 var _charged := false
@@ -74,6 +76,20 @@ func _ready() -> void:
 				_shell = (mat as StandardMaterial3D).duplicate()
 				mi.set_surface_override_material(i, _shell)
 	assert(_shell != null, "pilot_body.glb has no Shell material")
+	# v13 Y4: the visor and the stripes in their accents (PilotLook), so the pilot reads first in a frame.
+	accents = 0
+	for mi: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat and PilotLook.PARTS.has(mat.resource_name):
+				var look := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				look.albedo_color = PilotLook.PARTS[mat.resource_name]
+				if mat.resource_name == "Visor":
+					look.emission_enabled = true
+					look.emission = PilotLook.VISOR
+					look.emission_energy_multiplier = PilotLook.VISOR_GLOW
+				mi.set_surface_override_material(i, look)
+				accents += 1
 	# Held like a pistol: a tool's origin (a drill's grip) in the hand, its +z (the bit) pointing on out
 	# along the hand (the hand bone's -y) and its +y (its top) over the back of it.
 	tool_socket.position = Vector3(0, -0.08, 0)
