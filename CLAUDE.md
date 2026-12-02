@@ -17,7 +17,11 @@ planned in `docs/plans/2026-11-28-v11-big-game.md`: each task appends a **Progre
   under load). The GPU works through Mesa's D3D12 GL driver with the Compatibility renderer:
   `GALLIUM_DRIVER=d3d12 LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH godot --path godot
   --rendering-method gl_compatibility --rendering-driver opengl3` (no SSAO or other Forward+ effects).
-  For the full Forward+ look on the GPU, run the Windows Godot 4.7.2 build on the project.
+  For the full Forward+ look on the GPU, run the Windows Godot 4.7.2 build on a copy on a Windows disk:
+  `rsync -a --delete --exclude captures godot/ /mnt/c/tmp/outhold/`, then
+  `/mnt/c/Users/prixe/Desktop/Overrun/Godot_v4.7.2-stable_win64.exe --path 'C:\tmp\outhold' --position 4000,4000
+  -- --capture=<shot> --capture-wait=900` (about 20 s a shot; the window opens off-screen; a fast GPU needs the
+  longer wait or the camera is still inside the pilot). Take captures one at a time, not in parallel windows.
 
 ## Rules
 

@@ -71,7 +71,7 @@ WALL, ROOF, SKIRT, MOUTH_ROCK = 3.5, 3.0, 10.0, 9.0
 WALK = 2.0
 
 
-def blob(at, rx, ry, rz, segments=20, rings=12):
+def blob(at, rx, ry, rz, segments=10, rings=6):
     """An ellipsoid in the game's frame centred at `at`, radii along x, y (up) and z."""
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1.0, location=g(*at))
     o = bpy.context.active_object

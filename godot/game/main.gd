@@ -215,6 +215,8 @@ var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
 ## Cinder's heat shimmer over the view (only on a lava world, above Low).
 var heat_haze := HeatHaze.new()
+## v13: colour is air (Breath): the view drained to grey away from air.
+var breath_fx := BreathFx.new()
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
 var weather_fx := WeatherFx.new()
 ## You place and remove pieces this far along your aim at most (metres).
@@ -388,6 +390,7 @@ func _ready() -> void:
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	player.camera.add_child(heat_haze)
+	player.camera.add_child(breath_fx)
 	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
 	add_child(weather_fx)
 	weather_fx.configure(SolarSystem.BODIES[save.body].get("ground", ""), SolarSystem.is_void(save.body))
@@ -534,6 +537,8 @@ func _process(delta: float) -> void:
 			people.append((_puppets[id] as Node3D).global_position)
 	base.people = people
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
+	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
+	breath_fx.show_air(_air_spots, player.global_position, air_share, Breath.world_colour(planet))
 	_update_ghost()
 	_update_net(delta)
 	_update_sound(delta)
@@ -1908,6 +1913,11 @@ func _save_quality() -> void:
 func _apply_quality() -> void:
 	var level := Scenery.quality(quality)
 	GraphicsQuality.apply(level, get_viewport(), sky.environment, sky.sun)
+	# Low poly: flat facets and baked vertex shade carry the form; screen-space AO and bounce light cost
+	# a weak GPU most and add nothing the style needs.
+	sky.environment.ssao_enabled = false
+	sky.environment.ssil_enabled = false
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	var look := GraphicsQuality.level(level)
 	sky.set_look(look.glow, look.volumetric_fog, look.soft_shadows)
 	var q := Scenery.of(quality)

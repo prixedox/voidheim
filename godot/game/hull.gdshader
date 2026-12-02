@@ -1,5 +1,5 @@
-// Built things: plated metal from world-space projection (no UVs needed). Panel seams on a grid with
-// rivets at the corners, each panel a slightly different tone, edges worn bright, grime settling low.
+// Built things: plated metal from world-space projection (no UVs needed), in the low-poly style: flat
+// faces, panel seams on a grid as plain dark lines, each panel one of two tones, a dark band at the foot.
 shader_type spatial;
 
 uniform vec3 base_color : source_color = vec3(0.75);
@@ -29,19 +29,21 @@ vec2 plates(vec2 p) {
 }
 
 void fragment() {
-	vec3 n = abs(wnorm);
-	vec3 w = n / (n.x + n.y + n.z);
+	// Low poly (docs/art-direction.md): each face flat, each panel one tone, seams as plain dark lines.
+	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	if (dot(n, VIEW) < 0.0) {
+		n = -n;
+	}
+	vec3 an = abs(wnorm);
+	vec3 w = an / (an.x + an.y + an.z);
 	vec2 a = plates(wpos.yz) * w.x + plates(wpos.xz) * w.y + plates(wpos.xy) * w.z;
 	vec3 cell = floor(wpos / panel);
-	float tone = 0.9 + 0.18 * hash(cell);
-	vec3 col = base_color * tone;
-	col *= 1.0 - 0.45 * a.x;
-	col = mix(col, col * 1.3 + 0.05, a.y);
-	// Grime: darker and warmer toward the ground, streaked down the panels.
-	float low = 1.0 - smoothstep(0.0, 1.6, fract(wpos.y / 2.6) * 2.6);
-	float streak = hash(vec3(floor(wpos.x * 3.0), 0.0, floor(wpos.z * 3.0)));
-	col = mix(col, col * vec3(0.55, 0.5, 0.45), grime * (low * 0.7 + streak * 0.25));
+	vec3 col = base_color * (0.9 + 0.14 * step(0.5, hash(cell)));
+	col *= 1.0 - 0.35 * step(0.5, a.x);
+	// Grime only as one darker band at the foot.
+	col *= mix(1.0, 0.82, grime * (1.0 - step(0.35, fract(wpos.y / 2.6) * 2.6)));
 	ALBEDO = col;
-	METALLIC = metal;
-	ROUGHNESS = clamp(rough + 0.25 * a.x - 0.2 * a.y, 0.05, 1.0);
+	METALLIC = metal * 0.5;
+	ROUGHNESS = clamp(rough + 0.2, 0.35, 1.0);
+	NORMAL = n;
 }

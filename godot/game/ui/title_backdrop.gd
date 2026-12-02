@@ -31,6 +31,7 @@ func _ready() -> void:
 	GraphicsQuality.apply(level, get_viewport(), _sky.environment, _sky.sun)
 	# The backdrop goes without bounced light and volumetric fog, to keep the menu light.
 	_sky.environment.ssil_enabled = false
+	_sky.environment.ssao_enabled = false
 	_sky.set_look(GraphicsQuality.level(level).glow, false, GraphicsQuality.level(level).soft_shadows)
 	var q := Scenery.of(name)
 	var ground := TerrainField.ground_material(SEED, BODY)

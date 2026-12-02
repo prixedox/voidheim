@@ -133,7 +133,7 @@ def spire():
 
 def arch():
     # A half torus standing on the ground, its legs swelling toward their feet.
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.55, minor_radius=0.13, major_segments=72, minor_segments=24,
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.55, minor_radius=0.13, major_segments=16, minor_segments=6,
                                      rotation=(math.pi / 2, 0, 0))
     o = bpy.context.active_object
     select_only(o)

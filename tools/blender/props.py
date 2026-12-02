@@ -75,7 +75,7 @@ def blade(base, tip, r, sides, mat, rng, name="blade"):
     return mesh_object(name, bm, mat)
 
 
-def lump(name, radius, squash, rough, mat, seed, stretch=1.0, smooth=True, subdivisions=3):
+def lump(name, radius, squash, rough, mat, seed, stretch=1.0, smooth=True, subdivisions=2):
     """A lumpy stone `radius` round, `squash` as tall as wide, pushed in and out by noise `rough` deep."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=subdivisions, radius=1.0)
@@ -186,7 +186,7 @@ def mushroom(at, height, cap, lean, rng):
     bmesh.ops.transform(stalk_bm, matrix=Matrix.Translation((x, y, FOOT)) @ axis.to_track_quat("Z", "Y").to_matrix().to_4x4(), verts=stalk_bm.verts)
     stalk = mesh_object("stalk", stalk_bm, STALK, smooth=True)
     cap_bm = bmesh.new()
-    bmesh.ops.create_uvsphere(cap_bm, u_segments=12, v_segments=6, radius=cap)
+    bmesh.ops.create_uvsphere(cap_bm, u_segments=8, v_segments=4, radius=cap)
     for v in cap_bm.verts:
         v.co.z = max(v.co.z, -cap * 0.15) * 0.55
     bmesh.ops.transform(cap_bm, matrix=Matrix.Translation(tip), verts=cap_bm.verts)

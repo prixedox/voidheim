@@ -116,13 +116,13 @@ for k in range(18):
 
 # The canopy: dark glass in a raised frame on the hull's top, split by a bar off the centre line, and an
 # arched band over the hull behind it.
-bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1.0, location=g(0, 2.6, -0.98))
+bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=1.0, location=g(0, 2.6, -0.98))
 glass = bpy.context.active_object
 glass.scale = (1.02, 0.55, 2.05)
 glass.data.materials.append(DARK)
 bpy.ops.object.transform_apply(location=True, scale=True)
 bpy.ops.object.shade_smooth()
-bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1.0, location=g(0, 2.57, -0.92))
+bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=1.0, location=g(0, 2.57, -0.92))
 frame = bpy.context.active_object
 frame.scale = (1.26, 0.46, 2.3)
 frame.data.materials.append(HULL)

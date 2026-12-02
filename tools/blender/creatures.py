@@ -70,7 +70,7 @@ def apply_all(o):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
-def blob(center, radii, mat, segments=20, rings=12):
+def blob(center, radii, mat, segments=10, rings=6):
     """An ellipsoid with game-frame radii."""
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1.0, location=g(*center))
     o = bpy.context.active_object
