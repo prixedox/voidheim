@@ -15,6 +15,9 @@ var _marks := Control.new()
 var _markers: Array[Dictionary] = []
 var _task := -1
 var _image: Image
+## v13 X1: the land's colour-is-air shader, and the share of the world in colour as the map writes it.
+var _colour := ShaderMaterial.new()
+var share_text := ""
 
 
 func _ready() -> void:
@@ -35,6 +38,9 @@ func _ready() -> void:
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(r)
+	_colour.shader = preload("res://game/ui/world_map_colour.gdshader")
+	_colour.set_shader_parameter("dead_colour", Breath.DEAD_COLOUR)
+	_land.material = _colour
 	_marks.anchor_left = 0.5
 	_marks.anchor_right = 0.5
 	_marks.anchor_top = 0.5
@@ -78,7 +84,19 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 
 
-func open(grid: PackedByteArray, markers: Array[Dictionary]) -> void:
+## `spots` are the air spots (x, z, reach; see Breath) the land is in colour round, `world` terraforming's
+## colour everywhere (Breath.world_colour).
+func open(grid: PackedByteArray, markers: Array[Dictionary], spots: Array[Vector3] = [], world: float = 0.0) -> void:
+	var packed: Array[Vector4] = []
+	for s: Vector3 in spots.slice(0, Breath.MAX_SPOTS):
+		var r := maxf(s.z / SPAN, Breath.MAP_SPOT_MIN_PX / 640.0)
+		packed.append(Vector4(s.x / SPAN + 0.5, s.y / SPAN + 0.5, r, 0.0))
+	while packed.size() < Breath.MAX_SPOTS:
+		packed.append(Vector4.ZERO)
+	_colour.set_shader_parameter("spots", packed)
+	_colour.set_shader_parameter("spot_count", mini(spots.size(), Breath.MAX_SPOTS))
+	_colour.set_shader_parameter("world", world)
+	share_text = Breath.share_text(Breath.colour_share(spots, world, TerrainGen.RADIUS))
 	if _image != null and _land.texture == null:
 		_land.texture = ImageTexture.create_from_image(_image)
 	var fog := Image.create(Explore.SIDE, Explore.SIDE, false, Image.FORMAT_RGBA8)
@@ -121,6 +139,7 @@ func _draw_marks() -> void:
 	_marks.draw_line(Vector2(g, 650), Vector2(g, 662), Color.WHITE, 2.0)
 	_marks.draw_string(font, Vector2(g + 8, 661), "%d m" % int(GRID), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	_marks.draw_string(font, Vector2(400, 661), "M to close", HORIZONTAL_ALIGNMENT_RIGHT, 240, 13, Color(1, 1, 1, 0.6))
+	_marks.draw_string(font, Vector2(0, -12), share_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.45, 1.0, 0.82))
 	for m in _markers:
 		var p: Vector2 = (m.at as Vector2) * scale + Vector2(320, 320)
 		var r := float(m.get("size", 5.0))

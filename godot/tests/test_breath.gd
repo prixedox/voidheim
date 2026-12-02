@@ -93,3 +93,14 @@ func test_the_edge_of_the_air() -> void:
 	check(Breath.inside_air(Vector2(102, 0), spots) and not Breath.inside_air(Vector2(106, 0), spots), "a blooming spot's reach isn't its own")
 	check(not Breath.inside_air(Vector2.ZERO, [] as Array[Vector3]), "air with no spots")
 	check(VoidSynth.NAMES.has("edge") and Access.caption("edge") != "", "no edge chime, or no caption for it")
+
+
+func test_the_world_in_colour() -> void:
+	var none: Array[Vector3] = []
+	check(Breath.colour_share(none, 0.0, 1000.0) == 0.0, "a dead world with no air is in colour")
+	var pod: Array[Vector3] = [Vector3(0, 0, Breath.SPOT_RADIUS)]
+	var one := Breath.colour_share(pod, 0.0, 1000.0)
+	check(one > 0.0 and one < 0.01, "the pod's air alone colours %.4f of the world" % one)
+	check(Breath.colour_share(pod, 1.0, 1000.0) == 1.0, "a breathable world isn't all in colour")
+	check(Breath.colour_share(pod, 0.5, 1000.0) > 0.5, "air spots add nothing to a half-coloured world")
+	check(Breath.share_text(0.0) == "0 % IN COLOUR" and Breath.share_text(0.12) == "12 % IN COLOUR" and Breath.share_text(0.0026) == "0.26 % IN COLOUR", "share text: %s" % Breath.share_text(0.0026))

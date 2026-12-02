@@ -221,6 +221,8 @@ var breath_fx := BreathFx.new()
 var home := 0.0
 ## v13 W4: whether the pilot stood inside an air spot's colour last frame, to chime on stepping out.
 var _was_in_air := false
+## v13 X1: the colour's air spots as last drawn, for the world map.
+var _last_colour_spots: Array[Vector3] = []
 ## v12: each world's storm, puddle rings and far lightning around the camera (see WeatherFx).
 var weather_fx := WeatherFx.new()
 ## You place and remove pieces this far along your aim at most (metres).
@@ -543,6 +545,7 @@ func _process(delta: float) -> void:
 	player.breathable = pod.breathable_at(player.global_position) or (base.breathable(player.global_position) and room_air > 0.0) or (Terraform.reached(planet, "breathable") and _in_vault().is_empty())
 	var air_share := 1.0 if player.breathable else player.vitals.oxygen / maxf(player.vitals.max_oxygen, 0.001)
 	var colour_spots := _colour_spots()
+	_last_colour_spots = colour_spots
 	breath_fx.show_air(colour_spots, player.global_position, air_share, Breath.world_colour(planet))
 	var in_air := Breath.inside_air(Vector2(player.global_position.x, player.global_position.z), colour_spots)
 	if _was_in_air and not in_air and not player.dead and player.piloting == null:
@@ -1373,7 +1376,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("system_map") and world_map.visible:
 		world_map.close()
 	elif event.is_action_pressed("system_map") and (player.piloting == null or _altitude(player.piloting) < SolarSystem.ESCAPE_ALTITUDE) and not system_map.visible:
-		world_map.open(explored, _map_markers())
+		world_map.open(explored, _map_markers(), _last_colour_spots, Breath.world_colour(planet))
 	elif event.is_action_pressed("system_map"):
 		if Net.is_guest():
 			hud.message("Only the host can take the group to another world.")
@@ -4757,7 +4760,7 @@ func _use_chair(key: String) -> void:
 func _use_furniture(key: String) -> bool:
 	match String(base.pieces[key].kind):
 		"map_table":
-			world_map.open(explored, _map_markers())
+			world_map.open(explored, _map_markers(), _last_colour_spots, Breath.world_colour(planet))
 		"gear_rack":
 			var lines := PackedStringArray()
 			for slot: String in ["drill", "weapon", "ranged", "shield", "suit"]:
