@@ -18,10 +18,11 @@ const MAX_SPOTS := 24
 
 
 ## 0 … 1: how much colour the whole world has from terraforming; all of it once the air is breathable.
+## Before that, terraforming brings back at most FLOOD_HOLD of it, so the finale's flood (X3) has the rest.
 static func world_colour(planet: Dictionary) -> float:
 	if Terraform.reached(planet, "breathable"):
 		return 1.0
-	return clampf(Terraform.progress(planet), 0.0, 1.0)
+	return clampf(Terraform.progress(planet), 0.0, 1.0) * FLOOD_HOLD
 
 
 ## The colour bubble's radius round the pilot (m) at `air_share` (0 … 1) of a full suit.
@@ -104,11 +105,11 @@ static func bloom_radius(age: float) -> float:
 	return SPOT_RADIUS * (1.0 - (1.0 - t) * (1.0 - t))
 
 
-## The air spots for the shader with their own reach: `spots` as (x, z, radius), the MAX_SPOTS nearest
-## `near` first, padded with zeros.
+## The air spots for the shader with their own reach: `spots` as (x, z, radius), the MAX_SPOTS whose edge is
+## nearest `near` first (so a wide one, like the finale's flood, is never left out), padded with zeros.
 static func pack_sized(spots: Array[Vector3], near: Vector2) -> Array[Vector4]:
 	var sorted := spots.duplicate()
-	sorted.sort_custom(func(a: Vector3, b: Vector3) -> bool: return Vector2(a.x, a.y).distance_squared_to(near) < Vector2(b.x, b.y).distance_squared_to(near))
+	sorted.sort_custom(func(a: Vector3, b: Vector3) -> bool: return Vector2(a.x, a.y).distance_to(near) - a.z < Vector2(b.x, b.y).distance_to(near) - b.z)
 	var out: Array[Vector4] = []
 	for s: Vector3 in sorted.slice(0, MAX_SPOTS):
 		out.append(Vector4(s.x, s.y, s.z, 0.0))
@@ -174,3 +175,43 @@ static func colour_share(spots: Array[Vector3], world: float, radius: float) -> 
 static func share_text(share: float) -> String:
 	var pct := share * 100.0
 	return ("%.2f" % pct if pct < 1.0 and pct > 0.0 else "%d" % roundi(pct)) + " % IN COLOUR"
+
+
+## v13 X3, the finale floods with colour: when a world becomes breathable its colour doesn't switch on, it
+## runs out from the pod to the horizon over FLOOD_SECONDS (easing in and out, the air's mint line riding the
+## front), and only then is the whole world in colour (peak-end: the last memory is the strongest).
+const FLOOD_SECONDS := 10.0
+## Past the far fog, so the front leaves the screen before the world goes over to full colour.
+const FLOOD_REACH := 1200.0
+## The most of the world's colour terraforming brings back before the air is breathable.
+const FLOOD_HOLD := 0.6
+
+
+## The flood's reach (m) from the pod `age` seconds after the world became breathable (0 before it began).
+static func flood_radius(age: float) -> float:
+	if age <= 0.0:
+		return 0.0
+	return FLOOD_REACH * smoothstep(0.0, 1.0, age / FLOOD_SECONDS)
+
+
+## Whether going from stage `before` to `after` (Terraform.STAGES indices) turns the air breathable, so the
+## flood begins, even when a jump skips past the stage.
+static func floods_at(before: int, after: int) -> bool:
+	var at := -1
+	for i in Terraform.STAGES.size():
+		if Terraform.STAGES[i][0] == "breathable":
+			at = i
+	return before < at and after >= at
+
+
+## Whether a flood `age` seconds old is still running (negative: none).
+static func flooding(age: float) -> bool:
+	return age >= 0.0 and age < FLOOD_SECONDS
+
+
+## The whole world's colour with a flood `age` seconds old: until it has run, what terraforming had before
+## the air turned breathable; then all of it.
+static func flood_world(planet: Dictionary, age: float) -> float:
+	if flooding(age):
+		return clampf(Terraform.progress(planet), 0.0, 1.0) * FLOOD_HOLD
+	return world_colour(planet)

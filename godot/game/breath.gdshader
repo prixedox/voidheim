@@ -45,7 +45,8 @@ void fragment() {
 		for (int i = 0; i < spot_count; i++) {
 			float d = distance(at.xz, spots[i].xy);
 			alive = max(alive, falloff(d, spots[i].z));
-			line = max(line, 1.0 - smoothstep(0.0, 0.12, abs(d - spots[i].z)));
+			// Wider for a wide spot (the finale's flood, v13 X3), so its front reads from far off.
+			line = max(line, 1.0 - smoothstep(0.0, max(0.12, spots[i].z * 0.008), abs(d - spots[i].z)));
 		}
 	}
 	// Accents keep their colour: strongly saturated and bright.
