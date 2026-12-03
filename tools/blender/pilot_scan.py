@@ -28,7 +28,7 @@ HEIGHT = 1.8
 TRIANGLES = 40000
 # Low-poly style (docs/art-direction.md): painted at TRIANGLES, then thinned to a few thousand faces,
 # each one flat colour.
-LOW_TRIANGLES = 4000
+LOW_TRIANGLES = 14000
 COLOURS = 10
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -175,9 +175,10 @@ def _band(name, points, bone, material, solid=True):
     return o
 
 
-def _reach(verts, centre, along, sides):
+def _reach(verts, centre, along, sides, limit):
     """For each of `sides` directions round the axis `along` through `centre`, the body's furthest surface
-    there (m), from the vertices near that cross-section."""
+    there (m), from the vertices near that cross-section and within `limit` of the axis (so a thigh's ring
+    doesn't take in the other leg or the belt)."""
     a = along.normalized()
     x = a.cross(Vector((0, 0, 1)) if abs(a.z) < 0.9 else Vector((1, 0, 0))).normalized()
     y = a.cross(x)
@@ -188,7 +189,7 @@ def _reach(verts, centre, along, sides):
             continue
         px_, py_ = d.dot(x), d.dot(y)
         r = (px_ * px_ + py_ * py_) ** 0.5
-        if r > 0.2:
+        if r > limit:
             continue
         k = int(((np.arctan2(py_, px_) / (2 * np.pi)) % 1.0) * sides) % sides
         out[k] = max(out[k], r)
@@ -212,12 +213,12 @@ def pilot_accents(o):
         pts.append((Vector((d.x * r, d.y * r, VISOR_Z[0])), Vector((d.x * r, d.y * r, VISOR_Z[1]))))
     parts.append(_band("Visor", pts, "Head", visor, solid=False))
     for _x, s_ in SIDES:
-        for bone, a, b, at in (("UpperArm." + s_, J["shoulder." + s_], J["elbow." + s_], ARM_AT),
-                               ("UpperLeg." + s_, J["thigh." + s_], J["knee." + s_], LEG_AT)):
+        for bone, a, b, at, limit in (("UpperArm." + s_, J["shoulder." + s_], J["elbow." + s_], ARM_AT, 0.1),
+                                      ("UpperLeg." + s_, J["thigh." + s_], J["knee." + s_], LEG_AT, 0.12)):
             a, b = Vector(a), Vector(b)
             centre = a.lerp(b, at)
             sides = 8
-            ax, ay, reach = _reach(verts, centre, b - a, sides)
+            ax, ay, reach = _reach(verts, centre, b - a, sides, limit)
             half = (b - a).normalized() * RING / 2
             pts = []
             for k in range(sides):
