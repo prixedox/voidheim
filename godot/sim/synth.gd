@@ -259,6 +259,17 @@ static func _birds(rng: RandomNumberGenerator) -> PackedFloat32Array:
 
 ## Sounds that loop seamlessly (the others play once).
 const LOOPS := ["thruster", "wind", "rain", "breath", "heartbeat", "storm", "crickets", "frogs", "lava", "ice", "jungle", "void", "birds", "war_drums"]
+## The loops played from recordings (CC0 field and foley recordings, cut into seamless loops by
+## tools/sounds.sh; credits in godot/audio/LICENSES.md) instead of made here; the made ones stay as the
+## fallback where a recording is missing.
+const RECORDED := "res://audio/loops/%s.ogg"
+
+
+## The recording of a loop ("" for a one-shot).
+static func recording(name: String) -> String:
+	return RECORDED % name if name in LOOPS else ""
+
+
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
 	"breath", "heartbeat", "exhale", "bloom", "edge", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",

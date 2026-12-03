@@ -10,6 +10,12 @@ extends Node
 const PROFILE := {"range": 80.0, "unit": 6.0, "db": 0.0, "limit": 4}
 
 var _loops := {}
+## How many loops play from a recording rather than the synth.
+var recorded := 0
+## Recorded loops that quicken (loop_rate) without rising in pitch: each plays through a bus of its own whose
+## pitch shift takes back what the faster playback adds, so a racing breath stays a person breathing.
+const TEMPO_LOOPS := ["breath", "heartbeat"]
+var _tempo := {}
 var _sfx := Sfx.new()
 ## How many times each one-shot has played, so the checks can hear what the world did; footsteps count
 ## as "step".
@@ -30,7 +36,16 @@ func _ready() -> void:
 	for name: String in VoidSynth.LOOPS:
 		var p := AudioStreamPlayer.new()
 		p.stream = SoundBank.stream(name)
+		# v13: the ambience from recordings where there is one (VoidSynth.recording).
+		var path := VoidSynth.recording(name)
+		if ResourceLoader.exists(path):
+			var rec := load(path) as AudioStreamOggVorbis
+			rec.loop = true
+			p.stream = rec
+			recorded += 1
 		p.bus = AudioBuses.SFX if name in ["thruster", "breath", "heartbeat"] else AudioBuses.AMBIENCE
+		if name in TEMPO_LOOPS and p.stream is AudioStreamOggVorbis:
+			p.bus = _tempo_bus(name, p.bus)
 		p.volume_db = -80.0
 		add_child(p)
 		p.play()
@@ -103,15 +118,36 @@ func loop_level(name: String, level: float) -> void:
 		if edge.show:
 			captioned.emit(Access.LOOP_CAPTIONS[name])
 	# The Ambience bus already sits 6 dB down, so only the thruster takes the cut here.
-	p.volume_db = linear_to_db(clampf(level, 0.0001, 1.0)) - (6.0 if p.bus == AudioBuses.SFX else 0.0)
+	p.volume_db = linear_to_db(clampf(level, 0.0001, 1.0)) - (0.0 if p.bus == AudioBuses.AMBIENCE else 6.0)
 
 
 ## A loop's loudness now, 0 … 1.
 func loop_now(name: String) -> float:
 	var p: AudioStreamPlayer = _loops[name]
-	return db_to_linear(p.volume_db + (6.0 if p.bus == AudioBuses.SFX else 0.0))
+	return db_to_linear(p.volume_db + (0.0 if p.bus == AudioBuses.AMBIENCE else 6.0))
 
 
 ## Set how fast a loop plays (1 as made): the suit's breathing quickens with effort.
 func loop_rate(name: String, rate: float) -> void:
 	(_loops[name] as AudioStreamPlayer).pitch_scale = rate
+	if _tempo.has(name):
+		(_tempo[name] as AudioEffectPitchShift).pitch_scale = 1.0 / maxf(rate, 0.01)
+
+
+## The player of a loop, for the checks.
+func loop_player(name: String) -> AudioStreamPlayer:
+	return _loops[name]
+
+
+## A bus for one tempo loop, feeding `into`, with the pitch shift that keeps its pitch as it quickens.
+func _tempo_bus(name: String, into: StringName) -> StringName:
+	var bus := StringName("Tempo " + name)
+	var i := AudioServer.get_bus_index(bus)
+	if i < 0:
+		i = AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, bus)
+		AudioServer.set_bus_send(i, into)
+		AudioServer.add_bus_effect(i, AudioEffectPitchShift.new())
+	_tempo[name] = AudioServer.get_bus_effect(i, 0)
+	return bus

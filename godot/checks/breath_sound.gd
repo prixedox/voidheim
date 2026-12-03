@@ -18,14 +18,14 @@ func run(main: Node) -> String:
 	player.vitals.oxygen = player.vitals.max_oxygen
 	await tree.create_timer(0.5).timeout
 	var calm_heart := audio.loop_now("heartbeat")
-	var calm_rate := (audio.get_children().filter(func(n: Node) -> bool: return n is AudioStreamPlayer and (n as AudioStreamPlayer).stream == SoundBank.stream("breath"))[0] as AudioStreamPlayer).pitch_scale
+	var calm_rate := audio.loop_player("breath").pitch_scale
 	# About 15 s of air left, held there while the trip lasts.
 	var low := player.vitals.drain(false) * 15.0
 	for i in 18:
 		player.vitals.oxygen = low
 		await tree.create_timer(0.5).timeout
 	var heart := audio.loop_now("heartbeat")
-	var breath := audio.get_children().filter(func(n: Node) -> bool: return n is AudioStreamPlayer and (n as AudioStreamPlayer).stream == SoundBank.stream("breath"))[0] as AudioStreamPlayer
+	var breath := audio.loop_player("breath")
 	if calm_heart > 0.01:
 		return "a heartbeat (%.2f) with a full suit" % calm_heart
 	if heart < 0.3:
