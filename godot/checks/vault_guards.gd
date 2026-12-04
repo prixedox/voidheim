@@ -38,7 +38,7 @@ func run(main: Node) -> String:
 	slain.take_hit(100000.0, slain.global_position + Vector3(1, 0, 0), 1.0)
 	await tree.process_frame
 	if not save.looted.has(slain_id):
-		return "a killed guard isn't remembered"
+		return "a killed guard isn't remembered (%s, state %s, hp %.0f)" % [slain.kind, Creature.State.keys()[slain.state], slain.hp]
 	# Up the ladder; the others go (as if they'd wandered off), then down again.
 	player.global_position = Vaults.ladder(v) + Vector3(1.2, 0.3, 0)
 	await tree.physics_frame
