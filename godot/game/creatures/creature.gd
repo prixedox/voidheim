@@ -725,7 +725,7 @@ func _physics_process(delta: float) -> void:
 				# Skittish: it bolts from whoever comes near.
 				_enter(State.CHASE)
 			elif dist < float(def.sight) * sight_scale and not def.get("passive", false):
-				_enter(State.BURROW if Creatures.burrows(kind, dist, randf()) else State.CHASE)
+				_enter(State.BURROW if Creatures.burrows(kind, dist, randf(), not is_nan(floor_y)) else State.CHASE)
 				if def.get("pack", false) and band != null:
 					# One sees you and the whole pack is up.
 					band.scatter(self)
@@ -779,7 +779,7 @@ func _physics_process(delta: float) -> void:
 				face = to_target
 			if _state_time >= float(def.cooldown):
 				# A borer goes back under to come up somewhere else.
-				_enter(State.BURROW if def.get("burrower", false) else State.CHASE)
+				_enter(State.BURROW if Creatures.dives(def, not is_nan(floor_y)) else State.CHASE)
 		State.STAGGER:
 			if _state_time >= _stagger_time:
 				_enter(State.CHASE)

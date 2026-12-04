@@ -422,8 +422,11 @@ static func light_sight(daylight: float, lit: bool, long_night: bool) -> float:
 
 
 ## Whether a crawler that just noticed prey `dist` away dives to tunnel at it, from a roll in 0..1. A
-## burrower always does, from as near as BORER_MIN_DIST.
-static func burrows(kind: String, dist: float, roll: float) -> bool:
+## burrower always does, from as near as BORER_MIN_DIST; none does on a vault's floor (on_floor).
+static func burrows(kind: String, dist: float, roll: float, on_floor := false) -> bool:
+	# Nothing to dig on a vault's metal floor (see dives).
+	if on_floor:
+		return false
 	if DEFS[kind].get("burrower", false):
 		return dist >= BORER_MIN_DIST
 	return is_crawler(kind) and dist >= BURROW_MIN_DIST and roll < BURROW_CHANCE
@@ -475,6 +478,12 @@ static func steal(items: Dictionary) -> Dictionary:
 		if int(items[id]) > 0 and (best == "" or int(items[id]) > int(items[best]) or (int(items[id]) == int(items[best]) and id < best)):
 			best = id
 	return {} if best == "" else {best: int(items[best])}
+
+
+## Whether a creature goes back under the ground after a blow: a burrower does, but not one standing guard
+## on a vault's metal floor (on_floor), where there is nothing to dig and, dived, it couldn't be hit.
+static func dives(def: Dictionary, on_floor: bool) -> bool:
+	return def.get("burrower", false) and not on_floor
 
 
 ## Which way (flat, unit) a pack member at `me` goes to circle `prey` at `radius`, turning the way `spin`
