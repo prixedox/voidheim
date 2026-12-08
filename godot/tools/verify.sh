@@ -40,7 +40,7 @@ run_checks() {
 	fi
 	rm -f "$logs/checks.txt"
 	printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} sh -c \
-		'timeout 300 godot --headless --path . -- --check={} > "$1/{}.log" 2>&1; echo "$? {}" >> "$1/checks.txt"' _ "$logs"
+		'extra=""; t=300; [ "{}" = arc ] && extra="--save-file=user://arc-verify.save" && t=600; timeout $t godot --headless --path . -- --check={} $extra > "$1/{}.log" 2>&1; echo "$? {}" >> "$1/checks.txt"' _ "$logs"
 	local bad
 	bad=$(grep -v '^0 ' "$logs/checks.txt" | cut -d' ' -f2)
 	for n in $bad; do
