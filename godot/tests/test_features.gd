@@ -133,3 +133,10 @@ func test_caves_vary_and_cap_their_halls() -> void:
 					if p.distance_to(q) < float(a[2]) + float(b[2]):
 						joined = true
 			check(joined, "hall %d of layout %d joins nothing" % [i, n])
+
+
+func test_a_wall_spot_another_hall_carved_is_open() -> void:
+	# v14 V1: cave_b's main chamber wall at -0.9 rad is the den passage's open air (its vein floated there).
+	var spot := Vector2(0.5, 0.0) + Vector2(cos(-0.9), sin(-0.9)) * 7.15
+	check(RegionFeatures.hall_gap(spot, 1) < -0.3, "cave_b's passage doesn't open the chamber wall at %s" % spot)
+	check(RegionFeatures.hall_gap(Vector2(0.5 - 7.15, 0.0), 1) > 0.0, "the chamber's west wall is open")

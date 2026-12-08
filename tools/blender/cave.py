@@ -174,15 +174,33 @@ def wall_point(hall, angle, y, sink=0.15):
     return (x + math.cos(angle) * across, y, z + math.sin(angle) * across)
 
 
+def hall_gap(x, z):
+    """How far (x, z) lies outside every hall (m; 0 or less in one), as RegionFeatures.hall_gap."""
+    gap = math.inf
+    for a, b, r, _h in HALLS:
+        a, b, p = Vector(a), Vector(b), Vector((x, z))
+        ab = b - a
+        t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+        gap = min(gap, (p - a.lerp(b, t)).length - r)
+    return gap
+
+
 def veins():
     """Lumps of ore half sunk in the walls of the main chamber and the den."""
     out = []
     for i, (hall, angle, y, size) in enumerate([(1, 2.4, 1.6, 0.6), (1, 0.5, 2.6, 0.5), (1, -2.2, 1.1, 0.7), (1, 3.6, 3.2, 0.45),
                                                 (3, 1.3, 1.4, 0.55), (3, -0.4, 2.2, 0.5), (1, -0.9, 0.7, 0.5)]):
-        o = blob(wall_point(hall, angle, y), size * 1.6, size * 0.5, size * 1.1, 10, 6)
+        at = wall_point(hall, angle, y)
+        # A spot another hall carved open has no wall left to hold a vein (cave_b's den passage).
+        if hall_gap(at[0], at[2]) < -0.3:
+            continue
+        # Turned about its own centre, then set in the wall: turned after, it swung round the cave's origin.
+        o = blob((0.0, 0.0, 0.0), size * 1.6, size * 0.5, size * 1.1, 10, 6)
         o.rotation_euler = (0.3 * i, 0.5 * i, angle)
         select_only(o)
         bpy.ops.object.transform_apply(rotation=True)
+        o.location = g(*at)
+        bpy.ops.object.transform_apply(location=True)
         rough(o, 0.12, 2.5, 30 + i)
         o.data.materials.append(VEIN)
         out.append(o)
