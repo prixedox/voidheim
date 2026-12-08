@@ -11,6 +11,9 @@ static var new_world_tuning := {}
 
 const NEW_WORLD_SEED := 20261029
 const SAVE_PATH := "user://outhold.save"
+## The save this run reads and writes: SAVE_PATH, unless a long check plays in a save of its own
+## (`-- --save-file=user://arc.save`), so it starts fresh and leaves the shared one alone.
+static var save_path := _save_path_arg()
 const AUTOSAVE_SECONDS := 60.0
 ## The save handed from one scene to the next across a trip (so travel works without a file, in checks).
 static var carried: SaveData = null
@@ -926,10 +929,10 @@ func _gather_save() -> void:
 ## A guest: put what they carry, eat and have done into their own save, leaving their world as it was.
 func _write_character() -> void:
 	var own := _fresh_save()
-	if FileAccess.file_exists(SAVE_PATH):
-		var result := SaveData.parse(FileAccess.get_file_as_string(SAVE_PATH))
+	if FileAccess.file_exists(save_path):
+		var result := SaveData.parse(FileAccess.get_file_as_string(save_path))
 		if result.data == null:
-			push_error("Your own save at %s can't be read (%s), so this session's items weren't saved into it." % [SAVE_PATH, result.error])
+			push_error("Your own save at %s can't be read (%s), so this session's items weren't saved into it." % [save_path, result.error])
 			return
 		own = result.data
 	save.inventory = player.inventory
@@ -947,16 +950,16 @@ func _write_file(data: SaveData) -> void:
 	if Capture.active():
 		return
 	# Write beside the save and swap, so a crash mid-write never leaves half a file.
-	var tmp := SAVE_PATH + ".tmp"
+	var tmp := save_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Could not write the save to %s: %s" % [tmp, error_string(FileAccess.get_open_error())])
 		return
 	f.store_string(data.to_json())
 	f.close()
-	var err := DirAccess.rename_absolute(tmp, SAVE_PATH)
+	var err := DirAccess.rename_absolute(tmp, save_path)
 	if err != OK:
-		push_error("Could not move the new save into place at %s: %s" % [SAVE_PATH, error_string(err)])
+		push_error("Could not move the new save into place at %s: %s" % [save_path, error_string(err)])
 
 
 ## The saved world, or a new one. A save that can't be read is set aside (never overwritten) and a new
@@ -966,12 +969,12 @@ func _load_save() -> SaveData:
 		var s := carried
 		carried = null
 		return s
-	if FileAccess.file_exists(SAVE_PATH) and not Capture.active():
-		var result := SaveData.parse(FileAccess.get_file_as_string(SAVE_PATH))
+	if FileAccess.file_exists(save_path) and not Capture.active():
+		var result := SaveData.parse(FileAccess.get_file_as_string(save_path))
 		if result.data != null:
 			return result.data
-		var aside := "%s.bad-%d" % [SAVE_PATH, Time.get_unix_time_from_system()]
-		DirAccess.rename_absolute(SAVE_PATH, aside)
+		var aside := "%s.bad-%d" % [save_path, Time.get_unix_time_from_system()]
+		DirAccess.rename_absolute(save_path, aside)
 		push_error("The save could not be read (%s); it was moved to %s and a new world started." % [result.error, aside])
 	var fresh := _fresh_save()
 	# Screenshot runs can start on another body: --capture-body=<id>.
@@ -2513,6 +2516,14 @@ func _play_move(id: int, r: PilotRig, mv: Array) -> void:
 			r.rise()
 		var act when VoidPlayer.ACT_SECONDS.has(act):
 			r.act(act, VoidPlayer.ACT_SECONDS[act])
+
+
+## `seconds` of the clock go by at once (a night slept, a day played out by the arc check): the
+## terraforming machines and the factory run on for them as rates, assuming power.
+func pass_time(seconds: float) -> void:
+	sky.time += seconds
+	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), seconds, 1.0)
+	factory.catch_up(seconds)
 
 
 ## Back on a body after time away: its machines ran on while you were gone (as rates, assuming power).
@@ -4880,9 +4891,7 @@ func _use_bed(key: String) -> void:
 ## Sleep until morning: the base and the planet run on through the hours slept, as after time away.
 func _sleep() -> void:
 	var hours := Rest.wake_at(sky.time, save.body, sky.heat) - sky.time
-	sky.time += hours
-	planet = Terraform.step(planet, base.count_of(Terraform.MACHINES), hours, 1.0)
-	factory.catch_up(hours)
+	pass_time(hours)
 	player.vitals.heat = Cold.MAX
 	player.vitals.stamina = player.vitals.max_stamina
 	_rest(Rest.comfort(base.room_kinds((base.get("_nodes")[save.bed] as Node3D).global_position + Vector3(0, 1, 0))))
@@ -5213,3 +5222,10 @@ func _pose_for_shot(shot: String) -> void:
 	_stage_seen = Terraform.STAGES.size()
 	Shots.pose(self, shot)
 	_stage_seen = -1
+
+
+static func _save_path_arg() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--save-file="):
+			return arg.trim_prefix("--save-file=")
+	return SAVE_PATH
