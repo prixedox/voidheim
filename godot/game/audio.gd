@@ -62,6 +62,26 @@ static func register() -> void:
 		SoundBank.register(name, func(_seed: int) -> PackedFloat32Array: return VoidSynth.make(name), 1, name in VoidSynth.LOOPS)
 		if not name in VoidSynth.LOOPS:
 			Sfx.register(name, PROFILE)
+	# v14 A1: recorded takes in place of the made sounds, footsteps included (the engine's step_* names).
+	for name: String in VoidSynth.SHOT_TAKES:
+		var takes := int(VoidSynth.SHOT_TAKES[name])
+		if takes > 0 and ResourceLoader.exists(VoidSynth.take(name, 0)):
+			SoundBank.register(name, func(seed: int) -> PackedFloat32Array: return samples(VoidSynth.take(name, posmod(seed - SoundBank.SEED, takes))), takes)
+
+
+## A recorded take as the engine's samples (mono, Synth.RATE): what SoundBank turns into its stream.
+static func samples(path: String) -> PackedFloat32Array:
+	var wav := load(path) as AudioStreamWAV
+	var out := PackedFloat32Array()
+	if wav == null or wav.format != AudioStreamWAV.FORMAT_16_BITS:
+		push_error("%s isn't an uncompressed 16-bit take" % path)
+		return out
+	var data := wav.data
+	var step := 4 if wav.stereo else 2
+	out.resize(data.size() / step)
+	for i in out.size():
+		out[i] = data.decode_s16(i * step) / 32768.0
+	return out
 
 
 ## Every volume in the settings onto its bus: master, music, the world's sounds (effects and ambience

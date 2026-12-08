@@ -265,6 +265,50 @@ const LOOPS := ["thruster", "wind", "rain", "breath", "heartbeat", "storm", "cri
 const RECORDED := "res://audio/loops/%s.ogg"
 
 
+## v14 A1: the one-shots and footsteps played from recordings (CC0, cut into mono 22 kHz takes by
+## tools/shots.sh; credits in godot/audio/LICENSES.md): name -> how many takes, each a variant SoundBank
+## picks among. A name missing here, or its file, stays made by the synth.
+const SHOTS := "res://audio/shots/%s_%d.wav"
+const SHOT_TAKES := {
+	"swing": 3,
+	"hit_rock": 4,
+	"break_rock": 2,
+	"hit_plate": 3,
+	"hit_flesh": 4,
+	"hurt": 2,
+	"kill": 3,
+	"dig": 4,
+	"clunk": 2,
+	"click": 3,
+	"hiss": 3,
+	"splash": 2,
+	"eat": 3,
+	"impact": 3,
+	"thunder": 3,
+	"rumble": 2,
+	"launch": 1,
+	"meteor_fall": 1,
+	"boost": 4,
+	"charge": 2,
+	"glob_spit": 3,
+	"glob_splat": 3,
+	"windup_crawler": 4,
+	"windup_stalker": 3,
+	"boss_roar": 3,
+	"exhale": 1,
+	"step_dirt": 6,
+	"step_rock": 6,
+	"step_snow": 5,
+	"step_metal": 5,
+	"step_water": 6,
+}
+
+
+## The recording of take `take` of one-shot `name` ("" when it has none).
+static func take(name: String, take_no: int) -> String:
+	return SHOTS % [name, take_no] if take_no < int(SHOT_TAKES.get(name, 0)) else ""
+
+
 ## The recording of a loop ("" for a one-shot).
 static func recording(name: String) -> String:
 	return RECORDED % name if name in LOOPS else ""
