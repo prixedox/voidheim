@@ -5221,6 +5221,7 @@ func _pose_for_shot(shot: String) -> void:
 	# A posed planet isn't reached by play: no stage moment for it (v13 X2).
 	_stage_seen = Terraform.STAGES.size()
 	Shots.pose(self, shot)
+	Shots.catch_up_view(self)
 	_stage_seen = -1
 
 

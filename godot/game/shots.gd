@@ -6,6 +6,17 @@ extends RefCounted
 
 
 
+## v14 V2: a pose that set the pilot far off (the boss shots, 400 m from the pod) leaves the follow camera
+## where it was, and the capture is taken before the camera's next frame: it would show the old spot. The
+## view jumps to the pilot as the camera does itself for a teleport (FollowCamera.SNAP_DISTANCE).
+static func catch_up_view(main: Main) -> void:
+	var p := main.player
+	if p.piloting != null:
+		return
+	if p.view.global_position.distance_to(p.global_position + Vector3.UP * p.view.target_height) > FollowCamera.SNAP_DISTANCE:
+		p.view.follow(p)
+
+
 ## Poses for the capture tool's named shots.
 static func pose(main: Main, shot: String) -> void:
 	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.

@@ -71,7 +71,11 @@ def armor():
 def cockpit():
     """A hull base with a sloped, framed canopy rising to the front (-z) and an orange trim line."""
     p = [box((0, -B * 0.19, 0), (B * 0.98, B * 0.6, B * 0.98), HULL, bevel=0.06),
-         box((0, B * 0.11, 0), (B * 0.99, 0.12, B * 0.99), TRIM, bevel=0.01)]
+         # v14 V2: the cabin floor dark, the orange trim a band round its edge only (a whole orange slab lit
+         # by the sun through the canopy glared in the pilot's view).
+         box((0, B * 0.11, 0), (B * 0.97, 0.11, B * 0.97), DARK, bevel=0.01)]
+    for sx, sz, w, d in [(0, 1, B * 0.99, 0.1), (0, -1, B * 0.99, 0.1), (1, 0, 0.1, B * 0.99), (-1, 0, 0.1, B * 0.99)]:
+        p.append(box((sx * (B * 0.99 - 0.1) / 2, B * 0.11, sz * (B * 0.99 - 0.1) / 2), (w, 0.12, d), TRIM, bevel=0.01))
     bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0, location=g(0, B * 0.12, -B * 0.05))
     dome = bpy.context.active_object
     dome.scale = (B * 0.44, B * 0.46, B * 0.36)
