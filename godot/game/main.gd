@@ -1929,6 +1929,8 @@ func _update_planet(delta: float) -> void:
 			_flood_age = 0.0
 			_flood_at = Vector2(pod.global_position.x, pod.global_position.z)
 			floods += 1
+			# v14 Y2: its own sound, swelling as it spreads.
+			audio.play("flood", player.global_position + Vector3(0, 2.0, 0), 0.0)
 		_show_build_hint()
 	var rates := Terraform.step({}, machines, 1.0, power_share)
 	hud.world_name = SolarSystem.BODIES[save.body].name
