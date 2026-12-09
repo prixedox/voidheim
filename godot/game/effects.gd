@@ -242,6 +242,78 @@ static func plume(color: Color, height: float, amount: int) -> CPUParticles3D:
 	return p
 
 
+## v14 Y1: a falling pod's re-entry: a hot glow wrapped round its leading side ("Sheath", a billboard of
+## the flash's glow) and a trail of dark smoke left hanging behind it in the world ("Smoke"). Set how hot
+## with reentry_heat; aim the glow with aim_reentry.
+static func reentry() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Reentry"
+	var sheath := MeshInstance3D.new()
+	sheath.name = "Sheath"
+	var q := QuadMesh.new()
+	q.size = Vector2(16.0, 16.0)
+	sheath.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = _glow_texture()
+	m.albedo_color = Color(1.0, 0.62, 0.3)
+	sheath.material_override = m
+	sheath.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(sheath)
+	var p := CPUParticles3D.new()
+	p.name = "Smoke"
+	p.local_coords = false
+	p.amount = count(180, 60)
+	p.lifetime = 5.0
+	p.direction = Vector3.UP
+	p.spread = 30.0
+	p.initial_velocity_min = 0.3
+	p.initial_velocity_max = 1.2
+	p.gravity = Vector3(0, 0.15, 0)
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 3.2
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.5))
+	grow.add_point(Vector2(1.0, 2.6))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.32, 0.28, 0.26, 0.8))
+	fade.set_color(1, Color(0.55, 0.53, 0.52, 0.0))
+	p.color_ramp = fade
+	var puff := QuadMesh.new()
+	puff.size = Vector2(2.4, 2.4)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm.vertex_color_use_as_albedo = true
+	pm.albedo_texture = _puff_texture()
+	puff.material = pm
+	p.mesh = puff
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# It strings out along hundreds of metres of fall: never culled by the emitter's own box.
+	p.visibility_aabb = AABB(Vector3(-400, -400, -400), Vector3(800, 800, 800))
+	root.add_child(p)
+	return root
+
+
+## How hot a re-entry burns (Story.reentry_heat, 0 … 1): the glow's size and brightness, and whether it
+## still smokes.
+static func reentry_heat(r: Node3D, heat: float) -> void:
+	var sheath := r.get_node("Sheath") as MeshInstance3D
+	sheath.scale = Vector3.ONE * lerpf(0.45, 1.0, heat)
+	(sheath.material_override as StandardMaterial3D).albedo_color = Color(1.0, lerpf(0.4, 0.75, heat), lerpf(0.15, 0.5, heat), heat)
+	(r.get_node("Smoke") as CPUParticles3D).emitting = heat > 0.1
+
+
+## Put the glow on the leading side of a pod falling along `dir`.
+static func aim_reentry(r: Node3D, dir: Vector3) -> void:
+	(r.get_node("Sheath") as Node3D).position = dir.normalized() * 1.6
+
+
 ## A jet of white vapour streaming back from a cracked suit: a running emitter the caller switches on
 ## and off (`emitting`) and strengthens (`initial_velocity_max`).
 static func vapour() -> CPUParticles3D:

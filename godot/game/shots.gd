@@ -21,7 +21,8 @@ static func catch_up_view(main: Main) -> void:
 ## what moves into place (a clip into its peak, a ship's flames up, a door open, a card slid in) is still
 ## at its start on the pose's own frame.
 const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tutorial": 60, "storm": 20, "ashfall": 20,
-	"snow": 20, "meteors": 20, "boss": 20}
+	"snow": 20, "meteors": 20, "boss": 20,
+	"opening": 270}
 
 
 ## Poses for the capture tool's named shots.

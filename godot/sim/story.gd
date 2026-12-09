@@ -96,6 +96,13 @@ static func first_landing(landed: PackedStringArray, body: String, waiting := fa
 	return not waiting and not landed.has(body)
 
 
+## v14 Y1: how hot the opening's pod burns `f` (0 … 1) of the way down: white hot in the thin air high up,
+## cooling from a third of the way as the air thickens and slows it, a dull glow by the ground. Its smoke
+## trail lasts as long as there is any heat.
+static func reentry_heat(f: float) -> float:
+	return lerpf(1.0, 0.15, smoothstep(0.3, 1.0, clampf(f, 0.0, 1.0)))
+
+
 ## Lines over a first landing away from Outhold (StoryScene arrival): the world's name and its survey note.
 static func arrival_lines(body: String) -> PackedStringArray:
 	var b: Dictionary = SolarSystem.BODIES.get(body, {})

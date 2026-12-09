@@ -119,12 +119,12 @@ func _opening() -> void:
 	main.add_child(falling)
 	var from := land + FALL_OUT + Vector3(0, FALL_HEIGHT, 0)
 	falling.global_position = from
-	var flame := Effects.flame()
-	falling.add_child(flame)
-	flame.scale = Vector3.ONE * 4.0
-	Effects.burn(flame, true)
-	# The camera stands off the landing site, low, looking up the pod's path.
-	var eye := land + Vector3(28, 0, -22)
+	# v14 Y1: its own re-entry, a hot glow on its leading side and a smoke trail, cooling as it comes down.
+	var burning := Effects.reentry()
+	falling.add_child(burning)
+	# The camera stands off the landing site, low, to the side of the pod's path (v14 Y1), so its smoke trail
+	# draws out across the sky rather than hiding behind it.
+	var eye := land + Vector3(34, 0, 46)
 	eye.y = main.terrain_gen.height(eye.x, eye.z) + 4.0
 	_camera.global_position = eye
 	var lines := Story.opening_lines()
@@ -135,17 +135,24 @@ func _opening() -> void:
 		falling.global_position = at
 		var ahead := land - at
 		if ahead.length() > 0.5:
-			Effects.aim_flame(flame, -ahead.normalized(), f * FALL_SECONDS)
+			Effects.aim_reentry(burning, ahead)
+		Effects.reentry_heat(burning, Story.reentry_heat(f))
 		_camera.look_at(at.lerp(land, 0.3) + Vector3(0, 2, 0), Vector3.UP), 0.0, 1.0, FALL_SECONDS).set_ease(Tween.EASE_IN)
 	if posed:
-		fall.pause()
-		fall.custom_step(FALL_SECONDS * 0.7)
+		# Fallen for real to most of the way down, so the smoke trail is strung out behind it (Shots.SETTLE).
 		_caption.text = lines[1]
+		await get_tree().create_timer(FALL_SECONDS * 0.7).timeout
+		fall.pause()
 		return
 	await _say(lines[0], hold(lines[0]))
 	if not _skip:
 		await _say(lines[1], maxf(0.0, FALL_SECONDS - hold(lines[0])))
 	fall.kill()
+	# The smoke it left hangs on over the plain after it is down, then thins away.
+	var smoke := burning.get_node("Smoke") as CPUParticles3D
+	smoke.reparent(main)
+	smoke.emitting = false
+	get_tree().create_timer(smoke.lifetime).timeout.connect(smoke.queue_free)
 	falling.queue_free()
 	main.pod.visible = true
 	if not _skip:

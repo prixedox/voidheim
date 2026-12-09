@@ -89,3 +89,11 @@ func test_each_world_opens_once() -> void:
 	for body: String in SolarSystem.BODIES:
 		if SolarSystem.BODIES[body].get("landable", false) and body != "outhold":
 			check(Story.arrival_lines(body).size() == 2, "%s has no arrival lines" % body)
+
+
+func test_the_pod_cools_as_it_comes_down() -> void:
+	# v14 Y1: white hot high up, cooling as the air thickens, still glowing (and smoking) by the ground.
+	check(is_equal_approx(Story.reentry_heat(0.0), 1.0), "the pod starts its fall cold")
+	check(Story.reentry_heat(0.9) < Story.reentry_heat(0.5), "the pod doesn't cool on the way down")
+	check(Story.reentry_heat(1.0) > 0.1, "the pod is cold by the ground")
+	check(Story.reentry_heat(2.0) == Story.reentry_heat(1.0), "past the ground the heat runs on")
