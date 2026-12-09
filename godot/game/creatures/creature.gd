@@ -36,7 +36,13 @@ var puppet := false
 var held := false
 var held_speed := 0.0
 ## Who struck it last (peer id), so the kill's loot goes to them.
-var last_hit_by := 0
+var last_hit_by := 0:
+	set(id):
+		last_hit_by = id
+		if id != 0:
+			struck_by[id] = true
+## v14 Q3: everyone who struck it (peer id -> true), so the kill counts in each one's journal.
+var struck_by := {}
 ## What a thief carries off from a dropped pack (item -> count); dropped where it dies.
 var carried := {}
 ## Whose pack that was (player key), so what it drops is still theirs.

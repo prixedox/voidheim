@@ -58,3 +58,12 @@ func test_stats_survive_a_save_and_old_saves_load_empty() -> void:
 	var loaded := SaveData.parse(JSON.stringify(old))
 	check(loaded.error == "" and (loaded.data.stats as Dictionary).is_empty(), "an old save without stats: %s" % [loaded])
 	check(SaveData.CHARACTER_FIELDS.has("stats"), "stats don't go with the character")
+
+
+func test_a_kill_counts_for_everyone_who_struck_it() -> void:
+	# v14 Q3: a kill counts in the journal of everyone who struck it, not only the last blow's; nobody's
+	# blow (0) is the authority's own.
+	check(Journal.credited([5, 9], 9, 1) == [5, 9], "the helpers aren't all credited: %s" % [Journal.credited([5, 9], 9, 1)])
+	check(Journal.credited([], 0, 1) == [1], "a kill by nobody's blow isn't the host's")
+	check(Journal.credited([5], 7, 1) == [5, 7], "the last striker isn't credited")
+	check(Journal.credited([5, 5], 5, 1) == [5], "a striker is credited twice")
