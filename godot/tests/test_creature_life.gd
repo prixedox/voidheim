@@ -34,3 +34,12 @@ func test_circling_goes_round_and_keeps_to_the_ring() -> void:
 	check(far.x < -0.5, "far out it didn't close in: %s" % far)
 	var near := Creatures.circle_move(prey + Vector3(1, 0, 0), prey, 5.0, 1.0)
 	check(near.x > 0.5, "too close it didn't back off: %s" % near)
+
+
+func test_the_bestiary_walks_at_a_wandering_pace() -> void:
+	# v14 Q1: the journal's turntable walks each creature in place at its wandering pace, the same pace it
+	# ambles at in the world: a gait, not a standstill or a run.
+	for kind: String in Creatures.DEFS:
+		var pace := Creatures.wander_speed(kind)
+		var full := float(Creatures.DEFS[kind].speed)
+		check(pace > 0.0 and pace < full * 0.5, "%s wanders at %s of %s m/s" % [kind, pace, full])

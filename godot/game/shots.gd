@@ -69,6 +69,15 @@ static func pose(main: Main, shot: String) -> void:
 				main.save.logs.append(StageMoments.card_id(main.save.body, st))
 			main.toggle_journal()
 			main.journal._tabs.current_tab = Journal.TABS.find("Logs")
+		"bestiary":
+			# v14 Q1: the journal's Bestiary page, a Rift Stalker walking in place on its turntable.
+			main.save.stats["met:crawler"] = 1.0
+			main.save.stats["met:stalker"] = 1.0
+			main.toggle_journal()
+			main.journal._tabs.current_tab = Journal.TABS.find("Bestiary")
+			main.journal._fill_bestiary()
+			main.journal._beasts.select(1)
+			main.journal._show_beast(1)
 		"rare_find":
 			# v13 Z3: a crystal vein glowing on the grey plain, 13 m ahead and off to the right.
 			var at := main.pod.global_position + Vector3(70, 0, 30)

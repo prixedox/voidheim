@@ -205,9 +205,8 @@ func _show_beast(i: int) -> void:
 	var c := Creature.new(r.kind, terrain, null)
 	c.puppet = true
 	_turntable.add_child(c)
-	# A still body on the turntable: its own walk would plant its feet on the world's ground.
-	c.set_physics_process(false)
-	c.set_process(false)
+	# v14 Q1: it walks in place on the turntable, on a floor of its own (not the world's ground under it).
+	c.walk_in_place()
 	c.collision_layer = 0
 	var size := float(Creatures.DEFS[r.kind].size)
 	_camera.position = Vector3(0, 0.9 * size, 2.3 * size)
