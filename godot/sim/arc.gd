@@ -31,6 +31,19 @@ const TERRAFORMERS := ["heater", "vent", "algae_generator", "vegetube"]
 ## How many of each it adds per night, and the most nights it waits for one stage.
 const PER_NIGHT := 2
 const MOST_NIGHTS := 120
+## v14 P2: the bot's game clock at each terraforming goal against the pacing model's (Pacing.run): further
+## off than PACE_FACTOR either way and one of the two is wrong (a stage the model says takes an hour that
+## the game makes take a day, or none). The bot builds only the four first machines, many of them; the
+## model a few of every tier, so they agree only roughly (blue sky 0.75 h against 1.1, grass 5.4 against
+## 4.9, breathable 10.8 against 9.1 at P2).
+const PACE_FACTOR := 3.0
+
+
+## Whether the bot's `bot_h` hours to a goal is further than PACE_FACTOR from the model's `model_h`.
+static func off_pace(model_h: float, bot_h: float) -> bool:
+	if model_h <= 0.0 or not is_finite(model_h):
+		return true
+	return bot_h > model_h * PACE_FACTOR or bot_h < model_h / PACE_FACTOR
 
 
 ## The plan for goal `id` (an empty one for an unknown goal).

@@ -205,3 +205,24 @@ What moved Outhold from 9.8 h to 16.9 h (the run from 27.4 h to 35.7 h):
   1.3), Beacon phases 3 times (relic parts, holder cores, quantum chips, plasma lenses, exotic matter and
   antimatter cells unchanged): the phases now take 92, 88, 155 and 91 minutes, the "hour or two" their
   comment asks.
+
+## Against the arc bot (v14 P2, 2026-12-09)
+
+The arc bot (`checks/arc.gd`, v14 P1) plays crash to ending through the game's own actions, fast-forwarding
+the game clock (`Main.pass_time`, sleeping nights) and handed what it would otherwise mine (its ledger). Its
+game clock at each terraforming goal measures the planet's side of the run, the machines' waiting, against
+the model's:
+
+| Goal | Model (h) | Bot (h) | Bot's machines |
+|---|---:|---:|---|
+| Reach Blue Sky | 1.1 | 0.75 | 7, two nights |
+| Grow grass | 4.9 | 5.4 | 93, 13 more nights |
+| Make the air breathable | 9.1 | 10.8 | 221, 16 more nights |
+
+They agree within a fifth, though they get there differently: the bot builds only the first four machines
+(heater, vent, algae generator, vegetube, two of each a night), the model a few of every tier as they open.
+No stage takes no time or forever, so no number was changed. The Beacon's phases (the model's 30.0 to 35.6 h)
+match what the bot was handed for them: 3,600 steel, 960 frames, 1,440 glass, 480 motors, 360 computers and
+the rest of `Beacon.PHASES`. The arc check now holds the two together: a terraforming goal met further than
+`Arc.PACE_FACTOR` (3) from the model's hour fails it, so a later change to the machines or the stages that
+moves one and not the other shows in verify.

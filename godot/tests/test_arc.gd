@@ -33,3 +33,18 @@ func test_the_ledger_adds_up() -> void:
 	var l := Arc.handed({}, {"stone": 3})
 	l = Arc.handed(l, {"stone": 2, "plate": 1})
 	check(l == {"stone": 5, "plate": 1}, "ledger %s" % [l])
+
+
+func test_off_pace_only_past_the_factor() -> void:
+	# v14 P2: the bot's clock to a terraforming goal is held near the pacing model's.
+	check(not Arc.off_pace(9.1, 10.75), "breathable at 10.8 h against the model's 9.1 counted off pace")
+	check(Arc.off_pace(1.1, 1.1 * Arc.PACE_FACTOR + 0.1), "a stage three times slower than the model passed")
+	check(Arc.off_pace(4.9, 0.0), "a stage reached at once passed")
+	check(Arc.off_pace(INF, 3.0), "a stage the model never reaches passed")
+
+
+func test_the_model_reaches_every_goal_the_bot_terraforms_for() -> void:
+	var p := Pacing.run()
+	for id: String in Arc.PLAN:
+		if Arc.plan(id).do == "terraform":
+			check(is_finite(p.at("goal", id)), "the pacing model never meets %s" % id)
