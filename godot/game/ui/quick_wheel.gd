@@ -16,7 +16,7 @@ var _canvas := Control.new()
 func _ready() -> void:
 	layer = 60
 	visible = false
-	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_wheel)
 	add_child(_canvas)

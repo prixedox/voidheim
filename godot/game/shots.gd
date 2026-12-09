@@ -17,6 +17,12 @@ static func catch_up_view(main: Main) -> void:
 		p.view.follow(p)
 
 
+## v14 V3: frames a shot runs after its pose before it is taken (tools/capture.gd, at least --capture-settle):
+## what moves into place (a clip into its peak, a ship's flames up, a door open, a card slid in) is still
+## at its start on the pose's own frame.
+const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tutorial": 60}
+
+
 ## Poses for the capture tool's named shots.
 static func pose(main: Main, shot: String) -> void:
 	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.
@@ -1127,11 +1133,22 @@ static func pose(main: Main, shot: String) -> void:
 					sb.ship.add(c, "hydrogen_thruster", 3)
 				sb.ship.add(Vector3i(0, 0, 2), "ion_thruster", 4)
 				sb.h2 = 4000.0
+				# v14 V3: its battery full, or the thrusters have no power to burn and show no flame.
+				sb.charge = sb.ship.battery_capacity()
 				main._add_ship(sb)
 				main.player.board(sb)
 				sb.piloted = true
-			main.player.piloting.move_input = Vector3(0, 1, -1)
-			main.player.view_pitch = -0.25
+			# v14 V3: the keys held down, as a pilot lifting off would: the cockpit reads them every frame, so an
+			# input set once is gone the next, the flames out with it; and an unfocused (off-screen) window lets
+			# go of held keys, so they're pressed again before each physics step.
+			main.get_tree().physics_frame.connect(func() -> void:
+				Input.action_press("jump")
+				Input.action_press("move_forward"))
+			# No hint box over the ship.
+			for id: String in Hints.TEXTS:
+				main.save.told.append(id)
+			# From a little below, where the flames under its thrusters show.
+			main.player.view_pitch = 0.2
 		"rocks":
 			# The nearest iron outcrop (art/rocks.glb), up close beside the pilot, other rocks behind it.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.38

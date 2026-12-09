@@ -102,7 +102,7 @@ func _ready() -> void:
 		_tags[spec[0]] = tag
 		_values[spec[0]] = value
 	# Behind everything else: the edge of the screen darkening and reddening as death gets near.
-	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vm := ShaderMaterial.new()
 	vm.shader = Shader.new()
@@ -117,7 +117,7 @@ void fragment() {
 	_vignette.material = vm
 	add_child(_vignette)
 	move_child(_vignette, 0)
-	_hits.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hits.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hits)
 	# Under the planet panel: the base's air counting down while life support is short of power.

@@ -20,7 +20,7 @@ var _fade := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pane.add_theme_stylebox_override(&"panel", SuitTheme.panel(Color(SuitTheme.INK, 0.78), 3))
 	_pane.anchor_left = 1.0
