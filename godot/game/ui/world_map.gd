@@ -115,6 +115,11 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## The labels' font size, and where they were last written (label_places).
+const LABEL_SIZE := 14
+var placed := []
+
+
 ## Markers: {at: Vector2 (x, z), color, label, size}.
 func _draw_marks() -> void:
 	var scale := 640.0 / SPAN
@@ -140,12 +145,32 @@ func _draw_marks() -> void:
 	_marks.draw_string(font, Vector2(g + 8, 661), "%d m" % int(GRID), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	_marks.draw_string(font, Vector2(400, 661), "M to close", HORIZONTAL_ALIGNMENT_RIGHT, 240, 13, Color(1, 1, 1, 0.6))
 	_marks.draw_string(font, Vector2(0, -12), share_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.45, 1.0, 0.82))
-	for m in _markers:
+	placed = label_places(font)
+	for i in _markers.size():
+		var m := _markers[i]
 		var p: Vector2 = (m.at as Vector2) * scale + Vector2(320, 320)
 		var r := float(m.get("size", 5.0))
 		# A dark ring under each mark, so it reads on any ground.
 		_marks.draw_circle(p, r + 2.0, Color(0, 0, 0, 0.7))
 		_marks.draw_circle(p, r, m.color)
-		if m.get("label", "") != "":
-			_marks.draw_string_outline(font, p + Vector2(8, 5), m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.85))
-			_marks.draw_string(font, p + Vector2(8, 5), m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, m.color)
+	for i in _markers.size():
+		if placed[i] != null:
+			var m := _markers[i]
+			_marks.draw_string_outline(font, placed[i], m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE, 4, Color(0, 0, 0, 0.85))
+			_marks.draw_string(font, placed[i], m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE, m.color)
+
+
+## v14 Z1: each marker's label start on the map (null where it is left off), apart from each other
+## (MapLabels). The later markers matter more (you last, the "?" shapes first), so they are placed first.
+func label_places(font: Font) -> Array:
+	var scale := 640.0 / SPAN
+	var anchors: Array[Vector2] = []
+	var sizes: Array[Vector2] = []
+	var order: Array[int] = []
+	for i in _markers.size():
+		var m := _markers[i]
+		anchors.append((m.at as Vector2) * scale + Vector2(320, 320))
+		var text := str(m.get("label", ""))
+		sizes.append(Vector2.ZERO if text == "" else font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE))
+		order.push_front(i)
+	return MapLabels.place(anchors, sizes, order)
