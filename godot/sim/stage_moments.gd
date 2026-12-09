@@ -38,6 +38,25 @@ const DIARY_STILLS := {"start": "diary_start", "goal:shelter": "diary_shelter", 
 	"beacon": "diary_beacon"}
 
 
+## v14 Z3: the plant stages' stills are posed over what was planted for them (Shots._card), grown: a
+## vegetube for moss and grass, a tree spreader for trees.
+const PLANTED_CARDS := ["moss", "grass", "trees"]
+
+
+## Where those stills plant, seen from `at` looking at `low`: three spots spread across the view, the
+## nearest `near` m out, so the growth fills the middle of the frame. Trees stand TREES_NEAR out: a tree
+## spreader grows trees out to about 58 m (Flora: life 0.65 under vegetation's 0.9 tree threshold), and
+## nearer, one grew round the camera.
+const TREES_NEAR := 72.0
+
+
+static func planting(at: Vector2, low: Vector2, near := 22.0) -> Array[Vector2]:
+	var ahead := (low - at).normalized()
+	var side := Vector2(-ahead.y, ahead.x)
+	var spread := near * 0.7
+	return [at + ahead * near, at + ahead * (near + 12.0) + side * spread, at + ahead * (near + 12.0) - side * spread]
+
+
 ## The still for a stage card's id, a Holder log's id or a diary page's ("" if it has none). A diary page
 ## opened by a stage or a Holder log shows that one's still (v14 Y3).
 static func still(id: String) -> String:

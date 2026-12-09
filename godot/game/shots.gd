@@ -1047,24 +1047,7 @@ static func pose(main: Main, shot: String) -> void:
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
-			# Stand on a shore: the first ground just above the water, looking out over it.
-			var level := float(Terraform.atmosphere(main.planet).water_level)
-			var best := Vector3.ZERO
-			for r in range(40, 1400, 20):
-				for i in 24:
-					var a := TAU * i / 24.0
-					var x := cos(a) * r
-					var z := sin(a) * r
-					var h := main.terrain_gen.height(x, z)
-					var inner := main.terrain_gen.height(x * 0.9, z * 0.9)
-					if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
-						var out := main.terrain_gen.height(x * 1.06, z * 1.06)
-						if out < level - 1.0:
-							best = Vector3(x, h, z)
-			if best != Vector3.ZERO:
-				main.player.global_position = best + Vector3(0, 0.3, 0)
-				main.player.view_yaw = atan2(best.x, best.z) + PI
-				main.player.view_pitch = -0.25
+			_stand_on_shore(main)
 		"rover":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
 			if main.ships.is_empty():
@@ -1236,6 +1219,27 @@ static func pose(main: Main, shot: String) -> void:
 ## v13 Y3: the journal's stills (StageMoments.still), no HUD and no pilot. A stage's is the plain from by
 ## the pod at mid-morning with the planet just into that stage; a log's is where that kind of Holder writing
 ## lies (a wreck, a probe, a vault). Taken by tools/cards.sh.
+## Stand on a shore at the planet's water level: the first ground just above the water, looking out over it.
+static func _stand_on_shore(main: Main) -> void:
+	var level := float(Terraform.atmosphere(main.planet).water_level)
+	var best := Vector3.ZERO
+	for r in range(40, 1400, 20):
+		for i in 24:
+			var a := TAU * i / 24.0
+			var x := cos(a) * r
+			var z := sin(a) * r
+			var h := main.terrain_gen.height(x, z)
+			var inner := main.terrain_gen.height(x * 0.9, z * 0.9)
+			if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
+				var out := main.terrain_gen.height(x * 1.06, z * 1.06)
+				if out < level - 1.0:
+					best = Vector3(x, h, z)
+	if best != Vector3.ZERO:
+		main.player.global_position = best + Vector3(0, 0.3, 0)
+		main.player.view_yaw = atan2(best.x, best.z) + PI
+		main.player.view_pitch = -0.25
+
+
 static func _card(main: Main, card: String) -> void:
 	main.hud.visible = false
 	main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.42
@@ -1274,9 +1278,28 @@ static func _card(main: Main, card: String) -> void:
 						low_h = h
 						low = q
 			var at := low + (Vector2(6, -4) - low).normalized() * 45.0
+			# v14 Z3: from the Lakes on the water stands over the low ground: step back onto dry land.
+			var level := float(Terraform.atmosphere(main.planet).water_level)
+			var away := (at - low).normalized()
+			while main.terrain_gen.height(at.x, at.y) < level + 2.0 and (at - low).length() < 1500.0:
+				at += away * 10.0
 			main.player.global_position = Vector3(at.x, main.terrain_gen.height(at.x, at.y) + 0.3, at.y)
 			main.player.view_yaw = atan2(-(low.x - at.x), -(low.y - at.y))
 			main.player.view_pitch = -0.2
+			# v14 Z3: where the stage shows. The lakes from a shore (the basins near the pod stay dry until
+			# later); the plant stages over what was planted for them, grown, between you and the low ground.
+			if card == "lakes":
+				_stand_on_shore(main)
+			elif StageMoments.PLANTED_CARDS.has(card):
+				var near := StageMoments.TREES_NEAR if card == "trees" else 22.0
+				for spot: Vector2 in StageMoments.planting(at, low, near):
+					# On dry ground: drawn back toward you off the water (never into where trees would reach you).
+					while main.terrain_gen.height(spot.x, spot.y) < level + 0.5 and spot.distance_to(at) > near * 0.85:
+						spot = spot.move_toward(at, 4.0)
+					var k := "device:%d:%d" % [floori(spot.x / VoidBuild.CELL), floori(spot.y / VoidBuild.CELL)]
+					var kind := "tree_spreader" if card == "trees" else "vegetube"
+					main.base.place(k, kind, main.base.level_for(k, main._cell_ground(k)), {"since": main.sky.time - float(Flora.SOURCES[kind].grow) * 2.0})
+				main._life_timer = 0.0
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
 	main.player.rig.visible = false
