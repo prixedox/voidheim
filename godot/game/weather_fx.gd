@@ -44,7 +44,7 @@ func configure(ground: String, void_body: bool) -> void:
 			_ash = _flakes(Color(0.42, 0.4, 0.4, 0.85), 1400, 0.05, Vector3(0.6, -1.0, 0.2), 1.2, 2.6)
 			_embers = _ember_shower()
 		"blizzard":
-			_snow = _flakes(Color(0.95, 0.97, 1.0, 0.9), 2600, 0.04, Vector3(1.0, -0.35, 0.3), 9.0, 15.0)
+			_snow = _blizzard()
 		"meteor":
 			_meteors = _streaks()
 	_ripples = _rings()
@@ -192,7 +192,7 @@ func _sheets() -> GPUParticles3D:
 	return p
 
 
-## Falling flakes (Cinder's ash, Rime's snow): `drift` is where the wind carries them.
+## Falling flakes (Cinder's ash): `drift` is where the wind carries them.
 func _flakes(color: Color, count: int, size: float, drift: Vector3, speed_min: float, speed_max: float) -> GPUParticles3D:
 	var p := _emitter(count, 3.0)
 	p.visibility_aabb = AABB(Vector3(-30, -20, -30), Vector3(60, 40, 60))
@@ -217,6 +217,61 @@ func _flakes(color: Color, count: int, size: float, drift: Vector3, speed_min: f
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	flake.material = m
 	p.draw_pass_1 = flake
+	return p
+
+
+## Rime: snow driven sideways in streaks, close round the camera (v14 W3). Round white flakes 24 m out were
+## white on the whiteout and lost in its fog: these are drawn out along their flight, packed near, kept out
+## of the fog, and each has a cool grey rim, so the wind reads against the white; those right at the lens
+## fade.
+const BLIZZARD_BOX := Vector3(10, 5, 10)
+const BLIZZARD_STREAK := Vector2(0.025, 0.5)
+
+
+func _blizzard() -> GPUParticles3D:
+	var p := _emitter(2600, 1.4)
+	p.visibility_aabb = AABB(Vector3(-20, -12, -20), Vector3(40, 24, 40))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = BLIZZARD_BOX
+	# Upwind of the camera, so the streaks fly through the view, not away from it.
+	pm.emission_shape_offset = Vector3(-6, 0, -2)
+	pm.direction = Vector3(1.0, -0.35, 0.3).normalized()
+	pm.spread = 10.0
+	pm.initial_velocity_min = 9.0
+	pm.initial_velocity_max = 15.0
+	pm.gravity = Vector3(0, -0.6, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 3.0
+	pm.particle_flag_align_y = true
+	pm.scale_min = 0.7
+	pm.scale_max = 1.4
+	p.process_material = pm
+	var streak := QuadMesh.new()
+	streak.size = BLIZZARD_STREAK
+	var m := _unshaded(Color(1, 1, 1, 0.95))
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.add_point(0.45, Color(0.93, 0.96, 1.0, 0.95))
+	g.add_point(0.75, Color(0.42, 0.48, 0.58, 0.7))
+	g.set_color(g.get_point_count() - 1, Color(0.42, 0.48, 0.58, 0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 16
+	t.height = 64
+	m.albedo_texture = t
+	m.disable_fog = true
+	# The few that pass right by the lens would fill it as blades: they fade out inside 3 m.
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.0
+	m.distance_fade_max_distance = 3.0
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	streak.material = m
+	p.draw_pass_1 = streak
 	return p
 
 
