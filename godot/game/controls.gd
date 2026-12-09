@@ -26,6 +26,9 @@ const ACTIONS := {
 	"inventory": {"name": "Pack and crafting", "key": [KEY_TAB]},
 	"build": {"name": "Build", "key": [KEY_B], "pad": [JOY_BUTTON_DPAD_UP]},
 	"remove": {"name": "Take down", "key": [KEY_X], "pad": [JOY_BUTTON_B]},
+	# v14 Y4: Creative flight's way down (Space with Shift still sinks too). Shares B with "remove", which
+	# only build modes read, and you don't fly while building.
+	"sink": {"name": "Sink (Creative flight)", "key": [KEY_CTRL], "pad": [JOY_BUTTON_B]},
 	"blueprint": {"name": "Blueprint", "key": [KEY_K]},
 	"grid": {"name": "Ship grid size", "key": [KEY_Y]},
 	# Shares the bumper with lock_on, which build modes don't read.

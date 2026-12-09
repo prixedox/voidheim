@@ -40,3 +40,12 @@ func test_a_refund_gives_back_what_was_paid_on_every_preset() -> void:
 			check(paid != null, "%s: can't pay a %s with exactly its cost" % [preset, kind])
 			var back := Inventory.merge(paid, cost)
 			check(back == pack, "%s: a %s paid and refunded leaves %s, not %s" % [preset, kind, back, pack])
+
+
+func test_creative_flight_sinks_without_jump() -> void:
+	# v14 Y4: up on jump, down on sink alone (a pad's B) or on jump with sprint, hang on neither.
+	check(Hardship.creative_lift(true, false, false) == 1, "jump doesn't climb")
+	check(Hardship.creative_lift(true, true, false) == -1, "jump with sprint doesn't sink")
+	check(Hardship.creative_lift(false, false, true) == -1, "sink alone doesn't sink")
+	check(Hardship.creative_lift(false, true, false) == 0, "sprint alone flies")
+	check(Hardship.creative_lift(false, false, false) == 0, "nothing held flies")
