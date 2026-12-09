@@ -491,6 +491,9 @@ static func batteries(charge: float, capacity: float, supplied: float, demanded:
 	if surplus >= 0.0:
 		return {"charge": minf(capacity, charge + surplus * dt), "share": 1.0}
 	var need := -surplus * dt
+	# Covered in full: exactly 1.0, as supplied + drawn / dt can come back a hair under demand.
+	if charge >= need:
+		return {"charge": charge - need, "share": 1.0}
 	var drawn := minf(charge, need)
 	var met := supplied + drawn / dt if dt > 0.0 else supplied
 	return {"charge": charge - drawn, "share": power_share(met, demanded)}

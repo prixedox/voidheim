@@ -70,6 +70,8 @@ func run(main: Node) -> String:
 		await tree.physics_frame
 		if p2.is_on_floor():
 			break
+	# Main notes your footing in its own frame step, which runs after this await resumes: one more frame.
+	await tree.process_frame
 	await tree.process_frame
 	var stood := p2.global_position
 	p2.global_position = Vector3(gap.x, TerrainGen.VOID_DEPTH - 2.0, gap.y)

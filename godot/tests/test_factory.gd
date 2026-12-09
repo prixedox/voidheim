@@ -189,3 +189,15 @@ func test_a_pad_set_to_one_item_loads_only_that_and_its_fuel() -> void:
 	check(Inventory.count(pad, "stone") == 0, "a pad loading only ingots took stone: %s" % [pad])
 	check(Inventory.count(pad, "hydrogen_cell") == 2, "the pad refused its fuel: %s" % [pad])
 	check(Factory.cargo_items().has("iron_ingot") and Factory.cargo_items().has("iron_ore"), "cargo list: %s" % [Factory.cargo_items()])
+
+
+func test_a_battery_that_covers_the_need_gives_full_power() -> void:
+	# v14 W1: supplied + drawn / dt came back a hair under demand for some frame lengths (0.9999999).
+	var short := []
+	for i in 400:
+		var dt := 0.001 + i * 0.00137
+		for supplied: float in [0.0, 1.3, 2.7, 6.1]:
+			var b := Factory.batteries(500.0, 1000.0, supplied, 7.3, dt)
+			if float(b.share) != 1.0:
+				short.append([dt, supplied, b.share])
+	check(short.is_empty(), "a full battery gave less than full power: %s" % [short.slice(0, 3)])

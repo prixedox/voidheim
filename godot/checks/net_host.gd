@@ -40,8 +40,9 @@ func run(main: Node) -> String:
 	var copy_body: BodyMesh = copy.get("_body")
 	var tracks: Tracks = main.get("tracks")
 	var dodge_seen := false
-	# The guest builds a floor beside itself; it must appear here.
-	for i in 400:
+	# The guest builds a floor beside itself; it must appear here. Its steps before that may take up to
+	# about 45 s on a loaded machine (each waits on its own bound), so wait out all of them.
+	for i in 1200:
 		await tree.create_timer(0.05).timeout
 		dodge_seen = dodge_seen or copy_body.is_dodging()
 		if (main.get("base") as Base).pieces.has("cell:40:40"):
