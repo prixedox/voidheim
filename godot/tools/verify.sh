@@ -41,6 +41,20 @@ run_checks() {
 	rm -f "$logs/checks.txt"
 	printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} sh -c \
 		'extra=""; t=300; [ "{}" = arc ] && extra="--save-file=user://arc-verify.save" && t=600; timeout $t godot --headless --path . -- --check={} $extra > "$1/{}.log" 2>&1; echo "$? {}" >> "$1/checks.txt"' _ "$logs"
+	# v14 N5: a check the engine crashed under it (132, abort 134, segfault 139: a rare engine crash on a thread
+	# no script runs, seen in full runs and never alone) runs once more on its own. It counts as passed
+	# if it passes then, and is named here with the crash's log kept beside it.
+	local crashed
+	crashed=$(grep -E '^(132|134|139) ' "$logs/checks.txt" | cut -d' ' -f2)
+	for n in $crashed; do
+		mv "$logs/$n.log" "$logs/$n.crash.log"
+		local extra="" t=300
+		[ "$n" = arc ] && extra="--save-file=user://arc-verify.save" && t=600
+		timeout $t godot --headless --path . -- --check=$n $extra > "$logs/$n.log" 2>&1
+		local code=$?
+		sed -i "s/^[0-9]* $n\$/$code $n/" "$logs/checks.txt"
+		echo "crashed: $n ($(grep -m1 -E 'handle_crash|Aborted|signal' "$logs/$n.crash.log" || echo 'no message'); $logs/$n.crash.log), $([ $code -eq 0 ] && echo 'passed' || echo 'failed') on its own"
+	done
 	local bad
 	bad=$(grep -v '^0 ' "$logs/checks.txt" | cut -d' ' -f2)
 	for n in $bad; do
