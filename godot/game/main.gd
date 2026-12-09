@@ -424,6 +424,8 @@ func _ready() -> void:
 	breath_fx.configure_haze(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
 	add_child(weather_fx)
 	weather_fx.configure(SolarSystem.BODIES[save.body].get("ground", ""), SolarSystem.is_void(save.body))
+	# Before the pieces and ships go up, so they wear the snow on a frost world (v14 X4).
+	Snowfall.on = weather_fx.kind == "blizzard"
 	weather_fx.flashed.connect(_on_far_flash)
 	base.ground = _cell_ground
 	base.beacon_phase = save.beacon
@@ -1975,6 +1977,8 @@ func _update_planet(delta: float) -> void:
 	player.water_level = float(air.water_level)
 	# A blizzard lays snow over the ground while it blows (VoidWeather.snow_cover).
 	terrain.material.set_shader_parameter("ice", maxf(float(air.ice), VoidWeather.snow_cover(weather_fx.kind, blow)))
+	# And on the tops of what you build: a thin layer always, thicker as it blows.
+	Snowfall.cover(VoidWeather.settled_snow(weather_fx.kind, blow))
 	# The ground darkens and shines as the world gets wetter, and for a while in the rain.
 	terrain.material.set_shader_parameter("wet", maxf(Terraform.wetness(planet), 0.7 * wet))
 	# Cinder's fissures dim as its sunshades crust the lava over; a thawing world's nights shorten.

@@ -74,3 +74,12 @@ func test_no_world_grade_drowns_the_frame_in_one_colour() -> void:
 		var hi := maxf(mid.r, maxf(mid.g, mid.b))
 		var sat := (hi - minf(mid.r, minf(mid.g, mid.b))) / hi
 		check(sat <= 0.33, "%s's grade takes grey to %s (saturation %.2f)" % [body, mid, sat])
+
+
+func test_snow_lies_on_what_you_build_only_on_a_frost_world() -> void:
+	# v14 X4: a thin layer always on Rime, thicker in a blizzard; none on the other worlds.
+	check(VoidWeather.settled_snow("blizzard", 0.0) > 0.3, "no snow on Rime's builds between storms")
+	check(VoidWeather.settled_snow("blizzard", 1.0) > VoidWeather.settled_snow("blizzard", 0.0), "a blizzard doesn't thicken it")
+	check(VoidWeather.settled_snow("blizzard", 2.0) <= 1.0, "snow over full")
+	for kind: String in ["dust", "ash", "meteor"]:
+		check(VoidWeather.settled_snow(kind, 1.0) == 0.0, "snow on builds in a %s storm" % kind)

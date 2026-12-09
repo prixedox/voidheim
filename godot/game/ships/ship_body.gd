@@ -310,7 +310,7 @@ func _show_wear(cell: Vector3i) -> void:
 		return
 	var share := float(wear.get(cell, 0.0)) / ship.hp(ship.blocks[cell].kind)
 	var step := clampi(ceili(share * SCORCH_STEPS), 0, SCORCH_STEPS)
-	var overlay: Material = null if step == 0 else _scorch_material(step)
+	var overlay: Material = Snowfall.rest() if step == 0 else _scorch_material(step)
 	for m: Node in (_looks[cell] as Node).find_children("*", "MeshInstance3D", true, false):
 		if not (m as Node3D).get_parent().name == "Flame":
 			(m as MeshInstance3D).material_overlay = overlay

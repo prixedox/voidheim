@@ -150,6 +150,12 @@ static func snow_cover(kind: String, strength: float) -> float:
 	return 0.6 * clampf(strength, 0.0, 1.0) if kind == "blizzard" else 0.0
 
 
+## v14 X4: how thick snow lies on the tops of what you build on a frost world (0 … 1): a thin layer
+## always, as on its flats, thickening as a blizzard of `strength` blows. Nothing elsewhere.
+static func settled_snow(kind: String, strength: float) -> float:
+	return 0.45 + 0.55 * clampf(strength, 0.0, 1.0) if kind == "blizzard" else 0.0
+
+
 ## Seconds between distant lightning flashes in rain of `strength` (INF when too light for thunder).
 static func flash_gap(strength: float) -> float:
 	if strength < 0.5:

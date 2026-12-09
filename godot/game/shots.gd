@@ -696,6 +696,14 @@ static func pose(main: Main, shot: String) -> void:
 				var look := Vector3((c.x + 1.5) * VoidBuild.CELL, 0, (c.y + 1) * VoidBuild.CELL) - main.player.global_position
 				main.player.view_yaw = atan2(-look.x, -look.z)
 				main.player.view_pitch = -0.3
+		"snow_builds":
+			# v14 X4: the first base on Rime (run with --capture-body=rime) in a blizzard by day, from above,
+			# snow lying on the roof and the machines' tops.
+			pose(main, "base")
+			var w := VoidWeather.storm_by_day(main.save.world_seed, main.planet, main.save.body)
+			main.sky.time = (w + 0.5) * VoidWeather.WINDOW
+			main.player.view_pitch = -0.7
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 3.2)
 		"storeys", "storeys_stairs":
 			# A two-storey house by day (or its stairs, seen from inside): a 4 x 2 ground floor open at the front (glass and a doorway), stairs
 			# along its back climbing east into a stairwell; upstairs a railed deck along the front and a room

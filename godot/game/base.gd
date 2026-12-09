@@ -103,6 +103,7 @@ func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 	var node := make_piece(key, kind, y, false, int(extra.get("dir", 0)))
 	add_child(node)
 	_nodes[key] = node
+	Snowfall.dress(node)
 	if is_offline(key):
 		_show_fault(key, true)
 	_refresh_rooms()
@@ -1408,7 +1409,7 @@ func rise(key: String) -> Tween:
 	tween.tween_callback(func() -> void:
 		for p: Node3D in parts:
 			if is_instance_valid(p):
-				(p as MeshInstance3D).material_overlay = null)
+				(p as MeshInstance3D).material_overlay = Snowfall.rest())
 	return tween
 
 
