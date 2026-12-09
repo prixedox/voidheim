@@ -13,5 +13,20 @@ cd "$(dirname "$0")/.."
 shots=$1
 shift
 size=${CAPTURE_SIZE:-1280x720}
-exec flock /tmp/outhold-capture.lock xvfb-run -a -s "-screen 0 ${size}x24" \
-	godot --path . --fixed-fps 60 --resolution "$size" -- --capture="$shots" "$@"
+# The title's shots (Menu.SHOTS: menu, credits…) are taken on the title screen, which shows only when the
+# run asks for that one shot; in a batch with the game's shots the game was taken in their place (v14 Q2).
+# Each runs on its own, the game's together after them.
+title=$(sed -n 's/^const SHOTS := {\(.*\)}$/\1/p' game/menu.gd | grep -o '"[a-z_]*":' | tr -d '":')
+runs=()
+rest=()
+IFS=, read -ra asked <<<"$shots"
+for s in "${asked[@]}"; do
+	if grep -qx -- "$s" <<<"$title"; then runs+=("$s"); else rest+=("$s"); fi
+done
+if [ ${#rest[@]} -gt 0 ]; then runs+=("$(IFS=,; echo "${rest[*]}")"); fi
+exec 9>/tmp/outhold-capture.lock
+flock 9
+for run in "${runs[@]}"; do
+	xvfb-run -a -s "-screen 0 ${size}x24" \
+		godot --path . --fixed-fps 60 --resolution "$size" -- --capture="$run" "$@"
+done
