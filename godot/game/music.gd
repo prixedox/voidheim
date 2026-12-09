@@ -108,9 +108,16 @@ func _process(delta: float) -> void:
 
 
 ## The cue's stream once rendered; null while it renders (the render starts on first asking).
-static func _stream(cue: String) -> AudioStreamWAV:
+static func _stream(cue: String) -> AudioStream:
 	if _streams.has(cue):
 		return _streams[cue]
+	# v14 A2: a recorded cue needs no render.
+	var rec := Score.recording(cue)
+	if rec != "":
+		var ogg := load(rec) as AudioStreamOggVorbis
+		ogg.loop = true
+		_streams[cue] = ogg
+		return ogg
 	if not _tasks.has(cue):
 		_tasks[cue] = WorkerThreadPool.add_task(_render.bind(cue), false, "score " + cue)
 		return null
@@ -137,4 +144,5 @@ static func warm() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	for cue: String in Score.CUES:
-		_stream(cue)
+		if Score.recording(cue) == "":
+			_stream(cue)

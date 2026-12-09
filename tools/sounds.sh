@@ -7,10 +7,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 SRC=${SRC:-/tmp/v13/sfx_src}
-OUT=godot/audio/loops
-FADE=2
-# name|source file|start (s)|length (s)|loudness (dB, mean)
-SOURCES='
+OUT=${OUT:-godot/audio/loops}
+FADE=${FADE:-2}
+# name|source file|start (s)|length (s)|loudness (dB, mean); tools/music.sh hands in its own table (and
+# SRC, OUT, FADE) through the environment.
+SOURCES=${SOURCES:-'
 wind|wind_fs697217.mp3|1|38|-24
 rain|rain_fs167034.mp3|0.5|25|-24
 storm|storm_fs405601.mp3|5|40|-20
@@ -25,7 +26,7 @@ jungle|jungle_fs424763.mp3|1|40|-26
 void|void_fs234316.mp3|1|40|-26
 birds|birds_fs440807.mp3|2|40|-26
 war_drums|war_drums_fs209546.mp3|0|14.8|-18
-'
+'}
 mkdir -p "$OUT"
 want=("$@")
 while IFS='|' read -r name file start length level; do
