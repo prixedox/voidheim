@@ -26,3 +26,17 @@ func test_saved_trauma_is_checked() -> void:
 	check(Hardship.valid_trauma({"stacks": 2.0, "left": 120.0}), "refused good trauma")
 	for bad: Variant in [null, {}, {"stacks": 9, "left": 1.0}, {"stacks": 1.5, "left": 1.0}, {"stacks": 1, "left": -1.0}, {"stacks": "1", "left": 1.0}]:
 		check(not Hardship.valid_trauma(bad), "accepted trauma %s" % [bad])
+
+
+func test_a_refund_gives_back_what_was_paid_on_every_preset() -> void:
+	# v14 N1: ship blocks paid and refunded both at the world's scale, so neither Relaxed (pay 0.75, back 1)
+	# could make blocks out of nothing nor Hard lose on every rebuild.
+	for preset: String in Hardship.PRESETS:
+		var mult := float(Hardship.tune(Hardship.PRESETS[preset].mode, Hardship.PRESETS[preset].tuning).costs)
+		for kind: String in Ship.BLOCKS:
+			var cost := Hardship.scale_cost(Ship.BLOCKS[kind].cost, mult)
+			var pack := Inventory.merge({}, cost)
+			var paid: Variant = Inventory.pay(pack, cost)
+			check(paid != null, "%s: can't pay a %s with exactly its cost" % [preset, kind])
+			var back := Inventory.merge(paid, cost)
+			check(back == pack, "%s: a %s paid and refunded leaves %s, not %s" % [preset, kind, back, pack])

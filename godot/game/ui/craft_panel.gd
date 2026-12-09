@@ -15,6 +15,9 @@ var _recipe_list := VBoxContainer.new()
 var _root := PanelContainer.new()
 ## Milestone tiers done (set by main before each refresh): recipes a later tier opens show locked.
 var milestone := 0
+## v14 N1: the difficulty played's cost scale (Main.tune().costs, Hardship.scale_cost): every cost shown
+## and every can-afford test here is what the game will really take.
+var cost_scale := 1.0
 ## The recipe list's filter: text the output's name must hold, and whether only what can be made now shows.
 var _filter := LineEdit.new()
 var _ready_only := CheckBox.new()
@@ -118,7 +121,7 @@ func _redraw() -> void:
 		name_label.custom_minimum_size.x = 60
 		row.add_child(name_label)
 		if Gear.wears(id):
-			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Gear.repair_cost(id)) and stations_near.has(Gear.REPAIR_STATION))
+			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Hardship.scale_cost(Gear.repair_cost(id), cost_scale)) and stations_near.has(Gear.REPAIR_STATION))
 		if Gear.is_gear(id):
 			_add_level(row, id, Gear.level(levels, id), stock, stations_near.has(Gear.UPGRADE_STATION))
 		if Stims.DEFS.has(id):
@@ -150,7 +153,7 @@ func _redraw() -> void:
 		var out_id: String = r.out.keys()[0]
 		if query != "" and not Items.display_name(out_id).to_lower().contains(query) and not id.contains(query):
 			continue
-		if _ready_only.button_pressed and (Milestones.recipe_tier_of(id) > milestone or not Recipes.can_make(id, stock, stations_near)):
+		if _ready_only.button_pressed and (Milestones.recipe_tier_of(id) > milestone or not Recipes.can_make(id, stock, stations_near, cost_scale)):
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -160,13 +163,14 @@ func _redraw() -> void:
 		button.custom_minimum_size.x = 170
 		var gate := Milestones.recipe_tier_of(id)
 		var locked := gate > milestone
-		button.disabled = locked or not Recipes.can_make(id, stock, stations_near)
+		button.disabled = locked or not Recipes.can_make(id, stock, stations_near, cost_scale)
 		button.pressed.connect(func() -> void: craft_requested.emit(id))
 		button.tooltip_text = ItemIcon.describe(out_id)
 		row.add_child(button)
 		var needs: PackedStringArray = []
-		for item: String in r.in:
-			needs.append("%d %s" % [r.in[item], Items.display_name(item)])
+		var takes := Hardship.scale_cost(r.in, cost_scale)
+		for item: String in takes:
+			needs.append("%d %s" % [takes[item], Items.display_name(item)])
 		var lv := int(r.get("level", 1))
 		var where := "" if r.station == "suit" else "  @ %s%s" % [r.station, " Lv%d" % lv if lv > 1 else ""]
 		if locked:
@@ -197,7 +201,7 @@ func _add_level(row: HBoxContainer, id: String, at: int, stock: Dictionary, at_s
 	row.add_child(_label("Lv %d" % at, Color(0.95, 0.75, 0.35) if at > 1 else Color(0.7, 0.7, 0.7)))
 	if at >= Gear.MAX_LEVEL:
 		return
-	var cost := Gear.upgrade_cost(id, at + 1)
+	var cost := Hardship.scale_cost(Gear.upgrade_cost(id, at + 1), cost_scale)
 	var parts: PackedStringArray = []
 	for item: String in cost:
 		parts.append("%d %s" % [cost[item], Items.display_name(item)])
@@ -214,7 +218,7 @@ func _add_condition(row: HBoxContainer, id: String, sound: float, can_repair: bo
 	row.add_child(_label("%d%%" % roundi(sound * 100.0), Color(0.95, 0.35, 0.3) if sound < Gear.WORN else Color(0.6, 0.85, 0.6)))
 	if sound >= 1.0:
 		return
-	var cost: Dictionary = Gear.repair_cost(id)
+	var cost: Dictionary = Hardship.scale_cost(Gear.repair_cost(id), cost_scale)
 	var parts: PackedStringArray = []
 	for item: String in cost:
 		parts.append("%d %s" % [cost[item], Items.display_name(item)])

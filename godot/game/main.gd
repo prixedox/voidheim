@@ -1518,7 +1518,7 @@ func _storm_wear(window: int) -> void:
 	running.sort()
 	var key: String = running[hash([save.world_seed, window, "worn"]) % running.size()]
 	do_op({"op": "wear", "key": key})
-	hud.message("The storm clogged a %s: it's offline. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
+	hud.message("The storm clogged a %s: it's offline. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(cost_of(LifeSupport.REPAIR_COST))])
 
 
 ## The home moon's terraforming (Outhold's), which wakes the bosses wherever they lie.
@@ -1721,7 +1721,7 @@ func _offline_near(at: Vector3) -> String:
 
 ## Repair an offline machine by hand, paying LifeSupport.REPAIR_COST from the pack or chests in reach.
 func _repair(key: String) -> void:
-	var cost := LifeSupport.REPAIR_COST
+	var cost := cost_of(LifeSupport.REPAIR_COST)
 	if not Inventory.can_afford(player.inventory, cost):
 		if not _fetch_for(cost, _repair.bind(key)):
 			hud.message("Repairing the %s takes %s." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(cost)])
@@ -1873,7 +1873,7 @@ func _on_meteor_landed(at: Vector3) -> void:
 			var mc := VoidBuild.cell_centre(VoidBuild._cell_from(key))
 			if Vector2(at.x - mc.x, at.z - mc.y).length() <= LifeSupport.KNOCK_REACH:
 				do_op({"op": "knock", "key": key})
-				hud.message("A meteor knocked out the %s. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(LifeSupport.REPAIR_COST)])
+				hud.message("A meteor knocked out the %s. E beside it repairs it (%s)." % [VoidBuild.PIECES[base.pieces[key].kind].name, _items_text(cost_of(LifeSupport.REPAIR_COST))])
 	var chunk := MeshInstance3D.new()
 	var rock := SphereMesh.new()
 	rock.radius = 0.32
@@ -2612,8 +2612,9 @@ func _show_ship_hint() -> void:
 		var k := SHIP_ORDER[i]
 		var d: Dictionary = Ship.BLOCKS[k]
 		var cost: PackedStringArray = []
-		for item: String in d.cost:
-			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
+		var takes := cost_of(d.cost)
+		for item: String in takes:
+			cost.append("%d %s" % [takes[item], Items.display_name(item)])
 		var why := _ship_locked(k)
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost), "" if why == "" else "  [%s]" % why])
 	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · Y new ships %s grid · 0 next page · G leave" % [["+x", "-x", "up", "down", "+z", "-z"][_ship_dir], "large" if _ship_large else "small"])
@@ -2647,7 +2648,7 @@ func place_ship_block() -> bool:
 	if not grid.fits(_ship_kind):
 		hud.message("A %s is %s-grid only." % [Ship.BLOCKS[_ship_kind].name, "small" if grid.large else "large"])
 		return false
-	var cost := grid.block_cost(_ship_kind)
+	var cost := cost_of(grid.block_cost(_ship_kind))
 	var paid: Variant = Inventory.pay(player.inventory, cost)
 	if paid == null:
 		if not _fetch_for(cost, place_ship_block):
@@ -2676,7 +2677,7 @@ func remove_ship_block() -> bool:
 	var cell := sb.cell_at(h.position, h.normal, sb.ship.cell_size() * 0.5)
 	if not sb.ship.blocks.has(cell):
 		return false
-	player.inventory = Inventory.merge(player.inventory, sb.ship.block_cost(sb.ship.blocks[cell].kind))
+	player.inventory = Inventory.merge(player.inventory, cost_of(sb.ship.block_cost(sb.ship.blocks[cell].kind)))
 	do_op({"op": "ship_unplace", "sid": sb.sid, "cell": [cell.x, cell.y, cell.z]})
 	return true
 
@@ -3157,15 +3158,16 @@ func _show_build_hint() -> void:
 		var k := BUILD_ORDER[i]
 		var d: Dictionary = VoidBuild.PIECES[k]
 		var cost: PackedStringArray = []
-		for item: String in d.cost:
-			cost.append("%d %s" % [d.cost[item], Items.display_name(item)])
+		var takes := cost_of(d.cost)
+		for item: String in takes:
+			cost.append("%d %s" % [takes[item], Items.display_name(item)])
 		var why := _locked(k)
 		var lock := "" if why == "" else "  [%s]" % why
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _build_kind else "", i % 9 + 1, d.name, ", ".join(cost), lock])
 	if not _chests_near(player.global_position).is_empty():
 		rows.append("Storage chests within %d m pay what your pack lacks." % int(Storage.REACH))
 	if not _blueprint.is_empty():
-		rows = ["Blueprint: %d pieces (%s)" % [_blueprint.size(), _items_text(Blueprint.cost(_blueprint))], "Left click place it all · R turn · K drop the copy · B leave"]
+		rows = ["Blueprint: %d pieces (%s)" % [_blueprint.size(), _items_text(cost_of(Blueprint.cost(_blueprint)))], "Left click place it all · R turn · K drop the copy · B leave"]
 	elif _bp_corner != null:
 		rows.append("K at the opposite corner copies everything between.")
 	else:
@@ -3401,7 +3403,7 @@ func place_blueprint(origin: Vector2i) -> bool:
 			piece.since = sky.time
 		piece.y = level + float(piece.y)
 		pieces[key] = piece
-	var cost := Blueprint.cost(pieces)
+	var cost := cost_of(Blueprint.cost(pieces))
 	var paid: Variant = Inventory.pay(player.inventory, cost)
 	if paid == null:
 		if not _fetch_for(cost, place_blueprint.bind(origin)):
@@ -4222,6 +4224,7 @@ func stations_within(at: Vector3, reach: float) -> Array:
 func _refresh_craft() -> void:
 	if craft.visible:
 		craft.milestone = save.milestone
+		craft.cost_scale = float(tune().costs)
 		craft.refresh(player.inventory, Storage.pooled(player.inventory, _chests_near(player.global_position)), stations_near(player.global_position), [Gear.best(player.inventory, "drill"), Gear.best(player.inventory, "weapon"), Gear.best(player.inventory, "suit"), Gear.best(player.inventory, "shield"), Gear.best(player.inventory, "ranged"), player.module], player.condition, player.levels)
 
 
@@ -4234,7 +4237,7 @@ func _on_upgrade(id: String) -> void:
 	var to := Gear.level(player.levels, id) + 1
 	if to > Gear.MAX_LEVEL:
 		return
-	var cost := Gear.upgrade_cost(id, to)
+	var cost := cost_of(Gear.upgrade_cost(id, to))
 	if not Inventory.can_afford(player.inventory, cost):
 		if not _fetch_for(cost, _on_upgrade.bind(id)):
 			hud.message("Upgrading the %s to level %d takes %s." % [Items.display_name(id), to, _items_text(cost)])
@@ -4272,7 +4275,7 @@ func _on_repair(id: String) -> void:
 	if not stations_near(player.global_position).has(Gear.REPAIR_STATION):
 		hud.message("Repairs need a %s in reach." % Gear.REPAIR_STATION)
 		return
-	var cost := Gear.repair_cost(id)
+	var cost := cost_of(Gear.repair_cost(id))
 	if not Inventory.can_afford(player.inventory, cost):
 		if not _fetch_for(cost, _on_repair.bind(id)):
 			hud.message("Repairing the %s takes %s." % [Items.display_name(id), _items_text(cost)])
