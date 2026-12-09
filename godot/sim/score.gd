@@ -151,6 +151,17 @@ static func chord(cue: String, d: int) -> Array:
 	return [note(cue, d), note(cue, d + 2), note(cue, d + 4), note(cue, d + 6)]
 
 
+## v14 A2: a cue played from a recording (CC0 music cut into a seamless loop by tools/music.sh, credits in
+## godot/audio/LICENSES.md) when its file is there; a cue without one is still rendered by make().
+const RECORDINGS := "res://audio/music/%s.ogg"
+
+
+## The recording of `cue` ("" when it has none and is rendered).
+static func recording(cue: String) -> String:
+	var path := RECORDINGS % cue
+	return path if CUES.has(cue) and ResourceLoader.exists(path) else ""
+
+
 ## A cue rendered: mono samples in -1 … 1 at Synth.RATE, a loop that repeats without a seam. Slow (a few
 ## seconds): the game renders each once, off the main thread.
 static func make(cue: String) -> PackedFloat32Array:

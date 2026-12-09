@@ -110,3 +110,24 @@ The one-shots and footsteps in `shots/` (`VoidSynth.SHOT_TAKES`) are cut from th
 | `step_metal` | Footsteps Metallic Muffled Louder.wav | RutgerMuller | https://freesound.org/people/RutgerMuller/sounds/50724/ |
 | `step_water` | puddlewalk.wav | j1987 | https://freesound.org/people/j1987/sounds/106395/ |
 | `step_water` | Splashing Footsteps Shallow Water | ChristopherJngs | https://freesound.org/people/ChristopherJngs/sounds/861369/ |
+
+## Music
+
+The score's cues in `music/` (`Score.recording`) are cut from these tracks by `tools/music.sh` (seamless
+loops of up to two minutes). Every one is CC0 as its page states (OpenGameArt "License(s): CC0",
+Freesound "Creative Commons 0"; http://creativecommons.org/publicdomain/zero/1.0/). Credit is not required
+but given.
+
+| cue | track | author | page |
+|---|---|---|---|
+| `title` | Space Music: Out There | yd | https://opengameart.org/content/space-music-out-there |
+| `explore_outhold` | Abandoned Planet | Tsorthan Grove | https://opengameart.org/content/abandoned-planet |
+| `explore_alive` | Gravity Turn (calm version) | vitalezzz | https://opengameart.org/content/gravity-turn |
+| `explore_cinder` | Dark Ambient Drone | Tsorthan Grove | https://opengameart.org/content/dark-ambient-drone |
+| `explore_rime` | Refraction (from "Crystal Caverns") | Tsorthan Grove | https://opengameart.org/content/crystal-caverns |
+| `explore_verdance` | Joyful Jungle | MintoDog | https://opengameart.org/content/joyful-jungle |
+| `explore_belt` | Space Graveyard - Ambient Track | TinyWorlds | https://opengameart.org/content/space-graveyard-ambient-track |
+| `home` | Calming Piano Loop 60bpm | Seth_Makes_Sounds | https://freesound.org/people/Seth_Makes_Sounds/sounds/679738/ |
+| `combat` | Space Battle | MintoDog | https://opengameart.org/content/space-battle |
+| `boss` | Epic Boss Battle [Seamlessly Looping] | Juhani Junkala (uploaded by SubspaceAudio) | https://opengameart.org/content/boss-battle-music |
+| `ending` | Star On The Horizon | vitalezzz | https://opengameart.org/content/star-on-the-horizon |
