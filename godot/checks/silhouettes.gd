@@ -29,6 +29,13 @@ func run(main: Node) -> String:
 	player.view_pitch = 0.0
 	if save.sighted.has(sh.id):
 		return "%s was sighted before it was seen" % sh.id
+	# Held still until the ground out there has collision (Main), and the camera with it: under load that
+	# took longer than the look below, so wait for it first (v14 W3, failed twice in full runs).
+	await tree.process_frame
+	for i in 1200:
+		if player.process_mode != Node.PROCESS_MODE_DISABLED:
+			break
+		await tree.create_timer(0.05).timeout
 	await tree.create_timer(2.5).timeout
 	if not save.sighted.has(sh.id):
 		return "looking at %s from 300 m didn't sight it (look %s)" % [sh.id, -player.camera.global_basis.z]

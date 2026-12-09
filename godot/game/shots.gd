@@ -800,7 +800,8 @@ static func pose(main: Main, shot: String) -> void:
 			var w := VoidWeather.storm_by_day(main.save.world_seed, main.planet, main.save.body)
 			main.sky.time = (w + 0.5) * VoidWeather.WINDOW
 			# Out in the open, clear of the pod, so the weather fills the view.
-			var open := main.player.global_position + Vector3(14, 0, -14)
+			# (On Rime a crystal stands in front of you there: the other side.)
+			var open := main.player.global_position + (Vector3(-14, 0, 14) if main.save.body == "rime" else Vector3(14, 0, -14))
 			main.player.global_position = Vector3(open.x, main.terrain_gen.height(open.x, open.z) + 0.3, open.z)
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
