@@ -17,6 +17,13 @@ const FALL_OUT := Vector3(-140, 0, 90)
 var main: Main
 var ending := false
 var _camera := Camera3D.new()
+## v14 N3: the scene's own camera shake (0 … 1, dying away), only with the camera shake setting on.
+var shaking := 0.0
+## How far the picture jolts at a full shake (m of the camera's offset), and how fast a shake dies.
+const SHAKE_REACH := 0.35
+const SHAKE_DECAY := 1.6
+## Seconds of a first landing's arrival: the camera coming down over the landing site to the pilot.
+const ARRIVAL_SECONDS := 7.0
 var _caption := Label.new()
 var _bars: Array[ColorRect] = []
 var _skip := false
@@ -31,6 +38,17 @@ static func play_opening(m: Main, hold := false) -> StoryScene:
 	s.posed = hold
 	m.add_child(s)
 	s._opening()
+	return s
+
+
+## v14 N3: a first landing away from Outhold: the camera comes down out of the sky over the pilot, the world
+## named and its survey note under it.
+static func play_arrival(m: Main, hold := false) -> StoryScene:
+	var s := StoryScene.new()
+	s.main = m
+	s.posed = hold
+	m.add_child(s)
+	s._arrival()
 	return s
 
 
@@ -137,7 +155,7 @@ func _opening() -> void:
 		Effects.dust(main, land + Vector3(0, 0.3, 0), Color(0.62, 0.52, 0.42), 6.0)
 		main.audio.play("impact", land, 8.0)
 		main.audio.play("break_rock", land, 4.0)
-		main.player.view.shake(0.8)
+		shake(0.8)
 		var settle := create_tween()
 		settle.tween_property(_camera, "global_position", land + Vector3(9, 3.0, -7), 3.0).set_trans(Tween.TRANS_SINE)
 		settle.parallel().tween_method(func(_f: float) -> void: _camera.look_at(land + Vector3(0, 1, 0), Vector3.UP), 0.0, 1.0, 3.0)
@@ -147,6 +165,43 @@ func _opening() -> void:
 			await _say(lines[i], hold(lines[i]))
 		settle.kill()
 	_finish()
+
+
+func _arrival() -> void:
+	var at: Vector3 = main.player.global_position
+	var lines := Story.arrival_lines(main.save.body)
+	var high := at + Vector3(60, 140, -60)
+	var low := at + Vector3(6, 3.0, 6)
+	low.y = maxf(low.y, main.terrain_gen.height(low.x, low.z) + 2.0)
+	_camera.global_position = high
+	_camera.look_at(at, Vector3.UP)
+	var down := create_tween()
+	down.tween_method(func(f: float) -> void:
+		_camera.global_position = high.lerp(low, f)
+		_camera.look_at(at + Vector3(0, 1.2, 0), Vector3.UP), 0.0, 1.0, ARRIVAL_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if posed:
+		down.pause()
+		down.custom_step(ARRIVAL_SECONDS * 0.6)
+		_caption.text = lines[0]
+		return
+	for line in lines:
+		if _skip:
+			break
+		await _say(line, maxf(hold(line), ARRIVAL_SECONDS / lines.size()))
+	down.kill()
+	_finish()
+
+
+## A jolt of the scene's camera by `amount` (0 … 1); none with camera shake off in settings.
+func shake(amount: float) -> void:
+	if main.player.shake_on:
+		shaking = maxf(shaking, clampf(amount, 0.0, 1.0))
+
+
+func _process(delta: float) -> void:
+	shaking = move_toward(shaking, 0.0, delta * SHAKE_DECAY)
+	_camera.h_offset = randf_range(-1.0, 1.0) * SHAKE_REACH * shaking
+	_camera.v_offset = randf_range(-1.0, 1.0) * SHAKE_REACH * shaking
 
 
 ## Seconds to hold a caption (Credits.hold).

@@ -79,3 +79,12 @@ func test_saves_keep_diary_and_sides() -> void:
 	var d := s.to_dict()
 	d.erase("sides")
 	check(SaveData.parse(JSON.stringify(d)).error == "", "an old save without sides didn't load")
+
+
+func test_each_world_opens_once() -> void:
+	check(Story.first_landing(PackedStringArray(), "outhold"), "a new character's first world doesn't open")
+	check(not Story.first_landing(PackedStringArray(["outhold"]), "outhold"), "Outhold opens again")
+	check(Story.first_landing(PackedStringArray(["outhold"]), "rime"), "Rime's first landing doesn't open")
+	for body: String in SolarSystem.BODIES:
+		if SolarSystem.BODIES[body].get("landable", false) and body != "outhold":
+			check(Story.arrival_lines(body).size() == 2, "%s has no arrival lines" % body)

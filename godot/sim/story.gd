@@ -89,6 +89,20 @@ static func ending_lines(variant: String) -> PackedStringArray:
 
 
 ## The opening's lines, in turn.
+## v14 N3: whether arriving on `body` plays its opening for a character that has `landed` on these: the
+## first time on each world, a guest's first join included.
+static func first_landing(landed: PackedStringArray, body: String) -> bool:
+	return not landed.has(body)
+
+
+## Lines over a first landing away from Outhold (StoryScene arrival): the world's name and its survey note.
+static func arrival_lines(body: String) -> PackedStringArray:
+	var b: Dictionary = SolarSystem.BODIES.get(body, {})
+	if b.is_empty():
+		return PackedStringArray()
+	return PackedStringArray(["%s. First landing." % b.name, str(b.get("blurb", ""))])
+
+
 static func opening_lines() -> PackedStringArray:
 	return PackedStringArray(OPENING)
 
