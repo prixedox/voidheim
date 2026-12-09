@@ -33,7 +33,7 @@ func _ready() -> void:
 	_ring.custom_minimum_size = Vector2(44, 44)
 	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_ring)
-	_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_badge.add_theme_font_size_override(&"font_size", 22)

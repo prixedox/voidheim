@@ -111,6 +111,10 @@ func _acted(tree: SceneTree, player: VoidPlayer, what: Callable, name: String) -
 		return "%s didn't play (playing %s)" % [name, player.rig.acting()]
 	if player.move.name != name:
 		return "%s wasn't sent to other players (sent %s)" % [name, player.move.name]
+	# v14 V3: eating and drinking put the tool away; other acts keep it in hand.
+	await tree.process_frame
+	if player.rig.tool_socket.visible == PilotRig.HANDS_FREE.has(name):
+		return "%s: the held tool is %s" % [name, "still in hand" if player.rig.tool_socket.visible else "put away"]
 	return ""
 
 

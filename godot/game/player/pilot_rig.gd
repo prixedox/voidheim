@@ -280,8 +280,14 @@ func wear(suit: String) -> void:
 	_shell.metallic = 0.5 if suit in ["plated_suit", "cobalt_suit", "titanium_suit", "iridium_suit", "composite_suit"] else 0.15
 
 
+## v14 V3: acts that take both the hand and the mouth: the held tool is put away for them, so eating reads
+## as eating, not as looking at the drill.
+const HANDS_FREE := ["eat", "drink"]
+
+
 func _process(delta: float) -> void:
 	_clock += delta
+	tool_socket.visible = not HANDS_FREE.has(acting())
 	_body.set_speed(0.0 if airborne or floating else speed)
 	# Afloat the body hangs loose (see _sway) rather than jumping or falling forever.
 	_body.airborne = airborne and not floating

@@ -671,8 +671,9 @@ func _process(delta: float) -> void:
 	hud.show_meals(player.meals, player.trauma, player.rested, player.rested_comfort, player.stims)
 	hud.show_module(player.module, player.jet_flame > 0.0)
 	# The player waits, still, wherever the ground under them has no collision yet (start, respawn,
-	# teleports), rather than falling through it.
-	var ground_ready := terrain.has_collision_at(player.global_position.x, player.global_position.z)
+	# teleports), rather than falling through it. A pilot rides the ship and can't fall: their keys fly it on
+	# over ground not built yet (v14 V3: a ship lifting off from there only hovered, its pilot held).
+	var ground_ready := player.piloting != null or terrain.has_collision_at(player.global_position.x, player.global_position.z)
 	player.process_mode = Node.PROCESS_MODE_INHERIT if ground_ready else Node.PROCESS_MODE_DISABLED
 	# Anyone who slipped under the ground (a glitch through a seam, a bad teleport) is put back on top
 	# rather than left to fall, or to float on the water table buried far below.

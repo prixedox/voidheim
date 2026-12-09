@@ -44,7 +44,7 @@ func _process(_delta: float) -> void:
 	var shot := _shots[0]
 	_shots.remove_at(0)
 	shot_requested.emit(shot)
-	for i in _settle:
+	for i in maxi(_settle, int(Shots.SETTLE.get(shot, 0))):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
