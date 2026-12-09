@@ -30,6 +30,9 @@ static func pose(main: Main, shot: String) -> void:
 	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.
 	if shot != "crafting" and main.craft.visible:
 		main.craft.toggle()
+	# v14 Q2: nor the pause menu, which hung over the opening and the ending taken after it.
+	if shot != "pause" and main.pause.visible:
+		main.pause.toggle()
 	if shot.begins_with("card_"):
 		_card(main, shot.trim_prefix("card_"))
 		return
