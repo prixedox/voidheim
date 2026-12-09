@@ -32,6 +32,9 @@ static func pose(main: Main, shot: String) -> void:
 	if shot.begins_with("card_"):
 		_card(main, shot.trim_prefix("card_"))
 		return
+	# v14 X1: the store's shots show the world, not the HUD.
+	if OS.get_cmdline_user_args().has("--capture-clean"):
+		main.hud.visible = false
 	match shot:
 		"opening":
 			# v12: the opening, held with the pod most of the way down in flames over the plain at morning.
