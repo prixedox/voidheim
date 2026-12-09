@@ -104,3 +104,18 @@ func test_the_world_in_colour() -> void:
 	check(Breath.colour_share(pod, 1.0, 1000.0) == 1.0, "a breathable world isn't all in colour")
 	check(Breath.colour_share(pod, 0.5, 1000.0) > 0.5, "air spots add nothing to a half-coloured world")
 	check(Breath.share_text(0.0) == "0 % IN COLOUR" and Breath.share_text(0.12) == "12 % IN COLOUR" and Breath.share_text(0.0026) == "0.26 % IN COLOUR", "share text: %s" % Breath.share_text(0.0026))
+
+
+func test_the_flood_swells_as_it_spreads() -> void:
+	# v14 Y2: the flood's own sound lasts the flood, and is louder late (reaching the horizon) than early.
+	var s := VoidSynth.make("flood")
+	check(s.size() >= int(Breath.FLOOD_SECONDS * VoidSynth.RATE), "the flood's sound ends before the flood")
+	check(_loudness(s, 7.0, 9.0) > 2.0 * _loudness(s, 0.5, 2.5), "the flood's sound doesn't swell")
+	check(Access.caption("flood") != "", "the flood's sound has no caption")
+
+
+func _loudness(s: PackedFloat32Array, from: float, to: float) -> float:
+	var sum := 0.0
+	for i in range(int(from * VoidSynth.RATE), int(to * VoidSynth.RATE)):
+		sum += s[i] * s[i]
+	return sqrt(sum / ((to - from) * VoidSynth.RATE))

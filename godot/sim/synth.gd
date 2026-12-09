@@ -97,6 +97,12 @@ static func make(name: String) -> PackedFloat32Array:
 			# v13 W2: air reaching out from a relay that comes alive: a soft A major chord that swells in and
 			# rings away, with a breath of noise under it.
 			return _render(2.4, func(t: float, n: float) -> float: return (sin(TAU * 220.0 * t) * 0.35 + sin(TAU * 277.2 * t) * 0.25 + sin(TAU * 329.6 * t) * 0.25 + sin(TAU * 440.0 * t) * 0.1 + n * 0.15) * _env(t, 0.35, 2.4), rng, 0.7)
+		"flood":
+			# v14 Y2: the finale's flood of colour running out to the horizon (Breath.FLOOD_SECONDS): the
+			# bloom's A major chord, an added ninth and the octave coming in, gliding a little upward and
+			# swelling with a rush of air as the flood spreads, loudest as it reaches the horizon, then
+			# ringing away.
+			return _render(Breath.FLOOD_SECONDS + 2.0, VoidSynth._flood, rng, 0.8)
 		"exhale":
 			# v13 W1: the long breath out on coming back into air: a soft rush that falls away.
 			return _render(1.8, func(t: float, n: float) -> float: return n * _swell(t, 0.05, 1.75) * (1.0 - t / 2.2) * 0.7, rng, 0.6)
@@ -316,7 +322,7 @@ static func recording(name: String) -> String:
 
 ## Every sound there is, for the tests.
 const NAMES := ["hit_plate", "kill", "ui_tick", "ui_select", "swing", "hit_rock", "break_rock", "hit_flesh", "hurt", "hiss", "click", "chime", "clunk", "splash", "eat", "alarm", "boost", "charge", "impact", "thunder", "launch", "thruster", "wind", "rain",
-	"breath", "heartbeat", "exhale", "bloom", "edge", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
+	"breath", "heartbeat", "exhale", "bloom", "flood", "edge", "storm", "windup_crawler", "windup_stalker", "windup_boss", "windup_wyrm", "rumble", "alarm_air", "alarm_breach", "alarm_cold", "meteor_fall", "crickets", "frogs",
 	"windup_spitter", "windup_borer", "glob_spit", "glob_splat", "dig", "lava", "ice", "jungle", "void", "birds", "ui_craft", "ui_error", "ui_milestone", "war_drums", "boss_roar"]
 
 
@@ -343,6 +349,17 @@ static func _frogs(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## A smooth hump from `from` to `to` seconds, 0 outside it.
 static func _swell(t: float, from: float, to: float) -> float:
 	return sin(PI * (t - from) / (to - from)) if t > from and t < to else 0.0
+
+
+## The flood at `t` s (see make("flood")).
+static func _flood(t: float, n: float) -> float:
+	var rise := smoothstep(0.0, Breath.FLOOD_SECONDS - 1.0, t) * (1.0 - smoothstep(Breath.FLOOD_SECONDS, Breath.FLOOD_SECONDS + 2.0, t))
+	# Each tone's phase for a pitch rising 3 % over the sound.
+	var glide := t + 0.0015 * t * t
+	var chord := sin(TAU * 220.0 * glide) * 0.3 + sin(TAU * 277.2 * glide) * 0.22 + sin(TAU * 329.6 * glide) * 0.22
+	var high := (sin(TAU * 440.0 * glide) * 0.15 + sin(TAU * 493.9 * glide) * 0.1) * smoothstep(3.0, 9.0, t)
+	var shimmer := 0.85 + 0.15 * sin(TAU * 5.0 * t)
+	return ((chord + high) * shimmer + n * 0.35 * rise) * rise * 0.7
 
 
 ## Rise over `attack` seconds, then fall away by `length`.
