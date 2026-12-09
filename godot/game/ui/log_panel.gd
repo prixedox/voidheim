@@ -54,7 +54,7 @@ static func _logs(found: PackedStringArray) -> String:
 	if not diary.is_empty():
 		parts.append("[color=#7fd8c0][b]YOUR DIARY[/b][/color] (%d of %d)" % [diary.size(), Story.DIARY.size()])
 		for id: String in diary:
-			parts.append("[b]%s[/b]\n%s\n" % [Story.DIARY[id][1], Story.DIARY[id][2]])
+			parts.append("%s[b]%s[/b]\n%s\n" % [_still(id), Story.DIARY[id][1], Story.DIARY[id][2]])
 	# v13 X2: the planet's changes, a card per stage reached, in order.
 	var cards := Array(found).filter(func(id: String) -> bool: return StageMoments.is_card(id))
 	if not cards.is_empty():

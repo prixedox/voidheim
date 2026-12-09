@@ -492,18 +492,21 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_yaw = 0.6
 			main.player.view_pitch = -0.18
 			main.props.build_all(main.player.global_position)
-		"titan", "wyrm":
+		"titan", "wyrm", "hulk":
 			# The Ember Titan or the Rime Wyrm close up, about as on its concept render
 			# (art_refs/concepts/boss_titan.jpeg, boss_wyrm.jpeg); capture it on its world with
-			# --capture-body=cinder or --capture-body=rime.
+			# --capture-body=cinder or --capture-body=rime. v14 Y3: or the warship's Hulk Core, posed as the
+			# Titan, with --capture-body=shard_belt.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = 0.0
-			main.player.view_pitch = -0.12 if shot == "titan" else -0.6
+			var wide := shot != "wyrm"
+			main.player.view_pitch = -0.12 if wide else -0.6
 			main.player.rig.visible = false
-			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.0 if shot == "titan" else 7.0)
+			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.0 if wide else 7.0)
 			if main.creatures.is_empty():
-				var c := main.spawn_creature("ember_titan" if shot == "titan" else "rime_wyrm", main.player.global_position + Vector3(0, 0, -17 if shot == "titan" else -6))
-				c.rotation.y = -0.3 if shot == "titan" else 1.15
+				var kind: String = {"titan": "ember_titan", "wyrm": "rime_wyrm", "hulk": "hulk_core"}[shot]
+				var c := main.spawn_creature(kind, main.player.global_position + Vector3(0, 0, -17 if wide else -6))
+				c.rotation.y = -0.3 if wide else 1.15
 				c.process_mode = Node.PROCESS_MODE_DISABLED
 		"ship":
 			# A small lander of every kind of block, parked beside you.
