@@ -31,3 +31,10 @@ func test_every_shot_runs_on_its_own() -> void:
 	var text := FileAccess.get_file_as_string(SCRIPT)
 	check(text.contains("read -ra runs") and text.contains("for run in \"${runs[@]}\""), "capture.sh takes a batch in one run")
 	check(text.contains("--capture=\"$run\""), "capture.sh doesn't run each shot by itself")
+
+
+func test_a_failed_run_is_tried_again_and_the_rest_go_on() -> void:
+	# v14 S2: one crashed run stopped capture.sh, losing every shot after it.
+	var text := FileAccess.get_file_as_string(SCRIPT)
+	check(text.contains("for try in 1 2"), "capture.sh doesn't try a failed run again")
+	check(text.contains("not captured:"), "capture.sh doesn't name the shots it lost")

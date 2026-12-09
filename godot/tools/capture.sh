@@ -19,7 +19,19 @@ size=${CAPTURE_SIZE:-1280x720}
 IFS=, read -ra runs <<<"$shots"
 exec 9>/tmp/outhold-capture.lock
 flock 9
+# A run that fails (Godot now and then dies with signal 11 under load) is tried once more; the rest go on,
+# and the shots still missing are named at the end (v14 S2: one crash lost every shot after it).
+missing=()
 for run in "${runs[@]}"; do
-	xvfb-run -a -s "-screen 0 ${size}x24" \
-		godot --path . --fixed-fps 60 --resolution "$size" -- --capture="$run" "$@"
+	for try in 1 2; do
+		if xvfb-run -a -s "-screen 0 ${size}x24" \
+			godot --path . --fixed-fps 60 --resolution "$size" -- --capture="$run" "$@"; then
+			break
+		fi
+		[ "$try" = 2 ] && missing+=("$run")
+	done
 done
+if [ ${#missing[@]} -gt 0 ]; then
+	echo "not captured: ${missing[*]}" >&2
+	exit 1
+fi
