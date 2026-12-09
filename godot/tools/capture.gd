@@ -2,8 +2,9 @@
 ## `godot -- --capture=<name>[,<name>…] [--capture-wait=<frames>] [--capture-gap=<frames>]
 ## [--capture-settle=<frames>]` (frames after the pose before the picture, for a world that needs time to
 ## grow into it, v13 Y3).
-## Waits for the world to settle, saves captures/<name>.png per requested shot and quits. Does nothing
-## unless asked, so it's safe as an autoload.
+## Waits for the world to settle, saves captures/<name>.png per requested shot and quits. Waits count
+## frames, which are game time only at 60 fps or with --fixed-fps 60 (tools/capture.sh, v14 W4). Does
+## nothing unless asked, so it's safe as an autoload.
 extends Node
 
 ## Scenes pose themselves per shot (camera, time of day) on this signal, before the frame is taken.
@@ -52,6 +53,9 @@ func _process(_delta: float) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png("res://captures/%s.png" % shot)
 	print("captured %s at %d fps" % [shot, Engine.get_frames_per_second()])
+	if Engine.get_frames_per_second() < 30 and not OS.get_cmdline_args().has("--fixed-fps"):
+		print("capture: slow frames without --fixed-fps run several physics steps each, so this shot "
+			+ "may be later than posed; use tools/capture.sh")
 	if _shots.is_empty():
 		set_process(false)
 		get_tree().quit()
