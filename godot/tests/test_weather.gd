@@ -83,3 +83,12 @@ func test_snow_lies_on_what_you_build_only_on_a_frost_world() -> void:
 	check(VoidWeather.settled_snow("blizzard", 2.0) <= 1.0, "snow over full")
 	for kind: String in ["dust", "ash", "meteor"]:
 		check(VoidWeather.settled_snow(kind, 1.0) == 0.0, "snow on builds in a %s storm" % kind)
+
+
+func test_thin_snow_lies_in_drifts() -> void:
+	# v14 Z4: between storms the snow on what you build hides some of each top, not all (drifts with the
+	# panel between); a full blizzard buries it; no snow hides nothing.
+	var thin := VoidWeather.snow_share(VoidWeather.settled_snow("blizzard", 0.0))
+	check(thin > 0.4 and thin < 0.8, "thin snow hides %s of a roof" % thin)
+	check(VoidWeather.snow_share(VoidWeather.settled_snow("blizzard", 1.0)) >= 0.99, "a blizzard leaves the roof bare in places")
+	check(VoidWeather.snow_share(0.0) == 0.0, "no snow hides a roof")

@@ -169,6 +169,21 @@ static func key_at(kind: String, p: Vector3, level := 0) -> String:
 	return at_level(key, level)
 
 
+## v14 Z4: whether the piece at `key` stands under cover, so no snow lies on it: a floor, machine or
+## factory on a cell with a roof over it on its storey, or anything there (a roof too) with a floor over it
+## on the storey above. Walls, and what stands in the open, take the snow.
+static func sheltered(key: String, pieces: Dictionary) -> bool:
+	var kind := key.get_slice(":", 0)
+	if not kind in ["cell", "device", "fac", "roof"]:
+		return false
+	var c := _cell_from(key)
+	var level := level_of(key)
+	var bare := "%d:%d" % [c.x, c.y]
+	if kind != "roof" and pieces.has(at_level("roof:" + bare, level)):
+		return true
+	return level + 1 < STOREYS and pieces.has(at_level("cell:" + bare, level + 1))
+
+
 ## The storey a key is on: its level suffix, or 0 for none (every key before storeys).
 static func level_of(key: String) -> int:
 	var parts := key.split(":")

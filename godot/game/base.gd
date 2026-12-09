@@ -103,7 +103,9 @@ func place(key: String, kind: String, y: float, extra: Dictionary = {}) -> void:
 	var node := make_piece(key, kind, y, false, int(extra.get("dir", 0)))
 	add_child(node)
 	_nodes[key] = node
-	Snowfall.dress(node)
+	if not VoidBuild.sheltered(key, pieces):
+		Snowfall.dress(node)
+	_resnow_under(key)
 	if is_offline(key):
 		_show_fault(key, true)
 	_refresh_rooms()
@@ -179,6 +181,7 @@ func remove(key: String, animate := false) -> void:
 	else:
 		node.queue_free()
 	_nodes.erase(key)
+	_resnow_under(key)
 	_refresh_rooms()
 	_refresh_belts_around(key)
 
@@ -1387,6 +1390,8 @@ func rise(key: String) -> Tween:
 	var node := _nodes[key] as Node3D
 	if not node.is_inside_tree():
 		return null
+	# What it wears once risen: the snow, unless it stands under cover (v14 Z4).
+	var rest: Material = null if VoidBuild.sheltered(key, pieces) else Snowfall.rest()
 	var parts: Array[Node3D] = []
 	var homes: Array[Vector3] = []
 	var glow := _glow_material(Color(0.35, 0.95, 1.0))
@@ -1409,8 +1414,22 @@ func rise(key: String) -> Tween:
 	tween.tween_callback(func() -> void:
 		for p: Node3D in parts:
 			if is_instance_valid(p):
-				(p as MeshInstance3D).material_overlay = Snowfall.rest())
+				(p as MeshInstance3D).material_overlay = rest)
 	return tween
+
+
+## v14 Z4: a roof or floor put up or taken down at `key` shelters or bares what stands on its cell under
+## it: the snow comes off or goes back on (VoidBuild.sheltered).
+func _resnow_under(key: String) -> void:
+	if not Snowfall.on or not key.get_slice(":", 0) in ["roof", "cell"]:
+		return
+	var c := VoidBuild._cell_from(key)
+	for k: String in _nodes:
+		if VoidBuild._cell_from(k) == c and k.get_slice(":", 0) in ["cell", "device", "fac", "roof"] and k != key:
+			if VoidBuild.sheltered(k, pieces):
+				Snowfall.strip(_nodes[k])
+			else:
+				Snowfall.dress(_nodes[k])
 
 
 ## A removed piece, already gone from the base: it stops being solid, sinks and shrinks with a warm glow
