@@ -29,6 +29,10 @@ static func pose(main: Main, shot: String) -> void:
 		"opening":
 			# v12: the opening, held with the pod most of the way down in flames over the plain at morning.
 			StoryScene.play_opening(main, true)
+		"arrival":
+			# v14 N3: a first landing away from Outhold, the camera coming down over the pilot with the world
+			# named; capture it on another world with --capture-body=cinder.
+			StoryScene.play_arrival(main, true)
 		"beacon_ending":
 			# v12: the ending, the camera out round the lit Beacon at dusk, the bars and its first line.
 			main._pose_for_shot("beacon")

@@ -21,3 +21,23 @@ func test_old_saves_load() -> void:
 		check(Array(s.defeated) == ["queen"] and s.stations.size() == 1, "%s: bosses or stations lost" % path)
 		var again: Dictionary = SaveData.parse(s.to_json())
 		check(again.data != null, "%s loaded but won't save and load again: %s" % [path, again.error])
+
+
+func test_a_save_from_before_landings_has_landed_where_it_has_been() -> void:
+	# v14 N3: no opening replays over a world already under way.
+	var s := SaveData.new()
+	s.body = "cinder"
+	s.worlds["outhold"] = SaveData.new()
+	var d: Dictionary = JSON.parse_string(s.to_json())
+	d.erase("landed")
+	var r := SaveData.parse(JSON.stringify(d))
+	check(r.data != null, "an old save without landed refused: %s" % r.error)
+	if r.data == null:
+		return
+	var back := r.data as SaveData
+	check(back.landed.has("outhold") and back.landed.has("cinder"), "an old save landed on %s" % back.landed)
+	d["opened"] = false
+	d["worlds"] = {}
+	d["body"] = "outhold"
+	back = SaveData.parse(JSON.stringify(d)).data
+	check(back != null and not back.landed.has("outhold"), "an old save whose opening never played has landed on %s" % (back.landed if back else "nothing"))

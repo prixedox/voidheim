@@ -540,10 +540,19 @@ func _ready() -> void:
 	add_child(player_list)
 	add_child(_boss_view)
 	add_child(save_badge)
-	# A new world's first start: the pod comes down (StoryScene). Never for a guest, a trip, or a posed run.
-	if not save.opened and not Capture.active() and not Net.is_guest() and save.body == "outhold":
-		save.opened = true
-		StoryScene.play_opening.call_deferred(self)
+	if not Capture.active():
+		_open_world.call_deferred()
+
+
+## A character's first time on a world plays its opening (StoryScene, v14 N3): on Outhold the pod comes
+## down, a guest's first join included; elsewhere the camera comes down out of the sky. Returns the scene
+## (null when this world was seen before).
+func _open_world() -> StoryScene:
+	if not Story.first_landing(save.landed, save.body):
+		return null
+	save.landed.append(save.body)
+	save.opened = true
+	return StoryScene.play_opening(self) if save.body == "outhold" else StoryScene.play_arrival(self)
 
 
 ## Save now and say so (the corner's "Saved" mark).

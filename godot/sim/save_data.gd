@@ -93,6 +93,10 @@ var kept_since := -1.0
 ## Whether this world's opening (the pod coming down, StoryScene) has played; a save from before it had
 ## one has, so it never plays over a world already under way.
 var opened := true
+## v14 N3: the worlds this character has landed on and seen arrive (the pod's opening on Outhold, a ship's
+## arrival elsewhere): a guest's first join and each first landing play theirs (Story.first_landing). A save
+## from before has seen every world it had been to.
+var landed := PackedStringArray()
 ## Milestone tiers finished, and what has been handed in towards the next (see Milestones). The game's,
 ## like kept_since: it follows the save across worlds.
 var milestone := 0
@@ -122,6 +126,7 @@ func to_dict() -> Dictionary:
 		"left_at": left_at,
 		"kept_since": kept_since,
 		"opened": opened,
+		"landed": landed,
 		"milestone": milestone,
 		"milestone_paid": milestone_paid,
 		"beacon": beacon,
@@ -173,7 +178,7 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats", "achievements"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats", "achievements", "landed"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
@@ -586,6 +591,15 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 		var mp := _milestones(d, s)
 		if mp != "":
 			return {"data": null, "error": mp}
+	var ld: Variant = d.get("landed", null)
+	if ld == null:
+		s.landed = PackedStringArray(s.worlds.keys())
+		if s.opened and not s.landed.has(s.body):
+			s.landed.append(s.body)
+	elif typeof(ld) != TYPE_ARRAY or (ld as Array).any(func(b: Variant) -> bool: return typeof(b) != TYPE_STRING):
+		return {"data": null, "error": "save landed must be a list of world ids, got %s" % [ld]}
+	else:
+		s.landed = PackedStringArray(ld as Array)
 	return {"data": s, "error": ""}
 
 
