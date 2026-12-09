@@ -13,8 +13,10 @@ func _init() -> void:
 	mesh = quad
 	_material.shader = preload("res://game/breath.gdshader")
 	_material.set_shader_parameter("dead_colour", Breath.DEAD_COLOUR)
-	# After the heat haze and every other screen-reading pass.
-	_material.render_priority = 10
+	# First of the see-through pass (v14 V5). It reads the screen copied before that pass and paints the whole
+	# frame, so drawn last it painted over every see-through thing: smoke, glows, build ghosts, the heat haze
+	# and air shimmer (which read the same copy). First, it greys the solid world and they draw over it.
+	_material.render_priority = Material.RENDER_PRIORITY_MIN
 	material_override = _material
 	extra_cull_margin = 16384.0
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -29,6 +31,12 @@ func show_air(spots: Array[Vector3], suit: Vector3, air_share: float, world: flo
 	_material.set_shader_parameter("suit", suit)
 	_material.set_shader_parameter("suit_radius", Breath.suit_radius(air_share))
 	_material.set_shader_parameter("world", world)
+
+
+## Cinder's heat haze (v14 V5, once its own screen quad, which painted the frame over the grey or was
+## painted over): the view low over the ground wavers, on a lava world when the quality allows it.
+func configure_haze(ground: String, allowed: bool) -> void:
+	_material.set_shader_parameter("haze", 1.0 if ground == "lava" and allowed else 0.0)
 
 
 ## How at home the pilot is (0 … 1, Breath.home_step): the view warms.
