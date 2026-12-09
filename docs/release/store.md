@@ -38,3 +38,21 @@ Atmospheric, Low Poly.
 - Graphics: Vulkan-capable card (2016 or newer)
 - Memory: 4 GB RAM
 - Storage: 400 MB
+
+## Screenshots
+
+1920 x 1080, no HUD, made by `godot/tools/store_shots.sh` into `build/store/` (not kept in git), in this
+order:
+
+1. `arrival`: the pod down hard on the dead moon.
+2. `stage_dead`: the pilot alone on the grey plain.
+3. `airlock_open`: the first base, its airlock cycled open, colour where the air is.
+4. `base_night`: the base lit at night.
+5. `factory`: a factory line of miners, belts and smelters.
+6. `storm`: a dust storm on Outhold.
+7. `ashfall` (Cinder): ash and embers.
+8. `snow` (Rime): a blizzard.
+9. `meteors` (the Shard Belt): a micro-meteor shower.
+10. `liftoff`: a ship lifting off on its thrusters.
+11. `boss_slam`: the Rift Queen mid-slam.
+12. `flood`: the moon breathing, colour flooding back.
