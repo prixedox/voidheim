@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds Outhold's release: imports the project, exports the Linux and Windows presets
 # (godot/export_presets.cfg) into build/, and zips each as build/outhold-<version>-<target>.zip, the
-# version read from project.godot's application/config/version (the same one Version.text() shows).
+# version read from project.godot's application/config/version (the same one Version.text() shows), with
+# the player's README (docs/release/README.txt). The store text is docs/release/store.md.
 #
 # Needs Godot 4.7.2's export templates. If they're missing, install them once:
 #   Godot editor: Editor > Manage Export Templates > Download and Install, or
@@ -41,8 +42,15 @@ for target in "${targets[@]}"; do
 	mkdir -p "$(dirname "$out")"
 	echo "Exporting $preset $VERSION..."
 	"$GODOT" --headless --path "$PROJECT" --export-release "$preset" "$out"
+	# The player's README (docs/release/README.txt) rides in every zip.
+	cp "$ROOT/docs/release/README.txt" "$(dirname "$out")/"
 	zip="$ROOT/build/outhold-$VERSION-$target.zip"
 	rm -f "$zip"
-	(cd "$(dirname "$out")" && zip -qr "$zip" .)
+	# zip where it's installed, else Python's (a fresh WSL has no zip).
+	if command -v zip >/dev/null; then
+		(cd "$(dirname "$out")" && zip -qr "$zip" .)
+	else
+		(cd "$(dirname "$out")" && python3 -m zipfile -c "$zip" *)
+	fi
 	echo "  $zip"
 done
