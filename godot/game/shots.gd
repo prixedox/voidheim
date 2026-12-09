@@ -354,6 +354,19 @@ static func pose(main: Main, shot: String) -> void:
 					c.global_position = at - look * 0.35
 					c.rotation.y = atan2(look.x, look.z) + 0.5
 					c.process_mode = Node.PROCESS_MODE_DISABLED
+		"coop_tag":
+			# v14 N2: another player beside you, as a co-op guest's copy draws them: their name over the
+			# head and their colour on the stripes.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.12
+			var other := PilotRig.new()
+			main.add_child(other)
+			other.global_position = main.player.global_position + Vector3(1.6, 0, -3.0)
+			other.rotation.y = PI * 0.15
+			var t := Lobby.tag({"name": "Vera", "color": 1}, 2)
+			other.paint(t.color)
+			other.name_tag(t.name, t.color)
 		"creatures":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = 0.0

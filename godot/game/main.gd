@@ -2471,6 +2471,11 @@ func _update_net(delta: float) -> void:
 		r.wear(st.suit)
 		# Afloat, their copy hangs loose and leans into its drift as they see themselves (IdleMotion.float_pose).
 		r.floating = bool(st.get("float", false))
+		# v14 N2: their name over their head and their colour on their stripes, as the host's roster has them.
+		var t := Lobby.tag(Net.roster.get(id, {}), id)
+		if r.tag == null or r.tag.text != t.name or r.stripe() != PilotLook.stripe_of(t.color):
+			r.paint(t.color)
+			r.name_tag(t.name, t.color)
 		r.drift_ahead = float(st.get("drift", 0.0))
 		_play_move(id, r, st.mv)
 		# Their boots print the ground for you as yours do.

@@ -74,6 +74,13 @@ static func color_of(i: Variant) -> Color:
 	return COLORS[int(i)][1] if valid_color(i) else COLORS[0][1]
 
 
+## v14 N2: what shows over player `id`'s pilot from its roster entry `who` ({name, color}, {} before the
+## roster arrives): {name, color}, the name cleaned and "Player <id>" when there is none.
+static func tag(who: Dictionary, id: int) -> Dictionary:
+	var shown := clean_name(who.get("name", ""))
+	return {"name": shown if shown != "" else "Player %d" % id, "color": color_of(who.get("color", 0))}
+
+
 ## Whether `address` looks like something to join: a host name or an IP, no spaces or port.
 static func valid_address(address: Variant) -> bool:
 	if typeof(address) != TYPE_STRING:

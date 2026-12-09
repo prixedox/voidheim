@@ -32,6 +32,17 @@ func run(main: Node) -> String:
 	if not drawn:
 		return "the host isn't drawn (others %s)" % [Net.others]
 	var host_rig: PilotRig = (world.get("_puppets") as Dictionary).values()[0]
+	# v14 N2: the host's name over its head and its colour on its stripes, as the roster has them.
+	var want := Lobby.tag(Net.roster.get(1, {}), 1)
+	for i in 100:
+		if host_rig.tag != null:
+			break
+		await tree.create_timer(0.05).timeout
+	if host_rig.tag == null or host_rig.tag.text != want.name or not host_rig.tag.is_visible_in_tree():
+		return "the host's name isn't over its head (tag %s, roster %s)" % [host_rig.tag.text if host_rig.tag else "none", Net.roster]
+	if host_rig.stripe() != PilotLook.stripe_of(want.color) or host_rig.tag.modulate != PilotLook.stripe_of(want.color):
+		return "the host's copy isn't in its colour (stripes %s, name %s, roster's %s)" % [host_rig.stripe(), host_rig.tag.modulate, want.color]
+	print("guest: the host shows as '%s' in %s" % [want.name, want.color])
 	for i in 100:
 		await tree.create_timer(0.05).timeout
 		if host_rig.shield_shown() == "iron_shield":

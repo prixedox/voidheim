@@ -19,3 +19,12 @@ static func accent(c: Color) -> float:
 	var hi := maxf(c.r, maxf(c.g, c.b))
 	var sat := (hi - minf(c.r, minf(c.g, c.b))) / maxf(hi, 0.0001)
 	return smoothstep(0.55, 0.8, sat) * smoothstep(0.3, 0.55, hi)
+
+
+## v14 N2: a co-op player's colour as their stripes wear it: pushed as saturated and bright as the accents
+## need to keep their colour through the grey outside air (accent), hue unchanged; a grey (Hull white)
+## stays grey.
+static func stripe_of(c: Color) -> Color:
+	if c.s < 0.1:
+		return c
+	return Color.from_hsv(c.h, maxf(c.s, 0.9), maxf(c.v, 0.85))
