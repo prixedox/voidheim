@@ -234,6 +234,15 @@ const MIN_BOSS_WINDUP := 0.9
 
 ## Feet on uneven ground (see Creature._plant_feet), per unit of size: a body sinks at most this far to
 ## reach its lowest foot, and a foot rises at most this far to meet its ground.
+## How fast a creature ambles while wandering, as a share of its full speed.
+const WANDER_PACE := 0.35
+
+
+## Its wandering pace (m/s): the gait the journal's bestiary shows it walking in place at (v14 Q1).
+static func wander_speed(kind: String) -> float:
+	return float(DEFS[kind].speed) * WANDER_PACE
+
+
 const MAX_SINK := 0.3
 const MAX_RAISE := 0.45
 ## The steepest a body leans with the ground (radians).

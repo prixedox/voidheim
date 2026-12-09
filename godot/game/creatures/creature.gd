@@ -746,7 +746,7 @@ func _physics_process(delta: float) -> void:
 				_wander_to = position + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
 				_state_time = 0.0
 			else:
-				move = (_wander_to - position).normalized() * float(def.speed) * 0.35
+				move = (_wander_to - position).normalized() * Creatures.wander_speed(kind)
 		State.CHASE:
 			if def.get("passive", false):
 				# Grazers don't fight: struck, they bolt away from you for a while.
@@ -1285,6 +1285,13 @@ func _plant_feet(delta: float) -> void:
 			_knees[i].rotation.x += fold.y
 		else:
 			_legs[i].rotation.z += asin(clampf(_plant[i] / _foot_out[i], -0.8, 0.8))
+
+
+## v14 Q1: a puppet walking in place at its wandering pace on a flat floor where it stands (the journal's
+## turntable, which has no ground of its own).
+func walk_in_place() -> void:
+	floor_y = global_position.y
+	_puppet_speed = Creatures.wander_speed(kind)
 
 
 ## The ground it stands on at (x, z): a vault guard's floor, else the land's.
