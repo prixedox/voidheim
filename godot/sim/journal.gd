@@ -38,6 +38,19 @@ static func meet(stats: Dictionary, kind: String) -> Dictionary:
 
 
 ## A creature of `kind` killed: counted in its own row and the total (and as a guardian, if a boss).
+## v14 Q3: the peers a kill counts for in their journals: everyone who struck it, and whoever struck last
+## (0, nobody's blow, is `here`'s: a kill by the world's authority, offline or a host's turret or fall).
+static func credited(struck: Array, last: int, here: int) -> Array[int]:
+	var out: Array[int] = []
+	for id: Variant in struck:
+		if not out.has(int(id)):
+			out.append(int(id))
+	var by := here if last == 0 else last
+	if not out.has(by):
+		out.append(by)
+	return out
+
+
 static func kill(stats: Dictionary, kind: String, boss: bool = false) -> Dictionary:
 	meet(stats, kind)
 	bump(stats, "killed:" + kind)

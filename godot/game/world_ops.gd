@@ -415,6 +415,10 @@ static func apply(main: Main, op: Dictionary) -> void:
 		"loot":
 			if mine:
 				main._loot(op.kind)
+		"kill_credit":
+			# v14 Q3: a kill you helped with, made on the host's copy, counts in your journal.
+			if (op.peers as Array).has(main.multiplayer.get_unique_id()) and Creatures.DEFS.has(op.kind):
+				Journal.kill(main.save.stats, op.kind, Bosses.DEFS.has(op.kind))
 		"ship_place":
 			var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
 			var sb := main._ship(int(op.sid))

@@ -4675,10 +4675,18 @@ func _on_creature_died(kind: String, at: Vector3, c: Creature) -> void:
 	# It goes down in a puff of the ground's dust, a last gout of its blood, and a pool spreading under it;
 	# your own kill thumps and slows the world a beat, so you see it fall.
 	var def: Dictionary = Creatures.DEFS[kind]
-	if c.last_hit_by == 0 or c.last_hit_by == multiplayer.get_unique_id():
+	var me := multiplayer.get_unique_id()
+	if c.last_hit_by == 0 or c.last_hit_by == me:
 		audio.play("kill", at + Vector3(0, 0.5, 0))
 		_slow_beat()
+	# v14 Q3: the kill counts in the journal of everyone who struck it; only this copy dies, so the others
+	# are told.
+	var credited := Journal.credited(c.struck_by.keys(), c.last_hit_by, me)
+	if credited.has(me):
 		Journal.kill(save.stats, kind, Bosses.DEFS.has(kind))
+	credited.erase(me)
+	if Net.role == Net.Role.HOST and not credited.is_empty():
+		Net.broadcast_op({"op": "kill_credit", "kind": kind, "peers": credited})
 	Effects.dust(self, at + Vector3(0, 0.2, 0), _ground_dust(), 1.6 * float(def.size))
 	Effects.wound(self, at + Vector3(0, 0.5 * float(def.size), 0), Vector3.UP, def.blood, def.get("glow", false), 20)
 	splats.splat(Vector3(at.x, c.ground_at(at.x, at.z), at.z), def.blood, 1.8 * float(def.size), _rng.randf() * TAU)
