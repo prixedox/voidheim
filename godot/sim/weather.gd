@@ -72,6 +72,15 @@ static func storm_window(world_seed: int, window: int, values: Dictionary) -> bo
 	return rng.randf() < chance and rain(world_seed, (window + 0.5) * WINDOW, values) == 0.0
 
 
+## The first storm window, from `window` on, whose middle falls in full daylight on `body` (v14 V4: a world
+## whose sun runs low, Rime, has no sun a third of the way through its day); -1 if none in `reach` windows.
+static func storm_by_day(world_seed: int, values: Dictionary, body: String, window := 0, reach := 2000) -> int:
+	for w in range(window, window + reach):
+		if storm_window(world_seed, w, values) and SkyCycle.daylight_at((w + 0.5) * WINDOW, body, float(values.get("heat", 0.0))) >= 0.95:
+			return w
+	return -1
+
+
 ## 0 … 1: how hard a dust storm blows at `time`.
 static func storm(world_seed: int, time: float, values: Dictionary) -> float:
 	var window := floori(time / WINDOW)

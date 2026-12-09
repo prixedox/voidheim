@@ -54,3 +54,23 @@ func test_gusts_and_far_lightning_stay_in_range() -> void:
 		check(g >= 0.0 and g <= 1.0, "gust %s out of range" % g)
 	check(VoidWeather.flash_gap(0.2) == INF, "lightning in a drizzle")
 	check(VoidWeather.flash_gap(1.0) < VoidWeather.flash_gap(0.6), "heavier rain doesn't flash more often")
+
+
+func test_a_storm_by_day_is_lit_on_every_world() -> void:
+	# v14 V4: the storm shots pose in one; Rime's low sun left its blizzard in the dark at a third of the day.
+	for body: String in ["outhold", "cinder", "rime"]:
+		var w := VoidWeather.storm_by_day(777, {}, body)
+		check(w >= 0, "no storm by day found on %s" % body)
+		if w >= 0:
+			check(VoidWeather.storm_window(777, w, {}), "%s: window %d brings no storm" % [body, w])
+			check(SkyCycle.daylight_at((w + 0.5) * VoidWeather.WINDOW, body) >= 0.95, "%s: its storm by day is in the dark" % body)
+
+
+func test_no_world_grade_drowns_the_frame_in_one_colour() -> void:
+	# v14 V4: Cinder's grade took mid grey to orange-brown and turned the whole frame, white suit and all,
+	# orange; a world's cast stays a tint.
+	for body: String in SkyCycle.GRADES:
+		var mid: Color = SkyCycle.GRADES[body][1]
+		var hi := maxf(mid.r, maxf(mid.g, mid.b))
+		var sat := (hi - minf(mid.r, minf(mid.g, mid.b))) / hi
+		check(sat <= 0.33, "%s's grade takes grey to %s (saturation %.2f)" % [body, mid, sat])

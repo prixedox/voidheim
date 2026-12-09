@@ -795,9 +795,8 @@ static func pose(main: Main, shot: String) -> void:
 		"storm", "ashfall", "snow", "meteors":
 			# A storm window by day: Outhold's dust; with --capture-body=cinder its ash and embers (ashfall),
 			# =rime its blizzard (snow), =shard_belt its micro-meteor shower (meteors). See WeatherFx.
-			var w := 0
-			while not VoidWeather.storm_window(main.save.world_seed, w, main.planet) or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS > 0.6 or fmod((w + 0.5) * VoidWeather.WINDOW, SkyCycle.DAY_SECONDS) / SkyCycle.DAY_SECONDS < 0.3:
-				w += 1
+			# v14 V4: in full daylight on this world (VoidWeather.storm_by_day; Rime's blizzard was shot in the dark).
+			var w := VoidWeather.storm_by_day(main.save.world_seed, main.planet, main.save.body)
 			main.sky.time = (w + 0.5) * VoidWeather.WINDOW
 			# Out in the open, clear of the pod, so the weather fills the view.
 			var open := main.player.global_position + Vector3(14, 0, -14)
