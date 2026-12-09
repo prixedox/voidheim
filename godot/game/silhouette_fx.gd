@@ -13,7 +13,7 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("near_d", Silhouettes.NEAR)
 		_material.set_shader_parameter("far_d", Silhouettes.FAR)
 		_material.set_shader_parameter("shade", Silhouettes.SHADE)
-		# After the colour-is-air pass (BreathFx, 10), which reads the screen before transparent things and
+		# After the colour-is-air pass (BreathFx, first of the see-through pass), which reads the screen before transparent things and
 		# would paint over the shading.
 		_material.render_priority = 20
 	return _material

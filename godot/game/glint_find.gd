@@ -47,7 +47,7 @@ func _ready() -> void:
 	haze.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	haze.cull_mode = BaseMaterial3D.CULL_DISABLED
 	haze.albedo_color = Color(colour, 0.35)
-	# After the colour-is-air pass (BreathFx, 10), which would paint over it.
+	# After the colour-is-air pass (BreathFx, drawn first of the see-through pass).
 	haze.render_priority = 20
 	column.material_override = haze
 	column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

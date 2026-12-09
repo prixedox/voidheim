@@ -288,6 +288,9 @@ static func vapour() -> CPUParticles3D:
 static func flame() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
+	# Hidden until first lit (v14 V5): never yet burnt, it drew a stray puff or two where it was made, green
+	# and as big as a pilot (painted over by the colour pass until see-through things showed).
+	p.visible = false
 	p.amount = 24
 	p.lifetime = 0.3
 	p.local_coords = false
@@ -373,6 +376,8 @@ static func flame() -> CPUParticles3D:
 ## Light or put out a flame() and its glow.
 static func burn(p: CPUParticles3D, on: bool) -> void:
 	p.emitting = on
+	if on:
+		p.visible = true
 	(p.get_node("Glow") as OmniLight3D).visible = on
 	(p.get_node("Core") as CPUParticles3D).emitting = on
 

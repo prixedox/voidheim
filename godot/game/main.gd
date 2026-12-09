@@ -217,7 +217,6 @@ var _night_nudge := false
 var _floodlights: Array[Vector2] = []
 var motes := Motes.new()
 ## Cinder's heat shimmer over the view (only on a lava world, above Low).
-var heat_haze := HeatHaze.new()
 ## v13: colour is air (Breath): the view drained to grey away from air.
 var breath_fx := BreathFx.new()
 ## v13 W3: how at home the pilot is, 0 out in the grey … 1 in the pod's air or a base's rooms.
@@ -418,9 +417,8 @@ func _ready() -> void:
 	add_child(splats)
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
-	player.camera.add_child(heat_haze)
 	player.camera.add_child(breath_fx)
-	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
+	breath_fx.configure_haze(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
 	add_child(weather_fx)
 	weather_fx.configure(SolarSystem.BODIES[save.body].get("ground", ""), SolarSystem.is_void(save.body))
 	weather_fx.flashed.connect(_on_far_flash)
@@ -2032,7 +2030,7 @@ func _apply_quality() -> void:
 	sky.set_look(look.glow, look.volumetric_fog, look.soft_shadows)
 	var q := Scenery.of(quality)
 	_ground.set_shader_parameter("detail", 1.0 if q.ground_detail else 0.0)
-	heat_haze.configure(SolarSystem.BODIES[save.body].get("ground", ""), q.ground_detail)
+	breath_fx.configure_haze(SolarSystem.BODIES[save.body].get("ground", ""), q.ground_detail)
 	vegetation.grass_share = q.grass
 	vegetation.grass_radius = q.grass_radius
 	vegetation.tree_radius = q.tree_radius
