@@ -31,3 +31,17 @@ func test_every_diary_page_has_a_still() -> void:
 		check(path != "" and ResourceLoader.exists(path), "diary page %s has no still (%s)" % [id, path])
 	var page := LogPanel._logs(PackedStringArray(["d01"]))
 	check(page.contains("diary_start.jpg"), "the Logs page shows no still over the diary")
+
+
+func test_plant_stages_plant_in_view() -> void:
+	# v14 Z3: the plant stages' stills plant three spots ahead, spread across the view, 15 to 45 m out.
+	for card: String in ["moss", "grass", "trees"]:
+		check(StageMoments.PLANTED_CARDS.has(card), "%s's still plants nothing" % card)
+	var at := Vector2(0, 0)
+	var spots := StageMoments.planting(at, Vector2(100, 0))
+	check(spots.size() == 3, "%d spots planted" % spots.size())
+	for s: Vector2 in spots:
+		check(s.x > 15.0 and s.distance_to(at) < 45.0, "a spot at %s is out of view" % s)
+	check(spots[1].y * spots[2].y < 0.0, "the spots aren't spread to both sides")
+	for s: Vector2 in StageMoments.planting(at, Vector2(100, 0), StageMoments.TREES_NEAR):
+		check(s.distance_to(at) > 60.0, "a tree spreader at %s grows trees round the camera" % s)
