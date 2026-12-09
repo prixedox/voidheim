@@ -418,6 +418,9 @@ func _ready() -> void:
 	add_child(motes)
 	motes.configure(SolarSystem.BODIES[save.body].get("ground", ""))
 	player.camera.add_child(breath_fx)
+	# The water and the doorways' shimmer paint over the grey from the screen before it: they grey themselves.
+	breath_fx.share_air(water.material_override as ShaderMaterial)
+	breath_fx.share_air(Base.shimmer_material())
 	breath_fx.configure_haze(SolarSystem.BODIES[save.body].get("ground", ""), Scenery.of(quality).ground_detail)
 	add_child(weather_fx)
 	weather_fx.configure(SolarSystem.BODIES[save.body].get("ground", ""), SolarSystem.is_void(save.body))
