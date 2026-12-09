@@ -1,7 +1,7 @@
 # Renders the game's app icon from the crashed landing pod (godot/art/pod.glb, built by
 # pod.py): the icon is the pod three-quarters on, hatch lit, on a transparent ground (godot/art/icon.png,
-# 256 px, and godot/art/icon.ico wrapping that PNG for the Windows export). The boot splash is the key
-# image (godot/art/key_art.png, v13 Y2), captured from the title: --capture=key_art.
+# 256 px, and godot/art/icon.ico holding it at every size Windows asks for, for the Windows export). The
+# boot splash is the key image (godot/art/key_art.png, v13 Y2), captured from the title: --capture=key_art.
 # Run: blender -b -P tools/blender/icon.py
 import math
 import os
@@ -57,13 +57,37 @@ def sky(scene, colour, strength):
     scene.world = world
 
 
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+
 def write_ico(png_path, ico_path):
-    # An ICO may hold a PNG as is (Windows Vista on); 256 px is written as 0 in the directory entry.
-    data = open(png_path, "rb").read()
-    header = struct.pack("<HHH", 0, 1, 1)
-    entry = struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(data), 6 + 16)
+    # An ICO may hold PNGs as they are (Windows Vista on): one per size Windows asks for (the export warns
+    # of any missing), scaled down from the 256 px render; 256 is written as 0 in the directory entry.
+    import os
+    import tempfile
+    pngs = []
+    for size in ICO_SIZES:
+        if size == 256:
+            pngs.append(open(png_path, "rb").read())
+            continue
+        image = bpy.data.images.load(png_path)
+        image.scale(size, size)
+        tmp = os.path.join(tempfile.gettempdir(), "outhold_icon_%d.png" % size)
+        image.filepath_raw = tmp
+        image.file_format = "PNG"
+        image.save()
+        bpy.data.images.remove(image)
+        pngs.append(open(tmp, "rb").read())
+        os.remove(tmp)
+    header = struct.pack("<HHH", 0, 1, len(pngs))
+    offset = 6 + 16 * len(pngs)
+    entries = b""
+    for size, data in zip(ICO_SIZES, pngs):
+        side = 0 if size == 256 else size
+        entries += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
     with open(ico_path, "wb") as f:
-        f.write(header + entry + data)
+        f.write(header + entries + b"".join(pngs))
 
 
 # Icon: transparent, square, the pod filling it.
