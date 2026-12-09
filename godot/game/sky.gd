@@ -29,7 +29,7 @@ var _worlds: Array = []
 ## grey-ochre, Cinder smoky red and Rime blue-white even in the same light.
 const GRADES := {
 	"outhold": [Color(0.04, 0.045, 0.06), Color(0.5, 0.47, 0.42), Color(1.0, 0.97, 0.9)],
-	"cinder": [Color(0.07, 0.025, 0.02), Color(0.58, 0.38, 0.28), Color(1.0, 0.9, 0.75)],
+	"cinder": [Color(0.07, 0.025, 0.02), Color(0.54, 0.44, 0.37), Color(1.0, 0.94, 0.86)],
 	"rime": [Color(0.02, 0.04, 0.08), Color(0.42, 0.5, 0.6), Color(0.93, 0.98, 1.0)],
 	"verdance": [Color(0.03, 0.05, 0.04), Color(0.4, 0.5, 0.42), Color(0.95, 1.0, 0.9)],
 	"shard_belt": [Color(0.02, 0.025, 0.04), Color(0.42, 0.44, 0.5), Color(0.95, 0.96, 1.0)],
@@ -39,7 +39,7 @@ const GRADES := {
 ## low in its sky by night), haze (forward scatter round the sun)}. Outhold's air is all terraforming's.
 const WORLD_AIR := {
 	"outhold": {"top": Color(0.10, 0.11, 0.16), "horizon": Color(0.74, 0.62, 0.52), "lean": 0.0, "fog": 0.0, "sun": Color(1, 1, 1), "glow": Color(0, 0, 0), "haze": 0.3},
-	"cinder": {"top": Color(0.16, 0.07, 0.05), "horizon": Color(0.82, 0.4, 0.2), "lean": 0.75, "fog": 0.0024, "sun": Color(1.0, 0.72, 0.5), "glow": Color(1.0, 0.28, 0.06), "haze": 0.6},
+	"cinder": {"top": Color(0.16, 0.07, 0.05), "horizon": Color(0.78, 0.46, 0.28), "lean": 0.75, "fog": 0.0024, "sun": Color(1.0, 0.88, 0.76), "glow": Color(1.0, 0.28, 0.06), "haze": 0.6},
 	"rime": {"top": Color(0.2, 0.32, 0.55), "horizon": Color(0.82, 0.9, 0.98), "lean": 0.7, "fog": 0.0018, "sun": Color(0.92, 0.96, 1.0), "glow": Color(0.3, 0.5, 0.8), "haze": 0.5},
 	"verdance": {"top": Color(0.1, 0.28, 0.32), "horizon": Color(0.6, 0.78, 0.62), "lean": 0.7, "fog": 0.0034, "sun": Color(1.0, 0.97, 0.85), "glow": Color(0.2, 0.7, 0.5), "haze": 0.6},
 	"shard_belt": {"top": Color(0.0, 0.0, 0.01), "horizon": Color(0.05, 0.05, 0.08), "lean": 0.0, "fog": 0.0, "sun": Color(1.0, 0.98, 0.95), "glow": Color(0.5, 0.45, 0.4), "haze": 0.0},
@@ -112,7 +112,7 @@ func set_body(on: String) -> void:
 	environment.adjustment_color_correction = curve
 	var look: Dictionary = WORLD_AIR.get(on, WORLD_AIR.outhold)
 	_sky_material.set_shader_parameter("horizon_glow", look.glow)
-	_sky_material.set_shader_parameter("glow_amount", 0.25 if on == "shard_belt" else (0.6 if on == "cinder" else 0.15))
+	_sky_material.set_shader_parameter("glow_amount", 0.25 if on == "shard_belt" else (0.3 if on == "cinder" else 0.15))
 	_sky_material.set_shader_parameter("haze", look.haze)
 	_worlds = []
 	for id: String in WORLD_LOOKS:
