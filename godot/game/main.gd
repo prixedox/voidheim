@@ -549,9 +549,10 @@ func _ready() -> void:
 
 ## A character's first time on a world plays its opening (StoryScene, v14 N3): on Outhold the pod comes
 ## down, a guest's first join included; elsewhere the camera comes down out of the sky. Returns the scene
-## (null when this world was seen before).
+## (null when this world was seen before). A guest waits for the host's world (v14 X5): the scene would
+## play on the stand-in world it starts on, be cut short when the host's arrives, and count as seen.
 func _open_world() -> StoryScene:
-	if not Story.first_landing(save.landed, save.body):
+	if not Story.first_landing(save.landed, save.body, Net.role == Net.Role.GUEST and not Net.joined):
 		return null
 	save.landed.append(save.body)
 	save.opened = true

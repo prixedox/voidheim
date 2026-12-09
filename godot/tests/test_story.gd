@@ -85,6 +85,7 @@ func test_each_world_opens_once() -> void:
 	check(Story.first_landing(PackedStringArray(), "outhold"), "a new character's first world doesn't open")
 	check(not Story.first_landing(PackedStringArray(["outhold"]), "outhold"), "Outhold opens again")
 	check(Story.first_landing(PackedStringArray(["outhold"]), "rime"), "Rime's first landing doesn't open")
+	check(not Story.first_landing(PackedStringArray(), "outhold", true), "a guest's opening plays before the host's world arrives")
 	for body: String in SolarSystem.BODIES:
 		if SolarSystem.BODIES[body].get("landable", false) and body != "outhold":
 			check(Story.arrival_lines(body).size() == 2, "%s has no arrival lines" % body)
