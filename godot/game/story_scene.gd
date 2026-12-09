@@ -273,7 +273,13 @@ func _beacon_spot() -> Vector3:
 	return main.player.global_position
 
 
-func _finish() -> void:
+## v14 S1: end a scene a capture batch posed and held, giving the world back to the next shot (it hung
+## over every shot after it); nothing that waits for the scene's end is told.
+func drop() -> void:
+	_finish(false)
+
+
+func _finish(tell := true) -> void:
 	if _finished:
 		return
 	_finished = true
@@ -284,7 +290,8 @@ func _finish() -> void:
 	if not _capturing():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_camera.queue_free()
-	done.emit()
+	if tell:
+		done.emit()
 	queue_free()
 
 
