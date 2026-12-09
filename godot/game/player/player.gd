@@ -352,10 +352,10 @@ func _physics_process(delta: float) -> void:
 	elif void_world and Input.is_action_just_pressed("jump") and _steep(_touching()):
 		# Sliding down a shard's side: push off it, out over the void.
 		_push_off(_touching())
-	elif creative and Input.is_action_pressed("jump"):
-		# v12 T7, Creative: the jet flies while Space is held, for nothing; Sprint with it sinks instead.
-		# Let go and you hang there until you land.
-		var lift := -CREATIVE_LIFT if Input.is_action_pressed("sprint") else CREATIVE_LIFT
+	elif creative and Hardship.creative_lift(Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_action_pressed("sink")) != 0:
+		# v12 T7, Creative: the jet flies while Space is held, for nothing; Sprint with it, or Sink (B on a
+		# pad, v14 Y4) on its own, sinks instead. Let go and you hang there until you land.
+		var lift := CREATIVE_LIFT * Hardship.creative_lift(Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_action_pressed("sink"))
 		velocity.y = lerpf(velocity.y, lift, minf(1.0, delta * 4.0))
 		jet_flame = maxf(jet_flame, 0.1)
 		_creative_hover = true

@@ -84,6 +84,15 @@ const DEFAULT_PRESET := "standard"
 
 ## A world's tuning with every key filled in: the scales (1 when missing), `drops` (the death mode's own
 ## unless the tuning says) and `creative` (false when missing; it zeroes damage and costs).
+## v14 Y4: which way Creative flight goes for the controls held: 1 up (jump), -1 down (sink, or jump with
+## sprint as before), 0 neither (aloft, you hang). Sinking needs no jump held, so a pad's B alone takes
+## you down.
+static func creative_lift(jump: bool, sprint: bool, sink: bool) -> int:
+	if sink or (jump and sprint):
+		return -1
+	return 1 if jump else 0
+
+
 static func tune(mode: String, tuning: Dictionary) -> Dictionary:
 	var out := {}
 	for key: String in SCALES:
