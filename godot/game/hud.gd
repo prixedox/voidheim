@@ -6,7 +6,9 @@ extends CanvasLayer
 
 const MESSAGE_SECONDS := 4.0
 ## The widest a message line runs before it wraps (pixels of the 1280-wide canvas).
-const MESSAGE_WIDTH := 760.0
+## v14 W2: the goal, the warning and the one-time tip stand in one column down the top left, this wide, so
+## they never cover the middle of the view (the pilot, what it aims at, a boss) or each other.
+const NOTICE_WIDTH := 420.0
 ## A one-time hint (see Hints) stays this long, in its own panel, so a pickup's message can't wipe it.
 const TIP_SECONDS := 9.0
 ## A hit's red mark fades over this long (seconds).
@@ -21,6 +23,8 @@ var _bars := {}
 var _tags := {}
 var _values := {}
 var _message := Label.new()
+## The column holding _goal over _message over _tip (NOTICE_WIDTH).
+var _notices := VBoxContainer.new()
 var _tip := Label.new()
 var _tip_left := 0.0
 ## Hints waiting their turn: two can come due in the same moment, and neither may be lost.
@@ -38,6 +42,8 @@ var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
 var _message_left := 0.0
+## Seconds since the message showing now first appeared, for its fade-in.
+var _message_age := 0.0
 ## The world you stand on (SolarSystem.BODIES name), heading the planet panel; set by main.
 var world_name := ""
 var _compass := Compass.new()
@@ -165,8 +171,9 @@ void fragment() {
 	add_child(_compass)
 	_boss_box.anchor_left = 0.5
 	_boss_box.anchor_right = 0.5
-	_boss_box.offset_left = -300
-	_boss_box.offset_right = 300
+	# Narrow enough to clear the goal's column on the left and the planet panel on the right (W2).
+	_boss_box.offset_left = -170
+	_boss_box.offset_right = 170
 	_boss_box.offset_top = 64
 	_boss_box.visible = false
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -175,7 +182,7 @@ void fragment() {
 	_boss_name.add_theme_color_override("font_outline_color", Color.BLACK)
 	_boss_name.add_theme_constant_override("outline_size", 6)
 	_boss_box.add_child(_boss_name)
-	_boss_bar.custom_minimum_size = Vector2(600, 14)
+	_boss_bar.custom_minimum_size = Vector2(340, 14)
 	_boss_bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.85, 0.2, 0.15)
@@ -213,7 +220,6 @@ void fragment() {
 	_planet.add_theme_color_override("font_outline_color", Color.BLACK)
 	_planet.add_theme_constant_override("outline_size", 5)
 	add_child(_planet)
-	_goal.position = Vector2(20, 64)
 	# Text over the world sits on soft dark panels, so it reads on bright sand and in the night alike.
 	_hint.visible = false
 	_meals.visible = false
@@ -223,35 +229,29 @@ void fragment() {
 	_planet.add_theme_font_size_override("font_size", 15)
 	_goal.add_theme_color_override("font_outline_color", Color.BLACK)
 	_goal.add_theme_constant_override("outline_size", 5)
-	add_child(_goal)
-	# Bounded to the middle of the screen and wrapped, on its own soft panel, so a long warning never runs
-	# off either edge (it did: "...urn back! Your air barely reaches...").
-	_message.anchor_left = 0.5
-	_message.anchor_right = 0.5
-	_message.anchor_top = 0.72
-	_message.offset_left = -MESSAGE_WIDTH * 0.5
-	_message.offset_right = MESSAGE_WIDTH * 0.5
-	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# Wrapped at the column's width, so a long goal grows down, never into a boss's bar.
+	_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notices.position = Vector2(20, 64)
+	_notices.custom_minimum_size.x = NOTICE_WIDTH
+	_notices.add_theme_constant_override("separation", 8)
+	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_notices)
+	_notices.add_child(_goal)
+	# Bounded and wrapped, on its own soft panel, so a long warning never runs off either edge (it did:
+	# "...urn back! Your air barely reaches..."); under the goal, clear of the view (W2).
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.55), 3))
-	_message.add_theme_font_size_override("font_size", 20)
+	_message.add_theme_font_size_override("font_size", 18)
 	_message.add_theme_font_override(&"font", SuitTheme.face(600, 1))
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 6)
-	add_child(_message)
-	_tip.anchor_left = 0.5
-	_tip.anchor_right = 0.5
-	_tip.anchor_top = 0.6
-	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_tip.custom_minimum_size.x = 620
+	_notices.add_child(_message)
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip.add_theme_font_size_override("font_size", 17)
 	_tip.add_theme_stylebox_override("normal", SuitTheme.panel(Color(SuitTheme.INK, 0.72), 3))
 	_tip.modulate.a = 0.0
-	add_child(_tip)
+	_tip.visible = false
+	_notices.add_child(_tip)
 
 
 ## Above the bars: Trauma if you're weakened, and the meals you're on, each with the minutes it has left.
@@ -428,11 +428,12 @@ func hint(text: String) -> void:
 
 
 func message(text: String) -> void:
-	_message.text = Controls.glyphs(text)
+	var shown := Controls.glyphs(text)
+	# The same words again only keep it up; new ones fade in afresh.
+	if shown != _message.text or _message_left <= 0.0:
+		_message_age = 0.0
+	_message.text = shown
 	_message_left = MESSAGE_SECONDS
-	# Slides up into place as it appears, so a new message catches the eye.
-	var t := _message.create_tween()
-	t.tween_property(_message, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
 ## Show a one-time hint for TIP_SECONDS, after any already showing or waiting.
@@ -452,8 +453,6 @@ func clear_tips() -> void:
 func _next_tip() -> void:
 	_tip.text = Controls.glyphs(_tips.pop_front())
 	_tip_left = TIP_SECONDS
-	var t := _tip.create_tween()
-	t.tween_property(_tip, "offset_top", 0.0, 0.18).from(14.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
 ## The hint on screen now, or "".
@@ -526,12 +525,15 @@ func _process(delta: float) -> void:
 			l.queue_free()
 			_caption_rows.remove_at(i)
 	_message_left -= delta
-	_message.modulate.a = clampf(_message_left, 0.0, 1.0)
+	# Each fades in over a fifth of a second as it appears (so a new one catches the eye) and out over its last.
+	_message_age += delta
+	_message.modulate.a = clampf(minf(_message_left, _message_age * 5.0), 0.0, 1.0)
 	_message.visible = _message_left > 0.0 and _message.text != ""
 	_tip_left -= delta
 	if _tip_left <= 0.0 and not _tips.is_empty():
 		_next_tip()
-	_tip.modulate.a = clampf(_tip_left, 0.0, 1.0)
+	_tip.modulate.a = clampf(minf(_tip_left, (TIP_SECONDS - _tip_left) * 5.0), 0.0, 1.0)
+	_tip.visible = _tip_left > 0.0
 
 
 func _set_bar(bar_name: String, value: float, max_value: float, text: String) -> void:
