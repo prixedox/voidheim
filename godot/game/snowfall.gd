@@ -31,7 +31,14 @@ static func dress(node: Node) -> void:
 			mi.material_overlay = material()
 
 
+## Take the snow off `node`'s meshes (a roof put up over it).
+static func strip(node: Node) -> void:
+	for m: Node in node.find_children("*", "MeshInstance3D", true, false):
+		if (m as MeshInstance3D).material_overlay == _material and _material != null:
+			(m as MeshInstance3D).material_overlay = null
+
+
 ## How thick it lies now (VoidWeather.settled_snow).
 static func cover(amount: float) -> void:
 	if on:
-		material().set_shader_parameter("cover", amount)
+		material().set_shader_parameter("share", VoidWeather.snow_share(amount))

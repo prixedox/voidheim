@@ -144,3 +144,16 @@ func test_what_blocks_a_piece_on_a_storey() -> void:
 	check(VoidBuild.blocked(p, "stair:1:0", "stairs", 3) != "", "stairs went over stairs")
 	p["cell:2:0:1"] = {"kind": "floor"}
 	check(VoidBuild.blocked(p, "roof:2:0", "roof") != "", "a roof went under a floor")
+
+
+func test_a_roof_shelters_from_snow() -> void:
+	# v14 Z4: snow lies on what stands in the open, not under a roof or a floor above.
+	var pieces := {"cell:2:3": {}, "device:2:3": {}, "roof:2:3": {}, "cell:5:5": {}, "wall:h:2:3": {}}
+	check(VoidBuild.sheltered("cell:2:3", pieces), "a floor under a roof takes snow")
+	check(VoidBuild.sheltered("device:2:3", pieces), "a machine under a roof takes snow")
+	check(not VoidBuild.sheltered("roof:2:3", pieces), "a roof in the open takes no snow")
+	check(not VoidBuild.sheltered("cell:5:5", pieces), "a floor in the open takes no snow")
+	check(not VoidBuild.sheltered("wall:h:2:3", pieces), "a wall counts as under a roof")
+	pieces["cell:2:3:1"] = {}
+	check(VoidBuild.sheltered("roof:2:3", pieces), "a roof under the next storey's floor takes snow")
+	check(not VoidBuild.sheltered("cell:2:3:1", pieces), "the upper storey's open floor takes no snow")

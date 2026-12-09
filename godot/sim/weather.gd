@@ -156,6 +156,13 @@ static func settled_snow(kind: String, strength: float) -> float:
 	return 0.45 + 0.55 * clampf(strength, 0.0, 1.0) if kind == "blizzard" else 0.0
 
 
+## v14 Z4: how much of a flat top that snow of thickness `cover` (settled_snow) hides, 0 … 1: the thin layer
+## between storms lies in drifts with the panel showing between them (so a pale roof reads as snowed on,
+## not just paler), a full blizzard buries it.
+static func snow_share(cover: float) -> float:
+	return 0.0 if cover <= 0.0 else lerpf(0.65, 1.0, smoothstep(0.45, 1.0, cover))
+
+
 ## Seconds between distant lightning flashes in rain of `strength` (INF when too light for thunder).
 static func flash_gap(strength: float) -> float:
 	if strength < 0.5:
