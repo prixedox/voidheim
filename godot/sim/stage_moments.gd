@@ -29,10 +29,28 @@ const STILLS := "res://art/cards/%s.jpg"
 const STILL_SIZE := Vector2i(480, 270)
 
 
-## The still for a stage card's id or a Holder log's id ("" if it has none).
+## v14 Y3: the still of each diary page that isn't a stage's or a Holder log's, by what opens the page (its
+## Story.DIARY trigger). "diary_*" are rendered by tools/diary_stills.sh; the rest are the cards' own.
+const DIARY_STILLS := {"start": "diary_start", "goal:shelter": "diary_shelter", "boss:queen": "diary_queen",
+	"goal:ship": "diary_ship", "visit:cinder": "diary_cinder", "boss:ember_titan": "diary_titan",
+	"visit:rime": "diary_rime", "visit:verdance": "diary_verdance", "visit:shard_belt": "diary_belt",
+	"boss:hulk_core": "diary_hulk", "goal:breathable": "breathable", "goal:records": "log_vault",
+	"beacon": "diary_beacon"}
+
+
+## The still for a stage card's id, a Holder log's id or a diary page's ("" if it has none). A diary page
+## opened by a stage or a Holder log shows that one's still (v14 Y3).
 static func still(id: String) -> String:
 	var name := ""
-	if is_card(id):
+	if Story.is_diary(id):
+		var trigger := String(Story.DIARY[id][0])
+		if trigger.begins_with("stage:"):
+			name = trigger.trim_prefix("stage:")
+		elif trigger.begins_with("log:"):
+			return still(trigger.trim_prefix("log:"))
+		else:
+			name = DIARY_STILLS.get(trigger, "")
+	elif is_card(id):
 		name = id.split(":")[-1]
 	elif HolderLogs.LOGS.has(id):
 		name = "log_wreck"
