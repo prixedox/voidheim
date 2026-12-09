@@ -571,6 +571,8 @@ func to_title() -> void:
 
 func _process(delta: float) -> void:
 	terrain.update_focus(delta, player.global_position)
+	if ship_build and _ship_grid_large() != _hint_large:
+		_show_ship_hint()
 	rocks.update_focus(player.global_position)
 	if props != null:
 		props.update_focus(player.global_position)
@@ -2618,21 +2620,37 @@ func _refuel(sb: ShipBody) -> void:
 		do_op({"op": "refuel", "sid": sb.sid, "cells": cells})
 
 
+## v14 X3: the grid the build picker's costs are for: the ship you aim at, or a new one's (Y).
+var _hint_large := false
+
+
+## Whether a block placed now goes on a large grid: the aimed ship's, or the grid chosen for new ships.
+func _ship_grid_large() -> bool:
+	var hit: Variant = _aim_point()
+	if hit != null and (hit as Dictionary).collider is ShipBody:
+		return ((hit as Dictionary).collider as ShipBody).ship.large
+	return _ship_large
+
+
 func _show_ship_hint() -> void:
 	if not ship_build:
 		hud.hint("")
 		return
+	var grid := Ship.new()
+	grid.large = _ship_grid_large()
+	_hint_large = grid.large
 	var rows: PackedStringArray = []
 	var page := SHIP_ORDER.find(_ship_kind) / 9
 	for i in range(page * 9, mini(page * 9 + 9, SHIP_ORDER.size())):
 		var k := SHIP_ORDER[i]
 		var d: Dictionary = Ship.BLOCKS[k]
 		var cost: PackedStringArray = []
-		var takes := cost_of(d.cost)
+		var takes := cost_of(grid.block_cost(k))
 		for item: String in takes:
 			cost.append("%d %s" % [takes[item], Items.display_name(item)])
 		var why := _ship_locked(k)
 		rows.append("%s%d  %s  (%s)%s" % ["> " if k == _ship_kind else "", i % 9 + 1, d.name, ", ".join(cost), "" if why == "" else "  [%s]" % why])
+	rows.append("%s-grid costs" % ("Large" if grid.large else "Small"))
 	rows.append("SHIP BUILD · left click place · X remove · R nozzle (%s) · Y new ships %s grid · 0 next page · G leave" % [["+x", "-x", "up", "down", "+z", "-z"][_ship_dir], "large" if _ship_large else "small"])
 	hud.hint("\n".join(rows))
 

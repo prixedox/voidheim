@@ -420,6 +420,12 @@ static func pose(main: Main, shot: String) -> void:
 				q.rotation.y = main.player.view_yaw
 				q.process_mode = Node.PROCESS_MODE_DISABLED
 			main.player.view_pitch = -0.08
+		"ship_picker":
+			# v14 X3: the ship build picker for a new large ship, each block at the large grid's cost.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main._ship_large = true
+			main.ship_build = true
+			main._show_ship_hint()
 		"ghost":
 			# Placing a wall: its hologram where you aim.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
