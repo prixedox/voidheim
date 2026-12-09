@@ -1,6 +1,7 @@
 // Lakes: ripples from drifting wave sets; the bed seen through the water, wavering with them and fading
 // into colour with depth (from the depth buffer); a pale fringe at the shore; mirror-like at grazing
-// angles.
+// angles. The bed is the screen copied before the grey (breath.gdshader), and the water paints over that,
+// so it greys itself by the air where it lies (v14 W5): blue only where there is air or a living world.
 shader_type spatial;
 render_mode cull_disabled, depth_draw_always;
 
@@ -8,6 +9,7 @@ uniform vec3 shallow : source_color = vec3(0.24, 0.5, 0.55);
 uniform vec3 deep : source_color = vec3(0.04, 0.14, 0.24);
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+#include "res://game/air.gdshaderinc"
 
 varying vec3 wpos;
 
@@ -39,7 +41,8 @@ void fragment() {
 	// Seen edge-on the surface mirrors the sky; looking down you see into it.
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	vec3 seen = mix(bed * mix(vec3(1.0), shallow * 1.6, 0.5), water, k);
-	ALBEDO = mix(seen, vec3(0.85, 0.9, 0.9), shore * 0.5) * (1.0 - fresnel * 0.6);
+	float line;
+	ALBEDO = air_grey(mix(seen, vec3(0.85, 0.9, 0.9), shore * 0.5) * (1.0 - fresnel * 0.6), air_alive(wpos, false, line));
 	ROUGHNESS = 0.04;
 	METALLIC = 0.0;
 	SPECULAR = 0.5 + fresnel * 0.5;

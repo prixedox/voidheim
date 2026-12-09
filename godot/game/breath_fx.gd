@@ -5,6 +5,9 @@ class_name BreathFx
 extends MeshInstance3D
 
 var _material := ShaderMaterial.new()
+## v14 W5: the see-through materials that read the screen copied before the grey and paint over it (the
+## water, the air shimmer): they grey themselves by the same air, told here alongside the grey.
+var _shared: Array[ShaderMaterial] = []
 
 
 func _init() -> void:
@@ -22,15 +25,23 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Tell `material` (one including air.gdshaderinc) where the air is from now on, as the grey is told.
+func share_air(material: ShaderMaterial) -> void:
+	if not _shared.has(material):
+		material.set_shader_parameter("dead_colour", Breath.DEAD_COLOUR)
+		_shared.append(material)
+
+
 ## Where the air is (`spots` as x, z and the colour's reach, see Breath.bloom_radius), the pilot at `suit`
 ## with `air_share` of a full suit, and the world's colour from terraforming (Breath.world_colour).
 func show_air(spots: Array[Vector3], suit: Vector3, air_share: float, world: float) -> void:
 	var packed := Breath.pack_sized(spots, Vector2(suit.x, suit.z))
-	_material.set_shader_parameter("spots", packed)
-	_material.set_shader_parameter("spot_count", mini(spots.size(), Breath.MAX_SPOTS))
-	_material.set_shader_parameter("suit", suit)
-	_material.set_shader_parameter("suit_radius", Breath.suit_radius(air_share))
-	_material.set_shader_parameter("world", world)
+	for m: ShaderMaterial in [_material] + _shared:
+		m.set_shader_parameter("spots", packed)
+		m.set_shader_parameter("spot_count", mini(spots.size(), Breath.MAX_SPOTS))
+		m.set_shader_parameter("suit", suit)
+		m.set_shader_parameter("suit_radius", Breath.suit_radius(air_share))
+		m.set_shader_parameter("world", world)
 
 
 ## Cinder's heat haze (v14 V5, once its own screen quad, which painted the frame over the grey or was

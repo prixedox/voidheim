@@ -1367,6 +1367,11 @@ func _shimmer(body: Node3D, key: String, size: Vector2) -> void:
 	_shimmers[key] = quad
 
 
+## The material every doorway's shimmer shares (Main has BreathFx grey it by the air, v14 W5).
+static func shimmer_material() -> ShaderMaterial:
+	return _shimmer_material
+
+
 static func _make_shimmer() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://game/air_shimmer.gdshader")
