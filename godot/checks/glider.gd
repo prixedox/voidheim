@@ -74,9 +74,15 @@ func _dressing(main: Node, player: VoidPlayer) -> String:
 	var bloater: Creature = main.call("spawn_creature", "bloat_crawler", player.global_position + Vector3(0, 0, -20))
 	await tree.physics_frame
 	var sac: MeshInstance3D = (bloater.get("_sacs") as Array)[0]
-	var first := sac.scale.x
-	await tree.create_timer(0.6).timeout
-	if absf(sac.scale.x - first) < 0.005:
+	# Over half its beat (about 2.4 s): two samples alone can land either side of a crest at one size.
+	var low := sac.scale.x
+	var high := low
+	var until := Time.get_ticks_msec() + 1200
+	while Time.get_ticks_msec() < until:
+		await tree.process_frame
+		low = minf(low, sac.scale.x)
+		high = maxf(high, sac.scale.x)
+	if high - low < 0.005:
 		return "a bloater's sacs don't pulse"
 	bloater.queue_free()
 	return ""
