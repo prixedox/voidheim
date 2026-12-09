@@ -135,7 +135,7 @@ func _ready() -> void:
 	var settings := SettingsPanel.new()
 	settings.custom_minimum_size.x = 420
 	settings.changed.connect(Audio.apply_volumes)
-	_add_page(pages, "settings", [_heading("SETTINGS"), settings, _item("Back", show_page.bind("main"))])
+	_add_page(pages, "settings", [_heading("SETTINGS"), SettingsPanel.scrolled(settings), _item("Back", show_page.bind("main"))])
 	var load_items: Array[Control] = [_heading("WORLDS")]
 	for slot: Dictionary in SaveSlots.scan().slice(0, 6):
 		load_items.append(_slot_item(slot))

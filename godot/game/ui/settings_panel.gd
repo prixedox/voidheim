@@ -48,6 +48,25 @@ static func apply_ui_scale(s: Dictionary) -> void:
 		tree.root.content_scale_factor = float(s.get("ui_scale", 1.0))
 
 
+## v14 Z2: the panel in a box that scrolls it, filling the height its page leaves: the settings are taller
+## than the screen at 720 p, and ran off its foot (in the pause menu) or pushed Back into the key hints (on
+## the title). A focused row scrolls into view, for the pad.
+static func scrolled(panel: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.custom_minimum_size.x = panel.custom_minimum_size.x + 16.0
+	scroll.add_child(panel)
+	# Shown, it opens at the top: the first row takes the focus before the layout is done, and following
+	# it then scrolled a row too far.
+	scroll.visibility_changed.connect(func() -> void:
+		if scroll.is_visible_in_tree():
+			(func() -> void: scroll.scroll_vertical = 0).call_deferred())
+	return scroll
+
+
 func _ready() -> void:
 	settings = load_settings()
 	add_theme_constant_override("separation", 8)

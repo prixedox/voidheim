@@ -108,18 +108,26 @@ func _redraw() -> void:
 	for id: String in ids:
 		if not _has_actions(id):
 			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		# v14 Z2: the name on a line of its own, whole (wrapping if it must), and under it the condition,
+		# level and buttons, which used to squeeze it down to "1 × Han…" beside them.
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 6)
 		var tag := " (in use)" if equipped.has(id) else ""
-		row.add_child(ItemIcon.make(id, 0, 24.0))
+		head.add_child(ItemIcon.make(id, 0, 24.0))
 		var name_label := _label("%d × %s%s" % [inv[id], Items.display_name(id), tag], Color.WHITE)
+		name_label.name = "GearName"
 		name_label.tooltip_text = ItemIcon.describe(id)
 		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_label.clip_text = true
-		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_label.custom_minimum_size.x = 60
-		row.add_child(name_label)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		head.add_child(name_label)
+		_inventory_list.add_child(head)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		# Under the name, past the icon.
+		var indent := Control.new()
+		indent.custom_minimum_size.x = 24.0
+		row.add_child(indent)
 		if Gear.wears(id):
 			_add_condition(row, id, Gear.condition(condition, id), Inventory.can_afford(stock, Hardship.scale_cost(Gear.repair_cost(id), cost_scale)) and stations_near.has(Gear.REPAIR_STATION))
 		if Gear.is_gear(id):

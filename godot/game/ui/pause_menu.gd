@@ -100,7 +100,7 @@ void fragment() {
 	st.add_theme_font_size_override(&"font_size", 26)
 	_settings_box.add_child(st)
 	settings.custom_minimum_size.x = 420
-	_settings_box.add_child(settings)
+	_settings_box.add_child(SettingsPanel.scrolled(settings))
 	_page_box.anchor_left = 0.42
 	_page_box.anchor_right = 0.97
 	_page_box.anchor_top = 0.16
