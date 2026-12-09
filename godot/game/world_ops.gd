@@ -444,7 +444,7 @@ static func apply(main: Main, op: Dictionary) -> void:
 				var cell := Vector3i(int(op.cell[0]), int(op.cell[1]), int(op.cell[2]))
 				main._grinder = int(op.by)
 				if sb.damage(cell, float(op.damage)):
-					var refund := {"op": "refund", "items": sb.ship.block_cost(op.get("kind", "armor")), "by": int(op.by), "kind": op.get("kind", "armor")}
+					var refund := {"op": "refund", "items": main.cost_of(sb.ship.block_cost(op.get("kind", "armor"))), "by": int(op.by), "kind": op.get("kind", "armor")}
 					main.apply_op(refund)
 					Net.broadcast_op(refund)
 				main._grinder = 0
