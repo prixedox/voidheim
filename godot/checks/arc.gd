@@ -17,6 +17,15 @@ var _terminal := ""
 var _bed := ""
 
 
+var _pace: Pacing
+
+
+func _model() -> Pacing:
+	if _pace == null:
+		_pace = Pacing.run()
+	return _pace
+
+
 func m() -> Main:
 	return tree.current_scene as Main
 
@@ -51,7 +60,13 @@ func run(start: Node) -> String:
 			await tree.create_timer(0.1).timeout
 		if m().save.goal <= i:
 			return "goal %s (%d) not met after playing it (%s); goal state %s" % [id, i + 1, said, _brief_state()]
-		print("arc goal %d %s: %s (%.1f s, night %d)" % [i + 1, id, said, (Time.get_ticks_msec() - t0) / 1000.0, nights])
+		# v14 P2: the game clock at each goal and what was handed so far, for comparing with sim/pacing.gd.
+		print("arc goal %d %s: %s (%.1f s, night %d, game %.2f h, handed %s)" % [i + 1, id, said, (Time.get_ticks_msec() - t0) / 1000.0, nights, m().sky.time / 3600.0, ledger])
+		# The planet's stages in step with the pacing model (sim/pacing.gd), which the game's numbers are tuned by.
+		if Arc.plan(id).do == "terraform":
+			var model_h := _model().at("goal", id) / 3600.0
+			if Arc.off_pace(model_h, m().sky.time / 3600.0):
+				return "goal %s met at %.2f h of game time; the pacing model has it at %.2f h" % [id, m().sky.time / 3600.0, model_h]
 	if not (m().call("_ending") as String).contains("THE BEACON IS LIT"):
 		return "every goal met but the ending doesn't tell of the Beacon"
 	print("arc: crash to ending in %.0f s, %d nights slept; handed %s" % [(Time.get_ticks_msec() - started) / 1000.0, nights, ledger])
