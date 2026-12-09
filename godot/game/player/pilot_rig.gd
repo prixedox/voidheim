@@ -45,6 +45,12 @@ var _clock := 0.0
 var _shell: StandardMaterial3D
 ## How many of the body's surfaces wear an accent (the visor and stripes, v13 Y4).
 var accents := 0
+## v14 N2: the stripe accents' own materials, repainted in a co-op player's colour (paint), and the name
+## over another player's head (name_tag; none on your own pilot).
+var _stripes: Array[StandardMaterial3D] = []
+var tag: Label3D = null
+## How high over the feet the name floats (m), clear of the helmet.
+const TAG_HEIGHT := 2.25
 var _suit := ""
 ## Holding the drawn-back pose of a wound-up strike.
 var _charged := false
@@ -90,6 +96,8 @@ func _ready() -> void:
 					look.emission_energy_multiplier = PilotLook.VISOR_GLOW
 				mi.set_surface_override_material(i, look)
 				accents += 1
+				if mat.resource_name == "Stripe":
+					_stripes.append(look)
 	# Held like a pistol: a tool's origin (a drill's grip) in the hand, its +z (the bit) pointing on out
 	# along the hand (the hand bone's -y) and its +y (its top) over the back of it.
 	tool_socket.position = Vector3(0, -0.08, 0)
@@ -336,3 +344,41 @@ func _sway(delta: float) -> void:
 		pose = pose * Transform3D(Basis.IDENTITY, hips) * Transform3D(Basis(Vector3.RIGHT, s.y), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -Vector3(0, 1.0, 0))
 	# Eased toward the goal so floating's start and end, and lying's, blend.
 	_pose.transform = _pose.transform.interpolate_with(pose, minf(1.0, delta * 6.0))
+
+
+## v14 N2: the stripes in `color` (a co-op player's colour, Lobby.color_of) in place of PilotLook.STRIPE.
+func paint(color: Color) -> void:
+	for m in _stripes:
+		m.albedo_color = PilotLook.stripe_of(color)
+
+
+## The stripes' colour now.
+func stripe() -> Color:
+	return _stripes[0].albedo_color if not _stripes.is_empty() else PilotLook.STRIPE
+
+
+## v14 N2: `text` over the head in `color`, always facing you and readable through walls at any distance;
+## "" takes it away.
+func name_tag(text: String, color: Color) -> void:
+	if text == "":
+		if tag != null:
+			tag.queue_free()
+			tag = null
+		return
+	if tag == null:
+		tag = Label3D.new()
+		tag.name = "NameTag"
+		tag.position = Vector3(0, TAG_HEIGHT, 0)
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.no_depth_test = true
+		tag.fixed_size = true
+		tag.pixel_size = 0.0016
+		tag.font = SuitTheme.face(700, 1)
+		tag.font_size = 30
+		tag.outline_size = 8
+		tag.outline_modulate = Color(0, 0, 0, 0.8)
+		tag.render_priority = 20
+		tag.outline_render_priority = 19
+		add_child(tag)
+	tag.text = text
+	tag.modulate = PilotLook.stripe_of(color)

@@ -81,3 +81,16 @@ func test_boss_fx_from_the_host_are_checked() -> void:
 	for i in BossFx.MAX_BOLTS + 1:
 		dirs.append(Vector3(1, 0, 0))
 	check(not BossFx.valid({"k": "bolts", "at": Vector3.ZERO, "dirs": dirs, "range": 40.0, "c": c}), "a flood of bolts passed")
+
+
+func test_a_tag_shows_the_roster_name_and_colour() -> void:
+	var t := Lobby.tag({"name": "  Vera  ", "color": 1}, 7)
+	check(t.name == "Vera", "the tag reads '%s'" % t.name)
+	check(t.color == Lobby.COLORS[1][1], "the tag is %s, not ice blue" % t.color)
+
+
+func test_a_tag_before_the_roster_names_the_peer() -> void:
+	var t := Lobby.tag({}, 7)
+	check(t.name == "Player 7", "with no roster entry the tag reads '%s'" % t.name)
+	check(t.color == Lobby.COLORS[0][1], "with no roster entry the tag isn't the first colour")
+	check(Lobby.tag({"name": "", "color": 99}, 3).name == "Player 3", "an empty name isn't replaced")
