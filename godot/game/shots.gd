@@ -30,9 +30,21 @@ static func pose(main: Main, shot: String) -> void:
 	# Shots run in a batch on one Main: a panel a shot opened (crafting's) must not hang over the next one.
 	if shot != "crafting" and main.craft.visible:
 		main.craft.toggle()
+	# v14 S1: nor a story scene (the opening, an arrival, the ending), which held its camera and bars over
+	# every shot after it.
+	for s: Node in main.get_children():
+		if s is StoryScene:
+			(s as StoryScene).drop()
 	# v14 Q2: nor the pause menu, which hung over the opening and the ending taken after it.
 	if shot != "pause" and main.pause.visible:
 		main.pause.toggle()
+	# v14 S1: nor the journal, the world map or the trade panel; a shot that wants one opens it again.
+	if main.journal.visible:
+		main.toggle_journal()
+	if main.world_map.visible:
+		main.world_map.close()
+	if main.trade.visible:
+		main.trade.visible = false
 	if shot.begins_with("card_"):
 		_card(main, shot.trim_prefix("card_"))
 		return

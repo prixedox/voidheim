@@ -13,17 +13,10 @@ cd "$(dirname "$0")/.."
 shots=$1
 shift
 size=${CAPTURE_SIZE:-1280x720}
-# The title's shots (Menu.SHOTS: menu, credits…) are taken on the title screen, which shows only when the
-# run asks for that one shot; in a batch with the game's shots the game was taken in their place (v14 Q2).
-# Each runs on its own, the game's together after them.
-title=$(sed -n 's/^const SHOTS := {\(.*\)}$/\1/p' game/menu.gd | grep -o '"[a-z_]*":' | tr -d '":')
-runs=()
-rest=()
-IFS=, read -ra asked <<<"$shots"
-for s in "${asked[@]}"; do
-	if grep -qx -- "$s" <<<"$title"; then runs+=("$s"); else rest+=("$s"); fi
-done
-if [ ${#rest[@]} -gt 0 ]; then runs+=("$(IFS=,; echo "${rest[*]}")"); fi
+# Each shot runs in a Godot of its own (v14 S1): the shots are posed as if taken alone, and in one run the
+# state one left (a boss fight, a storm's hour, a story scene, the title screen a title shot needs) showed
+# in the shots after it. A run starts in about half a minute.
+IFS=, read -ra runs <<<"$shots"
 exec 9>/tmp/outhold-capture.lock
 flock 9
 for run in "${runs[@]}"; do

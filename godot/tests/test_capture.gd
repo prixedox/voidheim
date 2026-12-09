@@ -25,10 +25,9 @@ func test_store_shots_are_full_hd_without_the_hud() -> void:
 	check(FileAccess.get_file_as_string("res://game/shots.gd").contains("--capture-clean"), "the shots don't hide the HUD on --capture-clean")
 
 
-func test_title_shots_run_apart_from_the_game() -> void:
-	# v14 Q2: the title screen shows only for a run asking for one title shot (Menu.SHOTS), so capture.sh
-	# takes each of those on its own and the game's shots together after; it finds them in Menu.SHOTS.
+func test_every_shot_runs_on_its_own() -> void:
+	# v14 Q2, S1: in one run the state a shot left (the title screen a title shot needs, a boss fight, a
+	# storm's hour, a story scene) showed in the shots after it, so capture.sh takes each in a run of its own.
 	var text := FileAccess.get_file_as_string(SCRIPT)
-	check(text.contains("const SHOTS := {") and text.contains("game/menu.gd"), "capture.sh doesn't read the title's shots from Menu.SHOTS")
-	check(text.contains("for run in"), "capture.sh takes a batch in one run")
-	check(FileAccess.get_file_as_string("res://game/menu.gd").contains("\nconst SHOTS := {"), "Menu.SHOTS isn't one line capture.sh can read")
+	check(text.contains("read -ra runs") and text.contains("for run in \"${runs[@]}\""), "capture.sh takes a batch in one run")
+	check(text.contains("--capture=\"$run\""), "capture.sh doesn't run each shot by itself")
