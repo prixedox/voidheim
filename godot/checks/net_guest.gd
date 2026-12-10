@@ -297,6 +297,7 @@ func _packs(world: Node, me: VoidPlayer) -> String:
 		if Net.joined and Net.game_key != 0:
 			break
 	if Net.game_key != key or Net.token_for(at) != token:
-		return "rejoining with my token: key %d (was %d), token %s (was %s)" % [Net.game_key, key, Net.token_for(at), token]
+		var mp := Net.multiplayer.multiplayer_peer
+		return "rejoining with my token: key %d (was %d), token %s (was %s); role %d, world %s, connection %s" % [Net.game_key, key, Net.token_for(at), token, Net.role, Net.joined, mp.get_connection_status() if mp != null else "none"]
 	await tree.create_timer(1.0).timeout
 	return ""
