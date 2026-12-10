@@ -140,3 +140,14 @@ func test_a_wall_spot_another_hall_carved_is_open() -> void:
 	var spot := Vector2(0.5, 0.0) + Vector2(cos(-0.9), sin(-0.9)) * 7.15
 	check(RegionFeatures.hall_gap(spot, 1) < -0.3, "cave_b's passage doesn't open the chamber wall at %s" % spot)
 	check(RegionFeatures.hall_gap(Vector2(0.5 - 7.15, 0.0), 1) > 0.0, "the chamber's west wall is open")
+
+
+func test_veins_and_crystals_wear_lit_paint() -> void:
+	# v14 S5: the models' own glowing Vein and Crystal showed as flat cut-outs in a cave's dark.
+	var vein := FeatureField.paint("Vein")
+	check(vein is ShaderMaterial, "a vein isn't painted with the shared surface shader")
+	var crystal := FeatureField.paint("Crystal") as BaseMaterial3D
+	check(crystal != null and crystal.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED, "a crystal isn't lit")
+	check(crystal != null and crystal.emission_energy_multiplier <= 0.2, "a crystal glows so bright it reads flat")
+	check(FeatureField.paint("Crystal") == crystal, "each crystal gets a material of its own")
+	check(FeatureField.paint("Bone") == null, "a bone lost the model's own paint")
