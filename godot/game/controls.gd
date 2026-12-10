@@ -181,7 +181,7 @@ static func rows() -> Array[PackedStringArray]:
 static func event_text(e: InputEvent) -> String:
 	if e is InputEventKey:
 		var physical := (e as InputEventKey).physical_keycode
-		var on_layout := DisplayServer.keyboard_get_keycode_from_physical(physical)
+		var on_layout := layout_key(physical, DisplayServer.get_name())
 		return OS.get_keycode_string(on_layout if on_layout != KEY_NONE else physical)
 	if e is InputEventMouseButton:
 		return MOUSE_NAMES[(e as InputEventMouseButton).button_index]
@@ -189,6 +189,15 @@ static func event_text(e: InputEvent) -> String:
 		return PAD_NAMES[(e as InputEventJoypadButton).button_index]
 	var m := e as InputEventJoypadMotion
 	return AXIS_NAMES[Vector2i(m.axis, signi(roundi(m.axis_value)))]
+
+
+## v14 N1: the key a physical key makes on this keyboard's layout, or KEY_NONE where the display (`display`,
+## DisplayServer.get_name()) has no keyboard to ask: a headless run printed "Not supported by this display
+## server" for every key on the controls page, 31 errors in every check's log.
+static func layout_key(physical: Key, display: String) -> Key:
+	if display == "headless":
+		return KEY_NONE
+	return DisplayServer.keyboard_get_keycode_from_physical(physical)
 
 
 ## How a pad reaches a keyboard-only action: "Back" for the pack, "Back (hold): wheel" for the wheel's,
