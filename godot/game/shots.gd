@@ -35,7 +35,9 @@ const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tut
 	# v14 S3: the pilot settled into its rest (the rig blends into it), not still standing on the bed.
 	"sitting": 60, "lying": 60, "kneeling": 60,
 	# v14 T1: the effects a few frames in, before the quick ones die.
-	"fx_board": 4}
+	"fx_board": 4,
+	# v14 U1: the soft ones a third of a second in.
+	"fx_soft": 20, "fx_soft_night": 20}
 
 
 ## Poses for the capture tool's named shots.
@@ -495,6 +497,27 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_yaw = atan2(-(g.x - from.x), -(g.z - from.y))
 			main.player.view_pitch = -0.2
 			main.player.rig.visible = false
+		"fx_soft", "fx_soft_night":
+			# v14 U1: the soft blended effects side by side, a third of a second into their lives, by day or
+			# at night, in a row 6 m ahead, left to right: dust, mist, a plume, a suit's vapour, a smoke trail.
+			main.sky.time = SkyCycle.DAY_SECONDS * (0.4 if shot == "fx_soft" else 0.95)
+			var stand: Vector3 = main.player.global_position + Vector3(-14.0, 0, 4.0)
+			stand.y = main.terrain_gen.height(stand.x, stand.z) + 0.2
+			main.player.global_position = stand
+			main.player.view.global_position = stand + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)
+			main.player.rig.visible = false
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.05
+			var at := stand + Vector3(0, 1.0, -6.0)
+			var spot := func(i: int) -> Vector3:
+				return at + Vector3(-4.0 + 2.0 * i, 0, 0)
+			Effects.dust(main, spot.call(0), Color(0.7, 0.6, 0.45), 1.0)
+			Effects.mist(main, spot.call(1), Color(0.9, 0.92, 0.95), 1.0)
+			var running: Array[CPUParticles3D] = [Effects.plume(Color(0.92, 0.94, 0.96), 1.5, 12), Effects.vapour(), Effects.trail()]
+			for i in running.size():
+				main.add_child(running[i])
+				running[i].global_position = spot.call(2 + i)
+				running[i].emitting = true
 		"fx_board":
 			# v14 T1: every bright effect side by side by day, a few frames into its life, in a row 6 m
 			# ahead, left to right: flash, shockwave, motes, glint, sparks, a
