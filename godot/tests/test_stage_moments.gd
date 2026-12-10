@@ -35,3 +35,14 @@ func test_a_save_with_cards_loads() -> void:
 	var back: Dictionary = SaveData.parse(s.to_json())
 	check(back.error == "", "a save with stage cards won't load: %s" % back.error)
 	check(not StageMoments.known("stage:nowhere:haze") and not StageMoments.known("stage:outhold:dead"), "unknown cards pass")
+
+
+func test_a_shore_looks_out_over_the_lakes() -> void:
+	# v14 U3: the Lakes stage seen from by the pod showed dry ground; the shot stands on the nearest shore.
+	var gen := TerrainGen.new(7, "outhold")
+	var level := float(Terraform.atmosphere({"heat": 32000.0, "pressure": 32000.0, "oxygen": 16000.0, "biomass": 0.0}).water_level)
+	var at := StageMoments.shore(gen, level)
+	check(at != Vector3.ZERO, "no shore on the Lakes stage's water")
+	check(at.y > level and at.y < level + 2.0, "the shore stands %.1f m over the water" % (at.y - level))
+	check(gen.height(at.x * 1.06, at.z * 1.06) < level - 1.0, "no water off the shore")
+	check(StageMoments.shore(gen, -INF) == Vector3.ZERO, "a shore on a dry world")
