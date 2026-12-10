@@ -96,6 +96,16 @@ The one-shots and footsteps in `shots/` (`VoidSynth.SHOT_TAKES`) are cut from th
 | `windup_stalker` | Monster snarl 3.wav | pikachu09 | https://freesound.org/people/pikachu09/sounds/204610/ |
 | `windup_stalker` | Beast Snarling | Christopherderp | https://freesound.org/people/Christopherderp/sounds/342204/ |
 | `windup_stalker` | Goblin Snarl | qubodup | https://freesound.org/people/qubodup/sounds/442815/ |
+| `windup_boss` | Scary Monster Roar #2 | NicknameLarry | https://freesound.org/people/NicknameLarry/sounds/489901/ |
+| `windup_boss` | Monster Short Roar.wav | ecfike | https://freesound.org/people/ecfike/sounds/132874/ |
+| `windup_boss` | Dino Hiss Dragon Roar | 999999990 | https://freesound.org/people/999999990/sounds/320345/ |
+| `windup_wyrm` | Dino Hiss Dragon Roar | 999999990 | https://freesound.org/people/999999990/sounds/320345/ |
+| `windup_wyrm` | cracking_ice.mp3 | sunflora | https://freesound.org/people/sunflora/sounds/665084/ |
+| `windup_wyrm` | Hissing | VisualPony | https://freesound.org/people/VisualPony/sounds/269111/ |
+| `windup_spitter` | slimy burp | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/672941/ |
+| `windup_borer` | Stone,Block,Drag,Wood,Grind.wav | Mediaman57 | https://freesound.org/people/Mediaman57/sounds/347149/ |
+| `windup_borer` | moving stone platform.wav | patchytherat | https://freesound.org/people/patchytherat/sounds/530988/ |
+| `windup_borer` | Move Stone Rune 2 | qubodup | https://freesound.org/people/qubodup/sounds/743244/ |
 | `boss_roar` | Monster Roar 2.wav | quadraslayer | https://freesound.org/people/quadraslayer/sounds/398908/ |
 | `boss_roar` | cloverfield roar.wav | icyjim | https://freesound.org/people/icyjim/sounds/476083/ |
 | `boss_roar` | DRAGON_ROAR.wav | JoelAudio | https://freesound.org/people/JoelAudio/sounds/85568/ |

@@ -29,6 +29,15 @@ func test_the_footsteps_are_recorded() -> void:
 		check(int(VoidSynth.SHOT_TAKES.get(name, 0)) >= 2, "%s has no recorded takes" % name)
 
 
+## v14 H1: every creature that strikes winds up with a recording, not the synth: the boss, the rime wyrm,
+## spitters and borers were the last four.
+func test_every_windup_is_recorded() -> void:
+	for kind: String in Creatures.DEFS:
+		var name := Creatures.windup_sound(kind)
+		if name != "":
+			check(int(VoidSynth.SHOT_TAKES.get(name, 0)) >= 2, "%s (%s) has no recorded takes" % [name, kind])
+
+
 func test_the_takes_are_credited() -> void:
 	var credits := FileAccess.get_file_as_string("res://audio/LICENSES.md")
 	for name: String in VoidSynth.SHOT_TAKES:
