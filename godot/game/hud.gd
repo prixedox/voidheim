@@ -37,7 +37,9 @@ var _planet := Label.new()
 var _goal := Label.new()
 var _meals := Label.new()
 ## The suit module fitted, as a small tag over the bars; it flares while the jump jet burns.
-var _module := Label.new()
+## Made in _ready (by _small_label); v14 I1: not made here too, where the first one was left over, a node
+## never freed with each world.
+var _module: Label
 var _boss_box := VBoxContainer.new()
 var _boss_name := Label.new()
 var _boss_bar := ProgressBar.new()
@@ -462,7 +464,9 @@ func tip_showing() -> String:
 
 ## v12 T3: sound captions on or off, shown low in the middle, newest at the bottom, a few at once.
 var captions_on := false
-var _captions := VBoxContainer.new()
+## Made with the first caption: v14 I1, one made up front and never shown (captions off) was a node never
+## freed with each world.
+var _captions: VBoxContainer
 ## Captions showing now: [label, seconds left]; read by checks through captions_shown().
 var _caption_rows: Array = []
 var _palette := "normal"
@@ -472,7 +476,8 @@ var _palette := "normal"
 func caption(text: String) -> void:
 	if not captions_on or text == "":
 		return
-	if _captions.get_parent() == null:
+	if _captions == null:
+		_captions = VBoxContainer.new()
 		_captions.anchor_left = 0.5
 		_captions.anchor_right = 0.5
 		_captions.anchor_top = 0.84
