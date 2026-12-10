@@ -481,6 +481,20 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_pitch = -0.05
 			main.player.set("_facing", main.player.view_yaw)
 			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.4)
+		"grotto", "grotto_night":
+			# v14 T2: the nearest Crystal Grotto, its crystals in S5's paint, from 11 m off by day or at night
+			# under its own blue lamp, the pilot out of the way.
+			main.sky.time = SkyCycle.DAY_SECONDS * (0.42 if shot == "grotto" else 0.95)
+			var grottoes := RegionFeatures.of(main.terrain_gen).filter(func(d: Dictionary) -> bool: return d.kind == "grotto")
+			grottoes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
+			var g: Dictionary = grottoes[0]
+			var from := Vector2(g.x, g.z) + Vector2.from_angle(float(g.yaw) + 0.5) * 11.0
+			var stand := Vector3(from.x, main.terrain_gen.height(from.x, from.y) + 0.2, from.y)
+			main.player.global_position = stand
+			main.player.view.global_position = stand + Vector3(0, FollowCamera.TARGET_HEIGHT, 0)
+			main.player.view_yaw = atan2(-(g.x - from.x), -(g.z - from.y))
+			main.player.view_pitch = -0.2
+			main.player.rig.visible = false
 		"fx_board":
 			# v14 T1: every bright effect side by side by day, a few frames into its life, in a row 6 m
 			# ahead, left to right: flash, shockwave, motes, glint, sparks, a
