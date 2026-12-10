@@ -20,3 +20,20 @@ func test_modules() -> void:
 	check(v.drain(false) < plain, "recycler didn't slow the drain")
 	check(Cold.BODY.values().all(func(r: Dictionary) -> bool: return Modules.DEFS.values().any(
 		func(m: Dictionary) -> bool: return (m.get("gauges", []) as Array).has(r.gauge))), "a gauge no module eases")
+
+
+func test_the_jump_jet_burns_as_a_thruster_flame() -> void:
+	# v14 S6: blended puffs drew as a black ball at the pack; the flame is now a thruster's cut-out tongue.
+	var p := Effects.flame()
+	var cone := p.get_node_or_null("Cone") as MeshInstance3D
+	check(cone != null, "the jet's flame has no cone")
+	if cone != null:
+		var mat := cone.mesh.surface_get_material(0) as ShaderMaterial
+		check(mat != null and mat.shader == preload("res://game/ships/flame.gdshader"), "the jet doesn't burn with the thruster's flame")
+		check(mat != null and is_equal_approx(float(mat.get_shader_parameter("reach")), 2.0), "the cone's flame doesn't reach its tip")
+	check(not p.visible, "an unlit jet flame shows")
+	Effects.burn(p, true)
+	check(p.visible and (p.get_node("Glow") as OmniLight3D).visible, "a lit jet flame doesn't show")
+	Effects.burn(p, false)
+	check(not p.visible, "a jet flame put out still shows")
+	p.free()

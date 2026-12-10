@@ -43,7 +43,7 @@ var _compass_left := 0.0
 var _hiss_left := 0.0
 var _vapour: CPUParticles3D
 ## The jump jet's flame on the pilot's pack (see _update_jet).
-var _jet: CPUParticles3D
+var _jet: Node3D
 var _compass_markers := []
 var _since_save := 0.0
 var terrain: TerrainField

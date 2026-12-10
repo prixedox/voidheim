@@ -354,60 +354,37 @@ static func vapour() -> CPUParticles3D:
 	return p
 
 
-## A jet's flame: a short tongue of hot puffs, white at the nozzle through gold to a fading red, with a
-## warm light ("Glow") on it. A running emitter the caller places, points (`direction`, in world space, as
-## it keeps an unturned basis) and switches with `burn`.
-static func flame() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	# Hidden until first lit (v14 V5): never yet burnt, it drew a stray puff or two where it was made, green
-	# and as big as a pilot (painted over by the colour pass until see-through things showed).
+## A jet's flame: a short tongue of fire, white at the nozzle through gold to a fading tip, streaked and
+## flickering, with a warm light ("Glow") on it. The caller places it, points it (`aim_flame`) and switches it
+## with `burn`. v14 S6: a ship's thruster flame (flame.gdshader, a cut-out drawn with the solid world, v14 V3)
+## on a cone ("Cone"), not puffs: blended, the puffs drew as a soft black ball at the pack, an orange rim
+## round it; cut out, as one grey disc.
+static func flame() -> Node3D:
+	var p := Node3D.new()
+	p.name = "Flame"
+	# Hidden until first lit (v14 V5).
 	p.visible = false
-	p.amount = 24
-	p.lifetime = 0.3
-	p.local_coords = false
-	p.direction = Vector3.DOWN
-	p.spread = 9.0
-	p.initial_velocity_min = 2.6
-	p.initial_velocity_max = 5.0
-	# Ragged: puffs live and fly unevenly, so the plume's edge tears and licks rather than standing as a column.
-	p.lifetime_randomness = 0.45
-	p.explosiveness = 0.1
-	p.randomness = 0.6
-	p.gravity = Vector3.ZERO
-	p.damping_min = 5.0
-	p.damping_max = 10.0
-	p.scale_amount_min = 0.25
-	p.scale_amount_max = 0.5
-	p.angle_min = 0.0
-	p.angle_max = 360.0
-	p.angular_velocity_min = -180.0
-	p.angular_velocity_max = 180.0
-	# Swells a little as it leaves the nozzle, then tapers to a point.
-	var shrink := Curve.new()
-	shrink.add_point(Vector2(0.0, 0.7))
-	shrink.add_point(Vector2(0.2, 1.0))
-	shrink.add_point(Vector2(1.0, 0.1))
-	p.scale_amount_curve = shrink
-	var heat := Gradient.new()
-	heat.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
-	heat.set_color(1, Color(0.5, 0.06, 0.0, 0.0))
-	heat.add_point(0.3, Color(1.0, 0.35, 0.04, 1.0))
-	p.color_ramp = heat
-	var q := QuadMesh.new()
-	q.size = Vector2(0.5, 0.5)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.albedo_texture = _puff_texture()
-	mat.disable_fog = true
-	mat.vertex_color_is_srgb = true
-	q.material = mat
-	p.mesh = q
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.visibility_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	var cone := MeshInstance3D.new()
+	cone.name = "Cone"
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.11
+	mesh.bottom_radius = 0.0
+	mesh.height = FLAME_LENGTH
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	mesh.radial_segments = 10
+	mesh.rings = 4
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://game/ships/flame.gdshader")
+	mat.set_shader_parameter("tint", Color(1.0, 0.55, 0.2))
+	# A cylinder's side runs its UV.y from 0 at the top to 0.5 at the bottom.
+	mat.set_shader_parameter("reach", 2.0)
+	mesh.material = mat
+	cone.mesh = mesh
+	# Its top (the nozzle) at the flame's origin, the tip down its -y.
+	cone.position = Vector3(0, -FLAME_LENGTH * 0.5, 0)
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(cone)
 	var glow := OmniLight3D.new()
 	glow.name = "Glow"
 	glow.light_color = Color(1.0, 0.6, 0.25)
@@ -415,50 +392,29 @@ static func flame() -> CPUParticles3D:
 	glow.omni_range = 4.0
 	glow.visible = false
 	p.add_child(glow)
-	# A short white-blue core at the nozzle, inside the orange plume: hot at the root, cooling outward.
-	var core := CPUParticles3D.new()
-	core.name = "Core"
-	core.emitting = false
-	core.amount = 16
-	core.lifetime = 0.12
-	core.lifetime_randomness = 0.3
-	core.local_coords = false
-	core.direction = Vector3.DOWN
-	core.spread = 3.0
-	core.initial_velocity_min = 4.0
-	core.initial_velocity_max = 5.0
-	core.gravity = Vector3.ZERO
-	core.scale_amount_min = 0.18
-	core.scale_amount_max = 0.24
-	var taper := Curve.new()
-	taper.add_point(Vector2(0.0, 1.0))
-	taper.add_point(Vector2(1.0, 0.2))
-	core.scale_amount_curve = taper
-	var white := Gradient.new()
-	white.set_color(0, Color(0.85, 0.92, 1.0, 1.0))
-	white.set_color(1, Color(1.0, 0.7, 0.3, 0.0))
-	core.color_ramp = white
-	core.mesh = q
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	core.visibility_aabb = p.visibility_aabb
-	p.add_child(core)
 	return p
 
 
+## How long a jet's flame() burns from its nozzle (m) at full flicker.
+const FLAME_LENGTH := 0.75
+
+
 ## Light or put out a flame() and its glow.
-static func burn(p: CPUParticles3D, on: bool) -> void:
-	p.emitting = on
-	if on:
-		p.visible = true
+static func burn(p: Node3D, on: bool) -> void:
+	p.visible = on
 	(p.get_node("Glow") as OmniLight3D).visible = on
-	(p.get_node("Core") as CPUParticles3D).emitting = on
 
 
-## A burning flame() pointed along `dir`, its glow flickering at `t` s (IdleMotion.flicker).
-static func aim_flame(p: CPUParticles3D, dir: Vector3, t: float) -> void:
+## A burning flame() pointed along `dir` (world space), its length and glow flickering at `t` s
+## (IdleMotion.flicker).
+static func aim_flame(p: Node3D, dir: Vector3, t: float) -> void:
 	var f := IdleMotion.flicker(t)
-	p.direction = dir
-	(p.get_node("Core") as CPUParticles3D).direction = dir
+	var down := dir.normalized()
+	if down.is_zero_approx():
+		down = Vector3.DOWN
+	var side := down.cross(Vector3.FORWARD if absf(down.y) > 0.9 else Vector3.UP).normalized()
+	# The cone's -y along `dir`; it stretches and shrinks a little with the flicker.
+	p.global_basis = Basis(side, -down, side.cross(-down)).scaled(Vector3(1.0, 0.8 + 0.2 * f, 1.0))
 	(p.get_node("Glow") as OmniLight3D).light_energy = 2.5 * f
 	(p.get_node("Glow") as OmniLight3D).omni_range = 4.0 * (0.85 + 0.15 * f)
 

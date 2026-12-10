@@ -25,14 +25,14 @@ func run(main: Node) -> String:
 	player.jet()
 	await tree.process_frame
 	await tree.process_frame
-	var flame: CPUParticles3D = main.get("_jet")
-	if flame == null or not flame.emitting or not (flame.get_node("Glow") as Node3D).visible:
+	var flame: Node3D = main.get("_jet")
+	if flame == null or not flame.visible or not (flame.get_node("Glow") as Node3D).visible:
 		return "no flame on the pack while the jet fires"
 	if flame.global_position.distance_to(player.global_position) > 2.0:
 		return "the flame burns %s m from the pilot" % flame.global_position.distance_to(player.global_position)
 	if int(audio.heard.get("boost", 0)) <= whooshes or audio.loop_now("thruster") < 0.5:
 		return "the jet fired silently (thruster %s)" % audio.loop_now("thruster")
 	await tree.create_timer(0.8).timeout
-	if flame.emitting or audio.loop_now("thruster") > 0.1:
+	if flame.visible or audio.loop_now("thruster") > 0.1:
 		return "the flame burns on after the jet (thruster %s)" % audio.loop_now("thruster")
 	return ""
