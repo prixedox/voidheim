@@ -77,19 +77,24 @@ func _floater(main: Node) -> String:
 	return ""
 
 
-## The jet's plume: uneven puffs round a core, tapering, and a glow that flickers.
+## The jet's flame: a thruster's streaked, flickering tongue (v14 S6, once puffs), and a glow that flickers.
 func _flame() -> String:
 	var p := Effects.flame()
-	var ok := p.lifetime_randomness > 0.0 and p.has_node("Core") and p.has_node("Glow") and p.scale_amount_curve != null
+	var cone := p.get_node_or_null("Cone") as MeshInstance3D
+	var ok := cone != null and p.has_node("Glow") and (cone.mesh.surface_get_material(0) as ShaderMaterial).shader == preload("res://game/ships/flame.gdshader")
 	var glows := []
+	var lengths := []
 	for t: float in [0.0, 0.05, 0.11, 0.17]:
 		Effects.aim_flame(p, Vector3.DOWN, t)
 		glows.append((p.get_node("Glow") as OmniLight3D).light_energy)
+		lengths.append(p.basis.y.length())
 	p.free()
 	if not ok:
-		return "the jet's plume is one even column"
+		return "the jet's flame isn't a thruster's flame"
 	if glows.max() - glows.min() < 0.05:
 		return "the jet's glow never flickers: %s" % [glows]
+	if lengths.max() - lengths.min() < 0.02:
+		return "the jet's flame never flickers: %s" % [lengths]
 	return ""
 
 
