@@ -917,6 +917,9 @@ static func pose(main: Main, shot: String) -> void:
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
 			main.player.view_yaw = 1.0
 			main.player.view_pitch = -0.12
+			# v14 U3: the basins by the pod stay dry until later; the Lakes from a shore, as its journal still.
+			if shot == "stage_lakes":
+				_stand_on_shore(main)
 		"storm", "ashfall", "snow", "meteors":
 			# A storm window by day: Outhold's dust; with --capture-body=cinder its ash and embers (ashfall),
 			# =rime its blizzard (snow), =shard_belt its micro-meteor shower (meteors). See WeatherFx.
@@ -1324,19 +1327,7 @@ static func pose(main: Main, shot: String) -> void:
 ## lies (a wreck, a probe, a vault). Taken by tools/cards.sh.
 ## Stand on a shore at the planet's water level: the first ground just above the water, looking out over it.
 static func _stand_on_shore(main: Main) -> void:
-	var level := float(Terraform.atmosphere(main.planet).water_level)
-	var best := Vector3.ZERO
-	for r in range(40, 1400, 20):
-		for i in 24:
-			var a := TAU * i / 24.0
-			var x := cos(a) * r
-			var z := sin(a) * r
-			var h := main.terrain_gen.height(x, z)
-			var inner := main.terrain_gen.height(x * 0.9, z * 0.9)
-			if h > level + 0.5 and h < level + 2.0 and inner > h and best == Vector3.ZERO:
-				var out := main.terrain_gen.height(x * 1.06, z * 1.06)
-				if out < level - 1.0:
-					best = Vector3(x, h, z)
+	var best := StageMoments.shore(main.terrain_gen, float(Terraform.atmosphere(main.planet).water_level))
 	if best != Vector3.ZERO:
 		main.player.global_position = best + Vector3(0, 0.3, 0)
 		main.player.view_yaw = atan2(best.x, best.z) + PI

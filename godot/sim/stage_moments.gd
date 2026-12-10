@@ -59,6 +59,20 @@ static func planting(at: Vector2, low: Vector2, near := 22.0) -> Array[Vector2]:
 
 ## The still for a stage card's id, a Holder log's id or a diary page's ("" if it has none). A diary page
 ## opened by a stage or a Holder log shows that one's still (v14 Y3).
+## The nearest shore to the pod on water at `level` (m): the first ground just above the water, higher inland
+## and dropping into the water outward, found ring by ring out to 1.4 km; ZERO if there's none (v14 Z3, U3).
+static func shore(gen: TerrainGen, level: float) -> Vector3:
+	for r in range(40, 1400, 20):
+		for i in 24:
+			var a := TAU * i / 24.0
+			var x := cos(a) * r
+			var z := sin(a) * r
+			var h := gen.height(x, z)
+			if h > level + 0.5 and h < level + 2.0 and gen.height(x * 0.9, z * 0.9) > h and gen.height(x * 1.06, z * 1.06) < level - 1.0:
+				return Vector3(x, h, z)
+	return Vector3.ZERO
+
+
 static func still(id: String) -> String:
 	var name := ""
 	if Story.is_diary(id):
