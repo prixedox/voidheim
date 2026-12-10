@@ -78,6 +78,17 @@ windup_crawler|3|fs800277_insect_animal_growl_chitter.mp3|0.337|1.200|-6
 windup_stalker|0|fs204610_monster_snarl_3_wav.mp3|0.000|1.569|-4
 windup_stalker|1|fs342204_beast_snarling.mp3|0.000|1.600|-4
 windup_stalker|2|fs442815_goblin_snarl.mp3|0.000|1.600|-4
+windup_boss|0|fs489901_scary_monster_roar_2.mp3|0.000|1.600|-3
+windup_boss|1|fs132874_monster_short_roar_wav.mp3|0.000|1.312|-3
+windup_boss|2|fs320345_dino_hiss_dragon_roar.mp3|3.000|1.600|-3
+windup_wyrm|0|fs320345_dino_hiss_dragon_roar.mp3|0.000|1.000|-4
+windup_wyrm|1|fs665084_cracking_ice_mp3.mp3|0.450|1.000|-4
+windup_wyrm|2|fs269111_hissing.mp3|0.200|1.100|-4
+windup_spitter|0|fs672941_slimy_burp.mp3|1.500|0.900|-4
+windup_spitter|1|fs672941_slimy_burp.mp3|0.000|1.000|-4
+windup_borer|0|fs347149_stone_block_drag_wood_grind_wav.mp3|0.000|1.000|-4
+windup_borer|1|fs530988_moving_stone_platform_wav.mp3|0.000|1.000|-4
+windup_borer|2|fs743244_move_stone_rune_2.mp3|0.000|0.565|-4
 boss_roar|0|fs398908_monster_roar_2_wav.mp3|1.377|3.000|-2
 boss_roar|1|fs476083_cloverfield_roar_wav.mp3|0.000|3.000|-2
 boss_roar|2|fs85568_dragon_roar_wav.mp3|0.000|1.819|-2
