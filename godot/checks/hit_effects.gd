@@ -31,7 +31,12 @@ func run(main: Node) -> String:
 		return "a blow on bare flesh threw sparks"
 	if not crawler.flashing():
 		return "the struck crawler didn't blink"
-	await tree.create_timer(Creature.HIT_FLASH_S + 0.1).timeout
+	# Frame by frame, not a 0.22 s timer racing the fade's tween (v14 T3: this failed once in a full run on a
+	# loaded machine, and never alone). A blink that fades steps its tween every frame; 120 frames is plenty.
+	for i in 120:
+		if not crawler.flashing():
+			break
+		await tree.process_frame
 	if crawler.flashing():
 		return "the hit blink didn't fade"
 	var before := splats.showing()
