@@ -45,3 +45,8 @@ func test_puffs_face_the_camera_at_their_own_scale() -> void:
 		var mat := p.mesh.surface_get_material(0) as BaseMaterial3D
 		check(mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and mat.billboard_keep_scale, "%s's puffs face the camera as particles" % p.name)
 		(p.get_parent() if p.get_parent() else p).free()
+
+
+func test_a_flash_is_laid_over_the_view() -> void:
+	# v14 U2: added to sunlit sand, a blow's flash hardly showed by day.
+	check(Effects._flash_material(Color.ORANGE).blend_mode == BaseMaterial3D.BLEND_MODE_MIX, "the flash is added, not laid over")

@@ -74,16 +74,9 @@ static var _dust_fades := {}
 static func flash(parent: Node, at: Vector3, color: Color) -> void:
 	var glow := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.9, 0.9)
+	q.size = Vector2(1.2, 1.2)
 	glow.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.no_depth_test = false
-	m.albedo_texture = _glow_texture()
-	m.albedo_color = color
+	var m := _flash_material(color)
 	glow.material_override = m
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(glow)
@@ -91,8 +84,22 @@ static func flash(parent: Node, at: Vector3, color: Color) -> void:
 	glow.rotation.z = randf() * TAU
 	var t := glow.create_tween().set_parallel()
 	t.tween_property(glow, "scale", Vector3.ONE * 1.6, 0.12).from(Vector3.ONE * 0.5).set_ease(Tween.EASE_OUT)
-	t.tween_property(m, "albedo_color:a", 0.0, 0.14).from(1.0)
+	# Held at full a moment before it fades (v14 U2), so a blink reads by day.
+	t.tween_property(m, "albedo_color:a", 0.0, 0.12).from(1.0).set_delay(0.04)
 	t.chain().tween_callback(glow.queue_free)
+
+
+## A flash()'s glow in `color`. Laid over what's behind it, not added (v14 U2): added to sunlit sand,
+## already near white, it hardly showed by day. Over the dark it still blinks bright.
+static func _flash_material(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.no_depth_test = false
+	m.albedo_texture = _glow_texture()
+	m.albedo_color = color
+	return m
 
 
 static var _glow_tex: ImageTexture
