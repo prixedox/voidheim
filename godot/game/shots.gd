@@ -6,6 +6,10 @@ extends RefCounted
 
 
 
+## How far the follow camera may lag the pilot after a pose before it is snapped onto it (m).
+const CAMERA_SNAP := 0.5
+
+
 ## v14 V2: a pose that set the pilot far off (the boss shots, 400 m from the pod) leaves the follow camera
 ## where it was, and the capture is taken before the camera's next frame: it would show the old spot. The
 ## view jumps to the pilot as the camera does itself for a teleport (FollowCamera.SNAP_DISTANCE).
@@ -13,7 +17,10 @@ static func catch_up_view(main: Main) -> void:
 	var p := main.player
 	if p.piloting != null:
 		return
-	if p.view.global_position.distance_to(p.global_position + Vector3.UP * p.view.target_height) > FollowCamera.SNAP_DISTANCE:
+	# v14 S3: any move a pose makes, not only a teleport's (FollowCamera.SNAP_DISTANCE, 10 m): the shot is taken
+	# a couple of frames after its pose, so a camera easing after a pilot set 6 m off (sitting, lying,
+	# kneeling) still looked past the furniture from where the pilot had stood.
+	if p.view.global_position.distance_to(p.global_position + Vector3.UP * p.view.target_height) > CAMERA_SNAP:
 		p.view.follow(p)
 
 
@@ -22,7 +29,11 @@ static func catch_up_view(main: Main) -> void:
 ## at its start on the pose's own frame.
 const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tutorial": 60, "storm": 20, "ashfall": 20,
 	"snow": 20, "meteors": 20, "boss": 20,
-	"opening": 270}
+	"opening": 270,
+	# v14 S3: rain falling and its rings spreading, not their first drops.
+	"rain": 60, "rain_later": 60, "puddles": 60,
+	# v14 S3: the pilot settled into its rest (the rig blends into it), not still standing on the bed.
+	"sitting": 60, "lying": 60, "kneeling": 60}
 
 
 ## Poses for the capture tool's named shots.
