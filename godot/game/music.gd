@@ -94,7 +94,7 @@ func _process(delta: float) -> void:
 		else:
 			# The world's cue steps back under a fight.
 			var under := 1.0 - 0.6 * _combat_gain
-			p.volume_db = float(Score.CUES[_cues[i]].level) + linear_to_db(maxf(_gains[i] * under, 0.0001))
+			Audio.set_db(p, float(Score.CUES[_cues[i]].level) + linear_to_db(maxf(_gains[i] * under, 0.0001)))
 	_combat_gain = move_toward(_combat_gain, _combat_want, delta / (COMBAT_IN_S if _combat_want > _combat_gain else COMBAT_OUT_S))
 	if _combat_gain > 0.0:
 		if not _combat.playing:
@@ -102,7 +102,7 @@ func _process(delta: float) -> void:
 			if s != null:
 				_combat.stream = s
 				_combat.play()
-		_combat.volume_db = float(Score.CUES.combat.level) + linear_to_db(maxf(_combat_gain, 0.0001))
+		Audio.set_db(_combat, float(Score.CUES.combat.level) + linear_to_db(maxf(_combat_gain, 0.0001)))
 	elif _combat.playing:
 		_combat.stop()
 

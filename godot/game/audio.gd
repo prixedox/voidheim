@@ -138,7 +138,28 @@ func loop_level(name: String, level: float) -> void:
 		if edge.show:
 			captioned.emit(Access.LOOP_CAPTIONS[name])
 	# The Ambience bus already sits 6 dB down, so only the thruster takes the cut here.
-	p.volume_db = linear_to_db(clampf(level, 0.0001, 1.0)) - (0.0 if p.bus == AudioBuses.AMBIENCE else 6.0)
+	set_db(p, linear_to_db(clampf(level, 0.0001, 1.0)) - (0.0 if p.bus == AudioBuses.AMBIENCE else 6.0))
+
+
+## v14 L1: the smallest change of loudness worth telling the mixer (well under what an ear hears). Every
+## volume_db set on a playing player hands the audio thread new bus details and retires the old a frame
+## later; on a loaded machine the mixer could still be reading the old ones, and crashed (signal 11 on the
+## audio thread). The loops and the score were set every frame, mostly to what they already were.
+const DB_STEP := 0.05
+## Volume changes actually made, for the checks.
+static var db_writes := 0
+
+
+## Set a player's loudness, unless it is already within DB_STEP of it.
+static func set_db(p: AudioStreamPlayer, db: float) -> void:
+	if not needs_db(p.volume_db, db):
+		return
+	p.volume_db = db
+	db_writes += 1
+
+
+static func needs_db(now: float, want: float) -> bool:
+	return absf(want - now) >= DB_STEP
 
 
 ## A loop's loudness now, 0 … 1.
