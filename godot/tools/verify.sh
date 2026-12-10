@@ -38,9 +38,9 @@ run_checks() {
 	if [ ${#names[@]} -eq 0 ]; then
 		names=($(ls checks/*.gd | xargs -n1 basename | sed 's/\.gd$//' | grep -v '^net_'))
 	fi
-	rm -f "$logs/checks.txt"
+	rm -f "$logs/checks.txt" "$logs/times.txt"
 	printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} sh -c \
-		'extra=""; t=300; [ "{}" = arc ] && extra="--save-file=user://arc-verify.save" && t=600; timeout $t godot --headless --path . -- --check={} $extra > "$1/{}.log" 2>&1; echo "$? {}" >> "$1/checks.txt"' _ "$logs"
+		'extra=""; t=300; [ "{}" = arc ] && extra="--save-file=user://arc-verify.save" && t=600; s=$(date +%s); timeout $t godot --headless --path . -- --check={} $extra > "$1/{}.log" 2>&1; c=$?; echo "$(( $(date +%s) - s )) {}" >> "$1/times.txt"; echo "$c {}" >> "$1/checks.txt"' _ "$logs"
 	# v14 N5: a check the engine crashed under it (132, abort 134, segfault 139: a rare engine crash on a thread
 	# no script runs, seen in full runs and never alone) runs once more on its own. It counts as passed
 	# if it passes then, and is named here with the crash's log kept beside it.
