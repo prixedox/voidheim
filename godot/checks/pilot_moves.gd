@@ -15,6 +15,15 @@ func run(main: Node) -> String:
 			break
 	player.global_position = Vector3(60, gen.height(60.0, 0.0) + 0.3, 0)
 	player.vitals.health = 1e6
+	# v14 G1: awake on the new spot first. Main holds the pilot still until the ground under it can be stood
+	# on, and a pilot held still neither counts down its swing nor plays its strike out: on a busy machine
+	# the swings after the first were refused ("three quick swings played steps [0, 0, 0]").
+	var awake := 0
+	for i in 1200:
+		await tree.process_frame
+		awake = awake + 1 if player.process_mode != Node.PROCESS_MODE_DISABLED else 0
+		if awake >= 10:
+			break
 	await tree.create_timer(0.5).timeout
 	var body: BodyMesh = player.rig.get("_body")
 	var steps: Array[int] = []
@@ -26,7 +35,7 @@ func run(main: Node) -> String:
 			return "swing %d played no strike" % i
 		await tree.create_timer(VoidCombat.COMBO_COOLDOWN[i] + 0.05).timeout
 	if steps != [0, 1, 2]:
-		return "three quick swings played steps %s" % [steps]
+		return "three quick swings played steps %s%s" % [steps, " (the pilot held still)" if player.process_mode == Node.PROCESS_MODE_DISABLED else ""]
 	await tree.create_timer(VoidCombat.COMBO_GAP + 0.2).timeout
 	player.call("_try_swing")
 	if int(player.get("_combo_step")) != 0:
