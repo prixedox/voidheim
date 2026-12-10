@@ -77,9 +77,7 @@ func update_focus(delta: float, focus: Vector3) -> void:
 			tile.seen = _clock
 		elif key.x > 0 and _clock - float(tile.seen) > KEEP:
 			_free(key)
-	# Coarse levels first, then nearest first: each level fills in whole before the next refines it.
-	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		return a.x < b.x if a.x != b.x else _distance(a, focus) < _distance(b, focus))
+	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return builds_before(a, b, focus))
 	while _busy < IN_FLIGHT and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_front()
 		_busy += 1
@@ -100,13 +98,26 @@ func _build_job(key: Vector3i) -> void:
 	_done_mutex.unlock()
 
 
+## v14 N2: which of two tiles to build first, with `focus` where the player is. The finest tiles under and
+## beside the focus come first: only they carry collision, and the pilot waits on the ground under it
+## (the root, built at once, covers the land meanwhile). Then coarse levels first, nearest first, so each
+## level fills in whole before the next refines it. Finest-last kept a pilot asleep 2.5 s alone, 6-8 s on a
+## busy machine.
+static func builds_before(a: Vector3i, b: Vector3i, focus: Vector3) -> bool:
+	var a_under := a.x == MAX_DEPTH and _distance(a, focus) < LEAF_SIZE
+	var b_under := b.x == MAX_DEPTH and _distance(b, focus) < LEAF_SIZE
+	if a_under != b_under:
+		return a_under
+	return a.x < b.x if a.x != b.x else _distance(a, focus) < _distance(b, focus)
+
+
 ## Corner (x, z) and grid spacing of a tile; the root's corner is (-ROOT_SIZE / 2, -ROOT_SIZE / 2).
-func _place(key: Vector3i) -> Vector3:
+static func _place(key: Vector3i) -> Vector3:
 	var size := ROOT_SIZE / float(1 << key.x)
 	return Vector3(-ROOT_SIZE * 0.5 + key.y * size, -ROOT_SIZE * 0.5 + key.z * size, size / CELLS)
 
 
-func _distance(key: Vector3i, focus: Vector3) -> float:
+static func _distance(key: Vector3i, focus: Vector3) -> float:
 	var p := _place(key)
 	var half := p.z * CELLS * 0.5
 	return Vector2(p.x + half - focus.x, p.y + half - focus.z).length()

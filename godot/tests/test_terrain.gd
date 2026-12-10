@@ -83,3 +83,18 @@ func test_digging_sinks_the_ground_and_is_saved() -> void:
 	check(undug.data != null and (undug.data as SaveData).dug.is_empty(), "a save from before digging isn't undug: %s" % [undug.error])
 	for bad: Variant in [[], {"1:2": -1.0}, {"1:2": 0.5}, {"a:2": 10.0}, {"1": 10.0}, {"1:2": 99999.0}]:
 		check(not SaveData.valid_dug(bad), "took %s as a dig map" % [bad])
+
+
+## v14 N2: the finest tiles under the pilot are built before anything else (only they carry collision, and
+## the pilot waits on it); otherwise coarse levels first, nearest first.
+func test_the_ground_under_the_pilot_is_built_first() -> void:
+	var focus := Vector3(10, 0, 10)
+	var size := TerrainField.ROOT_SIZE / float(1 << TerrainField.MAX_DEPTH)
+	var under := Vector3i(TerrainField.MAX_DEPTH, floori((focus.x + TerrainField.ROOT_SIZE * 0.5) / size), floori((focus.z + TerrainField.ROOT_SIZE * 0.5) / size))
+	var far_fine := under + Vector3i(0, 6, 0)
+	var coarse := Vector3i(1, 0, 0)
+	check(TerrainField.builds_before(under, coarse, focus), "a coarse tile is built before the ground under the pilot")
+	check(not TerrainField.builds_before(coarse, under, focus), "the order isn't one way")
+	check(TerrainField.builds_before(coarse, far_fine, focus), "a far fine tile is built before a coarse one")
+	check(TerrainField.builds_before(Vector3i(2, 2, 2), Vector3i(2, 0, 0), focus), "a far tile of a level is built before a near one")
+	check(not TerrainField.builds_before(Vector3i(2, 0, 0), Vector3i(2, 2, 2), focus), "a far tile of a level is built before a near one")
