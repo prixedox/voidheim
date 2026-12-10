@@ -14,7 +14,10 @@ class ScriptErrors extends Logger:
 		pass
 
 
-func _init() -> void:
+## v14 O2: in _initialize, not _init: run from _init, before the main loop was up, a test reaching a script
+## that names the Controls autoload logged "Compile Error: Identifier not found: Controls" (the first such
+## test's file "failed to load", though a later load ran its tests).
+func _initialize() -> void:
 	var errors := ScriptErrors.new()
 	OS.add_logger(errors)
 	var failed := 0
