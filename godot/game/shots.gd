@@ -35,7 +35,7 @@ const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tut
 	# v14 S3: the pilot settled into its rest (the rig blends into it), not still standing on the bed.
 	"sitting": 60, "lying": 60, "kneeling": 60,
 	# v14 T1: the effects a few frames in, before the quick ones die.
-	"fx_board": 4, "fx_board_night": 4,
+	"fx_board": 4, "fx_board_night": 4, "coop_jet": 10,
 	# v14 U1: the soft ones a third of a second in.
 	"fx_soft": 20, "fx_soft_night": 20}
 
@@ -421,6 +421,15 @@ static func pose(main: Main, shot: String) -> void:
 			var t := Lobby.tag({"name": "Vera", "color": 1}, 2)
 			other.paint(t.color)
 			other.name_tag(t.name, t.color)
+		"coop_jet":
+			# v14 K1: another player's jump jet burning on their copy, as a peer's state draws it (Net.others),
+			# 4 m ahead and 1.5 m up, their back to you.
+			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = 0.05
+			Net.others[2] = {"pos": main.player.global_position + Vector3(0.8, 1.5, -4.0), "yaw": PI, "loop": 0, "air": true,
+				"body": main.save.body, "mv": ["", 0, 0, 0.0, 0.0], "guard": false, "lamp": false, "shield": "", "suit": "",
+				"float": false, "drift": 0.0, "jet": true}
 		"creatures":
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.4
 			main.player.view_yaw = 0.0

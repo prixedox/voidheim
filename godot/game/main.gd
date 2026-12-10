@@ -24,6 +24,8 @@ var _puppets := {}
 ## boot and on which foot.
 var _puppet_moves := {}
 var _puppet_prints := {}
+## v14 K1: peer id -> the flame (Effects.flame) on their copy's pack, burning while their jump jet does.
+var _puppet_jets := {}
 
 var save := _load_save()
 var terrain_gen := TerrainGen.new(SolarSystem.body_seed(save.world_seed, save.body), save.body)
@@ -2396,6 +2398,10 @@ func _update_sound(delta: float) -> void:
 	# The jump jet roars with the ship's thruster loop while it burns.
 	if player.jet_flame > 0.0:
 		firing = maxf(firing, 0.7)
+	# v14 K1: and another pilot's, fading out to 25 m.
+	for id: int in _puppet_jets:
+		if (_puppet_jets[id] as Node3D).visible:
+			firing = maxf(firing, 0.7 * clampf(1.0 - (_puppet_jets[id] as Node3D).global_position.distance_to(here) / 25.0, 0.0, 1.0))
 	audio.loop_level("thruster", firing)
 
 
@@ -2454,7 +2460,7 @@ func _update_net(delta: float) -> void:
 	var mv := player.move
 	Net.send_state(delta, {"pos": player.global_position, "yaw": player.rig.rotation.y, "loop": int(player.rig.loop), "air": player.rig.airborne, "body": save.body,
 		"mv": [mv.name, mv.n, mv.step, (mv.dir as Vector3).x, (mv.dir as Vector3).z], "guard": player.blocking(), "lamp": player.lamp_on(), "shield": player.rig.shield_shown(), "suit": player.rig.suit_shown(),
-		"float": player.floating, "drift": player.rig.drift_ahead})
+		"float": player.floating, "drift": player.rig.drift_ahead, "jet": player.jet_flame > 0.0 and not player.dead})
 	Net.send_pack(player.inventory)
 	for id: int in _puppets.keys():
 		if not Net.others.has(id):
@@ -2466,11 +2472,16 @@ func _update_net(delta: float) -> void:
 			_puppets.erase(id)
 			_puppet_moves.erase(id)
 			_puppet_prints.erase(id)
+			if _puppet_jets.has(id):
+				(_puppet_jets[id] as Node).queue_free()
+				_puppet_jets.erase(id)
 	for id: int in Net.others:
 		var st: Dictionary = Net.others[id]
 		if st.body != save.body:
 			if _puppets.has(id):
 				(_puppets[id] as Node3D).visible = false
+			if _puppet_jets.has(id):
+				Effects.burn(_puppet_jets[id], false)
 			continue
 		if not _puppets.has(id):
 			var rig := PilotRig.new()
@@ -2487,6 +2498,14 @@ func _update_net(delta: float) -> void:
 		r.airborne = st.air
 		r.blocking = st.guard
 		r.lamp.visible = st.lamp
+		# v14 K1: their jump jet burns on their copy's pack as yours does on yours.
+		if bool(st.get("jet", false)) and not _puppet_jets.has(id):
+			_puppet_jets[id] = Effects.flame()
+			add_child(_puppet_jets[id])
+		if _puppet_jets.has(id):
+			Effects.burn(_puppet_jets[id], bool(st.get("jet", false)))
+			if bool(st.get("jet", false)):
+				_place_jet(_puppet_jets[id], r, Vector3.DOWN)
 		r.strap(st.shield)
 		r.wear(st.suit)
 		# Afloat, their copy hangs loose and leans into its drift as they see themselves (IdleMotion.float_pose).
@@ -5119,8 +5138,13 @@ func _update_jet() -> void:
 	var on := player.jet_flame > 0.0 and not player.dead
 	Effects.burn(_jet, on)
 	if on:
-		_jet.global_position = player.global_position + Vector3(0, 1.1, 0) - player.rig.global_basis.z * 0.35
-		Effects.aim_flame(_jet, player.camera.global_basis.z if player.floating else Vector3.DOWN, Time.get_ticks_msec() / 1000.0)
+		_place_jet(_jet, player.rig, player.camera.global_basis.z if player.floating else Vector3.DOWN)
+
+
+## A jump jet's flame on `rig`'s pack, burning along `dir`.
+func _place_jet(flame: Node3D, rig: Node3D, dir: Vector3) -> void:
+	flame.global_position = rig.global_position + Vector3(0, 1.1, 0) - rig.global_basis.z * 0.35
+	Effects.aim_flame(flame, dir, Time.get_ticks_msec() / 1000.0)
 
 
 ## A cracked suit hisses and trails vapour from the pack while there's no air outside to hold it in.
