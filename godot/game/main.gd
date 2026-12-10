@@ -3301,7 +3301,9 @@ func _aim_storey(p: Vector3) -> int:
 func _update_ghost() -> void:
 	_update_blueprint_ghost()
 	var key := _aimed_key() if build_mode and _blueprint.is_empty() else ""
-	if key == _ghost_key:
+	# v14 J1: aimed at nothing, a ghost left from before (a rotate, a new piece or a placing clears the key
+	# but not the ghost) goes too, rather than hang there tinted for the key "".
+	if key == _ghost_key and (key != "" or _ghost == null):
 		if _ghost != null:
 			Base.tint_ghost(_ghost, _ghost_ok(key))
 		return

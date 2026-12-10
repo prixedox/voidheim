@@ -157,3 +157,10 @@ func test_a_roof_shelters_from_snow() -> void:
 	pieces["cell:2:3:1"] = {}
 	check(VoidBuild.sheltered("roof:2:3", pieces), "a roof under the next storey's floor takes snow")
 	check(not VoidBuild.sheltered("cell:2:3:1", pieces), "the upper storey's open floor takes no snow")
+
+
+## v14 J1: aimed at nothing, the build rules say so instead of reading a cell out of "".
+func test_no_place_aimed_at_is_blocked_not_an_error() -> void:
+	for key: String in ["", "cell", "fac:3"]:
+		check(VoidBuild.blocked({}, key, "floor") != "", "the key '%s' isn't blocked" % key)
+	check(VoidBuild.blocked({}, "cell:0:0", "floor") == "", "a floor on open ground is blocked")
