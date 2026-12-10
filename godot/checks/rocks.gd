@@ -12,7 +12,9 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	await tree.create_timer(1.0).timeout
+	# v14 P1: the field caught up round the landing site before it is counted, not a second after the
+	# pilot wakes (since N2 that is nearly at once, with the rock still coming in).
+	await _caught_up(tree, rocks)
 	var near_start := rocks.built()
 	if near_start < 20:
 		return "only %d squares of rock built round the landing site" % near_start
@@ -56,8 +58,20 @@ func run(main: Node) -> String:
 	# Far away, the old squares go and new ones come.
 	player.global_position = Vector3(900, gen.height(900.0, 0.0) + 0.5, 0)
 	await tree.create_timer(3.0).timeout
+	await _caught_up(tree, rocks)
 	if rocks.has_square(Vector2i(0, 0)) or rocks.built() > near_start * 2:
 		return "the squares round the landing site stayed built 900 m away (%d built)" % rocks.built()
 	if rocks.built() < 20:
 		return "only %d squares built round a new spot" % rocks.built()
 	return ""
+
+
+## Until the field has built every square it wants round the focus (and some frames on, as it looks again
+## only after a move or a build).
+func _caught_up(tree: SceneTree, rocks: RockField) -> void:
+	var still := 0
+	for i in 1200:
+		await tree.process_frame
+		still = still + 1 if not bool(rocks.get("_behind")) else 0
+		if still >= 30:
+			return
