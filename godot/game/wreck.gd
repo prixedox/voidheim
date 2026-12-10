@@ -7,6 +7,11 @@ var id: String
 var _beacon: OmniLight3D
 
 
+## v14 N1: the paint outlives the meshes wearing it. Held only by them, a material went with the first mesh
+## freed while the render still had it, and every wreck printed "Parameter material is null" as it went.
+var _paint := {}
+
+
 func _init(wreck_id: String) -> void:
 	id = wreck_id
 
@@ -22,6 +27,7 @@ func _ready() -> void:
 	rune.emission = Color(1.0, 0.3, 0.15)
 	rune.emission_energy_multiplier = 1.5
 	var paint := {"Hull": hull, "Burnt": burnt, "Dark": Hull.material(Color(0.05, 0.06, 0.07), 0.6, 0.6, 0.15, 0.3), "Rune": rune}
+	_paint = paint
 	var meshes := _meshes()
 	# The broken hull modelled in Blender (tools/blender/wreck.py), tipped nose-up into the ground.
 	var body := _dressed(meshes.wreck, paint)

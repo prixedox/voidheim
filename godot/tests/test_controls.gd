@@ -68,3 +68,12 @@ func test_quick_wheel_slots() -> void:
 	check(QuickWheel.slot_at(Vector2(0, -1), 6) == 0, "up isn't the first slot")
 	check(QuickWheel.slot_at(Vector2(1, 0), 4) == 1, "right isn't the second of four")
 	check(QuickWheel.slot_at(Vector2(0.1, 0.1), 6) == -1, "a light tilt picked a slot")
+
+
+## v14 N1: a headless run has no keyboard layout to ask, so a key is named as itself there (asking printed
+## "Not supported by this display server" for every key on the controls page).
+func test_a_headless_run_names_a_key_without_a_layout() -> void:
+	check(CONTROLS.layout_key(KEY_W, "headless") == KEY_NONE, "a headless run asks for a keyboard layout")
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_W
+	check(CONTROLS.event_text(e) == "W", "the W key is named '%s'" % CONTROLS.event_text(e))
