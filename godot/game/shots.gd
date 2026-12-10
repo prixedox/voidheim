@@ -35,7 +35,7 @@ const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tut
 	# v14 S3: the pilot settled into its rest (the rig blends into it), not still standing on the bed.
 	"sitting": 60, "lying": 60, "kneeling": 60,
 	# v14 T1: the effects a few frames in, before the quick ones die.
-	"fx_board": 4,
+	"fx_board": 4, "fx_board_night": 4,
 	# v14 U1: the soft ones a third of a second in.
 	"fx_soft": 20, "fx_soft_night": 20}
 
@@ -518,11 +518,13 @@ static func pose(main: Main, shot: String) -> void:
 				main.add_child(running[i])
 				running[i].global_position = spot.call(2 + i)
 				running[i].emitting = true
-		"fx_board":
+		"fx_board", "fx_board_night":
 			# v14 T1: every bright effect side by side by day, a few frames into its life, in a row 6 m
 			# ahead, left to right: flash, shockwave, motes, glint, sparks, a
 			# glowing (Cinder) wound, a burst of shards, and a ship's re-entry glow at full heat.
 			main._pose_for_shot("pilot")
+			if shot == "fx_board_night":
+				main.sky.time = SkyCycle.DAY_SECONDS * 0.95
 			# Off to the side of the pod, the pilot hidden so nothing stands in front of the row.
 			var stand: Vector3 = main.player.global_position + Vector3(-14.0, 0, 4.0)
 			stand.y = main.terrain_gen.height(stand.x, stand.z) + 0.2
