@@ -33,7 +33,9 @@ const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tut
 	# v14 S3: rain falling and its rings spreading, not their first drops.
 	"rain": 60, "rain_later": 60, "puddles": 60,
 	# v14 S3: the pilot settled into its rest (the rig blends into it), not still standing on the bed.
-	"sitting": 60, "lying": 60, "kneeling": 60}
+	"sitting": 60, "lying": 60, "kneeling": 60,
+	# v14 T1: the effects a few frames in, before the quick ones die.
+	"fx_board": 4}
 
 
 ## Poses for the capture tool's named shots.
@@ -479,6 +481,33 @@ static func pose(main: Main, shot: String) -> void:
 			main.player.view_pitch = -0.05
 			main.player.set("_facing", main.player.view_yaw)
 			main.player.view.set_profile(FollowCamera.TARGET_HEIGHT, 2.4)
+		"fx_board":
+			# v14 T1: every bright effect side by side by day, a few frames into its life, in a row 6 m
+			# ahead, left to right: flash, shockwave, motes, glint, sparks, a
+			# glowing (Cinder) wound, a burst of shards, and a ship's re-entry glow at full heat.
+			main._pose_for_shot("pilot")
+			# Off to the side of the pod, the pilot hidden so nothing stands in front of the row.
+			var stand: Vector3 = main.player.global_position + Vector3(-14.0, 0, 4.0)
+			stand.y = main.terrain_gen.height(stand.x, stand.z) + 0.2
+			main.player.global_position = stand
+			main.player.rig.visible = false
+			main.player.view_yaw = 0.0
+			main.player.view_pitch = -0.05
+			var at := stand + Vector3(0, 1.3, -6.0)
+			var spot := func(i: int) -> Vector3:
+				return at + Vector3(-4.9 + 1.4 * i, 0, 0)
+			Effects.flash(main, spot.call(0), Color(1.0, 0.6, 0.2))
+			Effects.shockwave(main, spot.call(1) + Vector3(0, -1.2, 0), Color(1.0, 0.5, 0.15), 1.2)
+			Effects.motes(main, spot.call(2), Color(0.45, 1.0, 0.82), 12)
+			Effects.glint(main, spot.call(3), Color(1.0, 0.8, 0.3))
+			Effects.sparks(main, spot.call(4), Vector3.UP)
+			Effects.wound(main, spot.call(5), Vector3.UP, Color(1.0, 0.45, 0.1), true, 12)
+			Effects.burst(main, spot.call(6), Color(0.8, 0.6, 0.4), 10)
+			var r := Effects.reentry()
+			main.add_child(r)
+			r.global_position = spot.call(7)
+			Effects.reentry_heat(r, 1.0)
+			Effects.aim_reentry(r, Vector3.UP)
 		"hand_drill", "plasma_drill", "cobalt_drill":
 			# The pilot shot with that drill in hand (the best one carried is the one held).
 			main._pose_for_shot("pilot")
