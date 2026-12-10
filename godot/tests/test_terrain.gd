@@ -85,7 +85,7 @@ func test_digging_sinks_the_ground_and_is_saved() -> void:
 		check(not SaveData.valid_dug(bad), "took %s as a dig map" % [bad])
 
 
-## v14 N2: the finest tiles under the pilot are built before anything else (only they carry collision, and
+## v14 B2: the finest tiles under the pilot are built before anything else (only they carry collision, and
 ## the pilot waits on it); otherwise coarse levels first, nearest first.
 func test_the_ground_under_the_pilot_is_built_first() -> void:
 	var focus := Vector3(10, 0, 10)

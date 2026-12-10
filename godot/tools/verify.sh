@@ -24,7 +24,7 @@ if ! timeout 900 godot --headless --import > "$logs/import.log" 2>&1; then
 fi
 
 run_tests() {
-	# v14 O2: a compile error in the run fails it too, though its tests may still pass on a later load.
+	# v14 C2: a compile error in the run fails it too, though its tests may still pass on a later load.
 	if timeout 900 godot --headless --script res://tests/run.gd > "$logs/tests.log" 2>&1 && ! grep -q "Compile Error" "$logs/tests.log"; then
 		echo "tests: $(tail -1 "$logs/tests.log")"
 	else

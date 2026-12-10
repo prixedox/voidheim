@@ -1,4 +1,4 @@
-## v14 N2: the pilot wakes on its ground as soon as the tiles under it are built, not after every coarser
+## v14 B2: the pilot wakes on its ground as soon as the tiles under it are built, not after every coarser
 ## level of the land has filled in first (that kept it asleep 2.5 s alone and 6-8 s on a busy machine).
 ## Counted in tiles, not seconds, so a loaded machine can't make it pass or fail.
 extends RefCounted

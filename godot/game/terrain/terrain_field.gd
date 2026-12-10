@@ -98,7 +98,7 @@ func _build_job(key: Vector3i) -> void:
 	_done_mutex.unlock()
 
 
-## v14 N2: which of two tiles to build first, with `focus` where the player is. The finest tiles under and
+## v14 B2: which of two tiles to build first, with `focus` where the player is. The finest tiles under and
 ## beside the focus come first: only they carry collision, and the pilot waits on the ground under it
 ## (the root, built at once, covers the land meanwhile). Then coarse levels first, nearest first, so each
 ## level fills in whole before the next refines it. Finest-last kept a pilot asleep 2.5 s alone, 6-8 s on a

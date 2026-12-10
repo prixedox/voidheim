@@ -7,7 +7,7 @@ var id: String
 var _beacon: OmniLight3D
 
 
-## v14 N1: the paint outlives the meshes wearing it. Held only by them, a material went with the first mesh
+## v14 B1: the paint outlives the meshes wearing it. Held only by them, a material went with the first mesh
 ## freed while the render still had it, and every wreck printed "Parameter material is null" as it went.
 var _paint := {}
 

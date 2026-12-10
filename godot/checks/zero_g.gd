@@ -74,7 +74,7 @@ func run(main: Node) -> String:
 	# Off the shard: floating, sinking slowly.
 	p.global_position = float_at
 	p.velocity = Vector3.ZERO
-	# v14 P1: a second of physics, counted: a 1 s timer on a busy machine let some 1.07 s of the pull run
+	# v14 D1: a second of physics, counted: a 1 s timer on a busy machine let some 1.07 s of the pull run
 	# ("sinking at -0.64 m/s").
 	for i in Engine.physics_ticks_per_second:
 		await tree.physics_frame

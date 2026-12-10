@@ -1,4 +1,4 @@
-## v14 N1: the controls page, built headless (as every check builds it), asks no display for a keyboard
+## v14 B1: the controls page, built headless (as every check builds it), asks no display for a keyboard
 ## layout, and a wreck going frees no material its meshes still wear: those printed "Not supported by this
 ## display server" 31 times and "Parameter material is null" 6 times in every check's log.
 extends RefCounted

@@ -191,7 +191,7 @@ static func event_text(e: InputEvent) -> String:
 	return AXIS_NAMES[Vector2i(m.axis, signi(roundi(m.axis_value)))]
 
 
-## v14 N1: the key a physical key makes on this keyboard's layout, or KEY_NONE where the display (`display`,
+## v14 B1: the key a physical key makes on this keyboard's layout, or KEY_NONE where the display (`display`,
 ## DisplayServer.get_name()) has no keyboard to ask: a headless run printed "Not supported by this display
 ## server" for every key on the controls page, 31 errors in every check's log.
 static func layout_key(physical: Key, display: String) -> Key:
