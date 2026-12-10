@@ -160,14 +160,14 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 			var cell: Variant = op.get("cell")
 			if sb == null or typeof(cell) != TYPE_ARRAY or (cell as Array).size() != 3 or (cell as Array).any(func(v: Variant) -> bool: return typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT):
 				return "malformed weld"
-			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
-				return "out of reach"
+			if not Ship.in_reach(sb.global_position, sb.pilot_peer, near, peer):
+				return "out of reach (%.0f m)" % sb.global_position.distance_to(near)
 		"hold_stow", "hold_take":
 			var sb := main._ship(int(op.get("sid", -1)))
 			if sb == null:
 				return "no such ship"
-			if sb.global_position.distance_to(near) > Main.BUILD_REACH + 20.0:
-				return "out of reach"
+			if not Ship.in_reach(sb.global_position, sb.pilot_peer, near, peer):
+				return "out of reach (%.0f m)" % sb.global_position.distance_to(near)
 			if kind == "hold_stow" and (not Storage.valid_items(op.get("items")) or (op.items as Dictionary).is_empty()):
 				return "malformed items"
 		"dig":
