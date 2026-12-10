@@ -106,7 +106,9 @@ func run(main: Node) -> String:
 			var chest: Dictionary = (main.get("factory") as Factory).machines[Vector2i(41, 40)].input
 			if chest != {"plate": 5}:
 				return "after the guest drew 3 plate and stored them back the chest holds %s" % [chest]
-			return await _packs(main, sb.pilot_peer, sb.builder)
+			# The guest by its key, not as the pilot: it has left the cockpit by now, and a pilot_peer of 0 made
+			# its old connection count as its rejoining (v14 M2).
+			return await _packs(main, Net.peer_of(sb.builder), sb.builder)
 	return "the guest's ship never climbed here (ships %d, start %s)" % [ships.size(), start_y]
 
 
@@ -154,13 +156,19 @@ func _packs(main: Node, peer: int, key: int) -> String:
 	if main.call("_pack", hid) != null:
 		return "the guest never picked up the scuttler's haul"
 	# The guest leaves and comes back with the token I gave it.
+	if peer == 0:
+		return "the guest's peer is unknown, so its rejoining can't be told from its staying"
 	for i in 900:
 		await tree.create_timer(0.05).timeout
 		var back: Array = Net.keys.keys().filter(func(id: int) -> bool: return id != peer)
 		if not back.is_empty():
 			if Net.keys[back[0]] != key:
 				return "the guest rejoined as key %d, not its %d" % [Net.keys[back[0]], key]
-			# Let it finish its side.
-			await tree.create_timer(3.0).timeout
+			# Stay up until it has finished its side and gone (v14 M2: three seconds weren't enough under
+			# load, and the guest, its key not yet heard, was left alone).
+			for j in 1200:
+				await tree.create_timer(0.05).timeout
+				if main.multiplayer.get_peers().is_empty():
+					break
 			return ""
 	return "the guest never rejoined (keys %s)" % [Net.keys]
