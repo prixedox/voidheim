@@ -74,7 +74,10 @@ func run(main: Node) -> String:
 	# Off the shard: floating, sinking slowly.
 	p.global_position = float_at
 	p.velocity = Vector3.ZERO
-	await tree.create_timer(1.0).timeout
+	# v14 P1: a second of physics, counted: a 1 s timer on a busy machine let some 1.07 s of the pull run
+	# ("sinking at -0.64 m/s").
+	for i in Engine.physics_ticks_per_second:
+		await tree.physics_frame
 	if not p.floating:
 		return "over the void at %s, not floating" % p.global_position
 	if p.velocity.y < -0.6:
