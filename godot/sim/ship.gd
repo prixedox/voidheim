@@ -65,6 +65,9 @@ const GEAR_LOCK_SPEED := 1.0
 ## Two connectors (or a connector and a docking port) dock when their centres are this close (metres):
 ## blocks side by side, give or take.
 const DOCK_REACH := 3.2
+## How far off someone may stand and still weld a ship or use its hold, asked of the host: the base's
+## build reach (Main.BUILD_REACH) and 20 m for the ship's size and a peer's lag.
+const OP_REACH := 30.0
 ## A ship drill (its bit points along its `dir`) grinds what lies this far past its block's face (m), at
 ## this rate (hit points a second); bare ground or asteroid rock gives a stone every GROUND_SECONDS.
 const DRILL_REACH := 2.0
@@ -609,3 +612,10 @@ func cost() -> Dictionary:
 	for c: Vector3i in blocks:
 		total = Inventory.merge(total, block_cost(blocks[c].kind))
 	return total
+
+
+## v14 M1: whether `peer`, last seen at `near`, can reach a ship at `ship_at` flown by `pilot`. Its own pilot
+## always can: the host flies the ship from the pilot's moves, so its copy runs ahead of where the pilot
+## reports being, and under lag a guest welding from the cockpit was refused "out of reach".
+static func in_reach(ship_at: Vector3, pilot: int, near: Vector3, peer: int) -> bool:
+	return pilot == peer or ship_at.distance_to(near) <= OP_REACH

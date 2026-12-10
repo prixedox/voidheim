@@ -104,3 +104,14 @@ func test_a_peer_state_says_whether_their_jet_burns() -> void:
 		if m.name == "_state":
 			args = (m.args as Array).map(func(a: Dictionary) -> String: return a.name)
 	check(args.has("jet"), "a peer's state carries no jet: %s" % [args])
+
+
+## v14 M1: a ship's own pilot always reaches it (the host's copy runs ahead of where the pilot says it is);
+## anyone else must stand within reach.
+func test_a_pilot_always_reaches_its_own_ship() -> void:
+	var ship := Vector3(0, 40, 0)
+	var lagging := Vector3(0, 0, 0)
+	check(Ship.in_reach(ship, 7, lagging, 7), "the pilot, lagging 40 m behind, can't reach its ship")
+	check(not Ship.in_reach(ship, 7, lagging, 8), "someone 40 m off reaches another's ship")
+	check(not Ship.in_reach(ship, 0, lagging, 8), "someone 40 m off reaches an unflown ship")
+	check(Ship.in_reach(ship, 0, Vector3(0, 35, 0), 8), "someone 5 m off can't reach a ship")
