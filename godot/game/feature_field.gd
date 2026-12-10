@@ -15,6 +15,7 @@ static var _shapes := {}
 ## [{id, i, at: Vector3, plume: CPUParticles3D}] for every geyser vent; the world reads and erupts them.
 var geysers: Array[Dictionary] = []
 var _rock: Material
+static var _crystal: Material
 
 
 func _init(gen: TerrainGen, tint: Color) -> void:
@@ -121,14 +122,30 @@ func _place(gen: TerrainGen, model: String, at: Vector2, yaw: float, size: float
 	mesh.mesh = _meshes[model]
 	mesh.visibility_range_end = DRAW_DISTANCE
 	for s in mesh.mesh.get_surface_count():
-		if mesh.mesh.surface_get_material(s).resource_name == "Rock":
-			mesh.set_surface_override_material(s, _rock)
+		var slot := mesh.mesh.surface_get_material(s).resource_name
+		var look: Material = _rock if slot == "Rock" else paint(slot)
+		if look != null:
+			mesh.set_surface_override_material(s, look)
 	body.add_child(mesh)
 	var col := CollisionShape3D.new()
 	col.shape = _shapes[model]
 	body.add_child(col)
 	add_child(body)
 	return body
+
+
+## v14 S5: the lit paint for a model's ore veins and crystals, as an ore rock's (NodeLook), or null to keep
+## the model's own. The glb's own glow on its own: in a cave's dark the veins and crystals showed as flat
+## cut-outs, no light on them to shade them.
+static func paint(slot: String) -> Material:
+	match slot:
+		"Vein":
+			return Surface.material(Surface.Pattern.ROCK, NodeLook.VEINS.iron, 0.55, 0.35, 1.2)
+		"Crystal":
+			if _crystal == null:
+				_crystal = NodeLook.material("crystal")
+			return _crystal
+	return null
 
 
 ## A thin wisp rising from a vent all the time: steam off a geyser, yellow-grey smoke off a fumarole.
