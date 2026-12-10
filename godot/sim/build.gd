@@ -296,6 +296,9 @@ static func breathable(pieces: Dictionary, room_list: Array[Dictionary], p: Vect
 ## stairwell, no roof under a floor; factory pieces above the ground on a floor, clear of lifts (a lift
 ## reaches through the storey above), and some on the ground only.
 static func blocked(pieces: Dictionary, key: String, kind: String, dir := 0) -> String:
+	# v14 J1: no place aimed at ("" or a key without its cell) is no place to build, not an error.
+	if key.get_slice_count(":") < 3:
+		return "Aim at a place to build."
 	var level := level_of(key)
 	if level >= STOREYS:
 		return "Build no higher than %d storeys." % STOREYS
