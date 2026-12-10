@@ -37,3 +37,11 @@ func test_the_jump_jet_burns_as_a_thruster_flame() -> void:
 	Effects.burn(p, false)
 	check(not p.visible, "a jet flame put out still shows")
 	p.free()
+
+
+func test_puffs_face_the_camera_at_their_own_scale() -> void:
+	# v14 U1: under BILLBOARD_PARTICLES a running emitter's unborn puffs drew as a black ball at the emitter.
+	for p: CPUParticles3D in [Effects.plume(Color.WHITE, 1.0, 4), Effects.trail(), Effects.reentry().get_node("Smoke")]:
+		var mat := p.mesh.surface_get_material(0) as BaseMaterial3D
+		check(mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and mat.billboard_keep_scale, "%s's puffs face the camera as particles" % p.name)
+		(p.get_parent() if p.get_parent() else p).free()

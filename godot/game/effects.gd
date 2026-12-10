@@ -132,6 +132,15 @@ static func _puff_texture() -> ImageTexture:
 static var _puff_tex: ImageTexture
 
 
+## Turns a particle's quad to the camera, sized by the particle's own scale (v14 U1). Not BILLBOARD_PARTICLES:
+## with it, a running emitter's particles not yet emitted drew as one soft black ball at the emitter, until
+## its first lifetime had passed (S6's jet, T1's re-entry, U1's plume and smoke trail); kept to their scale,
+## the unborn ones (scaled to nothing) don't show. None of these puffs turns about its own axis.
+static func _face_camera(m: BaseMaterial3D) -> void:
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+
+
 ## A cloud of fine `color` mist bursting out from `at` and drifting as it thins.
 static func mist(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	var p := CPUParticles3D.new()
@@ -162,7 +171,7 @@ static func mist(parent: Node, at: Vector3, color: Color, size: float) -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_face_camera(mat)
 	mat.albedo_texture = _puff_texture()
 	q.material = mat
 	p.mesh = q
@@ -233,7 +242,7 @@ static func plume(color: Color, height: float, amount: int) -> CPUParticles3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_face_camera(mat)
 	mat.albedo_texture = _puff_texture()
 	q.material = mat
 	p.mesh = q
@@ -288,7 +297,7 @@ static func reentry() -> Node3D:
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_face_camera(pm)
 	pm.vertex_color_use_as_albedo = true
 	pm.albedo_texture = _puff_texture()
 	puff.material = pm
@@ -577,7 +586,7 @@ static func motes(parent: Node, at: Vector3, color: Color, amount: int) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_face_camera(m)
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _glow_texture()
 	q.material = m
@@ -626,7 +635,7 @@ static func trail() -> CPUParticles3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_face_camera(m)
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _puff_texture()
 	q.material = m
