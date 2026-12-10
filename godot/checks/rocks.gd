@@ -12,8 +12,8 @@ func run(main: Node) -> String:
 		await tree.process_frame
 		if player.process_mode != Node.PROCESS_MODE_DISABLED:
 			break
-	# v14 P1: the field caught up round the landing site before it is counted, not a second after the
-	# pilot wakes (since N2 that is nearly at once, with the rock still coming in).
+	# v14 D1: the field caught up round the landing site before it is counted, not a second after the
+	# pilot wakes (since B2 that is nearly at once, with the rock still coming in).
 	await _caught_up(tree, rocks)
 	var near_start := rocks.built()
 	if near_start < 20:
