@@ -95,3 +95,12 @@ func test_a_floating_peer_drift_is_checked() -> void:
 	check(NetScript.valid_drift(0.0) and NetScript.valid_drift(-6.5), "an ordinary drift is refused")
 	check(not NetScript.valid_drift(INF) and not NetScript.valid_drift(NAN), "an endless drift passes")
 	check(not NetScript.valid_drift(NetScript.MAX_DRIFT + 1.0), "a drift past a jet's top speed passes")
+
+
+func test_a_peer_state_says_whether_their_jet_burns() -> void:
+	# v14 K1: their copy showed their lamp but never their jump jet's flame.
+	var args: Array = []
+	for m: Dictionary in (NetScript as Script).get_script_method_list():
+		if m.name == "_state":
+			args = (m.args as Array).map(func(a: Dictionary) -> String: return a.name)
+	check(args.has("jet"), "a peer's state carries no jet: %s" % [args])

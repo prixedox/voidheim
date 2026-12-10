@@ -14,7 +14,7 @@ enum Role { OFFLINE, HOST, GUEST }
 var role := Role.OFFLINE
 ## Set on a guest once the host's world has arrived and been loaded.
 var joined := false
-## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit}
+## peer id -> latest state {pos, yaw, loop, air, body, mv, guard, lamp, shield, suit, float, drift, jet}
 var others := {}
 ## Host: what each guest last said its pack holds, by peer id (see send_pack). A guest's dropped pack
 ## takes no more than this.
@@ -549,7 +549,7 @@ func send_state(delta: float, state: Dictionary) -> void:
 	if _send_timer > 0.0:
 		return
 	_send_timer = 1.0 / SEND_RATE
-	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit, bool(state.get("float", false)), float(state.get("drift", 0.0)))
+	_state.rpc(state.pos, state.yaw, state.loop, state.air, state.body, state.mv, state.guard, state.lamp, state.shield, state.suit, bool(state.get("float", false)), float(state.get("drift", 0.0)), bool(state.get("jet", false)))
 
 
 ## Guest: tell the host what our pack holds whenever it changes, so a pack we drop is checked against it.
@@ -627,12 +627,12 @@ static func valid_progress(p: Variant) -> bool:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String, suit: String, floating: bool, drift: float) -> void:
+func _state(pos: Vector3, yaw: float, loop: int, air: bool, body: String, mv: Array, guard: bool, lamp: bool, shield: String, suit: String, floating: bool, drift: float, jet: bool) -> void:
 	# Untrusted: a peer's claims about itself only move its own puppet, and only within the world.
 	if not pos.is_finite() or pos.length() > 100000.0 or not is_finite(yaw) or loop < 0 or loop > 2 or not SolarSystem.BODIES.has(body) or not valid_move(mv) or not valid_shield(shield) or not valid_suit(suit) or not valid_drift(drift):
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var fresh := not others.has(id)
-	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield, "suit": suit, "float": floating, "drift": drift}
+	others[id] = {"pos": pos, "yaw": yaw, "loop": loop, "air": air, "body": body, "mv": mv, "guard": guard, "lamp": lamp, "shield": shield, "suit": suit, "float": floating, "drift": drift, "jet": jet}
 	if fresh:
 		peers_changed.emit()
