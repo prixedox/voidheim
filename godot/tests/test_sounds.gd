@@ -37,3 +37,13 @@ func test_globs_and_burrowers_have_their_own_sounds() -> void:
 			var sound := Creatures.event_sound(kind, event)
 			check(sound == "" or VoidSynth.NAMES.has(sound), "%s %s: unknown %s" % [kind, event, sound])
 	check(Creatures.event_sound("crawler", "dive") == "dig", "a crawler dives without a sound")
+
+
+## v14 L1: a loudness within a twentieth of a decibel of the player's own isn't set again (every set hands
+## the audio thread new bus details), but any change an ear could hear is.
+func test_a_loudness_already_set_is_not_set_again() -> void:
+	check(not Audio.needs_db(-12.0, -12.0), "the same loudness is set again")
+	check(not Audio.needs_db(-12.0, -12.0 + Audio.DB_STEP * 0.5), "a change no ear hears is set")
+	check(Audio.needs_db(-12.0, -12.0 + Audio.DB_STEP), "a step of DB_STEP isn't set")
+	check(Audio.needs_db(-80.0, -6.0) and Audio.needs_db(-6.0, -80.0), "a loop going quiet or loud isn't set")
+	check(Audio.DB_STEP <= 0.1, "the step %.2f dB is heard" % Audio.DB_STEP)
