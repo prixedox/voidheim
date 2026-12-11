@@ -89,7 +89,6 @@ The one-shots and footsteps in `shots/` (`VoidSynth.SHOT_TAKES`) are cut from th
 | `glob_splat` | splat.ogg | gprosser | https://freesound.org/people/gprosser/sounds/360942/ |
 | `glob_splat` | Mud Splat | Breviceps | https://freesound.org/people/Breviceps/sounds/445109/ |
 | `glob_splat` | Wet Splat 1.mp3 | nebulasnails | https://freesound.org/people/nebulasnails/sounds/495118/ |
-| `windup_crawler` | creaturechitter.wav | j1987 | https://freesound.org/people/j1987/sounds/106126/ |
 | `windup_crawler` | Insects - Madagascar Hissing Cockroach, Short Hiss | TheKingOfGeeks360 | https://freesound.org/people/TheKingOfGeeks360/sounds/758900/ |
 | `windup_crawler` | Insect | NoisyRedFox | https://freesound.org/people/NoisyRedFox/sounds/760564/ |
 | `windup_crawler` | Insect Animal Growl Chitter | SecureSubset | https://freesound.org/people/SecureSubset/sounds/800277/ |
@@ -100,7 +99,6 @@ The one-shots and footsteps in `shots/` (`VoidSynth.SHOT_TAKES`) are cut from th
 | `windup_boss` | Monster Short Roar.wav | ecfike | https://freesound.org/people/ecfike/sounds/132874/ |
 | `windup_boss` | Dino Hiss Dragon Roar | 999999990 | https://freesound.org/people/999999990/sounds/320345/ |
 | `windup_wyrm` | Dino Hiss Dragon Roar | 999999990 | https://freesound.org/people/999999990/sounds/320345/ |
-| `windup_wyrm` | cracking_ice.mp3 | sunflora | https://freesound.org/people/sunflora/sounds/665084/ |
 | `windup_wyrm` | Hissing | VisualPony | https://freesound.org/people/VisualPony/sounds/269111/ |
 | `windup_spitter` | slimy burp | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/672941/ |
 | `windup_borer` | Stone,Block,Drag,Wood,Grind.wav | Mediaman57 | https://freesound.org/people/Mediaman57/sounds/347149/ |
