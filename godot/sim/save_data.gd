@@ -86,6 +86,9 @@ var stims := {}
 var module := ""
 ## Gear upgraded past level 1 (see Gear.level): yours, not a world's.
 var levels := {}
+## v14 PT11: Rested (see Rest): [seconds left, the comfort it was earned at]. Yours, not a world's. Older
+## saves: not rested.
+var rested := [0.0, 0]
 ## When you last left this body (seconds since the first dawn), so it can catch up when you return.
 var left_at := 0.0
 ## Sky time the last goal was met, from when the world is kept alive (see Pressure); -1 before.
@@ -149,6 +152,7 @@ func to_dict() -> Dictionary:
 		"trauma": trauma,
 		"condition": condition,
 		"levels": levels,
+		"rested": rested,
 		"stats": stats,
 		"seed": world_seed,
 		"player": [player_position.x, player_position.y, player_position.z],
@@ -178,14 +182,14 @@ func to_dict() -> Dictionary:
 
 ## What's yours rather than a world's, Valheim-style: it goes with you into someone else's world and
 ## comes home with you.
-const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats", "achievements", "landed"]
+const CHARACTER_FIELDS: Array[String] = ["inventory", "meals", "goal", "logs", "told", "sides", "trauma", "condition", "levels", "stims", "module", "stats", "achievements", "landed", "rested"]
 
 
 ## Take `from`'s character (see CHARACTER_FIELDS) into this save.
 func carry_character(from: SaveData) -> void:
 	for f in CHARACTER_FIELDS:
 		var v: Variant = from.get(f)
-		set(f, v.duplicate() if v is Dictionary or v is PackedStringArray else v)
+		set(f, v.duplicate() if v is Dictionary or v is PackedStringArray or v is Array else v)
 
 
 ## Leave this body for `dest` at time `now`: this world goes into `worlds`, and the destination's comes
@@ -546,6 +550,10 @@ static func from_dict(d: Dictionary, nested: bool) -> Dictionary:
 	if not Modules.valid(md):
 		return {"data": null, "error": "save module must be a known suit module or \"\", got %s" % [md]}
 	s.module = md
+	var rs: Variant = d.get("rested", [0.0, 0.0])
+	if not Rest.valid(rs):
+		return {"data": null, "error": "save rested must be [seconds left, comfort 0–%d] within what that comfort gives, got %s" % [Rest.max_comfort(), rs]}
+	s.rested = [float(rs[0]), int(rs[1])]
 	var lv: Variant = d.get("levels", {})
 	if not Gear.valid_levels(lv):
 		return {"data": null, "error": "save levels must map gear to whole levels 2–%d, got %s" % [Gear.MAX_LEVEL, lv]}
