@@ -1491,10 +1491,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Journal.bump(save.stats, "ate:" + ate)
 			hud.message("You eat the %s." % Items.display_name(ate))
 			audio.play("eat", player.global_position + Vector3(0, 1.5, 0), -3.0)
-		elif player.meals.size() >= Food.MAX_MEALS:
-			hud.message("You're full.")
 		else:
-			hud.message("Nothing new to eat. Cook meat or fish at a fabricator.")
+			hud.message(Food.refusal(player.inventory, player.meals))
 
 
 func _stage_name(id: String) -> String:
@@ -4658,6 +4656,9 @@ func on_struck(cid: int, damage: float) -> void:
 
 func _take_blow(cid: int, damage: float) -> void:
 	var c: Creature = _creature(cid)
+	# In a sealed room, a blow from outside splashes on the wall or roof (v14 PT18).
+	if Creatures.walled_off(base.breathable(player.global_position), c != null and base.breathable(c.global_position)):
+		return
 	# A creature gone before its blow lands still struck from in front of you.
 	var outcome := player.receive_hit(damage, c.global_position if c != null else player.rig.front(), c.kind if c != null else "creature")
 	if c != null and (outcome == VoidCombat.Outcome.HIT or outcome == VoidCombat.Outcome.GUARD_BREAK):

@@ -516,6 +516,13 @@ static func circle_move(me: Vector3, prey: Vector3, radius: float, spin: float) 
 	return (around + out * clampf((radius - dist) / radius * 2.0, -1.0, 1.0)).normalized()
 
 
+## v14 PT18: whether walls stand between a creature and its prey: prey inside a sealed room is out of reach
+## of a creature outside it, so neither a strike through the wall nor a spitter's glob over the roof lands.
+## A creature that got in with you still reaches you.
+static func walled_off(prey_indoors: bool, foe_indoors: bool) -> bool:
+	return prey_indoors and not foe_indoors
+
+
 ## Whether a strike reaches a target `to_target` away (flat) from a creature facing `forward`.
 static func strike_lands(def: Dictionary, to_target: Vector3, forward: Vector3) -> bool:
 	return to_target.length() < float(def.reach) * STRIKE_REACH and forward.dot(to_target.normalized()) > STRIKE_CONE
