@@ -1,5 +1,6 @@
 ## Combat in the real game: an iron blade kills a crawler in a few blows and its drops land in the pack;
-## a guard raised just in time parries a strike and stuns the attacker; dying leaves the pack in a cache
+## a guard raised just in time parries a strike and stuns the attacker (a real wind-up's strike too, a
+## stalker's or a diving kite's, v14 PT10); dying leaves the pack in a cache
 ## you can walk back to.
 extends RefCounted
 
@@ -65,4 +66,43 @@ func run(main: Node) -> String:
 	var suited := 100.0 - player.vitals.health
 	if suited >= bare:
 		return "a plated suit didn't soften a blow: %s with, %s without" % [suited, bare]
+	stalker.queue_free()
+	player.inventory = {"hand_drill": 1}
+	for kind: String in ["stalker", "dust_kite"]:
+		var why: String = await _parry_strike(main, player, kind)
+		if why != "":
+			return why
+	return ""
+
+
+## v14 PT10: a guard raised as a real wind-up ends parries the strike and the attacker stays stunned (a flyer
+## floundering low, in a blade's reach), instead of going straight on into its recovery.
+func _parry_strike(main: Node, player: VoidPlayer, kind: String) -> String:
+	var tree := main.get_tree()
+	var c: Creature = main.call("spawn_creature", kind, player.global_position + Vector3(0, 0, -6.0))
+	player.view_yaw = 0.0
+	var guarded := false
+	var after := -1
+	var low := false
+	for i in 900:
+		await tree.physics_frame
+		player.vitals.health = 100.0
+		player.vitals.stamina = 100.0
+		if not guarded and c.state == Creature.State.WINDUP and float(c.def.windup) - float(c.get("_state_time")) < 0.1:
+			player.set("_guard_up", 0.0)
+			guarded = true
+		elif guarded and after < 0 and c.state != Creature.State.WINDUP:
+			after = c.state
+		elif after == Creature.State.STAGGER and c.state == Creature.State.STAGGER:
+			low = low or not c.aloft()
+		if after >= 0 and (after != Creature.State.STAGGER or c.state != Creature.State.STAGGER):
+			break
+	player.set("_guard_up", -1.0)
+	c.queue_free()
+	if not guarded:
+		return "a %s never wound up to strike" % kind
+	if after != Creature.State.STAGGER:
+		return "a parried %s went on to %s, not stunned" % [kind, Creature.State.keys()[after]]
+	if not low:
+		return "a parried %s was never in a blade's reach while stunned" % kind
 	return ""
