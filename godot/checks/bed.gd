@@ -1,5 +1,6 @@
 ## Beds in the real game: furniture stands in a room; E on a bed at night in an aired room sleeps you to
-## morning while the factory runs on; after a fall you wake at the bed, not the pod.
+## morning while the factory runs on, Rested, which a save and Continue keep; after a fall you wake at the
+## bed, not the pod.
 extends RefCounted
 
 
@@ -49,6 +50,23 @@ func run(main: Node) -> String:
 	await tree.create_timer(Rest.REST_SECONDS + 3.0).timeout
 	if player.rested <= 0.0:
 		return "resting awake in a room with air and a bed didn't rest you (comfort %d)" % Rest.comfort(base.room_kinds(player.global_position))
+	# Saved and continued (v14 PT11): still Rested, at the comfort it was earned at.
+	var rested: float = player.rested
+	main.call("_gather_save")
+	var back: Dictionary = SaveData.parse((main.get("save") as SaveData).to_json())
+	if back.data == null:
+		return "the save didn't read back: %s" % back.error
+	Main.carried = back.data
+	tree.reload_current_scene()
+	for i in 900:
+		await tree.process_frame
+		main = tree.current_scene
+		if main is Main and main.get("player").process_mode != Node.PROCESS_MODE_DISABLED:
+			break
+	player = main.get("player")
+	base = main.get("base")
+	if absf(player.rested - rested) > 5.0 or player.rested_comfort != 2:
+		return "Rested lost across a save and Continue: %.0f s at comfort 2 saved, %.0f s at comfort %d loaded" % [rested, player.rested, player.rested_comfort]
 	# A fall: you wake beside the bed.
 	player.hurt_by = "fall"
 	player.vitals.health = 0.0

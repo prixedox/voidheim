@@ -532,6 +532,8 @@ func _ready() -> void:
 	player.trauma = save.trauma.duplicate()
 	player.condition = save.condition.duplicate()
 	player.levels = save.levels.duplicate()
+	player.rested = float(save.rested[0])
+	player.rested_comfort = int(save.rested[1])
 	player.damage_scale = Hardship.damage(save.difficulty, save.tuning)
 	player.creative = tune().creative
 	Capture.shot_requested.connect(_pose_for_shot)
@@ -932,6 +934,7 @@ func _gather_save() -> void:
 	save.trauma = player.trauma.duplicate()
 	save.condition = player.condition.duplicate()
 	save.levels = player.levels.duplicate()
+	save.rested = [player.rested, player.rested_comfort]
 	save.caches = []
 	for c in caches:
 		save.caches.append({"x": c.position.x, "z": c.position.z, "items": c.items, "id": c.pid, "owner": c.owner_key})
@@ -960,6 +963,7 @@ func _write_character() -> void:
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
+	save.rested = [player.rested, player.rested_comfort]
 	own.carry_character(save)
 	_write_file(own)
 
@@ -2441,6 +2445,7 @@ func _on_world_received(world: SaveData) -> void:
 	save.trauma = player.trauma
 	save.condition = player.condition
 	save.levels = player.levels
+	save.rested = [player.rested, player.rested_comfort]
 	world.carry_character(save)
 	world.health = player.vitals.health
 	world.stamina = player.vitals.stamina

@@ -32,6 +32,20 @@ static func rested_for(level: int) -> float:
 	return REST_BASE + REST_PER_COMFORT * level
 
 
+## The most comfortable room there is: one of every kind.
+static func max_comfort() -> int:
+	return comfort(KINDS.keys())
+
+
+## Whether a save's Rested is one the game could give: [seconds left, comfort it was earned at].
+static func valid(v: Variant) -> bool:
+	if typeof(v) != TYPE_ARRAY or (v as Array).size() != 2 or (v as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_FLOAT):
+		return false
+	var left := float(v[0])
+	var level := float(v[1])
+	return level == floorf(level) and level >= 0.0 and level <= max_comfort() and left >= 0.0 and left <= rested_for(int(level))
+
+
 ## Daylight a night's sleep wakes you at.
 const WAKE_LIGHT := 0.4
 ## Too light to sleep above this.
