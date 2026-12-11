@@ -473,6 +473,12 @@ static func is_store(kind: String) -> bool:
 	return STORE_CAP.has(kind)
 
 
+## What a hand at machine `kind` takes (E): a chest's holding, anything else's finished goods (a smelter
+## with nothing carrying its ingots off stops at OUT_CAP until they're taken).
+static func take_slot(kind: String) -> String:
+	return "input" if is_store(kind) else "output"
+
+
 static func takes_fuel(kind: String, id: String) -> bool:
 	return GENERATORS.has(kind) and (GENERATORS[kind].fuels as Dictionary).has(id)
 

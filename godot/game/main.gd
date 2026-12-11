@@ -2169,7 +2169,8 @@ func prepare_op(op: Dictionary, peer: int) -> Dictionary:
 		# Its builder by key, not peer id, so it outlives the session.
 		op["builder"] = Net.key_of(peer)
 	elif op.op == "take":
-		op["items"] = (_machine_at(op.key).get("input", {}) as Dictionary).duplicate()
+		var m := _machine_at(op.key)
+		op["items"] = (m.get(Factory.take_slot(str(m.get("kind", ""))), {}) as Dictionary).duplicate()
 	elif op.op == "pack_drop":
 		op["pid"] = _next_pid
 		_next_pid += 1
@@ -3727,7 +3728,9 @@ func _use_factory(key: String) -> bool:
 		var out_id: String = def.out.keys()[0]
 		makes.append(["%d %s  ←  %s" % [def.out[out_id], Items.display_name(out_id), ", ".join(ins)], "recipe:" + r, r == m.recipe])
 	_choice_key = key
-	choices.open(VoidBuild.PIECES[m.kind].name, [["Makes", makes]])
+	# What it made and nothing carried off waits in it (it stops when full): take it by hand.
+	var take := [] if (m.output as Dictionary).is_empty() else [["Made", [["Take what it made: %s" % _items_text(m.output), "chest:take", false]]]]
+	choices.open(VoidBuild.PIECES[m.kind].name, take + [["Makes", makes]])
 	return true
 
 

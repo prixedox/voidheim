@@ -1,6 +1,6 @@
 ## The factory in the real game: a miner beside an iron deposit, a belt into a smelter, a belt into a
-## chest, powered by solar panels at noon: iron ingots arrive in the chest and using it hands them over.
-## Without power, nothing moves.
+## chest, powered by solar panels at noon: iron ingots arrive in the chest and using it hands them over;
+## using a smelter hands over the ingots it holds (v14 PT8). Without power, nothing moves.
 extends RefCounted
 
 
@@ -57,8 +57,19 @@ func run(main: Node) -> String:
 	var rates: Dictionary = main.call("per_minute")
 	if float(rates.get("iron_ingot", 0.0)) <= 0.0:
 		return "production panel shows no ingots per minute: %s" % [rates]
-	# E on the smelter opens its recipe picker; picking switches what it makes.
+	# v14 PT8: a smelter holding ingots nothing carried off (the goal's line has no chest): E offers them,
+	# and taking them puts them in the pack and empties it.
 	var sk := "fac:%d:%d" % [c.x + 3, c.y]
+	var sm: Dictionary = factory.machines[Vector2i(c.x + 3, c.y)]
+	sm.output = {"iron_ingot": 4}
+	var had := Inventory.count(player.inventory, "iron_ingot")
+	main.call("_use_factory", sk)
+	var offered := (main.get("choices") as ChoicePanel).find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.begins_with("Take what it made"))
+	(main.get("choices") as ChoicePanel).picked.emit("chest:take")
+	(main.get("choices") as ChoicePanel).close()
+	if not offered or Inventory.count(player.inventory, "iron_ingot") < had + 4 or not (sm.output as Dictionary).is_empty():
+		return "E on a smelter holding ingots: offered %s, pack %d -> %d, smelter still holds %s" % [offered, had, Inventory.count(player.inventory, "iron_ingot"), sm.output]
+	# E on the smelter opens its recipe picker; picking switches what it makes.
 	main.call("_use_factory", sk)
 	var picker: ChoicePanel = main.get("choices")
 	if not picker.visible:
