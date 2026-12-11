@@ -1,5 +1,6 @@
 ## Ships in the real game: a lander built of blocks rests on the ground; boarded, up-thrust lifts it;
-## let go, the dampeners stop it and it hovers level; E puts you back on your feet beside it.
+## let go, the dampeners stop it and it hovers level; E over that drop warns first, and E again puts you
+## back on your feet beside it.
 extends RefCounted
 
 
@@ -45,7 +46,15 @@ func run(main: Node) -> String:
 		return "dampeners did not stop the lander: velocity %s, up %s" % [sb.linear_velocity, sb.global_basis.y]
 	if sb.global_basis.y.dot(Vector3.UP) < 0.95:
 		return "lander tipped over while hovering: up %s" % sb.global_basis.y
+	# v14 PT9: hovering this high, stepping out is a fall that hurts: the first E only warns.
+	var drop := sb.global_position.y + 1.0 - gen.height(sb.global_position.x, sb.global_position.z)
+	main.call("interact")
+	if player.piloting == null:
+		return "E stepped out over a %.0f m drop without a warning" % drop
+	var said: String = (main.get("hud").get("_message") as Label).text
+	if not said.contains("drop"):
+		return "E over a %.0f m drop held the pilot back without saying why: \"%s\"" % [drop, said]
 	main.call("interact")
 	if player.piloting != null:
-		return "E did not leave the ship"
+		return "E again did not leave the ship"
 	return ""

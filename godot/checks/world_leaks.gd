@@ -48,6 +48,9 @@ func _fly(tree: SceneTree, body: String) -> void:
 		if p.piloting != null:
 			break
 	there.call("interact")
+	# Arriving high up, the first E only warns of the drop (v14 PT9): E again.
+	if p.piloting != null:
+		there.call("interact")
 	await _awake(tree)
 
 

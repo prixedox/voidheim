@@ -76,6 +76,22 @@ func test_falls_hurt_past_a_safe_speed() -> void:
 	check(twenty >= 100.0, "a 20 m drop costs only %.0f" % twenty)
 
 
+func test_stepping_out_over_a_drop_is_warned_of() -> void:
+	var g := FootMotor.GRAVITY
+	# A landed ship's exit (PT9: 2.3 m over the ground) is safe; standing in the ground is too.
+	check(VoidCombat.drop_warning(2.3, g, 100.0) == "", "a landed ship's step down warned")
+	check(VoidCombat.drop_warning(-1.0, g, 100.0) == "", "an exit below the ground warned")
+	var hurt := VoidCombat.drop_warning(5.0, g, 100.0)
+	check(hurt.contains("5 m") and hurt.contains("hurt"), "a 5 m drop: %s" % hurt)
+	# PT9 stepped out hovering 36 m up and died: that one says so.
+	check(VoidCombat.drop_warning(36.0, g, 100.0).contains("kill you"), "a 36 m drop isn't called deadly")
+	check(VoidCombat.drop_warning(5.0, g, 10.0).contains("kill you"), "a hurt drop for a pilot near death isn't called deadly")
+	# The warning follows how hard blows land: none where a fall costs nothing.
+	check(VoidCombat.drop_warning(6.0, g, 100.0, 0.0) == "", "a drop that costs nothing at this hardship warned")
+	# A lighter world's gravity makes the same drop softer.
+	check(VoidCombat.drop_warning(5.0, g * 0.3, 100.0) == "", "5 m at a third of the gravity warned")
+
+
 func test_heavy_blows_get_through_plates_and_stagger() -> void:
 	var plates := float(Creatures.DEFS.stalker.armor)
 	var blade := float(Gear.DEFS.iron_blade.damage)

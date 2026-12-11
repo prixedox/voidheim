@@ -119,6 +119,9 @@ func _fly(dest: String) -> void:
 		var ship := here.piloting
 		ship.global_position.y = m().terrain_gen.height(ship.global_position.x, ship.global_position.z) + 3.0
 		m().call("interact")
+		# Three metres up the drop still hurts: the first E only warns (v14 PT9), E again.
+		if here.piloting != null:
+			m().call("interact")
 	for i in 30:
 		await tree.process_frame
 	here.view_pitch = -0.1

@@ -27,6 +27,14 @@ func test_a_ship_needs_a_cockpit_and_a_thruster() -> void:
 	check(Goals.met(at, s), "a cockpit with a thruster didn't count")
 
 
+func test_the_ship_goals_tell_of_the_fuel() -> void:
+	# PT9: a ship built to the goal's words climbed past the escape height with no tank, and the system map
+	# showed every trip shut for want of hydrogen no goal had mentioned.
+	check((Goals.LIST[Goals.index("ship")][2] as String).contains("hydrogen tank"), "the ship goal doesn't ask for a hydrogen tank")
+	var travel: String = Goals.LIST[Goals.index("travel")][2]
+	check(travel.contains("hydrogen cells") and travel.contains("R"), "the travel goal doesn't say how to fuel: %s" % travel)
+
+
 func test_every_goal_can_be_checked() -> void:
 	for i in Goals.LIST.size():
 		check(not Goals.met(i, _blank()), "goal %s met by a blank game" % Goals.LIST[i][0])
