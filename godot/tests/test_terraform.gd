@@ -8,6 +8,15 @@ func test_machines_raise_values_and_ti() -> void:
 	check_near(Terraform.ti(v), 7.0, 0.001, "TI is the weighted sum")
 
 
+## v14 PT12: machines with less than full power are short of it; no machines, or full power, aren't.
+func test_short_of_power() -> void:
+	check(Terraform.short_of_power({"heater": 1}, 0.0), "an unpowered heater isn't short of power")
+	check(Terraform.short_of_power({"heater": 2, "vent": 1}, 0.4), "machines at 40% aren't short of power")
+	check(not Terraform.short_of_power({"heater": 1}, 1.0), "a fully powered heater is short of power")
+	check(not Terraform.short_of_power({}, 0.0), "no machines are short of power")
+	check(Hints.known("machine_power") and Hints.TEXTS.machine_power.contains("Solar"), "the hint saying why doesn't name the answer")
+
+
 func test_stages_climb_in_order() -> void:
 	var last := -1.0
 	for s: Array in Terraform.STAGES:

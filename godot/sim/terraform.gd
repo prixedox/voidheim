@@ -99,6 +99,12 @@ static func step(values: Dictionary, machines: Dictionary, dt: float, power: flo
 	return out
 
 
+## Whether machines stand built ({kind: count}) but run short of power at `power` (0 … 1): they slow, and
+## at 0 stand idle, so the game says why the planet's values aren't rising (Hints "machine_power").
+static func short_of_power(machines: Dictionary, power: float) -> bool:
+	return not machines.is_empty() and power < 1.0
+
+
 ## 0 … 1: how far Cinder's lava has crusted over under its sunshades.
 static func crust(values: Dictionary) -> float:
 	return smoothstep(0.0, SHADE_ENDS, float(values.get("shade", 0.0)))

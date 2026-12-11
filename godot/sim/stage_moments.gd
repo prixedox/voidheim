@@ -23,6 +23,16 @@ const LINES := {
 }
 
 
+## v14 PT12: the tip as stage `stage` arrives: ORRA's line, and what the stage opens under it. The stage's
+## message comes in the same second as its diary page or a guardian waking, which replace it; tips queue.
+static func tip(stage: String) -> String:
+	var line := "ORRA: %s" % LINES.get(stage, "")
+	for s: Array in Terraform.STAGES:
+		if s[0] == stage and String(s[3]) != "":
+			return "%s\n%s: %s." % [line, s[1], s[3]]
+	return line
+
+
 ## v13 Y3: the journal's stills, rendered from the game itself (tools/cards.sh): one per stage and one per
 ## kind of Holder writing, at STILL_SIZE.
 const STILLS := "res://art/cards/%s.jpg"

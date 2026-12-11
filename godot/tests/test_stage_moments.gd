@@ -8,6 +8,16 @@ func test_every_stage_has_a_line() -> void:
 	check(StageMoments.LINES.size() == Terraform.STAGES.size() - 1, "lines for stages that don't exist")
 
 
+## v14 PT12: the stage's tip says what it opens (a message alone was replaced by the diary page at once).
+func test_tip_says_what_opens() -> void:
+	for i in range(1, Terraform.STAGES.size()):
+		var s: Array = Terraform.STAGES[i]
+		var tip := StageMoments.tip(s[0])
+		check(tip.contains(String(StageMoments.LINES[s[0]])), "the %s tip lost ORRA's line" % s[0])
+		check(tip.contains(String(s[3])), "the %s tip doesn't say what opens: %s" % [s[0], tip])
+	check(StageMoments.tip("blue_sky").contains("Algae generators can be built"), "blue sky's tip doesn't open the algae generator")
+
+
 func test_cards_come_due_in_order_once() -> void:
 	var none := PackedStringArray()
 	check(StageMoments.due("outhold", {}, none).is_empty(), "a dead moon has stage cards")

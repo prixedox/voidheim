@@ -1928,7 +1928,7 @@ func _update_planet(delta: float) -> void:
 		var st: Array = Terraform.STAGES[after]
 		hud.message("%s — %s" % [st[1], st[3]])
 		# v13 X2: ORRA marks the moment, and a chord as the sky turns.
-		hud.tip("ORRA: %s" % StageMoments.LINES.get(st[0], ""))
+		hud.tip(StageMoments.tip(st[0]))
 		audio.play("bloom", player.global_position + Vector3(0, 2.0, 0), -2.0)
 		stage_moments += 1
 		if Breath.floods_at(before, after):
@@ -3612,6 +3612,10 @@ func _update_power(delta: float) -> void:
 	battery_charge = b.charge
 	var shares := LifeSupport.split(life, life_grid, other, float(b.share) * _demanded)
 	power_share = shares.other
+	# v14 PT12: the first terraforming machine short of power says so; the goal before solar panels asks
+	# for a heater, which sits idle without one.
+	if Terraform.short_of_power(tf, power_share):
+		_hint("machine_power")
 	base.set_floodlights(power_share, Scenery.of(quality).light_shadows)
 	base.power = power_share
 	# The ceiling lamps run off the habitat until a grid is built, then off its power like any user.
