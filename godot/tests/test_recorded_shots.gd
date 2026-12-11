@@ -1,5 +1,7 @@
 extends TestCase
 
+const AUDIO := preload("res://game/audio.gd")
+
 ## The engine's footstep sounds the game records over (Sfx.STEPS, the surfaces Outhold reports).
 const STEP_NAMES := ["step_dirt", "step_rock", "step_snow", "step_metal", "step_water"]
 
@@ -46,3 +48,19 @@ func test_the_takes_are_credited() -> void:
 
 func test_a_name_with_no_takes_has_no_path() -> void:
 	check(VoidSynth.take("ui_tick", 0) == "", "ui_tick has a recording path")
+
+
+## v14 PT4: a wind-up warns as loud whichever take plays: its takes' average loudness within 8 dB of each
+## other (the playtest's mix round heard one crawler wind-up in four 12 dB under the rest).
+func test_a_windups_takes_are_alike_in_loudness() -> void:
+	for name: String in VoidSynth.SHOT_TAKES:
+		if not name.begins_with("windup_"):
+			continue
+		var levels: Array[float] = []
+		for t in int(VoidSynth.SHOT_TAKES[name]):
+			var s := AUDIO.samples(VoidSynth.take(name, t))
+			var sum := 0.0
+			for x in s:
+				sum += x * x
+			levels.append(10.0 * log(sum / maxf(1.0, s.size()) + 1e-12) / log(10.0))
+		check(levels.max() - levels.min() <= 8.0, "%s's takes range %.1f dB (%s)" % [name, levels.max() - levels.min(), levels])

@@ -71,10 +71,9 @@ glob_spit|2|fs751338_slime_attack_1.mp3|0.000|0.500|-6
 glob_splat|0|fs360942_splat_ogg.mp3|0.000|0.454|-6
 glob_splat|1|fs445109_mud_splat.mp3|0.000|0.420|-6
 glob_splat|2|fs495118_wet_splat_1_mp3.mp3|0.000|0.516|-6
-windup_crawler|0|fs106126_creaturechitter_wav.mp3|0.000|0.670|-6
-windup_crawler|1|fs758900_insects_madagascar_hissing_cockroach_sho.mp3|0.000|0.596|-6
-windup_crawler|2|fs760564_insect.mp3|0.000|0.350|-6
-windup_crawler|3|fs800277_insect_animal_growl_chitter.mp3|0.337|1.200|-6
+windup_crawler|0|fs758900_insects_madagascar_hissing_cockroach_sho.mp3|0.000|0.596|-6
+windup_crawler|1|fs760564_insect.mp3|0.000|0.350|-6
+windup_crawler|2|fs800277_insect_animal_growl_chitter.mp3|0.337|1.200|-6
 windup_stalker|0|fs204610_monster_snarl_3_wav.mp3|0.000|1.569|-4
 windup_stalker|1|fs342204_beast_snarling.mp3|0.000|1.600|-4
 windup_stalker|2|fs442815_goblin_snarl.mp3|0.000|1.600|-4
@@ -82,8 +81,7 @@ windup_boss|0|fs489901_scary_monster_roar_2.mp3|0.000|1.600|-3
 windup_boss|1|fs132874_monster_short_roar_wav.mp3|0.000|1.312|-3
 windup_boss|2|fs320345_dino_hiss_dragon_roar.mp3|3.000|1.600|-3
 windup_wyrm|0|fs320345_dino_hiss_dragon_roar.mp3|0.000|1.000|-4
-windup_wyrm|1|fs665084_cracking_ice_mp3.mp3|0.450|1.000|-4
-windup_wyrm|2|fs269111_hissing.mp3|0.200|1.100|-4
+windup_wyrm|1|fs269111_hissing.mp3|0.200|1.100|-4
 windup_spitter|0|fs672941_slimy_burp.mp3|1.500|0.900|-4
 windup_spitter|1|fs672941_slimy_burp.mp3|0.000|1.000|-4
 windup_borer|0|fs347149_stone_block_drag_wood_grind_wav.mp3|0.000|1.000|-4
