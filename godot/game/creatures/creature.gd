@@ -777,7 +777,9 @@ func _physics_process(delta: float) -> void:
 				# A spitter's glob is thrown as it enters its recovery (see _enter) and lands on its own.
 				if not def.has("spit") and Creatures.strike_lands(def, to_target, global_basis.z):
 					struck.emit(self, float(def.damage))
-				_enter(State.RECOVER)
+				# A parried strike has stunned it already (v14 PT10: recovering here undid the stun).
+				if state == State.WINDUP:
+					_enter(State.RECOVER)
 		State.RECOVER:
 			if def.has("spit") and dist < float(def.spit.range) * Creatures.SPIT_NEAR:
 				# Too close for its liking: it backs off to throw again.
@@ -799,7 +801,7 @@ func _physics_process(delta: float) -> void:
 		State.BURROW:
 			# Tunnelling straight at you under the surface, its dust trail the only sign.
 			move = to_target / maxf(dist, 0.01) * float(def.speed) * 1.1
-			if dist < float(def.reach) * 1.2 or _state_time > Creatures.BURROW_LIMIT:
+			if Creatures.surfaces(def, dist) or _state_time > Creatures.BURROW_LIMIT:
 				_enter(State.EMERGE)
 				move = Vector3.ZERO
 		State.EMERGE:
@@ -867,7 +869,9 @@ func _fly(delta: float) -> void:
 				if Creatures.strike_lands(def, flat, global_basis.z) and absf(to_target.y) < 2.5:
 					struck.emit(self, float(def.damage))
 				_dive_from = position.y
-				_enter(State.RECOVER)
+				# Parried, it is already floundering low (v14 PT10: climbing away here undid the stun).
+				if state == State.WINDUP:
+					_enter(State.RECOVER)
 		State.RECOVER:
 			# Up and away past its prey, then round again.
 			move = global_basis.z * float(def.speed)

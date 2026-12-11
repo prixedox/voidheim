@@ -445,6 +445,15 @@ static func burrows(kind: String, dist: float, roll: float, on_floor := false) -
 ## round its prey before it comes at it again; it surfaces no nearer than BORER_MIN_DIST would let it see.
 const BORER_MIN_DIST := 4.0
 const BORER_UNDER := 1.5
+## A tunneller comes up this near its prey (share of its reach), well inside its strike's reach
+## (STRIKE_REACH): it winds up from where it surfaced, so coming up at the strike's very edge let the first
+## blow on it (its knockback) leave every strike short (v14 PT10). Stepping away from the dust still does.
+const SURFACE_REACH := 0.8
+
+
+## Whether a creature tunnelling at prey `dist` away comes up now.
+static func surfaces(def: Dictionary, dist: float) -> bool:
+	return dist < float(def.reach) * SURFACE_REACH
 
 
 ## Spitters: a glob flies in an arc this high (share of its distance) and lands where its prey stood

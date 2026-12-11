@@ -1,5 +1,6 @@
 ## I8's kinds in the real game: a spitter's glob hits a pilot who stands still from well outside a blade's
-## reach and misses one who steps aside; a borer tunnels in, surfaces, strikes and goes back under; one hound
+## reach and misses one who steps aside; a borer tunnels in, surfaces, strikes and goes back under, and lands
+## its strike on a pilot swinging at it as it surfaces (v14 PT10); one hound
 ## seeing you wakes its whole pack; a scuttler makes off with a dropped pack's biggest stack and drops it
 ## where it dies; and each wears its dressing.
 extends RefCounted
@@ -73,6 +74,47 @@ func _borer(main: Node, player: VoidPlayer, _gen: TerrainGen) -> String:
 		return "a dune borer never struck"
 	if not under_again:
 		return "a dune borer stayed up after striking"
+	return await _borer_fought(main, player)
+
+
+## v14 PT10: a pilot who stands and swings at a borer as it heaves up still gets struck: it surfaces well
+## inside its strike's reach, so the blows' knockback no longer leaves the strike it winds up from there short.
+func _borer_fought(main: Node, player: VoidPlayer) -> String:
+	var tree := main.get_tree()
+	var c: Creature = main.call("spawn_creature", "dune_borer", player.global_position + Vector3(0, 0, -12))
+	var hits: Array[int] = [0]
+	c.struck.connect(func(_c: Creature, _d: float) -> void: hits[0] += 1)
+	var was := c.state
+	var from_surface := false
+	var surfaced := 0
+	var whiffs := 0
+	var swings := 0
+	for i in 1200:
+		await tree.physics_frame
+		player.vitals.health = 100.0
+		player.vitals.stamina = 100.0
+		c.hp = c.max_hp
+		if c.state != was:
+			if c.state == Creature.State.WINDUP:
+				from_surface = was == Creature.State.EMERGE
+				surfaced += 1 if from_surface else 0
+			elif was == Creature.State.WINDUP and c.state == Creature.State.RECOVER and from_surface:
+				whiffs += 1 if hits[0] == 0 else 0
+				break
+			was = c.state
+		if c.state != Creature.State.BURROW:
+			var cam: Camera3D = player.get("camera")
+			var d := (c.global_position + Vector3(0, 0.4, 0) - cam.global_position).normalized()
+			player.view_yaw = atan2(-d.x, -d.z)
+			player.view_pitch = asin(clampf(d.y, -1.0, 1.0))
+			if Vector2(c.global_position.x - player.global_position.x, c.global_position.z - player.global_position.z).length() < 3.0 and float(player.get("_swing_cooldown")) <= 0.0:
+				player.call("_try_swing")
+				swings += 1
+	c.queue_free()
+	if surfaced == 0:
+		return "a fought dune borer never wound up from where it surfaced (%d swings)" % swings
+	if whiffs > 0:
+		return "a dune borer that surfaced beside a pilot swinging at it (%d swings) struck short" % swings
 	return ""
 
 
