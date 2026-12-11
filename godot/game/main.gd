@@ -3358,9 +3358,9 @@ func place_aimed() -> bool:
 	if _build_kind == "fish_farm" and not _over_water(key):
 		hud.message("A fish farm floats on a lake: build it over water at least %.1f m deep." % FISH_DEPTH)
 		return false
-	var paid: Variant = Inventory.pay(player.inventory, cost_of(VoidBuild.PIECES[_build_kind].cost))
-	if paid == null:
-		if not _fetch_for(cost_of(VoidBuild.PIECES[_build_kind].cost), place_aimed):
+	var cost := cost_of(VoidBuild.PIECES[_build_kind].cost)
+	if Inventory.pay(player.inventory, cost) == null:
+		if not _fetch_for(cost, place_aimed):
 			hud.message("Not enough for a %s (pack and chests)." % VoidBuild.PIECES[_build_kind].name)
 		return false
 	var extra := {}
@@ -3381,9 +3381,10 @@ func place_aimed() -> bool:
 			return false
 		elif not (Factory.MACHINES.get(_build_kind, {}).get("recipes", []) as Array).is_empty():
 			extra["recipe"] = Factory.MACHINES[_build_kind].recipes[0]
-	player.inventory = paid
 	var y := player.water_level if _build_kind == "fish_farm" else base.level_for(key, _cell_ground(key))
-	do_op({"op": "place", "key": key, "kind": _build_kind, "y": y, "extra": extra})
+	# The pack pays when the change comes back (WorldOps.apply), so a guest whose piece the host refuses (the
+	# other player built there a moment before, v14 PT16) keeps what it would have cost.
+	do_op({"op": "place", "key": key, "kind": _build_kind, "y": y, "extra": extra, "paid": cost})
 	player.act("build", _ghost.global_position if _ghost != null else Vector3.INF)
 	_ghost_key = ""
 	return true

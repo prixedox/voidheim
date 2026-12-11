@@ -4,7 +4,9 @@
 ## The host's copy carries its shield and wears its suit; the host's milestone and Beacon progress
 ## replace mine; the cockpit the host wears shows worn here, and I weld it. The host gives me my player
 ## key against a token I keep for it; my dropped pack goes through the host, its thief robs it, and I
-## pick up what the thief dropped. I leave and rejoin: my token gets me the same key.
+## pick up what the thief dropped. A floor the host refuses (its spot taken) costs me nothing; one it takes
+## costs me when it comes back. I leave and rejoin: my token gets me the same key, and I tell the host my
+## pack again.
 extends RefCounted
 
 ## Steps of 0.05 s to wait for the host to show something (30 s): on a loaded machine the host's player
@@ -164,6 +166,9 @@ func run(main: Node) -> String:
 			break
 	if not looted:
 		return "killed the crawler but no loot came to me: %s" % [me.inventory]
+	var paying := await _pay_on_return(world, me)
+	if paying != "":
+		return paying
 	# Build a little ship beside us through the host, board it and climb.
 	var gen: TerrainGen = world.get("terrain_gen")
 	var at := Vector3(me.global_position.x + 6, gen.height(me.global_position.x + 6, me.global_position.z) + 4.0, me.global_position.z)
@@ -241,6 +246,74 @@ func run(main: Node) -> String:
 	return await _packs(world, me)
 
 
+## v14 PT16: a piece I build is paid for when the host's word of it comes back. The host's floor at
+## cell:40:40 stands; this copy forgets it, as a copy does while the host's word of the other player's piece
+## there is still on its way, and I build there with the real place_aimed: the host refuses, and my pack keeps
+## the stone. A floor beside it the host takes, and then it costs me.
+func _pay_on_return(world: Node, me: VoidPlayer) -> String:
+	var tree := world.get_tree()
+	var gen: TerrainGen = world.get("terrain_gen")
+	var base: Base = world.get("base")
+	me.inventory = Inventory.merge(me.inventory, {"fabricator_kit": 1, "stone": 8})
+	me.global_position = Vector3(81, gen.height(81, 85) + 0.3, 85)
+	me.velocity = Vector3.ZERO
+	# Facing away from the floor, so the bench stands behind me, out of the aim.
+	me.view_yaw = PI
+	await tree.physics_frame
+	world.call("_on_place", "fabricator_kit")
+	for i in WAIT:
+		await tree.create_timer(0.05).timeout
+		if world.call("stations_within", me.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+			break
+	if not world.call("stations_within", me.global_position, VoidBuild.FABRICATOR_RANGE).has("fabricator"):
+		return "my fabricator never came back from the host"
+	var held: Dictionary = base.pieces["cell:40:40"].duplicate()
+	base.remove("cell:40:40")
+	world.set("_build_kind", "floor")
+	if not await _aim(world, me, Vector3(81, gen.height(81, 81), 81), "cell:40:40"):
+		return "couldn't aim at cell:40:40 (aimed %s)" % world.call("_aimed_key")
+	var stone := Inventory.count(me.inventory, "stone")
+	if not world.call("place_aimed"):
+		return "place_aimed wouldn't build on the spot this copy thinks is free"
+	await tree.create_timer(1.5).timeout
+	if Inventory.count(me.inventory, "stone") != stone:
+		return "the host refused my floor on its taken spot, but my pack paid %d stone for it" % (stone - Inventory.count(me.inventory, "stone"))
+	base.place("cell:40:40", held.kind, held.y)
+	# Away from that floor (it was set at a height of its own), so this one goes on the ground.
+	if not await _aim(world, me, Vector3(77, gen.height(77, 85), 85), "cell:38:42"):
+		return "couldn't aim at cell:38:42 (aimed %s)" % world.call("_aimed_key")
+	if not world.call("place_aimed"):
+		return "place_aimed wouldn't build a floor at cell:38:42"
+	for i in WAIT:
+		await tree.create_timer(0.05).timeout
+		if base.pieces.has("cell:38:42"):
+			break
+	await tree.process_frame
+	if not base.pieces.has("cell:38:42") or Inventory.count(me.inventory, "stone") != stone - 4:
+		return "a floor the host took: built %s, stone %d of %d" % [base.pieces.has("cell:38:42"), Inventory.count(me.inventory, "stone"), stone - 4]
+	return ""
+
+
+## Point my camera so the build ray lands on `point` (nudged until it does), and say if it aims at `key`.
+func _aim(world: Node, me: VoidPlayer, point: Vector3, key: String) -> bool:
+	var tree := world.get_tree()
+	var target := point
+	for i in 12:
+		var d := (target - me.camera.global_position).normalized()
+		me.view_yaw = atan2(-d.x, -d.z)
+		me.view_pitch = asin(clampf(d.y, -1.0, 1.0))
+		await tree.process_frame
+		await tree.physics_frame
+		var hit: Variant = world.call("_aim_point")
+		if i < 3 or hit == null:
+			continue
+		var err := Vector2(point.x - (hit as Dictionary).position.x, point.z - (hit as Dictionary).position.z)
+		if err.length() < 0.05:
+			break
+		target += Vector3(err.x, 0, err.y)
+	return world.call("_aimed_key") == key
+
+
 ## My dropped pack is the shared world's: it comes back from the host as mine (by the key the host gave
 ## me), the host's thief robs it, and I walk up to the haul it dropped and take it. Then I leave and
 ## rejoin with the host's token.
@@ -299,5 +372,11 @@ func _packs(world: Node, me: VoidPlayer) -> String:
 	if Net.game_key != key or Net.token_for(at) != token:
 		var mp := Net.multiplayer.multiplayer_peer
 		return "rejoining with my token: key %d (was %d), token %s (was %s); role %d, world %s, connection %s" % [Net.game_key, key, Net.token_for(at), token, Net.role, Net.joined, mp.get_connection_status() if mp != null else "none"]
+	# v14 PT16: my pack hasn't changed since I left, but the host hears of it again (it checks).
+	for i in WAIT:
+		var back: VoidPlayer = tree.current_scene.get("player")
+		if int(Net.get("_pack_sent")) == back.inventory.hash():
+			break
+		await tree.create_timer(0.05).timeout
 	await tree.create_timer(1.0).timeout
 	return ""

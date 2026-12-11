@@ -133,6 +133,8 @@ func join(address: String, port: int = PORT) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	role = Role.GUEST
+	# A new host (or the same one after a leave) has no word of our pack yet, even if it hasn't changed since.
+	_pack_sent = 0
 	joined_at = "%s:%d" % [address, port]
 	_recent[joined_at] = int(Time.get_unix_time_from_system())
 	_store(HOSTS_PATH, "recent", joined_at, _recent[joined_at])
