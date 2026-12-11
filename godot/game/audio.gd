@@ -29,6 +29,13 @@ signal captioned(text: String)
 var _loud := {}
 
 
+## v14 J2: an Audio freed without ever being in the tree (the title menu's, when it hands straight on to a
+## world) takes its never-added Sfx with it, rather than leave it and its voices over.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_sfx) and _sfx.get_parent() == null:
+		_sfx.free()
+
+
 func _ready() -> void:
 	AudioBuses.ensure()
 	register()

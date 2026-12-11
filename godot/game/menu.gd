@@ -25,6 +25,15 @@ var _page := ""
 var _cards := ButtonGroup.new()
 
 
+## v14 J2: the parts made up front and never shown (every one when the menu hands straight on to a world,
+## the custom game's when it isn't opened) go with the menu, not left over, never freed, as the game runs.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for part: Node in [_join_address, _host_world, _status, _audio, _custom, _custom_mode, _custom_drops, _seed]:
+			if is_instance_valid(part) and part.get_parent() == null:
+				part.free()
+
+
 func _ready() -> void:
 	var args := Array(OS.get_cmdline_user_args())
 	var direct := args.any(func(a: String) -> bool: return a == "--host" or a.begins_with("--join="))
