@@ -27,7 +27,7 @@ static func catch_up_view(main: Main) -> void:
 ## v14 V3: frames a shot runs after its pose before it is taken (tools/capture.gd, at least --capture-settle):
 ## what moves into place (a clip into its peak, a ship's flames up, a door open, a card slid in) is still
 ## at its start on the pose's own frame.
-const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tutorial": 60, "storm": 20, "ashfall": 20,
+const SETTLE := {"eat": 90, "drink": 90, "liftoff": 20, "airlock_open": 90, "tutorial": 60, "tutorial_room": 60, "storm": 20, "ashfall": 20,
 	"snow": 20, "meteors": 20, "boss": 20,
 	"opening": 270,
 	# v14 S3: rain falling and its rings spreading, not their first drops.
@@ -83,13 +83,16 @@ static func pose(main: Main, shot: String) -> void:
 			main.pause.show_hardship(main.save.difficulty, main.save.tuning)
 			main.pause.toggle()
 			main.pause.show_page("settings")
-		"tutorial":
+		"tutorial", "tutorial_room":
 			# v12 T1: the tutorial on its smelter step, a fabricator set down 6 m ahead by day with the key
-			# badge floating over it, the card at the bottom right.
+			# badge floating over it, the card at the bottom right; tutorial_room (v14 PT7) one step on, the
+			# room's card, its longest.
 			main.sky.time = SkyCycle.DAY_SECONDS * 0.42
 			main._tut_posed = true
 			main.tutorial_on = true
 			main.save.told = PackedStringArray(["tut_crash", "tut_look", "tut_move", "tut_drill", "tut_canister", "tut_fabricator"])
+			if shot == "tutorial_room":
+				main.save.told.append("tut_smelter")
 			main._add_station("fabricator", main.player.global_position + Vector3(0, 0, -6), 0.0)
 			main.player.view_yaw = 0.0
 			main.player.view_pitch = -0.15
