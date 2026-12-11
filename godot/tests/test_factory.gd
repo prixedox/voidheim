@@ -201,3 +201,18 @@ func test_a_battery_that_covers_the_need_gives_full_power() -> void:
 			if float(b.share) != 1.0:
 				short.append([dt, supplied, b.share])
 	check(short.is_empty(), "a full battery gave less than full power: %s" % [short.slice(0, 3)])
+
+
+func test_a_smelter_with_nothing_after_it_is_emptied_by_hand() -> void:
+	# v14 PT8: the goal "factory" asks for miner, belts and a smelter; with nothing carrying its ingots off
+	# it stops at OUT_CAP, and the hand takes those (its output), where a chest's is its holding.
+	var f := _line()
+	for x in range(5, 8):
+		f.remove(Vector2i(x, 0))
+	f.run(120.0)
+	var sm: Dictionary = f.machines[Vector2i(4, 0)]
+	check(Inventory.count(sm.output, "iron_ingot") == Factory.OUT_CAP, "the smelter did not stop at its cap: %s" % [sm.output])
+	check(Factory.take_slot("smelter_m") == "output" and Factory.take_slot("chest") == "input" and Factory.take_slot("big_chest") == "input", "take slots")
+	sm[Factory.take_slot(sm.kind)] = {}
+	f.run(10.0)
+	check(Inventory.count(sm.output, "iron_ingot") > 0, "the smelter did not start again once emptied")

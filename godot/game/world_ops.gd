@@ -352,10 +352,11 @@ static func apply(main: Main, op: Dictionary) -> void:
 		"take":
 			var m := main._machine_at(op.key)
 			if not m.is_empty():
-				m.input = Inventory.pay(m.input, op.items) if Inventory.can_afford(m.input, op.items) else {}
+				var slot := Factory.take_slot(m.kind)
+				m[slot] = Inventory.pay(m[slot], op.items) if Inventory.can_afford(m[slot], op.items) else {}
 			if mine:
 				main.player.inventory = Inventory.merge(main.player.inventory, op.items)
-				main.hud.message("Took everything from the chest.")
+				main.hud.message("Took everything from the %s." % (VoidBuild.PIECES[main.base.pieces[op.key].kind].name as String).to_lower())
 		"draw":
 			var m := main._machine_at(op.key)
 			if not m.is_empty():
