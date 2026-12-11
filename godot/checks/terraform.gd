@@ -1,4 +1,5 @@
-## Terraforming in the real game: the vent is locked on a dead moon; heaters raise the index; stages are
+## Terraforming in the real game: the vent is locked on a dead moon; unpowered heaters do nothing and the
+## power hint says why; powered heaters raise the index; stages are
 ## reached in order and open the vent; the sky turns blue and the water rises as the planet comes alive.
 extends RefCounted
 
@@ -35,6 +36,10 @@ func run(main: Node) -> String:
 		await tree.process_frame
 	if float(main.get("power_share")) > 0.0:
 		return "heaters had power with no source"
+	# v14 PT12: and the game says why, once.
+	var save: SaveData = main.get("save")
+	if not save.told.has("machine_power"):
+		return "unpowered heaters stood idle without the power hint (told %s)" % [save.told]
 	var sky: SkyCycle = main.get("sky")
 	sky.time = SkyCycle.DAY_SECONDS * 0.5
 	for i in 6:

@@ -9,7 +9,7 @@ const LIST := [
 	["fabricator", "Set down a fabricator", "Open crafting (Tab), make a Fabricator Kit, then place it."],
 	["ingot", "Smelt an iron ingot", "Make and place a Smelter Kit, then smelt ore at it (Tab)."],
 	["shelter", "Build an oxygen generator in a room", "B builds: floor, walls, a roof and an oxygen generator (its copper ore is in the canyons past the plains)."],
-	["heater", "Start warming the moon", "Build a heater (B); the Heat value at the top right begins to rise."],
+	["heater", "Start warming the moon", "Build a heater (B) and a solar panel to run it (B, factory page); the Heat value at the top right begins to rise."],
 	["factory", "Automate: miner, belt and smelter", "B, then 0 to the factory page: a miner by a deposit, belts into a smelter."],
 	["power", "Power the factory", "Solar panels (factory page) run machines by day; batteries carry the night."],
 	["blue_sky", "Reach Blue Sky", "More heaters and pressure vents thicken the air."],
