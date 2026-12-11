@@ -2,7 +2,8 @@
 ## a card with the key to press and, where there is one, a marker over the thing to press it at. Steps are
 ## met by a look at the game's state, in order, and once met stay met for your character: they are kept in
 ## SaveData.told as "tut_<id>" (Hints.known accepts them), so saves need no new field. The whole flow can be
-## switched off in the settings (VoidSettings "tutorial") or skipped from its card. Pure.
+## switched off in the settings (VoidSettings "tutorial") or skipped from its card. A card names where to
+## find what the home plains don't give (v14 PT7: copper, 144 m out at the nearest). Pure.
 class_name Tutorial
 extends RefCounted
 
@@ -26,7 +27,7 @@ const STEPS := [
 	{"id": "canister", "title": "Air to carry", "text": "Open your pack (%s) and make an Oxygen Canister from water ice: it refills your tank anywhere.", "action": "inventory", "target": ""},
 	{"id": "fabricator", "title": "A fabricator", "text": "In your pack (%s) make a Fabricator Kit, then place it: it makes the kits for everything else.", "action": "inventory", "target": ""},
 	{"id": "smelter", "title": "A smelter", "text": "At the fabricator (%s) make a Smelter Kit and place it beside: it turns ore into ingots.", "action": "interact", "target": "fabricator"},
-	{"id": "room", "title": "A room with air", "text": "Press %s to build: a floor, walls, a roof and an oxygen generator inside make a room you can breathe in.", "action": "build", "target": "smelter"},
+	{"id": "room", "title": "A room with air", "text": "Press %s to build: a floor, walls, a roof and an oxygen generator inside make a room you can breathe in. The generator wants copper ore: it lies in the canyons past the plains, so take a canister.", "action": "build", "target": "smelter"},
 ]
 
 

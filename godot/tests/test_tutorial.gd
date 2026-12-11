@@ -57,6 +57,34 @@ func test_cards_name_their_key() -> void:
 	check(Tutorial.progress(0) == "1 / %d" % Tutorial.STEPS.size(), "progress reads wrong")
 
 
+## v14 PT7: the home plains (all basalt, out to TerrainGen.HOME_PLAINS) give stone, iron ore and ice; the
+## chain's room needs an oxygen generator, and its copper ingot needs ore from farther out. Every raw item
+## the chain needs that the plains don't give is named on the room's card, so a player knows to go out.
+func test_the_room_card_names_what_the_plains_dont_give() -> void:
+	var plains := {}
+	for row: Array in Nodes.BY_REGION[TerrainGen.Region.BASALT]:
+		if row[0] != "":
+			plains.merge(Nodes.KINDS[row[0]].drops)
+	var need := {}
+	for id: String in ["oxygen_canister", "fabricator_kit", "smelter_kit"]:
+		need.merge(Recipes.DEFS[id].in)
+	for kind: String in ["floor", "wall", "roof", "o2_generator"]:
+		need.merge(VoidBuild.PIECES[kind].cost)
+	var raw := {}
+	for id: String in need:
+		if Recipes.DEFS.has(id) and Recipes.DEFS[id].station == "smelter":
+			raw.merge(Recipes.DEFS[id].in)
+		else:
+			raw[id] = true
+	var card := Tutorial.card(Tutorial.index("room"), "B").to_lower()
+	var missing := 0
+	for id: String in raw:
+		if not plains.has(id):
+			missing += 1
+			check(card.contains(Items.display_name(id).to_lower()), "the room card doesn't say where %s is" % id)
+	check(missing > 0, "the plains give everything now; this test has nothing left to hold")
+
+
 func test_setting_round_trips() -> void:
 	var r := VoidSettings.parse("tutorial=false")
 	check(r.errors.is_empty() and r.settings.tutorial == false, "tutorial=false didn't parse")
