@@ -78,6 +78,9 @@ func _fly(tree: SceneTree, body: String) -> void:
 		for i in 10:
 			await tree.physics_frame
 	there.call("interact")
+	# Arriving high up, the first E only warns of the drop (v14 PT9): E again.
+	if p.piloting != null:
+		there.call("interact")
 	await _awake(tree)
 
 

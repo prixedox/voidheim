@@ -4130,6 +4130,27 @@ func _restore_factory_contents(held: Dictionary) -> void:
 				(f.belts[cell].items as Array).append({"id": ids[i], "pos": float(i) * Factory.BELT_GAP})
 
 
+## Seconds a pilot warned of the drop below has to press E again and step out anyway, and when they were
+## last warned.
+const EXIT_CONFIRM := 3.0
+var _exit_warned := -INF
+
+
+## What a pilot stepping out of `sb` now is warned of: the drop from where leave_ship sets them down to
+## what lies below it ("" when safe, in zero-g, or for a Creative pilot, who flies).
+func _exit_warning(sb: ShipBody) -> String:
+	if sb.floats() or player.creative:
+		return ""
+	var at := sb.global_position + sb.global_basis.x * sb.ship.exit_x() + Vector3(0, 1.0, 0)
+	var ground := terrain_gen.height(at.x, at.z)
+	var q := PhysicsRayQueryParameters3D.create(at, Vector3(at.x, ground - 1.0, at.z))
+	q.exclude = [sb.get_rid(), player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		ground = (hit.position as Vector3).y
+	return VoidCombat.drop_warning(at.y - ground, FootMotor.GRAVITY * player.gravity_scale, player.vitals.health, player.damage_scale)
+
+
 ## E: leave the ship you fly; or whatever is within reach that can be used — a wreck, a ship's cockpit,
 ## a factory machine you aim at, a boss's lair.
 func interact() -> void:
@@ -4137,6 +4158,14 @@ func interact() -> void:
 		player.get_up()
 		return
 	if player.piloting != null:
+		# v14 PT9: over a drop that hurts, the first E only warns; E again within EXIT_CONFIRM jumps.
+		var warn := _exit_warning(player.piloting)
+		var now := Time.get_ticks_msec() / 1000.0
+		if warn != "" and now - _exit_warned > EXIT_CONFIRM:
+			_exit_warned = now
+			hud.message(warn)
+			return
+		_exit_warned = -INF
 		do_op({"op": "unboard", "sid": player.piloting.sid})
 		return
 	if player.global_position.y < player.water_level and fauna.catch_near(player.global_position + Vector3(0, 0.8, 0), CATCH_REACH):

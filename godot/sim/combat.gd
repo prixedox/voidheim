@@ -155,6 +155,16 @@ static func fall_damage(landing_speed: float) -> float:
 	return maxf(0.0, landing_speed - FALL_SAFE) * FALL_DAMAGE_PER
 
 
+## v14 PT9: what a pilot stepping out of a ship over a drop of `drop` metres (in `gravity` m/s², with
+## `health` left and blows scaled by `scale`) is told first, "" when the landing is safe. The game holds the
+## first E back with this; a second E jumps anyway.
+static func drop_warning(drop: float, gravity: float, health: float, scale: float = 1.0) -> String:
+	var hurt := fall_damage(sqrt(2.0 * gravity * maxf(0.0, drop))) * scale
+	if hurt <= 0.0:
+		return ""
+	return "A %d m drop below: the fall would %s. Land first, or E again to jump." % [roundi(drop), "kill you" if hurt >= health else "hurt"]
+
+
 ## A blow that gets this much through the armour may crack the suit, likelier the harder it lands, up to
 ## BREACH_CHANCE_MAX; a landing this fast (m/s) always does.
 const BREACH_FROM := 25.0

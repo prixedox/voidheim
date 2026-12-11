@@ -34,6 +34,9 @@ func run(main: Node) -> String:
 		if p2.piloting != null:
 			break
 	there.call("interact")
+	# Arriving high up, the first E only warns of the drop (v14 PT9): E again.
+	if p2.piloting != null:
+		there.call("interact")
 	var g2: TerrainGen = there.get("terrain_gen")
 	p2.global_position = Vector3(20, g2.height(20.0, 10.0) + 0.3, 10)
 	for i in 2:
