@@ -38,8 +38,17 @@ func _pack(main: Node, player: VoidPlayer) -> String:
 			if c.state == Creature.State.CHASE and c.band.darter != c and d > 3.5 and d < 7.0:
 				circled += 1
 		most_in = maxi(most_in, going_in)
-	for c in pack:
-		c.queue_free()
+	# v14 PT8/PT12: one despawns (freed far from every pilot) while the rest hunt on: it leaves the band
+	# the next time the band picks a darter, rather than reaching a typed filter freed.
+	var band: CreatureBand = pack[0].band
+	pack[0].queue_free()
+	for i in 240:
+		await tree.physics_frame
+		player.vitals.health = 100.0
+	if band.members.size() != pack.size() - 1:
+		return "a despawned pack member stayed in its band (%d members for %d left)" % [band.members.size(), pack.size() - 1]
+	for k in range(1, pack.size()):
+		pack[k].queue_free()
 	if most_in > 1:
 		return "%d of a pack struck at once" % most_in
 	if circled < 100:
