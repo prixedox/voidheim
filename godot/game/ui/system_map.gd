@@ -21,7 +21,12 @@ func _ready() -> void:
 	panel.offset_bottom = 320
 	panel.add_theme_stylebox_override("panel", SuitTheme.panel(SuitTheme.INK_SOLID))
 	add_child(panel)
-	panel.add_child(_list)
+	# v14 PT15: each world's suit danger made the list taller than the screen: it scrolls in the panel.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
 	_list.add_theme_constant_override("separation", 10)
 
 

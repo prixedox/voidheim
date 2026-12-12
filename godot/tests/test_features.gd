@@ -55,6 +55,17 @@ func test_system_map_lists_bosses_and_places() -> void:
 	check(SolarSystem.highlights("ring_station") == "", "the station has highlights")
 
 
+## v14 PT15: before the flight the system map says each world's suit danger, what slows it and what refills
+## it; it had said nothing of Cinder's sun or the Belt's cold.
+func test_system_map_says_each_worlds_suit_danger() -> void:
+	for body: String in Cold.BODY:
+		var said := SolarSystem.highlights(body)
+		check(said.contains("Suit: ") and said.contains(Cold.BODY[body].gauge) and said.contains("Cold Ward"), "%s's map line leaves out its danger: %s" % [body, said])
+	check(SolarSystem.highlights("cinder").contains("by day") and SolarSystem.highlights("cinder").contains("Heater Coil") and not SolarSystem.highlights("cinder").contains("heater refills"), "Cinder's danger: %s" % SolarSystem.highlights("cinder"))
+	check(SolarSystem.highlights("verdance").contains("Spore Filter"), "Verdance's danger: %s" % SolarSystem.highlights("verdance"))
+	check(SolarSystem.highlights("shard_belt").contains("HEAT day and night") and SolarSystem.highlights("shard_belt").contains("or a heater"), "the Belt's danger: %s" % SolarSystem.highlights("shard_belt"))
+
+
 ## A canyon cave you walk into: its mouth faces downhill, the ground under its halls is levelled to its
 ## floor (the ground at its mouth) and runs back to the land no steeper than CAVE_SLOPE; its nodes lie in its
 ## halls (the region's ore, crystal in the grotto) and none of the plain ones in its rock; a den, when it has
