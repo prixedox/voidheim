@@ -123,3 +123,10 @@ func test_field_notes_name_the_creatures() -> void:
 			if String(note[2]).contains(String(def.name)) and note[0] == def.get("body", "outhold"):
 				named = true
 		check(named, "no field note on %s names the %s" % [def.get("body", "outhold"), def.name])
+
+
+func test_walls_keep_out_a_creature_outside() -> void:
+	# v14 PT18: a spitter outside a farm room threw its globs over the roof and wore a pilot inside down to death.
+	check(Creatures.walled_off(true, false), "a creature outside reached prey in a sealed room")
+	check(not Creatures.walled_off(true, true), "a creature in the room with you couldn't reach you")
+	check(not Creatures.walled_off(false, false) and not Creatures.walled_off(false, true), "prey in the open was out of reach")

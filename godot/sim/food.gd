@@ -49,6 +49,17 @@ static func pick(inv: Dictionary, meals: Dictionary) -> String:
 	return best
 
 
+## Why F ate nothing (`pick` gave ""): full, or every food carried is a meal already on (v14 PT18: with more
+## rations in the pack it said there was nothing new to eat and to cook meat, as if the pack were empty).
+static func refusal(inv: Dictionary, meals: Dictionary) -> String:
+	if meals.size() >= MAX_MEALS:
+		return "You're full."
+	for id: String in meals:
+		if Inventory.count(inv, id) > 0:
+			return "You're still eating a %s (%d min left): only a different food adds to it." % [Items.display_name(id), ceili(float(meals[id]) / 60.0)]
+	return "Nothing new to eat. Cook meat or fish at a fabricator."
+
+
 static func _worth(id: String) -> float:
 	return float(DEFS[id].health) + float(DEFS[id].stamina)
 

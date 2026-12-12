@@ -80,3 +80,12 @@ func test_world_foods_each_lead_at_something() -> void:
 	for id: String in ["ember_chili", "verdant_wrap", "frost_jerky", "drift_porridge", "outhold_feast"]:
 		check(Items.exists(id) and Recipes.DEFS.has(id) and Recipes.DEFS[id].station == "galley", "%s isn't cooked at a galley" % id)
 	check(Items.DEFS.size() >= 170, "only %d items" % Items.DEFS.size())
+
+
+func test_f_says_why_it_ate_nothing() -> void:
+	# v14 PT18: a second F with rations left said "Nothing new to eat", as if the pack held no food.
+	var meals := Food.eat({}, "ration")
+	check(Food.refusal({"ration": 3}, meals).contains("still eating a Crawler Ration (10 min left)"), "said %s" % Food.refusal({"ration": 3}, meals))
+	check(Food.refusal({}, meals).begins_with("Nothing new to eat"), "an empty pack: %s" % Food.refusal({}, meals))
+	meals = Food.eat(Food.eat(meals, "fish_fillet"), "ember_skewer")
+	check(Food.refusal({"ration": 3, "frost_broth": 1}, meals) == "You're full.", "three meals on: %s" % Food.refusal({"ration": 3}, meals))
