@@ -21,13 +21,14 @@ const ENDS_AT_HEAT := 3000.0
 const HEATER_REACH := 7.0
 ## body -> {night, day: how hard each drains (× CHILL), eases ("day", "night" or "": when the reserve
 ## refills by itself), heaters (whether a heater helps), thaws (whether planet Heat weakens it), gauge
-## (the HUD's name for the reserve), danger (what the HUD warns of), shades (whether sunshades cool it)}
+## (the HUD's name for the reserve), danger (what the HUD warns of), shades (whether sunshades cool it),
+## brief (what the system map says of it before you fly there, v14 PT15)}
 const BODY := {
-	"outhold": {"night": 1.0, "day": 0.0, "eases": "day", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out."},
-	"rime": {"night": 1.5, "day": 0.35, "eases": "", "heaters": true, "thaws": true, "gauge": "HEAT", "danger": "Rime's cold never lets up: even by day the suit loses heat (HEAT). Go from heater to heater."},
-	"verdance": {"night": 0.9, "day": 0.9, "eases": "", "heaters": false, "thaws": false, "gauge": "FILTER", "danger": "Verdance's spores are clogging the suit's filter (FILTER). Get under a roof or into the ship before it chokes."},
-	"shard_belt": {"night": 1.4, "day": 0.5, "eases": "", "heaters": true, "thaws": false, "gauge": "HEAT", "danger": "Out in the belt the dark takes the suit's heat day and night (HEAT). Keep a heater close, or the ship."},
-	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "shades": true, "gauge": "COOL", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
+	"outhold": {"night": 1.0, "day": 0.0, "eases": "day", "heaters": true, "thaws": true, "gauge": "HEAT", "brief": "the night drains HEAT", "danger": "The night is draining the suit's heat (HEAT). Stand by a heater or get indoors before it runs out."},
+	"rime": {"night": 1.5, "day": 0.35, "eases": "", "heaters": true, "thaws": true, "gauge": "HEAT", "brief": "the cold drains HEAT day and night, worst in the long nights", "danger": "Rime's cold never lets up: even by day the suit loses heat (HEAT). Go from heater to heater."},
+	"verdance": {"night": 0.9, "day": 0.9, "eases": "", "heaters": false, "thaws": false, "gauge": "FILTER", "brief": "spores clog the FILTER day and night", "danger": "Verdance's spores are clogging the suit's filter (FILTER). Get under a roof or into the ship before it chokes."},
+	"shard_belt": {"night": 1.4, "day": 0.5, "eases": "", "heaters": true, "thaws": false, "gauge": "HEAT", "brief": "the dark drains HEAT day and night", "danger": "Out in the belt the dark takes the suit's heat day and night (HEAT). Keep a heater close, or the ship."},
+	"cinder": {"night": 0.0, "day": 1.3, "eases": "night", "heaters": false, "thaws": false, "shades": true, "gauge": "COOL", "brief": "the sun drains COOL by day; the nights are safe", "danger": "Cinder's sun is cooking the suit (COOL). Work at night, or get under a roof before it runs out."},
 }
 
 
@@ -72,3 +73,17 @@ static func dps(reserve: float) -> float:
 static func seconds_left(reserve: float, chill_rate: float, warm: bool, ease: float) -> float:
 	var loss := 0.0 if warm else chill_rate - ease
 	return INF if loss <= 0.0 else reserve / loss
+
+
+## What the system map says of `body`'s suit danger before you fly there (v14 PT15): what drains which
+## gauge and when, what slows it (the first module for that gauge, a Cold Ward) and what refills it.
+## PT15 found the map silent on Cinder's sun and the Belt's cold. "" for a body with no such rule.
+static func warning(body: String) -> String:
+	if not BODY.has(body):
+		return ""
+	var rule: Dictionary = BODY[body]
+	var module := ""
+	for id: String in Modules.DEFS:
+		if module == "" and (Modules.DEFS[id].get("gauges", []) as Array).has(rule.gauge):
+			module = Items.display_name(id)
+	return "Suit: %s. A %s or a %s slows it; a roof%s refills it." % [rule.brief, module, Items.display_name("cold_ward"), " or a heater" if rule.heaters else ""]

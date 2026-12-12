@@ -60,6 +60,8 @@ static func pose(main: Main, shot: String) -> void:
 		main.world_map.close()
 	if main.trade.visible:
 		main.trade.visible = false
+	if main.system_map.visible:
+		main.system_map.close()
 	if shot.begins_with("card_"):
 		_card(main, shot.trim_prefix("card_"))
 		return
@@ -1132,6 +1134,9 @@ static func pose(main: Main, shot: String) -> void:
 			main.sky.time = floorf(main.sky.time / SkyCycle.DAY_SECONDS + 1.0) * SkyCycle.DAY_SECONDS + SkyCycle.DAY_SECONDS * 0.4
 			main._update_planet(0.0)
 			main.sky.snap_atmosphere()
+		"system_map":
+			# v14 PT15: the system map, each world's suit danger, boss and places listed before the flight.
+			main.system_map.open(main.save.body, 4000.0)
 		"trade":
 			main.player.inventory = {"uranium_ore": 12, "iron_ingot": 40, "queen_gland": 1, "chitin": 9, "credits": 60}
 			main.trade.open(main.player.inventory)

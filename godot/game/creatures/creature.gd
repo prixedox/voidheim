@@ -901,6 +901,10 @@ func _fly(delta: float) -> void:
 	_animate(delta, move.length())
 
 
+## A glob's arc is tested against the base in this many straight chords.
+const GLOB_CHORDS := 8
+
+
 ## A flyer high over the ground, out of a blade's reach.
 ## A spitter throws: a glob of its blood from its mouth, in an arc to where its prey stands now. It lands
 ## after its flight (Creatures.glob_time); only the host's spitter hurts with it, guests' copies show it.
@@ -919,22 +923,36 @@ func _spit() -> void:
 	glob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_parent().add_child(glob)
 	glob.global_position = from
+	# v14 PT15: the arc meets the base: a glob that strikes a wall or a roof on its way splashes there,
+	# harmless. It flew through them, onto a pilot sheltering in a sealed room on Cinder and Verdance.
+	var end := 1.0
+	var space := get_world_3d().direct_space_state
+	var past: Array[RID] = [get_rid()]
+	if target is CollisionObject3D:
+		past.append((target as CollisionObject3D).get_rid())
+	for i in GLOB_CHORDS:
+		var q := PhysicsRayQueryParameters3D.create(Creatures.glob_at(from, to, float(i) / GLOB_CHORDS), Creatures.glob_at(from, to, float(i + 1) / GLOB_CHORDS))
+		q.exclude = past
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and (hit.collider as Node).get_parent() is Base:
+			end = (i + Creatures.glob_at(from, to, float(i) / GLOB_CHORDS).distance_to(hit.position) / maxf(q.from.distance_to(q.to), 0.001)) / GLOB_CHORDS
+			break
 	var tween := glob.create_tween()
-	tween.tween_method(func(t: float) -> void: glob.global_position = Creatures.glob_at(from, to, t), 0.0, 1.0, Creatures.glob_time(def, from, to))
-	tween.tween_callback(Creature._glob_landed.bind(weakref(self), glob, to, def.blood as Color))
+	tween.tween_method(func(t: float) -> void: glob.global_position = Creatures.glob_at(from, to, t), 0.0, end, Creatures.glob_time(def, from, to) * end)
+	tween.tween_callback(Creature._glob_landed.bind(weakref(self), glob, Creatures.glob_at(from, to, end), def.blood as Color, end >= 1.0))
 	_sound("spit", from)
 
 
-## A glob lands at `at`: it splashes, and hurts the spitter's prey if it still stands within the splash.
-## Static and by weak reference: the spitter may be gone by now.
-static func _glob_landed(spitter: WeakRef, glob: MeshInstance3D, at: Vector3, color: Color) -> void:
+## A glob lands at `at`: it splashes, and hurts the spitter's prey if it still stands within the splash
+## (`open`: not stopped by a wall or roof on its way). Static and by weak reference: the spitter may be gone.
+static func _glob_landed(spitter: WeakRef, glob: MeshInstance3D, at: Vector3, color: Color, open: bool) -> void:
 	if is_instance_valid(glob):
 		Effects.burst(glob.get_parent(), at, color, 14)
 		glob.queue_free()
 	var c := spitter.get_ref() as Creature
 	if c != null:
 		c._sound("splat", at)
-	if c == null or c.puppet or c.target == null or not is_instance_valid(c.target):
+	if not open or c == null or c.puppet or c.target == null or not is_instance_valid(c.target):
 		return
 	if Creatures.glob_hits(c.def, at, c.target.global_position):
 		c.struck.emit(c, float(c.def.damage))

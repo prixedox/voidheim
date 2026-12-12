@@ -50,12 +50,15 @@ const SECONDS_PER_AU := 1800.0
 
 
 ## Hydrogen a trip from one body to another burns.
-## What's worth the trip on a body, for the system map: its boss (and the terraforming stage of Outhold
-## that wakes it) and its regions' signature places. "" for the station.
+## What's worth the trip on a body, for the system map: its suit danger (Cold.warning), its boss (and the
+## terraforming stage of Outhold that wakes it) and its regions' signature places. "" for the station.
 static func highlights(body: String) -> String:
 	if not BODIES[body].landable:
 		return ""
 	var parts: PackedStringArray = []
+	var suit := Cold.warning(body)
+	if suit != "":
+		parts.append(suit)
 	for b: String in Bosses.DEFS:
 		if Bosses.DEFS[b].body == body:
 			var stage: String = Bosses.DEFS[b].wakes
