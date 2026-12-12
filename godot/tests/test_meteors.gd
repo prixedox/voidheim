@@ -53,3 +53,10 @@ func test_big_base_is_a_big_target() -> void:
 	var big: int = hits.call(20)
 	check(big > small * 4, "20 machines drew %d strikes in 2000, 2 machines %d" % [big, small])
 	check(absf(big / 2000.0 - Meteors.base_chance(20)) < 0.04, "at_base doesn't follow base_chance: %d of 2000" % big)
+
+
+## The iron left lying is capped, past a shower's worth, so a long session's showers don't pile it up.
+func test_lying_iron_is_capped() -> void:
+	check(Meteors.chunks_over(0) == 0 and Meteors.chunks_over(Meteors.MAX_CHUNKS) == 0, "iron under the cap goes")
+	check(Meteors.chunks_over(Meteors.MAX_CHUNKS + 3) == 3, "past the cap, not just the excess goes")
+	check(Meteors.MAX_CHUNKS >= Meteors.impacts(3, 40).size(), "the cap is under one shower's iron")

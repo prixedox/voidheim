@@ -30,3 +30,9 @@ func test_every_death_is_explained() -> void:
 	for cause: String in ["creature", "fall", "meteor", "lightning", "air", "breach"]:
 		check(Hints.death(cause, "outhold") != "", "dying of %s says nothing" % cause)
 	check(Hints.death("cold", "outhold").contains("HEAT") and Hints.death("cold", "cinder").contains("COOL"), "the cold's death text ignores the world's gauge")
+
+
+## The overload hint names the limit the pilot drains stamina past (v14 PT17).
+func test_overloaded_names_the_limit() -> void:
+	check(Hints.known("overloaded"), "the overload hint isn't known")
+	check(Hints.text("overloaded").contains("%d kg" % int(VoidPlayer.CARRY_LIMIT)), "the overload hint doesn't name the %d kg limit" % int(VoidPlayer.CARRY_LIMIT))

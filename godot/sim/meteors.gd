@@ -23,6 +23,9 @@ const DAMAGE := 45.0
 ## machine, never above BASE_MAX (both times a kept world's pressure, see Pressure).
 const BASE_PER_MACHINE := 0.015
 const BASE_MAX := 0.35
+## Iron lumps lying about at once, at most (about two showers' worth): a long session's showers would
+## otherwise leave them piling up for good wherever you were (v14 PT17). Past it the oldest goes.
+const MAX_CHUNKS := 64
 
 
 ## Whether window number `window`'s middle falls at night on `body`, whose nights its `heat` shortens
@@ -74,3 +77,8 @@ static func at_base(world_seed: int, at: float, machines: int, pressure: float =
 ## Damage from an impact `distance` metres away.
 static func damage_at(distance: float) -> float:
 	return DAMAGE * clampf(1.0 - distance / RADIUS, 0.0, 1.0)
+
+
+## How many of the oldest lumps go when `lying` lie about (none up to MAX_CHUNKS).
+static func chunks_over(lying: int) -> int:
+	return maxi(0, lying - MAX_CHUNKS)
