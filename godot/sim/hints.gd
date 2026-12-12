@@ -23,6 +23,7 @@ const TEXTS := {
 	"ship_power": "This ship's machines are short of power: drills, refineries and turrets slow, and stop at none. Build a Ship Solar Panel (works by day) or a Small Reactor onto it, and a Ship Battery to keep the spare.",
 	"cave_dark": "No daylight this deep in a cave. T lights your suit lamp (it costs a little air).",
 	"trauma": "Careful: if you fall, you wake at the pod weakened for a while (Trauma), less health and stamina.",
+	"overloaded": "Your pack is over its 300 kg limit: overloaded, your stamina drains even at rest, so you soon can't swing or sprint. Put some in a chest (Tab shows the kg you carry).",
 }
 
 ## What killed you -> how not to die of it next time. Creatures share one text (see death); the cold

@@ -647,6 +647,9 @@ func _process(delta: float) -> void:
 	_update_tutorial(delta)
 	if not player.dead and player.vitals.health < player.vitals.max_health * 0.3 and Hardship.MODES[save.difficulty].trauma:
 		_hint("trauma")
+	# Over the carry limit stamina drains even at rest, so tools and blows soon stop: said once (v14 PT17).
+	if not player.dead and not save.told.has("overloaded") and Inventory.total_weight(player.inventory) > VoidPlayer.CARRY_LIMIT:
+		_hint("overloaded")
 	hud.show_vitals(player.vitals, player.vitals.air_seconds(player.breathable or player.refill, player.sprinting), Cold.seconds_left(player.vitals.heat, player.chill, player.warm, player.ease), _update_expedition())
 	# The markers walk every base piece, so they're gathered twice a second; the heading every frame.
 	_compass_left -= delta
@@ -1910,6 +1913,10 @@ func _on_meteor_landed(at: Vector3) -> void:
 	add_child(chunk)
 	chunk.global_position = at + Vector3(0, 0.15, 0)
 	_meteor_chunks.append(chunk)
+	# Past the cap the oldest lump goes, so showers don't pile iron up for the whole session.
+	for gone: MeshInstance3D in _meteor_chunks.slice(0, Meteors.chunks_over(_meteor_chunks.size())):
+		_meteor_chunks.erase(gone)
+		gone.queue_free()
 
 
 ## Machines raise the planet's values; a new stage is announced; sky, haze and water follow.
