@@ -171,12 +171,13 @@ static func attack(boss: String, name: String) -> Dictionary:
 	return a
 
 
-## Boss creature def `def` as it fights in phase `ph`: faster and quicker to strike.
+## Boss creature def `def` as it fights in phase `ph`: faster and quicker to strike, but its wind-up never
+## under the floor every boss keeps (Creatures.MIN_BOSS_WINDUP; v14 PT14: the last phases wound up in 0.8 s).
 static func phase_def(boss: String, def: Dictionary, ph: int) -> Dictionary:
 	var p: Dictionary = FIGHTS[boss].phases[ph]
 	var out := def.duplicate()
 	out.speed = float(def.speed) * float(p.speed)
-	out.windup = float(def.windup) * float(p.windup)
+	out.windup = maxf(float(def.windup) * float(p.windup), Creatures.MIN_BOSS_WINDUP)
 	out.cooldown = float(def.cooldown) * float(p.windup)
 	return out
 

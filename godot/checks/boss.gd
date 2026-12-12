@@ -40,6 +40,29 @@ func run(main: Node) -> String:
 		return "the rite at the woken lair didn't bring the queen up"
 	if not main.get_children().any(func(n: Node) -> bool: return n is BossBrain):
 		return "the queen rose without her fight's brain (BossBrain)"
+	# v14 PT14: her bar shows in her arena, not across the moon: fallen and woken at the pod, it stayed up.
+	await tree.process_frame
+	var bar: Control = (main.get("hud") as Node).get("_boss_box")
+	if not bar.visible:
+		return "the queen's bar isn't up beside her"
+	var back := player.global_position
+	var pod: Vector3 = (main.get("pod") as Node3D).global_position
+	player.global_position = Vector3(pod.x + 4.0, gen.height(pod.x + 4.0, pod.z + 4.0) + 0.3, pod.z + 4.0)
+	await tree.process_frame
+	await tree.process_frame
+	if bar.visible:
+		return "the queen's bar is still up at the pod, %.0f m from her lair" % Vector2(pod.x, pod.z).distance_to(Vector2(altar.global_position.x, altar.global_position.z))
+	player.global_position = back
+	await tree.process_frame
+	await tree.process_frame
+	if not bar.visible:
+		return "the queen's bar didn't come back in her arena"
+	# v14 PT14: maddened in her last phase she strikes quicker, but winds up no quicker than a boss's floor.
+	queen.hp = queen.max_hp * 0.25
+	await tree.physics_frame
+	await tree.physics_frame
+	if float(queen.def.windup) < Creatures.MIN_BOSS_WINDUP:
+		return "the queen's last phase winds up in %.2f s, under a boss's %.2f" % [queen.def.windup, Creatures.MIN_BOSS_WINDUP]
 	var blows := 0
 	while is_instance_valid(queen) and queen.state != Creature.State.DEAD and blows < 60:
 		# Keep beside her and facing her; stay alive.

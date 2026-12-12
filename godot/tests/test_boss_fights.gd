@@ -40,6 +40,15 @@ func test_specials_scale_with_power_and_phase_hardens_the_def() -> void:
 		check(Bosses.SPECIALS.has(Bosses.special("ember_titan", 2, roll)), "roll %s picked nothing" % roll)
 
 
+## v14 PT14: a phase hardens a boss, but never past the wind-up floor bosses keep: the Rift Queen's last phase
+## wound up her strike in 0.8 s.
+func test_no_phase_winds_up_under_the_boss_floor() -> void:
+	for boss: String in Bosses.FIGHTS:
+		for ph in Bosses.phase_count(boss):
+			var d := Bosses.phase_def(boss, Creatures.DEFS[boss], ph)
+			check(float(d.windup) >= Creatures.MIN_BOSS_WINDUP, "%s winds up in %.2f s in phase %d" % [boss, d.windup, ph + 1])
+
+
 func test_shapes_rings_lanes_fans_and_the_arena() -> void:
 	check(Bosses.in_ring(Vector2.ZERO, 5.0, Vector2(3, 4)), "the rim isn't inside")
 	check(not Bosses.in_ring(Vector2.ZERO, 5.0, Vector2(4, 4)), "outside the ring counted")

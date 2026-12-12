@@ -4307,9 +4307,19 @@ func _update_boss(delta: float) -> void:
 	if not is_instance_valid(boss) or boss.state == Creature.State.DEAD:
 		boss = null
 		return
+	if not _in_arena(boss):
+		hud.show_boss("", 0, 1)
+		return
 	var phases := Bosses.phase_count(boss.kind) if Bosses.FIGHTS.has(boss.kind) else 1
 	var ph := Bosses.phase(boss.kind, boss.hp / maxf(boss.max_hp, 1.0)) if Bosses.FIGHTS.has(boss.kind) else 0
 	hud.show_boss(boss.def.name if phases < 2 else "%s  ·  %s" % [boss.def.name, ["I", "II", "III", "IV"][mini(ph, 3)]], boss.hp, boss.max_hp)
+
+
+## Whether this pilot stands in boss `c`'s arena (round its lair, or round itself where it has none): its bar
+## shows only there. v14 PT14: fallen and woken at the pod, the pilot still had her bar up across the moon.
+func _in_arena(c: Creature) -> bool:
+	var lair: Vector3 = (altars[c.kind] as Node3D).global_position if altars.has(c.kind) else c.global_position
+	return not Bosses.outside(Vector2(lair.x, lair.z), Vector2(player.global_position.x, player.global_position.z))
 
 
 func stations_near(at: Vector3) -> Array:
@@ -4717,7 +4727,7 @@ func apply_creatures(list: Array) -> void:
 	# A boss among them shows its bar here too.
 	var shown := false
 	for c: Creature in remote_creatures.values():
-		if c.def.get("boss", false) and c.state != Creature.State.DEAD:
+		if c.def.get("boss", false) and c.state != Creature.State.DEAD and _in_arena(c):
 			# Its phase from its health, as the host's bar shows it (v12 T5).
 			var label: String = c.def.name
 			if Bosses.FIGHTS.has(c.kind) and Bosses.phase_count(c.kind) > 1:
