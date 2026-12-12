@@ -33,6 +33,9 @@ var people: Array[Vector3] = []
 ## Airlock doors open for anyone this close to the doorway (m), sliding each leaf this far, this fast (s).
 const DOOR_REACH := 2.4
 const DOOR_SLIDE := 0.6
+## The physics layer of a shut airlock's bar: creatures collide with it (Creature's mask), pilots don't, so
+## a door never traps a player but a creature can't walk through a shut one (v14 PT18).
+const CREATURE_BAR := 16
 const DOOR_SECONDS := 0.45
 ## An airlock cycles (lights blinking amber) this long before its leaves part (s).
 const CYCLE_SECONDS := 0.35
@@ -256,6 +259,9 @@ func storey_at(p: Vector3) -> int:
 
 ## The piece key a body belongs to, or "" (for removing what you aim at).
 func key_of(body: Object) -> String:
+	# A shut airlock's bar is the airlock's, for whoever aims at the door.
+	if body is StaticBody3D and (body as Node).name == &"Bar" and (body as Node).get_parent() != null:
+		body = (body as Node).get_parent()
 	for key: String in _nodes:
 		if _nodes[key] == body:
 			return key
@@ -385,12 +391,21 @@ func make_piece(key: String, kind: String, y: float, ghost: bool, dir: int = 0) 
 						_shape(body, Vector3(0.35, h, 0.3), Vector3(s * (c / 2 - 0.175), h / 2, 0), ghost)
 					_shape(body, Vector3(c, 0.35, 0.3), Vector3(0, h - 0.175, 0), ghost)
 					# The door: two leaves that part into the wall's core as someone comes near (_process). They
-					# have no collision, so a door caught shut never traps anyone.
+					# have no collision, so a door caught shut never traps anyone; only creatures meet the bar
+					# across the gap while it's shut.
 					for leaf: String in ["airlock_leaf_l", "airlock_leaf_r"]:
 						var part := _wall_part(leaf, ghost)
 						part.name = "LeafL" if leaf.ends_with("l") else "LeafR"
 						body.add_child(part)
 					if not ghost:
+						var bar := StaticBody3D.new()
+						bar.name = "Bar"
+						bar.collision_layer = CREATURE_BAR
+						bar.collision_mask = 0
+						body.add_child(bar)
+						# Down past the floor too: over a slope a raised floor leaves the ground lower outside, and
+						# a crawler walks there, under the door's sill.
+						_shape(bar, Vector3(c - 0.7, h - 0.35 + 2.0, 0.3), Vector3(0, (h - 0.35 - 2.0) / 2, 0), false)
 						_doors.append(body)
 						_shimmer(body, key, Vector2(c - 0.7, 2.25))
 	return body
@@ -1303,6 +1318,10 @@ func _slide_doors(delta: float) -> void:
 			lights.emission_energy_multiplier = 2.0 * blink
 		left.position.x = -open * DOOR_SLIDE
 		(door.get_node("LeafR") as Node3D).position.x = open * DOOR_SLIDE
+		# The bar drops as the leaves part, so whoever is let in isn't stopped by it.
+		var bar := door.get_node_or_null("Bar") as StaticBody3D
+		if bar:
+			bar.collision_layer = CREATURE_BAR if open < 0.3 else 0
 		# The air curtain shows while the door stands open beside a room with air.
 		var shimmer := door.get_node_or_null("Shimmer") as Node3D
 		if shimmer:
