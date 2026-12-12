@@ -1,6 +1,7 @@
 ## v14 PT18: walls keep creatures out. A pilot in a sealed room (floor, walls, roof, oxygen generator)
 ## isn't hurt by a spitter outside, though its globs come down on where the pilot stands; out in the open
-## the same spitter's glob hurts.
+## the same spitter's glob hurts. A crawler outside a shut airlock stays out (the airlock's bar, v14 PT18),
+## and the pilot walks through the same door.
 extends RefCounted
 
 
@@ -58,4 +59,61 @@ func run(main: Node) -> String:
 	spitter.queue_free()
 	if worst < 1.0:
 		return "a spitter's glob didn't hurt a pilot in the open (%d landed)" % landed[0]
+	return await _airlock(main, player, base)
+
+
+## A 4-cell room 16 m the other way with an airlock in its west wall; the pilot at its far end (out of the
+## door's reach, so it stays shut) and a crawler 3 m outside the airlock, hunting the pilot.
+func _airlock(main: Node, player: VoidPlayer, base: Base) -> String:
+	var tree := main.get_tree()
+	var c := VoidBuild.cell_of(player.global_position + Vector3(0, 0, 16))
+	var y := 0.0
+	for dx in 4:
+		var k := "cell:%d:%d" % [c.x + dx, c.y]
+		y = maxf(y, base.level_for(k, main.call("_cell_ground", k)))
+	for dx in 4:
+		base.place("cell:%d:%d" % [c.x + dx, c.y], "floor", y)
+		base.place("roof:%d:%d" % [c.x + dx, c.y], "roof", y)
+		base.place("h:%d:%d" % [c.x + dx, c.y], "wall", y)
+		base.place("h:%d:%d" % [c.x + dx, c.y + 1], "wall", y)
+	base.place("v:%d:%d" % [c.x, c.y], "airlock", y)
+	base.place("v:%d:%d" % [c.x + 4, c.y], "wall", y)
+	base.place("device:%d:%d" % [c.x + 3, c.y], "o2_generator", y)
+	var far := VoidBuild.cell_centre(Vector2i(c.x + 2, c.y))
+	var inside := Vector3(far.x, y + 0.4, far.y)
+	player.global_position = inside
+	for i in 20:
+		await tree.physics_frame
+	if not base.breathable(player.global_position):
+		return "the pilot isn't in the airlocked room at %s" % player.global_position
+	var door := VoidBuild.cell_centre(Vector2i(c.x, c.y)) - Vector2(VoidBuild.CELL / 2.0, 0)
+	var out := Vector3(door.x - 6.0, 0, door.y)
+	out.y = main.terrain_gen.height(out.x, out.z) + 0.3
+	var crawler: Creature = main.call("spawn_creature", "crawler", out)
+	var hp := player.vitals.health
+	var got_in := false
+	for i in 900:
+		await tree.physics_frame
+		player.global_position = Vector3(inside.x, player.global_position.y, inside.z)
+		if is_instance_valid(crawler) and base.breathable(crawler.global_position + Vector3(0, 0.5, 0)):
+			got_in = true
+	var near := crawler.global_position.distance_to(out) if is_instance_valid(crawler) else -1.0
+	if is_instance_valid(crawler):
+		crawler.queue_free()
+	if got_in or player.vitals.health < hp - 0.5:
+		return "a crawler came in through a shut airlock (hp %.0f -> %.0f)" % [hp, player.vitals.health]
+	if near < 0.0:
+		return "the crawler outside the airlock was gone before the end"
+	# The pilot still walks out through the same door: it opens for them, and the bar never stops them.
+	var outside := Vector3(door.x - 2.0, 0, door.y)
+	for i in 300:
+		var d := outside - player.global_position
+		player.view_yaw = atan2(-d.x, -d.z)
+		Input.action_press("move_forward")
+		await tree.physics_frame
+		if Vector2(d.x, d.z).length() < 0.6:
+			break
+	Input.action_release("move_forward")
+	if Vector2(player.global_position.x - outside.x, player.global_position.z - outside.z).length() > 1.0:
+		return "the pilot couldn't walk out through the airlock (stopped at %s)" % player.global_position
 	return ""

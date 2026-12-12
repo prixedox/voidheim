@@ -139,7 +139,8 @@ func _init(creature_kind: String, terrain: TerrainGen, hunting: Node3D) -> void:
 	hp = def.hp
 	max_hp = hp
 	collision_layer = LAYER
-	collision_mask = 1
+	# The world, and shut airlocks' bars (v14 PT18).
+	collision_mask = 1 | Base.CREATURE_BAR
 
 
 func _ready() -> void:
