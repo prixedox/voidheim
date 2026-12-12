@@ -6,7 +6,7 @@
 ## run with --key=1111; the guest's key is mine to give, against a secret token), through a save, so its
 ## turrets credit the guest while it's here. The guest's dropped pack shows here and goes into the save;
 ## a thief of mine robs it and dies, and what it drops is still the guest's, for the guest to pick up.
-## The guest leaves and rejoins with its token: I know it by the same key.
+## The guest leaves and rejoins with its token: I know it by the same key, and it tells me its pack again.
 extends RefCounted
 
 
@@ -166,9 +166,15 @@ func _packs(main: Node, peer: int, key: int) -> String:
 				return "the guest rejoined as key %d, not its %d" % [Net.keys[back[0]], key]
 			# Stay up until it has finished its side and gone (v14 M2: three seconds weren't enough under
 			# load, and the guest, its key not yet heard, was left alone).
+			# v14 PT16: its pack is the same as when it left, but it tells me of it again, so a pack it drops is
+			# still checked against it.
+			var heard := false
 			for j in 1200:
 				await tree.create_timer(0.05).timeout
+				heard = heard or Net.packs.has(back[0])
 				if main.multiplayer.get_peers().is_empty():
 					break
+			if not heard:
+				return "the rejoined guest never told me what its pack holds (packs %s)" % [Net.packs]
 			return ""
 	return "the guest never rejoined (keys %s)" % [Net.keys]

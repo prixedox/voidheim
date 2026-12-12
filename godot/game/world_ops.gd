@@ -14,6 +14,8 @@ static func validate(main: Main, op: Dictionary, peer: int) -> String:
 		"place":
 			if typeof(op.get("key")) != TYPE_STRING or not VoidBuild.PIECES.has(op.get("kind")) or typeof(op.get("y")) != TYPE_FLOAT or typeof(op.get("extra")) != TYPE_DICTIONARY:
 				return "malformed place"
+			if op.has("paid") and not Storage.valid_items(op.paid):
+				return "malformed place"
 			if VoidBuild.key_at(op.kind, Vector3(VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).x, 0, VoidBuild.cell_centre(VoidBuild._cell_from(op.key)).y)) == "" or main.base.pieces.has(op.key):
 				return "spot taken or not a grid place"
 			if VoidBuild.blocked(main.base.pieces, op.key, op.kind, int((op.extra as Dictionary).get("dir", 0))) != "":
@@ -287,6 +289,10 @@ static func apply(main: Main, op: Dictionary) -> void:
 			var shape: Array = TerrainGen.DIGS[op.tool]
 			main.terrain.reshape(main.terrain_gen.dig(float(op.x), float(op.z), float(shape[0]), float(shape[1]) * int(op.get("n", 1))))
 		"place":
+			# shortcut: like a store, the builder's pack pays only now, so two placings sent in the same instant
+			# with the cost of one in hand build both, the second paying what is left.
+			if mine and op.get("paid") is Dictionary:
+				main.player.inventory = Inventory.pay(main.player.inventory, Storage.clamp_to(op.paid, main.player.inventory))
 			if main.base.pieces.has(op.key):
 				return
 			main.base.place(op.key, op.kind, float(op.y), op.extra)
