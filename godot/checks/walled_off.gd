@@ -32,11 +32,24 @@ func run(main: Node) -> String:
 	if not base.breathable(player.global_position):
 		return "the pilot isn't in a sealed room at %s" % player.global_position
 	var spitter: Creature = main.call("spawn_creature", "slag_spitter", inside + Vector3(0, 0, -9))
+	# Throws are counted by the wind-up turning to recovery: a glob stopped by the room's walls or roof
+	# (v14 PT15) never strikes, so the struck signal can't count them.
 	var landed := [0]
-	spitter.struck.connect(func(_s: Creature, _d: float) -> void: landed[0] += 1)
+	var was := [spitter.state]
+	var count_throw := func() -> void:
+		if spitter.state == Creature.State.RECOVER and was[0] == Creature.State.WINDUP:
+			landed[0] += 1
+		was[0] = spitter.state
 	var worst := 0.0
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < 20000 and landed[0] < 2:
+		var hp := player.vitals.health
+		await tree.physics_frame
+		count_throw.call()
+		worst = maxf(worst, hp - player.vitals.health)
+		player.global_position = Vector3(inside.x, player.global_position.y, inside.z)
+	# The last glob is still in the air: give it time to land.
+	for i in 90:
 		var hp := player.vitals.health
 		await tree.physics_frame
 		worst = maxf(worst, hp - player.vitals.health)
@@ -51,9 +64,10 @@ func run(main: Node) -> String:
 	landed[0] = 0
 	worst = 0.0
 	started = Time.get_ticks_msec()
-	while Time.get_ticks_msec() - started < 20000 and landed[0] < 1:
+	while Time.get_ticks_msec() - started < 20000 and worst < 1.0:
 		var hp := player.vitals.health
 		await tree.physics_frame
+		count_throw.call()
 		worst = maxf(worst, hp - player.vitals.health)
 		player.global_position = Vector3(open.x, player.global_position.y, open.z)
 	spitter.queue_free()
