@@ -77,6 +77,14 @@ func run(main: Node) -> String:
 	# Off the shard: floating, sinking slowly.
 	p.global_position = float_at
 	p.velocity = Vector3.ZERO
+	# Once the game has seen the pilot afloat (on a busy machine that can take a few ticks of full gravity
+	# first, "sinking at -0.71 m/s"), from rest again.
+	for i in 30:
+		await tree.physics_frame
+		if p.floating:
+			break
+	p.global_position = float_at
+	p.velocity = Vector3.ZERO
 	# v14 D1: a second of physics, counted: a 1 s timer on a busy machine let some 1.07 s of the pull run
 	# ("sinking at -0.64 m/s").
 	for i in Engine.physics_ticks_per_second:
